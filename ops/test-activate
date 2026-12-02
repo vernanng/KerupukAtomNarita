@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH="$tmp/bin:$PATH" TEST_ROOT="$tmp/releases"
+mkdir -p "$tmp/bin" "$TEST_ROOT"
+printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/systemctl"
+printf '#!/bin/bash\n[[ $(readlink "$TEST_ROOT/current") == good ]]\n' > "$tmp/bin/curl"
+chmod +x "$tmp/bin/"*
+activate() { bash "$(dirname "$0")/activate" "$TEST_ROOT" "$1" test.service http://localhost; }
+if activate bad; then exit 1; fi
+[[ ! -L "$TEST_ROOT/current" && $(cat "$TEST_ROOT/failed") == bad ]]
+activate good
+if activate broken; then exit 1; fi
+[[ $(readlink "$TEST_ROOT/current") == good && $(cat "$TEST_ROOT/failed") == broken ]]

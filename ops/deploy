@@ -1,0 +1,36 @@
+#!/bin/bash
+# Installed by the operator. All remote source and Go builds run as the builder.
+set -euo pipefail
+repo=vernanng/go-web-app
+root=/opt/go-web-app/releases
+work=/var/lib/go-web-build
+checkout=$work/source
+as_builder() { runuser -u go-web-build -- env HOME="$work" GOPROXY=https://proxy.golang.org,direct CGO_ENABLED=1 "$@"; }
+
+if [[ ! -d $checkout/.git ]]; then
+    as_builder git clone --no-checkout --single-branch --branch main "https://github.com/$repo.git" "$checkout"
+fi
+as_builder git -C "$checkout" fetch --quiet origin main
+sha=$(as_builder git -C "$checkout" rev-parse FETCH_HEAD)
+[[ $sha =~ ^[0-9a-f]{40}$ ]]
+if [[ $(readlink "$root/current" || true) == "$sha" || $(cat "$root/failed" 2>/dev/null || true) == "$sha" ]]; then
+    exit 0
+fi
+
+# The commit-specific endpoint returns an empty list for the bootstrap commit.
+runs=$(curl -fsS --max-time 20 "https://api.github.com/repos/$repo/actions/runs?event=push&branch=main&head_sha=$sha&per_page=100")
+if ! jq -e --arg sha "$sha" '[.workflow_runs[] | select(.head_sha == $sha and .path == ".github/workflows/go-ci.yml" and .event == "push" and .head_branch == "main")] | max_by(.run_number) | .conclusion == "success"' <<<"$runs" >/dev/null; then
+    exit 0
+fi
+
+as_builder git -C "$checkout" checkout --quiet --detach --force "$sha"
+as_builder git -C "$checkout" clean -fdxq
+as_builder go -C "$checkout" build -mod=readonly -o "$work/server.next" ./cmd/server
+# Read the build output as the builder before copying into root-owned storage.
+install -d -m 0755 "$root/$sha"
+as_builder cat "$work/server.next" > "$root/$sha/server.tmp"
+chmod 0755 "$root/$sha/server.tmp"
+mv -T "$root/$sha/server.tmp" "$root/$sha/server"
+as_builder git -C "$checkout" fetch --quiet origin main
+[[ $(as_builder git -C "$checkout" rev-parse FETCH_HEAD) == "$sha" ]] || exit 0
+/usr/local/lib/go-web-app/activate "$root" "$sha" go-web-app.service http://127.0.0.1:8080/

@@ -1,0 +1,14 @@
+:root {font-family:"DM Sans",system-ui,sans-serif;color:#18372f;background:#f4f8f4}
+* {box-sizing:border-box}
+main {max-width:44rem;margin:clamp(2rem,8vw,6rem) auto;padding:0 1.25rem}
+h1,h2 {font-family:"Instrument Serif",Georgia,serif;font-weight:normal}
+h1 {font-size:clamp(3rem,9vw,5rem);letter-spacing:-.055em;margin:0 0 2rem}
+h2 {font-size:2rem;margin:2.5rem 0 1rem}
+form {background:white;padding:1.4rem;border:1px solid #b8c9bd;border-radius:.7rem}
+label {font-weight:650}
+textarea {display:block;width:100%;min-height:7rem;resize:vertical;margin:.8rem 0;padding:.8rem;border:1px solid #9bafa3;border-radius:.4rem;font:inherit}
+button {background:#20523e;color:white;border:0;border-radius:.4rem;padding:.65rem 1.15rem;font:inherit;cursor:pointer}
+:focus-visible {outline:3px solid #3072ad;outline-offset:2px}
+ul {padding:0;list-style:none}
+li {padding:1rem 0;border-top:1px solid #b8c9bd;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+ul:not(:empty) + .empty {display:none}

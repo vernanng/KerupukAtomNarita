@@ -1,0 +1,37 @@
+#!/bin/bash
+# Activate an already built release under the supplied release root.
+set -eu
+root=$1
+sha=$2
+service=$3
+url=$4
+current="$root/current"
+previous=$(readlink "$current" || true)
+
+point_to() {
+    ln -sfn "$1" "$root/.next"
+    mv -Tf "$root/.next" "$current"
+}
+
+healthy() {
+    systemctl restart "$service" &&
+        curl --fail --silent --show-error --max-time 2 --retry 5 \
+            --retry-connrefused --retry-delay 1 "$url" >/dev/null
+}
+
+point_to "$sha"
+if healthy; then
+    echo "Serving $sha"
+    exit 0
+fi
+
+echo "Failed health check for $sha" >&2
+if [[ -n $previous ]]; then
+    point_to "$previous"
+    healthy || { echo "Rollback to $previous failed" >&2; exit 1; }
+else
+    systemctl stop "$service"
+    unlink "$current"
+fi
+printf '%s\n' "$sha" > "$root/failed"
+exit 1
