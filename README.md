@@ -1,6 +1,6 @@
 # Field Notes
 
-A small Go, SQLite, and htmx website for saving notes. It uses Go 1.22.2 or later, CGO, and a C compiler.
+A small Go, SQLite, and htmx website for saving notes. It uses Go 1.22.2 or later. The Go process runs an embedded SQLite WebAssembly module with wazero and stores notes in a standard SQLite database file. Build the server with `CGO_ENABLED=0 go build ./cmd/server`.
 
 Run `go run ./cmd/server` and open http://127.0.0.1:8080. The first run creates `notes.db` in the working directory. Use `-db` and `-addr` after the package name to change the database path or listen address. Run `go test ./...` to check both htmx and ordinary form submissions.
 
@@ -16,7 +16,7 @@ web/assets.go        Embeds templates and static assets in the binary
 
 ## Internal development
 
-Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.
+Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.
 
 The development host polls GitHub every two minutes. A successful push run of the CI workflow for the current main SHA permits deployment. Releases live under `/opt/go-web-app/releases`. The active release is the `current` symlink. SQLite data lives separately at `/var/lib/go-web-app/notes.db`. Schema changes must remain compatible with the previous binary for rollback.
 
