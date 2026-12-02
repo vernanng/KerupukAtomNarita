@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy the tested Kerupuk Atom Narita main commit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/go-web-app/deploy
+TimeoutStartSec=15min

@@ -1,0 +1,33 @@
+package httpserver
+
+import (
+	"example.com/go-web-app/internal/sqlite"
+	"example.com/go-web-app/web"
+	"html/template"
+	"net/http"
+)
+
+func New(store *sqlite.Store) http.Handler {
+	views := template.Must(template.ParseFS(web.Files, "templates/*.html"))
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.FileServerFS(web.Files))
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		shop, err := store.Shop(r.Context())
+		if err != nil {
+			http.Error(w, "Lokasi belum dapat dimuat.", http.StatusInternalServerError)
+			return
+		}
+		view := struct {
+			sqlite.Shop
+			Details bool
+		}{shop, r.URL.Query().Get("lokasi") == "lengkap"}
+		name := "page"
+		if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
+			name = "location"
+		}
+		w.Header().Set("Vary", "HX-Request, HX-Target")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		views.ExecuteTemplate(w, name, view)
+	})
+	return mux
+}

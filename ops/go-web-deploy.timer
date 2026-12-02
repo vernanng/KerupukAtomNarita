@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Kerupuk Atom Narita main every two minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Kerupuk Atom Narita internal development server
+ConditionPathIsExecutable=/opt/go-web-app/releases/current/server
+
+[Service]
+User=go-web-app
+Group=go-web-app
+StateDirectory=go-web-app
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/go-web-app/releases/current/server -addr 127.0.0.1:8080 -db /var/lib/go-web-app/notes.db
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
