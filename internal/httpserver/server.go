@@ -1,13 +1,10 @@
 package httpserver
 
 import (
-	"html/template"
-	"net/http"
-	"strings"
-	"unicode/utf8"
-
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
+	"html/template"
+	"net/http"
 )
 
 func New(store *sqlite.Store) http.Handler {
@@ -15,33 +12,22 @@ func New(store *sqlite.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		notes, err := store.List(r.Context())
+		shop, err := store.Shop(r.Context())
 		if err != nil {
-			http.Error(w, "Could not load notes", 500)
+			http.Error(w, "Lokasi belum dapat dimuat.", http.StatusInternalServerError)
 			return
 		}
-		views.ExecuteTemplate(w, "page", notes)
-	})
-	mux.HandleFunc("POST /notes", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid form", 400)
-			return
+		view := struct {
+			sqlite.Shop
+			Details bool
+		}{shop, r.URL.Query().Get("lokasi") == "lengkap"}
+		name := "page"
+		if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
+			name = "location"
 		}
-		body := strings.TrimSpace(r.PostForm.Get("body"))
-		if body == "" || utf8.RuneCountInString(body) > 2000 || strings.ContainsRune(body, 0) {
-			http.Error(w, "Enter a note of 1 to 2000 characters", 422)
-			return
-		}
-		if err := store.Add(r.Context(), body); err != nil {
-			http.Error(w, "Could not save note", 500)
-			return
-		}
-		if r.Header.Get("HX-Request") == "true" {
-			views.ExecuteTemplate(w, "note", body)
-			return
-		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		w.Header().Set("Vary", "HX-Request, HX-Target")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		views.ExecuteTemplate(w, name, view)
 	})
 	return mux
 }

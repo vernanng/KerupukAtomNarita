@@ -1,14 +1,25 @@
-:root {font-family:"DM Sans",system-ui,sans-serif;color:#18372f;background:#f4f8f4}
-* {box-sizing:border-box}
-main {max-width:44rem;margin:clamp(2rem,8vw,6rem) auto;padding:0 1.25rem}
-h1,h2 {font-family:"Instrument Serif",Georgia,serif;font-weight:normal}
-h1 {font-size:clamp(3rem,9vw,5rem);letter-spacing:-.055em;margin:0 0 2rem}
-h2 {font-size:2rem;margin:2.5rem 0 1rem}
-form {background:white;padding:1.4rem;border:1px solid #b8c9bd;border-radius:.7rem}
-label {font-weight:650}
-textarea {display:block;width:100%;min-height:7rem;resize:vertical;margin:.8rem 0;padding:.8rem;border:1px solid #9bafa3;border-radius:.4rem;font:inherit}
-button {background:#20523e;color:white;border:0;border-radius:.4rem;padding:.65rem 1.15rem;font:inherit;cursor:pointer}
-:focus-visible {outline:3px solid #3072ad;outline-offset:2px}
-ul {padding:0;list-style:none}
-li {padding:1rem 0;border-top:1px solid #b8c9bd;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
-ul:not(:empty) + .empty {display:none}
+:root{color-scheme:light;font-family:"DM Sans",system-ui,sans-serif;color:#182f35;background:#fffaf0;font-size:100%}
+*{box-sizing:border-box}
+body{margin:0}
+header,main{width:min(72rem,90%);margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:1rem 0;border-bottom:2px solid}
+a{color:inherit;text-underline-offset:.24em}
+a:focus-visible{outline:3px solid #086bb2;outline-offset:5px}
+.wordmark,.seal b,h1 strong{font-family:"DM Serif Text",Georgia,serif;font-weight:800;font-style:italic;letter-spacing:-.07em}
+.wordmark{font-size:2rem;text-decoration:none}
+.wordmark span,h1 span{color:#c04123}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:3rem;padding:clamp(2rem,6vw,6rem) 0}
+.region,.seal small{font-size:.84rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+h1{font-family:"DM Serif Text",Georgia,serif;font-size:clamp(2.4rem,4.5vw,4rem);font-weight:400;line-height:1.05;margin:1.4rem 0}
+h1 strong{display:block;font-size:clamp(5rem,11vw,9.5rem);line-height:.96}
+.intro,address,.detail{font-size:1.1rem;line-height:1.6}
+.button{display:inline-block;margin-top:.5rem;padding:.85rem 1.4rem;border-radius:2rem;background:#193b36;color:white;font-weight:650;text-decoration:none}
+.button:hover{background:#255548}
+.print{aspect-ratio:1.22;display:grid;place-items:center;overflow:hidden;background:repeating-linear-gradient(-38deg,#bc4628 0 2px,#dc663b 2px 16px)}
+.seal{width:74%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-9deg);border:6px double #1a3934;border-radius:50%;background:#fff2c8;color:#1a3934;box-shadow:.35rem .45rem 0 #87381f}
+.seal b{font-size:clamp(3rem,7vw,7rem);line-height:1.2}
+.seal i{font-family:Georgia,serif;font-size:clamp(1rem,2vw,1.6rem)}
+#lokasi{border-top:2px solid;display:grid;grid-template-columns:1.1fr 1fr;gap:3rem;padding:2.6rem 0 4rem}
+h2{font-family:"DM Serif Text",Georgia,serif;font-weight:400;font-size:2.4rem;margin:.45rem 0}
+address{font-style:normal;margin-bottom:.6rem}
+@media(max-width:44rem){.hero,#lokasi{grid-template-columns:1fr;gap:1.5rem}.print{aspect-ratio:1.75}.seal{width:48%}.seal small{font-size:.75rem}#lokasi{padding:1.6rem 0 3rem}}

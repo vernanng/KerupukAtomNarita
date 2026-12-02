@@ -1,5 +1,5 @@
 [Unit]
-Description=Field Notes internal development server
+Description=Kerupuk Atom Narita internal development server
 ConditionPathIsExecutable=/opt/go-web-app/releases/current/server
 
 [Service]

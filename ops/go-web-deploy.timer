@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Field Notes main every two minutes
+Description=Check Kerupuk Atom Narita main every two minutes
 
 [Timer]
 OnBootSec=1min

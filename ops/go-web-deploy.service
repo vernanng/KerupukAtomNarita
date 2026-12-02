@@ -1,5 +1,5 @@
 [Unit]
-Description=Deploy the tested Field Notes main commit
+Description=Deploy the tested Kerupuk Atom Narita main commit
 After=network-online.target
 Wants=network-online.target
 

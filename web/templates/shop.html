@@ -1,0 +1,17 @@
+{{define "page"}}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
+<link rel="stylesheet" href="/static/site.css"><script defer src="/static/htmx.min.js"></script></head>
+<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="#lokasi">Lokasi</a></header>
+<main><section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
+<h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
+<p class="intro">Temukan kami di Jalan Jenderal Sudirman, Moro.</p>
+<a class="button" href="{{.MapsURL}}">Buka Google Maps</a></div>
+<div class="print" aria-hidden="true"><div class="seal"><i>Kerupuk Atom</i><b>Narita</b><small>Moro · Karimun</small></div></div></section>
+{{template "location" .}}</main></body></html>{{end}}
+
+{{define "location"}}<section id="lokasi" aria-labelledby="location-heading"><div><p class="region">Lokasi toko</p><h2 id="location-heading">Kunjungi Narita</h2></div>
+<div><address>{{.Street}}<br>{{.Area}}</address>
+{{if .Details}}<p class="detail">Kode lokasi Google Maps<br><strong>{{.PlusCode}} Moro</strong></p>
+<a href="/#lokasi" hx-get="/" hx-target="#lokasi" hx-swap="outerHTML" aria-expanded="true">Tutup detail lokasi</a>
+{{else}}<a href="/?lokasi=lengkap#lokasi" hx-get="/?lokasi=lengkap" hx-target="#lokasi" hx-swap="outerHTML" aria-expanded="false">Lihat kode lokasi</a>{{end}}</div></section>{{end}}
