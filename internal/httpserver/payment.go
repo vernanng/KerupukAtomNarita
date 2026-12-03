@@ -103,7 +103,13 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, existing.String, 303)
 		return
 	}
-	session, err := p.client.CreateSession(r.Context(), ref, total, time.Unix(expires, 0), fmt.Sprintf("%s/orders/%d", p.origin, id))
+	// Xendit requires at least ten minutes at creation. A late-opening shopper
+	// still gets a checkout, while inventory always uses the original deadline.
+	sessionExpiry := time.Unix(expires, 0)
+	if minimum := time.Now().Add(11 * time.Minute); sessionExpiry.Before(minimum) {
+		sessionExpiry = minimum
+	}
+	session, err := p.client.CreateSession(r.Context(), ref, total, sessionExpiry, fmt.Sprintf("%s/orders/%d", p.origin, id))
 	if err != nil || session.BusinessID != p.business {
 		http.Error(w, "Tautan pembayaran belum tersedia. Coba lagi.", 502)
 		return
