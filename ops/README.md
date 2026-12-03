@@ -49,3 +49,7 @@ Provision an approved WhatsApp Business **authentication** template with a copy-
 Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Masuk**, request a code and verify it in the same browser.
 
 A verified account starts as a customer. A trusted database administrator can grant an existing account a role using its international number without the plus sign (for example, `UPDATE accounts SET role='staff' WHERE phone='6281234567890';`). Valid roles are `customer`, `staff`, and `owner`. Check the target phone and the affected row count. Role changes apply to that account's existing sessions.
+
+### Bon installment reconciliation
+
+Use the same Xendit merchant, credentials, public origin and verified payment-session callback as prepaid checkout. On a customer's bon, **Periksa pembayaran Xendit** queries the saved session directly. An expired or canceled session releases its claim on the outstanding amount. When a callback is delayed, a completed matching session can post the receipt through this check. If the provider is unreachable, leave the link active and retry the check before collecting the same amount through another channel.

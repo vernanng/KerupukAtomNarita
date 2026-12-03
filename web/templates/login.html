@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Akun · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
 <body><header><a class="wordmark" href="/">Narita<span>.</span></a></header><main><section class="order">
-{{if .SignedIn}}<h1>Akun Narita</h1>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a></p>{{end}}<a href="{{.Next}}">Lanjutkan</a>
+{{if .SignedIn}}<h1>Akun Narita</h1><p><a href="/bon">Bon saya</a></p>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a></p>{{end}}<a href="{{.Next}}">Lanjutkan</a>
 <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
 {{else}}{{if .Verify}}<h1>Periksa WhatsApp Anda</h1>{{else}}<h1>Masuk dengan WhatsApp</h1>{{end}}
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}

@@ -162,3 +162,16 @@ func TestStockRollbackAndConcurrentCredit(t *testing.T) {
 		t.Fatal(states)
 	}
 }
+
+func TestOneTimeAccountAllowance(t *testing.T) {
+	s := testStore(t)
+	_, err := s.Create(ctx, 3, 3, "online", "without", []Line{{"bulat", 5, 80000}})
+	rejects(t, err, ErrPermission)
+	must(t, s.AllowOnce(ctx, 1, 3, 5))
+	first := order(t, s, 3, 3, "online", "granted", 5)
+	check(t, s, first, -5, 0, 95, "reserved")
+	must(t, s.Cancel(ctx, 2, first))
+	check(t, s, first, 0, 0, 100, "cancelled")
+	_, err = s.Create(ctx, 3, 3, "online", "again", []Line{{"bulat", 5, 80000}})
+	rejects(t, err, ErrPermission)
+}

@@ -30,6 +30,13 @@ func paymentRoutes(mux *http.ServeMux, store *sqlite.Store) {
 	p := payments{store: store, client: xendit.Client{Key: os.Getenv("XENDIT_SECRET_KEY")}, token: os.Getenv("XENDIT_WEBHOOK_TOKEN"), business: os.Getenv("XENDIT_BUSINESS_ID"), origin: strings.TrimRight(os.Getenv("NARITA_PUBLIC_URL"), "/")}
 	mux.HandleFunc("POST /orders/{id}/pay", p.pay)
 	mux.HandleFunc("POST /webhooks/xendit", p.webhook)
+	mux.HandleFunc("POST /bon/{id}/bayar", p.payBon)
+	mux.HandleFunc("POST /bon/{id}/periksa", p.checkBon)
+}
+
+func (p *payments) configured() bool {
+	origin, err := url.Parse(p.origin)
+	return err == nil && origin.Scheme == "https" && origin.Host != "" && origin.User == nil && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == "" && p.client.Key != "" && p.token != "" && p.business != ""
 }
 
 func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +45,7 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Masuk untuk membayar.", http.StatusUnauthorized)
 		return
 	}
-	origin, err := url.Parse(p.origin)
-	if err != nil || origin.Scheme != "https" || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" || p.client.Key == "" || p.token == "" || p.business == "" {
+	if !p.configured() {
 		http.Error(w, "Pembayaran belum tersedia.", 503)
 		return
 	}
@@ -158,6 +164,9 @@ func (p *payments) webhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *payments) confirm(ctx context.Context, data xendit.Session) error {
+	if strings.HasPrefix(data.Reference, "bon-") {
+		return p.confirmBon(ctx, data)
+	}
 	tx, err := p.store.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -403,6 +403,10 @@ func manualReceipt(ctx context.Context, c *sql.Conn, actor, id, amount int64, ch
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	// No URL has been exposed for an abandoned creation claim.
+	if _, err = c.ExecContext(ctx, "UPDATE bon_payment_attempts SET state='failed' WHERE pickup_id=? AND state='creating' AND created_at<=?", id, time.Now().Add(-time.Minute).Unix()); err != nil {
+		return err
+	}
 	var available int64
 	err = c.QueryRowContext(ctx, `SELECT due-COALESCE((SELECT amount FROM bon_payment_attempts WHERE pickup_id=b.id AND state IN ('creating','open')),0)
 		FROM bon_balances b WHERE id=?`, id).Scan(&available)
@@ -419,6 +423,9 @@ func (s Store) RecordPayment(ctx context.Context, actor, id, amount int64, chann
 	return s.write(ctx, func(c *sql.Conn) error {
 		if err := requireStaff(ctx, c, actor, false); err != nil {
 			return err
+		}
+		if key == "" {
+			return ErrInvalid
 		}
 		return manualReceipt(ctx, c, actor, id, amount, channel, "manual:"+key)
 	})
