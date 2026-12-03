@@ -1,14 +1,42 @@
 {{define "page"}}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
+<title>{{if .OrderPage}}Pesan · {{end}}{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
 <link rel="stylesheet" href="/static/site.css"><script defer src="/static/htmx.min.js"></script></head>
-<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="#lokasi">Lokasi</a></header>
-<main><section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
+<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="/#lokasi">Lokasi</a></header>
+<main>{{if .OrderPage}}
+<section class="order">
+{{if eq .Step "/pesan"}}
+<h1>Pesan {{.Name}}</h1>
+<p>Pilih berat tiap varian dalam kilogram. Semua varian {{rupiah .Price}}/kg.</p>
+{{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
+<form action="/pesan/keranjang" method="get">
+{{range .Cart.Lines}}<div class="cart-row">
+<label for="{{.Key}}">{{.Name}} (kg)</label>
+<input id="{{.Key}}" name="{{.Key}}" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="{{.Kg}}">
+</div>{{end}}
+<button class="button" type="submit">Tinjau keranjang</button>
+</form>
+{{else}}
+<h1>{{if eq .Step "/checkout"}}Checkout{{else}}Keranjang Anda{{end}}</h1>
+{{range .Cart.Lines}}{{if .Kg}}<div class="cart-row">
+<span><strong>{{.Name}}</strong><br>{{.Kg}} kg × {{rupiah $.Price}}</span><span>{{rupiah .Amount}}</span>
+</div>{{end}}{{end}}
+<p class="cart-row"><strong>Subtotal produk</strong><strong>{{rupiah .Cart.Total}}</strong></p>
+<a href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah</a>
+{{if eq .Step "/pesan/keranjang"}}
+<a class="button" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
+{{else}}
+<p>Pesanan belum dibuat. Pembayaran sesuai isi keranjang belum tersedia.</p>
+{{if .CheckoutReady}}<p>Demo Xendit menggunakan nominal uji tetap.</p>
+<a href="/pesan/checkout" hx-get="/pesan/checkout">Buka demo Xendit</a>{{end}}
+{{end}}{{end}}</section>
+{{else}}<section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
 <h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
 <p class="intro">Temukan kami di Jalan Jenderal Sudirman, Moro.</p>
+<a class="button" href="/pesan" hx-boost="true">Pesan (uji coba)</a>
 <a class="button" href="{{.MapsURL}}">Buka Google Maps</a></div>
 <div class="print" aria-hidden="true"><div class="seal"><i>Kerupuk Atom</i><b>Narita</b><small>Moro · Karimun</small></div></div></section>
-{{template "location" .}}</main></body></html>{{end}}
+{{template "location" .}}{{end}}</main></body></html>{{end}}
 
 {{define "location"}}<section id="lokasi" aria-labelledby="location-heading"><div><p class="region">Lokasi toko</p><h2 id="location-heading">Kunjungi Narita</h2></div>
 <div><address>{{.Street}}<br>{{.Area}}</address>
