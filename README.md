@@ -108,3 +108,7 @@ Open a feature branch and pull request against `main`. The `go-ci` GitHub Action
 ### Paying for a reserved order
 
 Sign in, confirm the cart and open the order. Select **Bayar melalui Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
+
+### Paid order with unavailable stock
+
+When an expired reservation can no longer be filled, open **Lihat pilihan penyelesaian** on the paid order. Staff can offer a date from the order's entry in the staff queue. The customer can accept that date or request the entire payment back, including delivery. Accepted orders become available for packing when staff allocate replacement stock. A refund appears as completed after Xendit confirms the full amount.
