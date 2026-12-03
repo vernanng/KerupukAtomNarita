@@ -109,6 +109,12 @@ Open a feature branch and pull request against `main`. The `go-ci` GitHub Action
 
 Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. The order keeps its original stock deadline even if Xendit still shows the payment page. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
 
+## Staff preparation list
+
+Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the customer’s WhatsApp number, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
+
+For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
+
 ## Keyboard navigation
 
 Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama**. Press Enter to focus the main content, then Tab to reach its first control. This works with JavaScript disabled.
