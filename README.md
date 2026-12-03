@@ -98,12 +98,16 @@ export XENDIT_TEST_PAYMENT_LINK
 go run ./cmd/server
 ```
 
-Paste the link at the `read` prompt. After reviewing a cart, continue to checkout and select **Buka demo Xendit**. This optional link appears only when configured. Each visit opens the same hosted order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
+Paste the link at the `read` prompt. Visit `/pesan/checkout` directly to open the isolated fixed-price demo. Each visit opens the same hosted test order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
 
 ## CI
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
+
+### Paying for a reserved order
+
+Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. The order keeps its original stock deadline even if Xendit still shows the payment page. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
 
 ## Staff preparation list
 
