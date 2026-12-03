@@ -21,9 +21,10 @@ type checkout struct {
 	views *template.Template
 }
 type page struct {
-	Product, Token, Status, PaymentURL string
-	Price                              int64
-	Enabled, Refresh                   bool
+	Offer
+	Token, Status, PaymentURL string
+
+	Enabled, Refresh bool
 }
 
 func Register(mux *http.ServeMux, db *sql.DB, views *template.Template, c Config) {
@@ -42,7 +43,7 @@ func (h checkout) render(w http.ResponseWriter, p page) {
 }
 
 func (h checkout) form(w http.ResponseWriter, r *http.Request) {
-	p := page{Product: h.product, Price: h.price, Enabled: h.enabled()}
+	p := page{Offer: h.Offer(), Enabled: h.enabled()}
 	if p.Enabled {
 		var b [20]byte
 		if _, err := rand.Read(b[:]); err != nil {

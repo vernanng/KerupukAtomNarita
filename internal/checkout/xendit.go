@@ -24,6 +24,10 @@ type Config struct {
 
 func FromEnv() (Config, error) {
 	c := Config{product: strings.TrimSpace(os.Getenv("NARITA_PRODUCT_NAME")), key: os.Getenv("XENDIT_TEST_SECRET_KEY"), origin: strings.TrimRight(os.Getenv("NARITA_CHECKOUT_ORIGIN"), "/"), client: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if c.product == "" {
+		c.product = "Kerupuk Atom Narita 1 kg"
+	}
+	c.price = 80000
 	if c.key != "" && !strings.HasPrefix(c.key, "xnd_development_") {
 		return Config{}, errors.New("XENDIT_TEST_SECRET_KEY must be a development secret")
 	}
@@ -100,4 +104,20 @@ func (c Config) create(ctx context.Context, ref string) (session, error) {
 		"success_return_url": returnURL, "cancel_return_url": returnURL,
 	}
 	return c.call(ctx, http.MethodPost, "", req)
+}
+
+// Offer contains the public product details, independent of payment availability.
+type Offer struct {
+	Product string
+	Price   int64
+}
+
+func (c Config) Offer() Offer { return Offer{c.product, c.price} }
+
+func (o Offer) PriceLabel() string {
+	digits := strconv.FormatInt(o.Price, 10)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "." + digits[i:]
+	}
+	return "Rp" + digits
 }

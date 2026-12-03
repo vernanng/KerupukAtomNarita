@@ -21,8 +21,9 @@ func New(store *sqlite.Store, payments checkout.Config) http.Handler {
 		}
 		view := struct {
 			sqlite.Shop
+			checkout.Offer
 			Details bool
-		}{shop, r.URL.Query().Get("lokasi") == "lengkap"}
+		}{shop, payments.Offer(), r.URL.Query().Get("lokasi") == "lengkap"}
 		name := "page"
 		if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
 			name = "location"
