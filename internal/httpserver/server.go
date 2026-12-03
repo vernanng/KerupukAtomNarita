@@ -92,6 +92,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	})
 	registerDelivery(mux, store, views)
 	registerReservations(mux, store, views)
+	registerLoyalty(mux, store, views)
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
 	renderPage := func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
@@ -149,5 +150,6 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	mux.HandleFunc("GET /pesan", renderPage)
 	mux.HandleFunc("GET /pesan/keranjang", renderPage)
 	mux.HandleFunc("GET /checkout", renderPage)
+	registerStaffOrders(mux, store, views)
 	return protectBrowserWrites(mux), nil
 }

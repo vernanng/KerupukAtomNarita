@@ -109,6 +109,14 @@ Open a feature branch and pull request against `main`. The `go-ci` GitHub Action
 
 Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. The order keeps its original stock deadline even if Xendit still shows the payment page. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
 
+## Staff preparation list
+
+Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the customer’s WhatsApp number, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
+
+For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
+
+In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message to the customer. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification. Customers can also open the order from **Pesanan saya** to see its status.
+
 ## Keyboard navigation
 
 Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama**. Press Enter to focus the main content, then Tab to reach its first control. This works with JavaScript disabled.
@@ -124,6 +132,10 @@ Open a cart, continue to checkout, sign in, and choose how to receive it. Store 
 ## Reserve a cart
 
 After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.
+
+### Free delivery for regular customers in Moro
+
+A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
 
 ### Online stock
 

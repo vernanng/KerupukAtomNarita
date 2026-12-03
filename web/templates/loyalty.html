@@ -1,0 +1,5 @@
+{{define "staff-delivery"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antar gratis Moro · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body><main class="order">
+<a href="/masuk">Akun</a><h1>Antar gratis di Moro</h1>{{if .Saved}}<p role="status">Perubahan disimpan.</p>{{end}}
+<form method="post"><h2>Setujui pelanggan</h2><label>Nomor WhatsApp pelanggan <input name="phone" type="tel" required></label><button name="action" value="approve">Aktifkan antar gratis</button></form>
+{{if .Owner}}<form method="post"><h2>Izin persetujuan staf</h2><label>Nomor WhatsApp staf <input name="phone" type="tel" required></label><button name="action" value="grant">Beri izin staf</button> <button name="action" value="revoke">Cabut izin staf</button></form>{{end}}
+</main></body></html>{{end}}
