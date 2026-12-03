@@ -36,6 +36,20 @@ Check the deployment log and reload the bookmarked page on your phone.
 
 Set `XENDIT_SECRET_KEY`, `XENDIT_WEBHOOK_TOKEN`, `XENDIT_BUSINESS_ID` and the canonical HTTPS origin `NARITA_PUBLIC_URL` in the service environment and restart. Use credentials from the same Xendit environment. Configure the Payment Session webhook URL as `<NARITA_PUBLIC_URL>/webhooks/xendit`. Begin in test mode. Reserve a cart, pay using the hosted simulator, then open the order and verify its total and Lunas status. Resending the same completed event should leave stock and status unchanged. On a temporary callback failure, use Xendit's webhook delivery dashboard to retry.
 
+## WhatsApp authentication
+
+Provision an approved WhatsApp Business **authentication** template with a copy-code button. Configure the web service with its sender and template using a systemd drop-in with an `EnvironmentFile=` pointing to a protected file outside the checkout. Set these names there:
+
+- `WHATSAPP_PHONE_NUMBER_ID` — the Meta sender phone number ID.
+- `WHATSAPP_ACCESS_TOKEN` — a system user token authorized to send messages for the sender.
+- `WHATSAPP_AUTH_TEMPLATE` — your approved authentication template name.
+- `WHATSAPP_AUTH_LANGUAGE` — the approved template language (defaults to `id`).
+- `WHATSAPP_GRAPH_VERSION` — optional Graph API version (defaults to `v27.0`).
+
+Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Masuk**, request a code and verify it in the same browser.
+
+A verified account starts as a customer. A trusted database administrator can grant an existing account a role using its international number without the plus sign (for example, `UPDATE accounts SET role='staff' WHERE phone='6281234567890';`). Valid roles are `customer`, `staff`, and `owner`. Check the target phone and the affected row count. Role changes apply to that account's existing sessions.
+
 ### Late payment recovery
 
 Configure the Xendit Refund webhook at `<NARITA_PUBLIC_URL>/webhooks/xendit/refund` with the same merchant webhook token. The server uses the V3 Refund API and the original payment ID. Enable refund permissions for the key and verify refund support for the payment channels enabled in checkout. For interrupted requests, open the order as staff and select **Periksa pengembalian dana di Xendit**. This looks up the original payment and verifies the amount and merchant reference. A failed or unsupported refund requires staff follow-up in the Xendit dashboard. Keep the order visible until the refund is confirmed.

@@ -222,6 +222,6 @@ func reservePaidLines(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
 	if available != count {
 		return false, nil
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE online_stock SET kg=kg-l.kg FROM order_lines l WHERE l.order_id=? AND online_stock.variant=l.variant`, id)
+	_, err = tx.ExecContext(ctx, `UPDATE online_stock SET kg=online_stock.kg-l.kg FROM order_lines l WHERE l.order_id=? AND online_stock.variant=l.variant`, id)
 	return err == nil, err
 }
