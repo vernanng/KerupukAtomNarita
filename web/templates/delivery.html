@@ -9,7 +9,7 @@
 {{if or .Delivery.Moro .Delivery.Batam}}<p><label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label><br>
 <textarea id="delivery-address" name="address" autocomplete="shipping street-address" maxlength="500"></textarea></p>{{end}}
 <button class="button" type="submit">Tinjau total pesanan</button></form>
-{{else}}<a class="button" href="/masuk?next={{urlquery (printf "/checkout?%s" .Cart.Query)}}">Masuk untuk memilih pengiriman</a>
+{{else}}<a class="button" href="{{printf "/masuk?next=%s" (urlquery (printf "/checkout?%s" .Cart.Query))}}">Masuk untuk memesan</a>
 {{end}}{{end}}
 
 {{define "quoted-page"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rincian pesanan · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body>
