@@ -98,7 +98,7 @@ export XENDIT_TEST_PAYMENT_LINK
 go run ./cmd/server
 ```
 
-Paste the link at the `read` prompt. After reviewing a cart, continue to checkout and select **Buka demo Xendit**. This optional link appears only when configured. Each visit opens the same hosted order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
+Paste the link at the `read` prompt. Visit `/pesan/checkout` directly to open the isolated fixed-price demo. Each visit opens the same hosted test order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
 
 ## CI
 
