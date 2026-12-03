@@ -17,7 +17,7 @@ type Refund struct {
 
 func (c Client) FullRefund(ctx context.Context, reference, paymentID string, amount int64) (Refund, error) {
 	var refund Refund
-	err := c.do(ctx, "POST", "/v3/refunds", "2024-11-11", map[string]any{"reference_id": reference, "payment_id": paymentID, "amount": amount, "currency": "IDR", "reason": "REQUESTED_BY_CUSTOMER"}, &refund)
+	err := c.do(ctx, "POST", "/v3/refunds", "2024-11-11", map[string]any{"reference_id": reference, "payment_id": paymentID, "amount": amount, "reason": "REQUESTED_BY_CUSTOMER"}, &refund)
 	return refund, err
 }
 
