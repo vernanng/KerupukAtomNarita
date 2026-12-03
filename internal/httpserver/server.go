@@ -132,11 +132,10 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			Step     string
 			Price    int64
 			sqlite.Shop
-			Details       bool
-			OrderPage     bool
-			CheckoutReady bool
-			SignedIn      bool
-		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/", CheckoutReady: testLink != ""}
+			Details   bool
+			OrderPage bool
+			SignedIn  bool
+		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/"}
 		view.SignedIn = signedIn
 		w.Header().Set("Cache-Control", "private, no-store")
 		name := "page"
