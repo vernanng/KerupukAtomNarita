@@ -7,4 +7,9 @@
 <p>{{if eq .Method "pickup"}}Ambil di toko{{else if eq .Method "moro"}}Antar di Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 <p>WhatsApp pelanggan: {{.Phone}}</p><ul>{{range .Lines}}<li>{{.Variant}} · {{.Kg}} kg</li>{{end}}</ul>
 {{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
+{{if eq .Status "paid"}}
+{{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
+<form action="/staff/orders/{{.ID}}/fulfill" method="post">
+{{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
+</form>{{end}}{{if eq .CustomerAlert "unknown"}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
 </section>{{else}}<p>Belum ada pesanan yang dibayar.</p>{{end}}</main></body></html>{{end}}
