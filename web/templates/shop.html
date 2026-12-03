@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .OrderPage}}Pesan · {{end}}{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
 <link rel="stylesheet" href="/static/site.css"><script defer src="/static/htmx.min.js"></script></head>
-<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="/#lokasi">Lokasi</a></header>
+<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><nav><a href="/#lokasi">Lokasi</a> · {{if .SignedIn}}<a href="/orders">Pesanan saya</a> · {{end}}<a href="/masuk">{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></nav></header>
 <main>{{if .OrderPage}}
 <section class="order">
 {{if eq .Step "/pesan"}}
@@ -26,7 +26,7 @@
 {{if eq .Step "/pesan/keranjang"}}
 <a class="button" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
 {{else}}
-<p>Pesanan belum dibuat. Pembayaran sesuai isi keranjang belum tersedia.</p>
+{{template "delivery-options" .}}
 {{if .CheckoutReady}}<p>Demo Xendit menggunakan nominal uji tetap.</p>
 <a href="/pesan/checkout" hx-get="/pesan/checkout">Buka demo Xendit</a>{{end}}
 {{end}}{{end}}</section>

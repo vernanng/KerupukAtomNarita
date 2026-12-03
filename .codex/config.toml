@@ -1,0 +1,18 @@
+model_reasoning_effort = "medium"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+sandbox_mode = "workspace-write"
+suppress_unstable_features_warning = false
+
+[sandbox_workspace_write]
+network_access = false
+
+[features]
+code_mode = true
+chronicle = false
+
+[agents]
+max_threads = 4
+max_depth = 1
+default_subagent_reasoning_effort = "medium"
+enabled = true
