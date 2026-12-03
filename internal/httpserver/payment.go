@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,8 +27,9 @@ type payments struct {
 	token, business, origin string
 }
 
-func paymentRoutes(mux *http.ServeMux, store *sqlite.Store) {
+func paymentRoutes(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
 	p := payments{store: store, client: xendit.Client{Key: os.Getenv("XENDIT_SECRET_KEY")}, token: os.Getenv("XENDIT_WEBHOOK_TOKEN"), business: os.Getenv("XENDIT_BUSINESS_ID"), origin: strings.TrimRight(os.Getenv("NARITA_PUBLIC_URL"), "/")}
+	p.resolutionRoutes(mux, views)
 	mux.HandleFunc("POST /orders/{id}/pay", p.pay)
 	mux.HandleFunc("POST /webhooks/xendit", p.webhook)
 }

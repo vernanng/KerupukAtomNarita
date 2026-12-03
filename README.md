@@ -140,3 +140,7 @@ A confirmed payment credits the customer's purchased kilograms once. At 10 cumul
 ### Online stock
 
 After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms set aside for new online sales. Each variant starts at zero. If another update changed that quantity, the page displays the latest value and asks you to review it before saving.
+
+### Paid order with unavailable stock
+
+When an expired reservation can no longer be filled, open **Lihat pilihan penyelesaian** on the paid order. Staff can offer a date from the order's entry in the staff queue. The customer can accept that date or request the entire payment back, including delivery. Accepted orders become available for packing when staff allocate replacement stock. A refund appears as completed after Xendit confirms the full amount.
