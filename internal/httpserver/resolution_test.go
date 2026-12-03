@@ -147,3 +147,27 @@ func TestFullRefund(t *testing.T) {
 		t.Fatalf("refund status=%s provider requests=%d err=%v", status, postCount, err)
 	}
 }
+
+func TestRefundDashboardRecovery(t *testing.T) {
+	p, v := lateFixture(t)
+	if _, err := p.store.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state,refund_id) VALUES(1,'refund','FAILED','rfd-first')"); err != nil {
+		t.Fatal(err)
+	}
+	receipt := xendit.Refund{ID: "rfd-operator", Reference: "dashboard-receipt", BusinessID: p.business, PaymentID: v.PaymentID, Amount: v.Total, Currency: "IDR", Status: "SUCCEEDED"}
+	v.Staff = true
+	v.Choice = "refund"
+	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" || r.URL.Query().Get("payment_id") != v.PaymentID {
+			t.Fatal("unexpected request", r.Method, r.URL)
+		}
+		b, _ := json.Marshal([]xendit.Refund{receipt})
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
+	})}
+	if err := p.applyResolution(resolutionForm("reconcile", ""), v); err != nil {
+		t.Fatal(err)
+	}
+	var ref, status string
+	if err := p.store.QueryRow("SELECT provider_reference,(SELECT status FROM orders WHERE id=1) FROM payment_resolutions WHERE order_id=1").Scan(&ref, &status); err != nil || ref != receipt.Reference || status != "refunded" {
+		t.Fatalf("reconciled receipt %s %s %v", ref, status, err)
+	}
+}

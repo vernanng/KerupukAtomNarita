@@ -3,5 +3,7 @@ CREATE TABLE payment_resolutions (
  offered_date TEXT NOT NULL DEFAULT '',
  choice TEXT NOT NULL DEFAULT '' CHECK (choice IN ('','wait','refund')),
  refund_state TEXT NOT NULL DEFAULT '',
+ submitted_at INTEGER,
+ provider_reference TEXT,
  refund_id TEXT UNIQUE
 );
