@@ -99,8 +99,8 @@ func validTestLink(link string) bool {
 func (c Config) create(ctx context.Context, ref string) (session, error) {
 	returnURL := c.origin + "/checkout/" + ref
 	req := map[string]any{
-		"reference_id": ref, "mode": "PAYMENT_LINK", "session_type": "PAY", "capture_method": "AUTOMATIC", "country": "ID", "currency": "IDR", "amount": c.price, "description": c.product, "locale": "id",
-		"customer":           map[string]any{"type": "INDIVIDUAL", "reference_id": ref, "individual_detail": map[string]string{"given_names": "Pembeli Uji"}},
+		"reference_id": ref, "mode": "PAYMENT_LINK", "session_type": "PAY", "capture_method": "AUTOMATIC", "country": "ID", "currency": "IDR", "amount": c.price, "description": c.product, "locale": "en",
+		"customer":           map[string]any{"type": "INDIVIDUAL", "reference_id": ref, "individual_detail": map[string]string{"given_names": "Test Buyer"}},
 		"success_return_url": returnURL, "cancel_return_url": returnURL,
 	}
 	return c.call(ctx, http.MethodPost, "", req)

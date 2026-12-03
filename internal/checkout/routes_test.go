@@ -26,7 +26,7 @@ func TestHostedCheckout(t *testing.T) {
 	}
 	defer db.Close()
 	views := template.Must(template.ParseFS(web.Files, "templates/*.html"))
-	c := Config{key: "xnd_development_fixture", origin: "https://narita.example:8443", product: "Produk uji", price: 2500}
+	c := Config{key: "xnd_development_fixture", origin: "https://narita.example:8443", product: "Test product", price: 2500}
 	var ref string
 	creates, reads := 0, 0
 	const sid = "ps-661f87c614802d6c402cd82d"
@@ -92,11 +92,11 @@ func TestHostedCheckout(t *testing.T) {
 	receipt := func() string {
 		return run(httptest.NewRequest("GET", "/checkout/"+ref+"?status=COMPLETED", nil)).Body.String()
 	}
-	if strings.Contains(receipt(), "Pembayaran uji berhasil.") {
+	if strings.Contains(receipt(), "Test payment successful.") {
 		t.Fatal("accepted mismatched amount")
 	}
 	wrongAmount = false
-	if !strings.Contains(receipt(), "Pembayaran uji berhasil.") || !strings.Contains(receipt(), "Pembayaran uji berhasil.") || reads != 2 {
+	if !strings.Contains(receipt(), "Test payment successful.") || !strings.Contains(receipt(), "Test payment successful.") || reads != 2 {
 		t.Fatal("failed to persist verified status")
 	}
 }
@@ -107,7 +107,7 @@ func TestDisabledCheckout(t *testing.T) {
 	Register(mux, nil, views, Config{})
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/checkout", nil))
-	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "sedang disiapkan") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "Xendit test payments are not available yet.") {
 		t.Fatal(w)
 	}
 	w = httptest.NewRecorder()

@@ -16,7 +16,7 @@ func New(store *sqlite.Store, payments checkout.Config) http.Handler {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
 		if err != nil {
-			http.Error(w, "Lokasi belum dapat dimuat.", http.StatusInternalServerError)
+			http.Error(w, "Could not load the store location.", http.StatusInternalServerError)
 			return
 		}
 		view := struct {

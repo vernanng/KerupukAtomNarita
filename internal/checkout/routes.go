@@ -47,7 +47,7 @@ func (h checkout) form(w http.ResponseWriter, r *http.Request) {
 	if p.Enabled {
 		var b [20]byte
 		if _, err := rand.Read(b[:]); err != nil {
-			http.Error(w, "Gagal memuat pembayaran.", 500)
+			http.Error(w, "Could not load checkout.", 500)
 			return
 		}
 		p.Token = hex.EncodeToString(b[:])
@@ -60,30 +60,30 @@ var referencePattern = regexp.MustCompile("^[a-f0-9]{40}$")
 
 func (h checkout) start(w http.ResponseWriter, r *http.Request) {
 	if !h.enabled() {
-		http.Error(w, "Pembayaran uji belum tersedia.", 503)
+		http.Error(w, "Test payments are not available yet.", 503)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
 	cookie, err := r.Cookie("narita_checkout")
 	if err != nil || r.ParseForm() != nil {
-		http.Error(w, "Muat ulang halaman pembayaran.", 403)
+		http.Error(w, "Reload checkout and try again.", 403)
 		return
 	}
 	ref := r.PostForm.Get("token")
 	if !referencePattern.MatchString(ref) || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(ref)) != 1 {
-		http.Error(w, "Muat ulang halaman pembayaran.", 403)
+		http.Error(w, "Reload checkout and try again.", 403)
 		return
 	}
 	// Claim the form once, before contacting Xendit. A lost response must not
 	// turn a repeated browser submission into a second payment request.
 	res, err := h.db.ExecContext(r.Context(), "INSERT INTO checkout_orders(reference, product, amount) VALUES(?,?,?) ON CONFLICT(reference) DO NOTHING", ref, h.product, h.price)
 	if err != nil {
-		http.Error(w, "Gagal menyimpan pesanan.", 500)
+		http.Error(w, "Could not save your order.", 500)
 		return
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		http.Error(w, "Gagal memeriksa pesanan.", 500)
+		http.Error(w, "Could not check your order.", 500)
 		return
 	}
 	if n == 0 {
@@ -95,13 +95,13 @@ func (h checkout) start(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	s, err := h.create(ctx, ref)
 	if err != nil || !s.matches(ref, h.price) || s.Status != "ACTIVE" || !validTestLink(s.Link) {
-		log.Printf("checkout %s: gagal membuat sesi Xendit: %v", ref, err)
+		log.Printf("checkout %s: could not create Xendit session: %v", ref, err)
 		_, _ = h.db.Exec("UPDATE checkout_orders SET status='UNCONFIRMED' WHERE reference=?", ref)
 		http.Redirect(w, r, "/checkout/"+ref, 303)
 		return
 	}
 	if _, err = h.db.Exec("UPDATE checkout_orders SET session_id=?,status='ACTIVE' WHERE reference=?", s.ID, ref); err != nil {
-		http.Error(w, "Gagal menyimpan sesi pembayaran.", 500)
+		http.Error(w, "Could not save the payment session.", 500)
 		return
 	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -109,12 +109,12 @@ func (h checkout) start(w http.ResponseWriter, r *http.Request) {
 }
 
 var messages = map[string]string{
-	"CREATING":    "Sesi pembayaran sedang disiapkan.",
-	"UNCONFIRMED": "Sesi uji belum terkonfirmasi. Periksa transaksi di dasbor Xendit sebelum mencoba lagi.",
-	"ACTIVE":      "Menunggu pembayaran.",
-	"COMPLETED":   "Pembayaran uji berhasil.",
-	"EXPIRED":     "Waktu pembayaran telah habis.",
-	"CANCELED":    "Pembayaran dibatalkan.",
+	"CREATING":    "Preparing your payment session.",
+	"UNCONFIRMED": "This test session is unconfirmed. Check the transaction in the Xendit dashboard before trying again.",
+	"ACTIVE":      "Awaiting payment.",
+	"COMPLETED":   "Test payment successful.",
+	"EXPIRED":     "This payment session has expired.",
+	"CANCELED":    "Payment canceled.",
 }
 
 func (h checkout) receipt(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +131,7 @@ func (h checkout) receipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.Error(w, "Gagal membaca status.", 500)
+		http.Error(w, "Could not read the payment status.", 500)
 		return
 	}
 	p.Token = ref
@@ -141,7 +141,7 @@ func (h checkout) receipt(w http.ResponseWriter, r *http.Request) {
 		h.render(w, p)
 		return
 	}
-	p.Status = "Status pembayaran belum dapat diperiksa. Coba lagi."
+	p.Status = "We could not verify your payment status. Please try again."
 	if h.key == "" {
 		h.render(w, p)
 		return
