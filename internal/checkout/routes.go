@@ -27,6 +27,13 @@ type page struct {
 	Enabled, Refresh bool
 }
 
+// RecoverInterrupted runs once at startup while this process owns checkout creation.
+// Xendit may have accepted the request before its session ID was persisted.
+func RecoverInterrupted(db *sql.DB) error {
+	_, err := db.Exec("UPDATE checkout_orders SET status='UNCONFIRMED' WHERE status='CREATING'")
+	return err
+}
+
 func Register(mux *http.ServeMux, db *sql.DB, views *template.Template, c Config) {
 	h := checkout{c, db, views}
 	mux.HandleFunc("GET /checkout", h.form)
@@ -159,7 +166,7 @@ func (h checkout) receipt(w http.ResponseWriter, r *http.Request) {
 		}
 	case "COMPLETED", "CANCELED", "EXPIRED":
 		if _, err := h.db.ExecContext(r.Context(), "UPDATE checkout_orders SET status=? WHERE reference=? AND status='ACTIVE'", s.Status, ref); err != nil {
-			http.Error(w, "Gagal menyimpan status.", 500)
+			http.Error(w, "Could not save the payment status.", 500)
 			return
 		}
 		p.Status = messages[s.Status]

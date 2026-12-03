@@ -120,3 +120,45 @@ func TestDisabledCheckout(t *testing.T) {
 		t.Fatal("accepted production key")
 	}
 }
+
+func TestRecoverInterruptedCheckoutAfterRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "checkout.db")
+	initial, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := []string{"CREATING", "ACTIVE", "COMPLETED", "CANCELED", "EXPIRED", "UNCONFIRMED"}
+	for _, state := range states {
+		if _, err := initial.Exec("INSERT INTO checkout_orders(reference,product,amount,status) VALUES(?,'Test product',7000,?)", state, state); err != nil {
+			initial.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := initial.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	for startup := 0; startup < 2; startup++ {
+		if err := RecoverInterrupted(restarted.DB); err != nil {
+			t.Fatal(err)
+		}
+		for _, state := range states {
+			want := state
+			if state == "CREATING" {
+				want = "UNCONFIRMED"
+			}
+			var got string
+			if err := restarted.QueryRow("SELECT status FROM checkout_orders WHERE reference=?", state).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("after startup %d, previously %s: got %s, want %s", startup+1, state, got, want)
+			}
+		}
+	}
+}

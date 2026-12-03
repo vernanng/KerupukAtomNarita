@@ -23,6 +23,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := checkout.RecoverInterrupted(store.DB); err != nil {
+		log.Fatalf("recover interrupted checkout orders: %v", err)
+	}
 	server := http.Server{Addr: *addr, Handler: httpserver.New(store, payments), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("Listening on http://%s", *addr)
 	log.Fatal(server.ListenAndServe())
