@@ -31,7 +31,7 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 	if _, err = conn.Exec(string(schema)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = conn.Exec("UPDATE orders SET status='paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42"); err != nil {
+	if _, err = conn.Exec("UPDATE orders SET status='late_paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42"); err != nil {
 		t.Fatal(err)
 	}
 	store := &sqlite.Store{DB: conn}
