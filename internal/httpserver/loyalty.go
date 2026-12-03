@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"html/template"
@@ -9,25 +10,31 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+func canManageDelivery(ctx context.Context, store *sqlite.Store, actor int64, role string) (bool, error) {
+	if role == "owner" {
+		return true, nil
+	}
+	if role != "staff" {
+		return false, nil
+	}
+	var delegated bool
+	err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_delegates WHERE account_id=?)", actor).Scan(&delegated)
+	return delegated, err
+}
+
 func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
 	mux.HandleFunc("/staff/delivery", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		actor, role, ok := currentAccount(store, r)
 		owner := role == "owner"
-		if !ok || (!owner && role != "staff") {
-			http.Error(w, "Akses terbatas.", 403)
+		allowed, err := canManageDelivery(r.Context(), store, actor, role)
+		if err != nil {
+			http.Error(w, "Izin belum tersedia.", 500)
 			return
 		}
-		if !owner {
-			var delegated bool
-			if err := store.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM moro_delivery_delegates WHERE account_id=?)", actor).Scan(&delegated); err != nil {
-				http.Error(w, "Izin belum tersedia.", 500)
-				return
-			}
-			if !delegated {
-				http.Error(w, "Akses terbatas.", 403)
-				return
-			}
+		if !ok || !allowed {
+			http.Error(w, "Akses terbatas.", 403)
+			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
