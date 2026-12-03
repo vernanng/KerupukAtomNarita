@@ -88,6 +88,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 		}
 		http.Redirect(w, r, testLink, http.StatusSeeOther)
 	})
+	registerDelivery(mux, store, views)
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
 	renderPage := func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
@@ -111,17 +112,27 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 				status = http.StatusBadRequest
 			}
 		}
+		account, _, signedIn := currentAccount(store, r)
+		var delivery deliveryOptions
+		if step == "/checkout" {
+			delivery, err = optionsFor(r.Context(), store, account, basket.kilograms())
+			if err != nil {
+				http.Error(w, "Pilihan pengiriman belum tersedia.", 500)
+				return
+			}
+		}
 		view := struct {
-			Cart  cart
-			Step  string
-			Price int64
+			Delivery deliveryOptions
+			Cart     cart
+			Step     string
+			Price    int64
 			sqlite.Shop
 			Details       bool
 			OrderPage     bool
 			CheckoutReady bool
 			SignedIn      bool
-		}{Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/", CheckoutReady: testLink != ""}
-		_, _, view.SignedIn = currentAccount(store, r)
+		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/", CheckoutReady: testLink != ""}
+		view.SignedIn = signedIn
 		w.Header().Set("Cache-Control", "private, no-store")
 		name := "page"
 		if !view.OrderPage && r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
