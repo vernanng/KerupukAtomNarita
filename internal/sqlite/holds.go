@@ -20,6 +20,10 @@ func ReleaseExpiredOrders(ctx context.Context, tx *sql.Tx, now int64) error {
 }
 
 func (s *Store) ExpireOrders(ctx context.Context, now int64) error {
+	var due bool
+	if err := s.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM orders WHERE status='pending' AND expires_at<=?)", now).Scan(&due); err != nil || !due {
+		return err
+	}
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return err
