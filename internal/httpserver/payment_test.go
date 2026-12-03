@@ -49,17 +49,24 @@ func paymentFixture(t *testing.T) (*payments, string) {
 }
 func TestXenditCheckoutAndCallback(t *testing.T) {
 	p, cookie := paymentFixture(t)
+	if _, err := p.store.Exec("UPDATE orders SET expires_at=? WHERE id=1", time.Now().Add(2*time.Minute).Unix()); err != nil {
+		t.Fatal(err)
+	}
 	var calls int
 	var receipt xendit.Session
 	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		var req struct {
-			Reference string `json:"reference_id"`
-			Amount    int64  `json:"amount"`
-			Return    string `json:"success_return_url"`
+			Expiry    time.Time `json:"expires_at"`
+			Reference string    `json:"reference_id"`
+			Amount    int64     `json:"amount"`
+			Return    string    `json:"success_return_url"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
+		}
+		if req.Expiry.Before(time.Now().Add(10 * time.Minute)) {
+			t.Fatal("provider expiry too short")
 		}
 		if r.URL.String() != "https://api.xendit.co/sessions" || req.Amount != 1730000 || req.Return != "https://shop.example/orders/1" {
 			t.Fatalf("unexpected checkout request: %+v", req)
