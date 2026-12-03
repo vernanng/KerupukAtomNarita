@@ -2,8 +2,8 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .OrderPage}}Pesan · {{end}}{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
 <link rel="stylesheet" href="/static/site.css"><script defer src="/static/htmx.min.js"></script></head>
-<body><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="/#lokasi">Lokasi</a></header>
-<main>{{if .OrderPage}}
+<body><a class="skip-link" href="#konten-utama">Lewati ke konten utama</a><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><a href="/#lokasi">Lokasi</a></header>
+<main id="konten-utama" tabindex="-1">{{if .OrderPage}}
 <section class="order">
 {{if eq .Step "/pesan"}}
 <h1>Pesan {{.Name}}</h1>

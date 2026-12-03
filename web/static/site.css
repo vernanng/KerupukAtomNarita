@@ -28,3 +28,6 @@ address{font-style:normal;margin-bottom:.6rem}
 .cart-row input{width:6rem;min-height:3rem;padding:.5rem;font:inherit;color:inherit}
 .order .button{border:0;font:inherit;font-weight:650;cursor:pointer;margin:1rem 0 0}
 .order a+.button{margin-inline-start:1rem}
+
+.skip-link{position:absolute;inset-block-start:.5rem;inset-inline-start:.5rem;z-index:1;padding:.65rem 1rem;background:#fffaf0;color:#182f35}
+.skip-link:not(:focus){clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;padding:0}
