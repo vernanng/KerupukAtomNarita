@@ -1,0 +1,18 @@
+{{define "login"}}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Akun · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
+<body><a class="skip-link" href="#konten-utama">Lewati ke konten utama</a><header><a class="wordmark" href="/">Narita<span>.</span></a></header><main id="konten-utama" tabindex="-1"><section class="order">
+{{if .SignedIn}}<h1>Akun Narita</h1><a href="{{.Next}}">Lanjutkan</a>
+<form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+{{else}}{{if .Verify}}<h1>Periksa WhatsApp Anda</h1>{{else}}<h1>Masuk dengan WhatsApp</h1>{{end}}
+{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+{{if .Verify}}<form method="post" action="/masuk/verifikasi">
+<label for="code">Kode 6 digit</label>
+<input type="text" id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
+<input type="hidden" name="next" value="{{.Next}}"><button class="button" type="submit">Verifikasi</button></form>
+<a href="{{printf "/masuk?next=%s" (urlquery .Next)}}">Minta kode baru</a>
+{{else}}<form method="post" action="/masuk">
+<label for="phone">Nomor WhatsApp</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel" maxlength="30" required>
+<input type="hidden" name="next" value="{{.Next}}"><button class="button" type="submit">Kirim kode</button></form>
+{{end}}{{end}}</section></main></body></html>{{end}}
