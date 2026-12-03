@@ -215,3 +215,15 @@ func TestMixedPaidWeightsUnlockOnlyOnSettlement(t *testing.T) {
 		unlock(1)
 	}
 }
+
+func TestUnclaimedOvernightAndNoDuplicateRelease(t *testing.T) {
+	s := testStore(t)
+	must(t, s.SetLimit(ctx, 1, 3, 40))
+	id := order(t, s, 3, 3, "online", "overnight", 30)
+	_, err := s.DB.Exec("UPDATE bon_pickups SET created_at=unixepoch()-86400 WHERE id=?", id)
+	must(t, err)
+	check(t, s, id, 10, 0, 70, "reserved")
+	must(t, s.Cancel(ctx, 2, id))
+	must(t, s.Cancel(ctx, 2, id))
+	check(t, s, id, 40, 0, 100, "cancelled")
+}
