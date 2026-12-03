@@ -105,7 +105,11 @@ Paste the link at the `read` prompt. After reviewing a cart, continue to checkou
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
 
-### WhatsApp sign-in
+## Keyboard navigation
+
+Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama**. Press Enter to focus the main content, then Tab to reach its first control. This works with JavaScript disabled.
+
+## WhatsApp sign-in
 
 Choose **Masuk** on the storefront or **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
 
