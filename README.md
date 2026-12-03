@@ -2,7 +2,72 @@
 
 A visitor page for Kerupuk Atom Narita in Moro, Karimun. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
 
-Run `go run ./cmd/server` and open http://127.0.0.1:8080. Use `-db` to select the SQLite file. Run `CGO_ENABLED=0 go test ./...` to check the visitor flow.
+## Request and ship a feature
+
+1. **Ask for the feature.** Describe what someone should be able to do. Codex opens an issue with that outcome and a way to check it.
+2. **Review the change.** Codex implements and tests it on a feature branch, then opens a PR against `main` with `Closes #<issue-number>` in the description. Request changes on the PR if the behavior needs another pass.
+3. **Say “ship it.”** After review and a passing PR check, your approval authorizes Codex to merge. GitHub closes the linked issue on merge.
+4. **Verify the release.** Once CI passes for the merged commit, gta picks it up. Codex checks that the expected revision is active and the requested behavior works before reporting it shipped.
+
+This follows the issue-to-reviewed-PR pattern in [GitHub’s coding agent walkthrough](https://github.blog/ai-and-ml/github-copilot/assigning-and-completing-issues-with-coding-agent-in-github-copilot/).
+
+## Develop on the MacBook or gta
+
+```mermaid
+flowchart TD
+    Mac["MacBook checkout"] <-->|push and pull| Branch["Feature branch on GitHub"]
+    GTA["gta development checkout"] <-->|push and pull| Branch
+    Branch -->|merge| Main["main"]
+    Main -->|push CI passes| Deploy["gta builds and activates release"]
+    Deploy --> App["Deployed Go app on port 8080"]
+    Phone["Phone on Tailscale"] -->|private HTTPS| Serve["Tailscale Serve on gta"]
+    Serve --> App
+```
+
+Use one Git repository with a development checkout on each machine. Work on a feature branch on either machine. Before switching, commit and push your work, then open the same branch and pull on the other machine. On the MacBook, use your editor's Git controls for this workflow. Keep project files in the checkout and use Go commands for local testing and preview.
+
+From either checkout, run the visitor tests:
+
+```sh
+go test ./...
+```
+
+For a MacBook preview, start the server from the project root:
+
+```sh
+go run ./cmd/server
+```
+
+Open [the local site](http://127.0.0.1:8080). For development on `gta`, open its development checkout through your editor's SSH connection and run the preview on a separate port:
+
+```sh
+go run ./cmd/server -addr 127.0.0.1:8081
+```
+
+Each preview uses its checkout's own `notes.db`. Press Ctrl+C in the preview terminal to stop it.
+
+## View on your phone
+
+Merge your feature branch to `main` when the change is ready to view on your phone. The configured deployment on `gta` picks up the commit after its push CI passes. Connect your phone to Tailscale and open the VM's private Tailscale Serve HTTPS URL on port 8443. Bookmark that URL. It serves the deployed app on `gta` independently of either development checkout and the MacBook's power state.
+
+See the [gta deployment guide](ops/README.md) for the URL lookup, service status, logs, and recovery steps.
+
+## Project layout
+
+```mermaid
+flowchart TD
+    Main["cmd/server/main.go"] -->|opens and seeds| DB[("SQLite shop record")]
+    Main -->|starts| Handler["Go HTTP handler"]
+    Browser["Browser"] -->|GET /| Handler
+    Handler -->|reads shop details| DB
+    Handler -->|renders| View["shop.html"]
+    View -->|ordinary navigation| Page["Full page"]
+    View -->|htmx targeting lokasi| Section["Location section"]
+    Page --> Browser
+    Section -->|replaces location section| Browser
+```
+
+Start with [the visitor handler](internal/httpserver/server.go) to trace a request. It reads the shop from [SQLite](internal/sqlite/shop.go) and renders either the full page or the location section from [the shop template](web/templates/shop.html).
 
 ```text
 cmd/server/          Server entry point and flags
@@ -12,6 +77,8 @@ internal/sqlite/     SQLite connection and store listing
 web/templates/       Full page and location details fragment
 web/static/          Stylesheet and vendored htmx
 web/assets.go        Embeds templates and static assets in the binary
+ops/                 Deployment, release activation, and rollback test scripts
+ops/systemd/         App service, deployment service, and polling timer
 ```
 
 ## Review a cart and continue to checkout
@@ -30,12 +97,7 @@ go run ./cmd/server
 
 Paste the link at the `read` prompt. After reviewing a cart, continue to checkout and select **Buka demo Xendit**. This optional link appears only when configured. Each visit opens the same hosted order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
 
-## Internal development
+## CI
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.
 
-The development host polls GitHub every two minutes. A successful push run of the CI workflow for the current main SHA permits deployment. Releases live under `/opt/go-web-app/releases`. The active release is the `current` symlink. SQLite data lives separately at `/var/lib/go-web-app/notes.db`. Schema changes must remain compatible with the previous binary for rollback.
-
-The app listens on loopback port 8080. Tailscale Serve forwards private HTTPS on port 8443. Use the HTTPS address printed by `tailscale serve status` from an authorized tailnet device.
-
-Inspect `systemctl status go-web-deploy.timer go-web-app.service` and `journalctl -u go-web-deploy.service` for deployment state. A failed health check restores the prior release and records the rejected commit in the releases directory's `failed` file. After resolving an environmental issue, remove that marker and start `go-web-deploy.service` to retry the same commit. A different main SHA is considered automatically.
