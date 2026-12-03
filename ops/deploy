@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installed by the operator. All remote source and Go builds run as the builder.
 set -euo pipefail
-repo=vernanng/go-web-app
+repo=vernanng/KerupukAtomNarita
 root=/opt/go-web-app/releases
 work=/var/lib/go-web-build
 checkout=$work/source
