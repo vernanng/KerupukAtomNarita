@@ -1,0 +1,33 @@
+# Deployment on gta
+
+Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on port 8443 to that app.
+
+## Find the phone URL and inspect deployment
+
+```sh
+tailscale serve status
+systemctl status go-web-deploy.timer go-web-app.service
+journalctl -u go-web-deploy.service -n 50 --no-pager
+```
+
+Use the HTTPS URL shown for the port 8080 backend on a phone connected to the tailnet.
+
+The timer polls every two minutes. The [deployment script](deploy) checks CI for the current `main` commit and builds it before [activation](activate). The `/opt/go-web-app/releases/current` symlink identifies the active release. The service uses `/var/lib/go-web-app/notes.db` across releases, so schema changes must support the previous binary during rollback.
+
+## Retry a rejected release
+
+If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:
+
+```sh
+journalctl -u go-web-app.service -n 50 --no-pager
+cat /opt/go-web-app/releases/failed
+```
+
+A new `main` SHA is considered automatically. To retry the same SHA after fixing the cause, clear its marker and trigger deployment:
+
+```sh
+sudo rm /opt/go-web-app/releases/failed
+sudo systemctl start go-web-deploy.service
+```
+
+Check the deployment log and reload the bookmarked page on your phone.
