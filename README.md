@@ -120,3 +120,7 @@ After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 
 ### Free delivery for regular customers in Moro
 
 A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
+
+### Online stock
+
+After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms set aside for new online sales. Each variant starts at zero. If another update changed that quantity, the page displays the latest value and asks you to review it before saving.

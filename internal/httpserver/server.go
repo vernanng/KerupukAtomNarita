@@ -73,6 +73,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{"rupiah": rupiah}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	registerAuth(mux, store, views, sendLoginCode)
+	registerStock(mux, store, views)
 	mux.HandleFunc("GET /pesan/checkout", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if testLink == "" {
