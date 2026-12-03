@@ -111,6 +111,10 @@ Sign in with an owner or staff account and open `/staff/orders`. Confirmed order
 
 For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
 
+### WhatsApp sign-in
+
+Choose **Masuk** on the storefront or **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+
 ## Checkout delivery quote
 
 Open a cart, continue to checkout, sign in, and choose how to receive it. Store pickup is free. Approved customers can select free delivery within Kecamatan Moro. Delivery to a Batam address costs Rp50,000 for orders above 20 kg, including first orders. Enter the destination address for delivery, then select **Tinjau total pesanan** to review the items, fee, and total. A quote does not reserve stock or charge the customer. Unconfirmed quotes expire after one day.
