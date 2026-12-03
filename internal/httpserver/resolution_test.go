@@ -1,0 +1,149 @@
+package httpserver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"example.com/go-web-app/internal/xendit"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func lateFixture(t *testing.T) (*payments, resolution) {
+	t.Helper()
+	p, _ := paymentFixture(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		"UPDATE orders SET expires_at=1",
+		"INSERT INTO xendit_attempts(order_id,reference,created_at,session_id) VALUES(1,'order-test',1,'ps-test')",
+	} {
+		if _, err := p.store.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.store.ExpireOrders(ctx, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	// A second shopper reserves all 21 released kilograms.
+	if _, err := p.store.Exec("INSERT INTO delivery_quotes VALUES('second',2,'bulat=21','pickup','',1680000,0,21,?)", time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reserveQuote(ctx, p.store, 2, "second", time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.confirm(ctx, xendit.Session{Reference: "order-test", ID: "ps-test", PaymentID: "py-test", Amount: 1730000}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := p.store.QueryRow("SELECT status FROM orders WHERE id=1").Scan(&status); err != nil || status != "late_paid" {
+		t.Fatalf("late payment %s %v", status, err)
+	}
+	return p, resolution{ID: 1, AccountID: 1, Total: 1730000, Reference: "refund-order-test", PaymentID: "py-test", Today: "2026-12-04"}
+}
+
+func resolutionForm(action, date string) *http.Request {
+	values := url.Values{"action": {action}, "date": {date}}
+	r := httptest.NewRequest("POST", "/orders/1/resolution", strings.NewReader(values.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return r
+}
+
+func TestReplacementStock(t *testing.T) {
+	p, v := lateFixture(t)
+	if err := p.applyResolution(resolutionForm("offer", "2026-12-08"), v); !errors.Is(err, errResolutionConflict) {
+		t.Fatal("customer offered a date", err)
+	}
+	v.Staff = true
+	if err := p.applyResolution(resolutionForm("offer", "2026-12-08"), v); err != nil {
+		t.Fatal(err)
+	}
+	v.Staff = false
+	if err := p.applyResolution(resolutionForm("wait", "2026-12-09"), v); !errors.Is(err, errResolutionConflict) {
+		t.Fatal("wrong date accepted", err)
+	}
+	if err := p.applyResolution(resolutionForm("wait", "2026-12-08"), v); err != nil {
+		t.Fatal(err)
+	}
+	v.Staff = true
+	v.Choice = "wait"
+	if err := p.applyResolution(resolutionForm("allocate", ""), v); !errors.Is(err, errResolutionConflict) {
+		t.Fatal("missing stock accepted", err)
+	}
+	if _, err := p.store.Exec("UPDATE online_stock SET kg=25 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.applyResolution(resolutionForm("allocate", ""), v); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.applyResolution(resolutionForm("allocate", ""), v); !errors.Is(err, errResolutionConflict) {
+		t.Fatal("duplicate allocation", err)
+	}
+	var kg int
+	var status string
+	if err := p.store.QueryRow("SELECT kg,(SELECT status FROM orders WHERE id=1) FROM online_stock WHERE variant='bulat'").Scan(&kg, &status); err != nil || kg != 4 || status != "paid" {
+		t.Fatalf("replacement stock=%d order=%s err=%v", kg, status, err)
+	}
+}
+
+func TestFullRefund(t *testing.T) {
+	p, v := lateFixture(t)
+	refund := xendit.Refund{ID: "rfd-test", Reference: v.Reference, Amount: 1730000, PaymentID: v.PaymentID, Currency: "IDR", BusinessID: p.business, Status: "PENDING"}
+	var postCount int
+	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("api-version") != "2024-11-11" {
+			t.Fatal("missing version")
+		}
+		var b []byte
+		if r.Method == "POST" {
+			postCount++
+			var request xendit.Refund
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Amount != 21*80000+50000 || request.Reference != v.Reference || request.PaymentID != v.PaymentID {
+				t.Fatalf("refund request %+v %v", request, err)
+			}
+			b, _ = json.Marshal(refund)
+		} else {
+			b, _ = json.Marshal([]xendit.Refund{refund})
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
+	})}
+	if err := p.applyResolution(resolutionForm("refund", ""), v); err != nil {
+		t.Fatal(err)
+	}
+	v.Choice = "refund"
+	if err := p.applyResolution(resolutionForm("refund", ""), v); err != nil {
+		t.Fatal(err)
+	}
+	v.Staff = true
+	if err := p.applyResolution(resolutionForm("reconcile", ""), v); err != nil {
+		t.Fatal(err)
+	}
+	fire := func(data xendit.Refund, token string) int {
+		payload, _ := json.Marshal(map[string]any{"event": "refund.succeeded", "business_id": p.business, "data": data})
+		r := httptest.NewRequest("POST", "/webhooks/xendit/refund", bytes.NewReader(payload))
+		r.Header.Set("x-callback-token", token)
+		w := httptest.NewRecorder()
+		p.refundWebhook(w, r)
+		return w.Code
+	}
+	refund.Status = "SUCCEEDED"
+	bad := refund
+	bad.Amount -= 50000
+	if fire(refund, "wrong") != 401 || fire(bad, p.token) != 422 {
+		t.Fatal("invalid refund accepted")
+	}
+	for i := 0; i < 2; i++ {
+		if code := fire(refund, p.token); code != 200 {
+			t.Fatalf("verified refund HTTP %d", code)
+		}
+	}
+	var status string
+	if err := p.store.QueryRow("SELECT status FROM orders WHERE id=1").Scan(&status); err != nil || status != "refunded" || postCount != 1 {
+		t.Fatalf("refund status=%s provider requests=%d err=%v", status, postCount, err)
+	}
+}
