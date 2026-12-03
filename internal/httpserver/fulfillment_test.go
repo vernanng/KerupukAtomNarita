@@ -3,6 +3,7 @@ package httpserver
 import (
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,14 @@ func TestFulfillmentTransitions(t *testing.T) {
 			if res := staffRequest(h, "POST", path, "a", form); res.Code != 303 {
 				t.Fatal(res.Code, res.Body.String())
 			}
+		}
+		label := "Dikirim"
+		if tc.action == "pickup_ready" {
+			label = "Siap diambil"
+		}
+		page := staffRequest(h, "GET", fmt.Sprintf("/orders/%d", tc.id), "b", nil)
+		if page.Code != 200 || !strings.Contains(page.Body.String(), label) {
+			t.Fatal(page.Code, page.Body.String())
 		}
 		var count int
 		if err := store.QueryRow("SELECT COUNT(*) FROM order_alerts WHERE order_id=? AND kind=? AND state='pending'", tc.id, tc.action).Scan(&count); err != nil || count != 1 {
