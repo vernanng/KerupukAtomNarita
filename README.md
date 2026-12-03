@@ -16,7 +16,7 @@ web/assets.go        Embeds templates and static assets in the binary
 
 ## Review a cart and continue to checkout
 
-Open **Pesan (uji coba)**, enter whole kilograms for Bulat, Lonjong, or Warna Warni Panjang, then select **Tinjau keranjang**. Leave a variant at zero to skip it. Review the line amounts and subtotal at Rp 80,000/kg. **Ubah jumlah** reopens the picker with your quantities. **Lanjut ke checkout** carries the reviewed items to checkout. The cart travels in the URL, so reloading the page preserves it. This step does not create an order or reserve stock.
+Open **Pesan (uji coba)**, enter whole kilograms for Bulat, Lonjong, or Warna Warni Panjang, then select **Tinjau keranjang**. Leave a variant at zero to skip it. Review the line amounts and subtotal at Rp 80,000/kg. **Ubah jumlah** reopens the picker with your quantities. **Lanjut ke checkout** carries the reviewed items to checkout. Opening `/checkout` directly starts at the quantity picker. The cart travels in the URL, so reloading the page preserves it. This step does not create an order or reserve stock.
 
 ## Preview a Xendit test order
 

@@ -94,6 +94,9 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			return
 		}
 		step := r.URL.Path
+		if step == "/checkout" && r.URL.RawQuery == "" {
+			step = "/pesan"
+		}
 		var basket cart
 		status := http.StatusOK
 		if step != "/" {

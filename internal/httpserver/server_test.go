@@ -68,6 +68,7 @@ func TestPesanTestCheckout(t *testing.T) {
 		status       int
 		want, absent string
 	}{
+		{"/checkout", 200, "Tinjau keranjang", "Buka demo Xendit"},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, "Rp 240.000", "Buka demo Xendit"},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/checkout?bulat=2&amp;lonjong=1"`, "%26lonjong"},
 		{"/pesan?bulat=2&lonjong=1", 200, `value="2"`, "Lanjut ke checkout"},
