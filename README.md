@@ -128,6 +128,7 @@ Open a cart, continue to checkout, sign in, and choose how to receive it. Store 
 ## Reserve a cart
 
 After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.
+
 ### Online stock
 
 After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms set aside for new online sales. Each variant starts at zero. If another update changed that quantity, the page displays the latest value and asks you to review it before saving.
