@@ -57,3 +57,24 @@ SELECT p.*,
 FROM bon_pickups p LEFT JOIN (
   SELECT pickup_id,SUM(amount) AS paid FROM bon_receipts GROUP BY pickup_id
 ) r ON r.pickup_id=p.id;
+
+-- Only a fully paid pickup counts toward the same lifetime threshold as prepaid orders.
+CREATE VIEW moro_customer_paid_kg AS
+SELECT account_id,kg FROM moro_paid_weights
+UNION ALL
+SELECT account_id,kg FROM bon_balances WHERE state='collected' AND due=0;
+
+DROP TRIGGER moro_unlock;
+CREATE TRIGGER moro_unlock AFTER INSERT ON moro_paid_weights
+WHEN (SELECT SUM(kg) FROM moro_customer_paid_kg WHERE account_id=NEW.account_id) >= 10
+BEGIN
+    INSERT OR IGNORE INTO moro_delivery_eligibility VALUES (NEW.account_id);
+END;
+CREATE TRIGGER moro_unlock_bon AFTER INSERT ON bon_receipts
+WHEN (SELECT due FROM bon_balances WHERE id=NEW.pickup_id)=0
+BEGIN
+    INSERT OR IGNORE INTO moro_delivery_eligibility
+    SELECT account_id FROM moro_customer_paid_kg
+    WHERE account_id=(SELECT account_id FROM bon_pickups WHERE id=NEW.pickup_id)
+    GROUP BY account_id HAVING SUM(kg)>=10;
+END;

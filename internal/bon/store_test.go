@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -29,7 +30,10 @@ func testStore(t *testing.T) Store {
 	}
 	_, err = db.Exec(`CREATE TABLE accounts(id INTEGER PRIMARY KEY,phone TEXT,role TEXT);
 	INSERT INTO accounts VALUES(1,'62001','owner'),(2,'62002','staff'),(3,'62003','customer'),(4,'62004','customer');
-	CREATE TABLE online_stock(variant TEXT PRIMARY KEY,kg INTEGER);
+	CREATE TABLE moro_paid_weights(order_id INTEGER PRIMARY KEY,account_id INTEGER,kg INTEGER);
+    CREATE TABLE moro_delivery_eligibility(account_id INTEGER PRIMARY KEY);
+    CREATE TRIGGER moro_unlock AFTER INSERT ON moro_paid_weights BEGIN SELECT 1; END;
+    CREATE TABLE online_stock(variant TEXT PRIMARY KEY,kg INTEGER);
 	INSERT INTO online_stock VALUES('bulat',100),('lonjong',4),('warna-warni-panjang',0);` + string(migration))
 	if err != nil {
 		t.Fatal(err)
@@ -174,4 +178,34 @@ func TestOneTimeAccountAllowance(t *testing.T) {
 	check(t, s, first, 0, 0, 100, "cancelled")
 	_, err = s.Create(ctx, 3, 3, "online", "again", []Line{{"bulat", 5, 80000}})
 	rejects(t, err, ErrPermission)
+}
+
+func TestMixedPaidWeightsUnlockOnlyOnSettlement(t *testing.T) {
+	s := testStore(t)
+	for _, account := range []int64{3, 4} {
+		must(t, s.SetLimit(ctx, 1, account, 10))
+		id := order(t, s, 2, account, "counter", "pickup", 4)
+		must(t, s.Handover(ctx, 2, id, 319999, "cash"))
+		prepaid := func() {
+			_, err := s.DB.Exec("INSERT INTO moro_paid_weights VALUES(?,?,6)", account, account)
+			must(t, err)
+		}
+		unlock := func(want int) {
+			var eligible int
+			must(t, s.DB.QueryRow("SELECT COUNT(*) FROM moro_delivery_eligibility WHERE account_id=?", account).Scan(&eligible))
+			if eligible != want {
+				t.Fatalf("account %d eligible=%d, want %d", account, eligible, want)
+			}
+		}
+		if account == 3 {
+			prepaid()
+		}
+		unlock(0)
+		must(t, s.RecordPayment(ctx, 2, id, 1, "cash", fmt.Sprint(account)))
+		if account == 4 {
+			unlock(0)
+			prepaid()
+		}
+		unlock(1)
+	}
 }

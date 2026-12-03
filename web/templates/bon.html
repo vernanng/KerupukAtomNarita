@@ -1,4 +1,4 @@
-{{define "pickup-bon"}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}
+{{define "pickup-bon"}}{{if .BonAllowed}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}{{end}}
 
 {{define "bon-start"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bon · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
 <body><a class="skip-link" href="#bon-main">Lewati ke konten utama</a><header><a class="wordmark" href="/">Narita.</a>{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</header>
