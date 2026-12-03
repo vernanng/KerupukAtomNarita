@@ -31,3 +31,17 @@ sudo systemctl start go-web-deploy.service
 ```
 
 Check the deployment log and reload the bookmarked page on your phone.
+
+## WhatsApp authentication
+
+Provision an approved WhatsApp Business **authentication** template with a copy-code button. Configure the web service with its sender and template using a systemd drop-in with an `EnvironmentFile=` pointing to a protected file outside the checkout. Set these names there:
+
+- `WHATSAPP_PHONE_NUMBER_ID` — the Meta sender phone number ID.
+- `WHATSAPP_ACCESS_TOKEN` — a system user token authorized to send messages for the sender.
+- `WHATSAPP_AUTH_TEMPLATE` — your approved authentication template name.
+- `WHATSAPP_AUTH_LANGUAGE` — the approved template language (defaults to `id`).
+- `WHATSAPP_GRAPH_VERSION` — optional Graph API version (defaults to `v27.0`).
+
+Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Masuk**, request a code and verify it in the same browser.
+
+A verified account starts as a customer. A trusted database administrator can grant an existing account a role using its international number without the plus sign (for example, `UPDATE accounts SET role='staff' WHERE phone='6281234567890';`). Valid roles are `customer`, `staff`, and `owner`. Check the target phone and the affected row count. Role changes apply to that account's existing sessions.
