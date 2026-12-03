@@ -26,7 +26,7 @@
 {{if eq .Step "/pesan/keranjang"}}
 <a class="button" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
 {{else}}
-<p>Pesanan belum dibuat. Pembayaran sesuai isi keranjang belum tersedia.</p>
+{{template "delivery-options" .}}
 {{if .CheckoutReady}}<p>Demo Xendit menggunakan nominal uji tetap.</p>
 <a href="/pesan/checkout" hx-get="/pesan/checkout">Buka demo Xendit</a>{{end}}
 {{end}}{{end}}</section>

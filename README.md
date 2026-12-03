@@ -101,3 +101,7 @@ Paste the link at the `read` prompt. After reviewing a cart, continue to checkou
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.
 
+
+## Checkout delivery quote
+
+Open a cart, continue to checkout, sign in, and choose how to receive it. Store pickup is free. Approved customers can select free delivery within Kecamatan Moro. Delivery to a Batam address costs Rp50,000 for orders above 20 kg, including first orders. Enter the destination address for delivery, then select **Tinjau total pesanan** to review the items, fee, and total. A quote does not reserve stock or charge the customer. Unconfirmed quotes expire after one day.
