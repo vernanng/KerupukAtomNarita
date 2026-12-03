@@ -31,6 +31,12 @@ func target(kind, customer string) destination {
 	if kind == "paid" {
 		return destination{os.Getenv("NARITA_STAFF_WHATSAPP"), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang}
 	}
+	if kind == "pickup_ready" {
+		return destination{customer, os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang}
+	}
+	if kind == "dispatched" {
+		return destination{customer, os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang}
+	}
 	return destination{}
 }
 

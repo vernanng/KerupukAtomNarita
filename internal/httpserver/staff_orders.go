@@ -1,8 +1,11 @@
 package httpserver
 
 import (
+	"database/sql"
+	"errors"
 	"html/template"
 	"net/http"
+	"strconv"
 
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -12,9 +15,9 @@ type prepLine struct {
 	Kg      int64
 }
 type prepOrder struct {
-	ID, Total                             int64
-	Method, Address, Phone, Alert, Status string
-	Lines                                 []prepLine
+	ID, Total                                                         int64
+	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
+	Lines                                                             []prepLine
 }
 
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) bool {
@@ -28,13 +31,48 @@ func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Stor
 }
 
 func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+	mux.HandleFunc("POST /staff/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
+		if !staffOrderAccess(w, r, store) {
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		var method, status string
+		err = store.QueryRowContext(r.Context(), "SELECT method,status FROM orders WHERE id=?", id).Scan(&method, &status)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Pesanan gagal dibaca.", 500)
+			return
+		}
+		action := r.PostFormValue("action")
+		valid := (method == "pickup" && action == "pickup_ready") || ((method == "moro" || method == "batam") && action == "dispatched")
+		if status != "paid" || !valid {
+			http.Error(w, "Perubahan tidak sesuai dengan pesanan.", http.StatusConflict)
+			return
+		}
+		_, err = store.ExecContext(r.Context(), `INSERT INTO order_alerts(order_id,kind)
+ SELECT id,? FROM orders WHERE id=? AND status='paid' AND method=?
+ ON CONFLICT(order_id,kind) DO NOTHING`, action, id, method)
+		if err != nil {
+			http.Error(w, "Status belum tersimpan.", 500)
+			return
+		}
+		http.Redirect(w, r, "/staff/orders#pesanan-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	})
 	mux.HandleFunc("GET /staff/orders", func(w http.ResponseWriter, r *http.Request) {
 		if !staffOrderAccess(w, r, store) {
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,o.method,o.address,a.phone,COALESCE(q.state,''),o.status,l.variant,l.kg
+		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,o.method,o.address,a.phone,COALESCE(q.state,''),o.status,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
    FROM orders o JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
+   LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
    WHERE o.status IN ('paid','late_paid') ORDER BY o.id DESC,l.variant`)
 		if err != nil {
 			http.Error(w, "Daftar pesanan belum tersedia.", 500)
@@ -45,7 +83,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			var o prepOrder
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Pesanan gagal dibaca.", 500)
 				return
 			}
