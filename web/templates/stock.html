@@ -1,0 +1,13 @@
+{{define "stock"}}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stok online · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
+<body><header><a class="wordmark" href="/">Narita<span>.</span></a><a href="/masuk">Akun</a></header><main><section class="order">
+<h1>Stok online</h1><p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
+{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+{{range .Lines}}<form class="cart-row" method="post" action="/staf/stok">
+<input type="hidden" name="variant" value="{{.Key}}"><input type="hidden" name="previous" value="{{.Available}}">
+<label for="stock-{{.Key}}">{{.Name}} (kg)</label>
+<input id="stock-{{.Key}}" name="kg" type="number" min="0" max="4294967295" step="1" inputmode="numeric" required value="{{.Available}}">
+<button type="submit" aria-label="Simpan stok {{.Name}}">Simpan</button>
+</form>{{end}}
+</section></main></body></html>{{end}}
