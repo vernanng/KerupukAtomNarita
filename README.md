@@ -104,3 +104,7 @@ Paste the link at the `read` prompt. After reviewing a cart, continue to checkou
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
+
+## Keyboard navigation
+
+Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama**. Press Enter to focus the main content, then Tab to reach its first control. This works with JavaScript disabled.
