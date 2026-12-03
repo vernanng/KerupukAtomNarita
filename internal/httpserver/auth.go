@@ -103,8 +103,8 @@ func protectBrowserWrites(next http.Handler) http.Handler {
 }
 
 type loginView struct {
-	Verify, SignedIn, Staff bool
-	Next, Error             string
+	Verify, SignedIn, Staff, ManageDelivery bool
+	Next, Error                             string
 }
 
 func sendLoginCode(ctx context.Context, phone, code string) error {
@@ -208,8 +208,13 @@ func registerAuth(mux *http.ServeMux, s *sqlite.Store, views *template.Template,
 		}
 	}
 	mux.HandleFunc("GET /masuk", func(w http.ResponseWriter, r *http.Request) {
-		_, role, ok := currentAccount(s, r)
-		render(w, 200, loginView{Next: localNext(r.URL.Query().Get("next")), SignedIn: ok, Staff: role == "owner" || role == "staff"})
+		actor, role, ok := currentAccount(s, r)
+		manage, err := canManageDelivery(r.Context(), s, actor, role)
+		if err != nil {
+			http.Error(w, "Izin belum tersedia.", 500)
+			return
+		}
+		render(w, 200, loginView{Next: localNext(r.URL.Query().Get("next")), SignedIn: ok, ManageDelivery: manage, Staff: role == "owner" || role == "staff"})
 	})
 	mux.HandleFunc("POST /masuk", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
