@@ -27,8 +27,6 @@
 <a class="button" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
 {{else}}
 {{template "delivery-options" .}}
-{{if .CheckoutReady}}<p>Demo Xendit menggunakan nominal uji tetap.</p>
-<a href="/pesan/checkout" hx-get="/pesan/checkout">Buka demo Xendit</a>{{end}}
 {{end}}{{end}}</section>
 {{else}}<section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
 <h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
