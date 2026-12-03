@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -18,7 +19,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	server := http.Server{Addr: *addr, Handler: httpserver.New(store), ReadHeaderTimeout: 5 * time.Second}
+	handler, err := httpserver.New(store, os.Getenv("XENDIT_TEST_PAYMENT_LINK"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("Listening on http://%s", *addr)
 	log.Fatal(server.ListenAndServe())
 }

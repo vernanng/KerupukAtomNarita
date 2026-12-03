@@ -81,6 +81,22 @@ ops/                 Deployment, release activation, and rollback test scripts
 ops/systemd/         App service, deployment service, and polling timer
 ```
 
+## Review a cart and continue to checkout
+
+Open **Pesan (uji coba)**, enter whole kilograms for Bulat, Lonjong, or Warna Warni Panjang, then select **Tinjau keranjang**. Leave a variant at zero to skip it. Review the line amounts and subtotal at Rp 80,000/kg. **Ubah jumlah** reopens the picker with your quantities. **Lanjut ke checkout** carries the reviewed items to checkout. Opening `/checkout` directly starts at the quantity picker. The cart travels in the URL, so reloading the page preserves it. This step does not create an order or reserve stock.
+
+## Preview a Xendit test order
+
+In the Xendit dashboard, switch to Test Mode and create a Payment Link for one Kerupuk Atom Narita at the IDR amount you want to test. Copy the hosted checkout URL, then start the preview in the same terminal:
+
+```sh
+read -r XENDIT_TEST_PAYMENT_LINK
+export XENDIT_TEST_PAYMENT_LINK
+go run ./cmd/server
+```
+
+Paste the link at the `read` prompt. After reviewing a cart, continue to checkout and select **Buka demo Xendit**. This optional link appears only when configured. Each visit opens the same hosted order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
+
 ## CI
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.

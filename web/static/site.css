@@ -23,3 +23,8 @@ h1 strong{display:block;font-size:clamp(5rem,11vw,9.5rem);line-height:.96}
 h2{font-family:"DM Serif Text",Georgia,serif;font-weight:400;font-size:2.4rem;margin:.45rem 0}
 address{font-style:normal;margin-bottom:.6rem}
 @media(max-width:44rem){.hero,#lokasi{grid-template-columns:1fr;gap:1.5rem}.print{aspect-ratio:1.75}.seal{width:48%}.seal small{font-size:.75rem}#lokasi{padding:1.6rem 0 3rem}}
+.order{max-width:37rem;margin:2.5rem auto 4rem}
+.cart-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 0;border-bottom:1px solid #a9afa1}
+.cart-row input{width:6rem;min-height:3rem;padding:.5rem;font:inherit;color:inherit}
+.order .button{border:0;font:inherit;font-weight:650;cursor:pointer;margin:1rem 0 0}
+.order a+.button{margin-inline-start:1rem}
