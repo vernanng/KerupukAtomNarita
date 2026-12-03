@@ -1,0 +1,55 @@
+{{define "pickup-bon"}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}
+
+{{define "bon-start"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bon · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
+<body><a class="skip-link" href="#bon-main">Lewati ke konten utama</a><header><a class="wordmark" href="/">Narita.</a>{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</header>
+<main class="order" id="bon-main" tabindex="-1">{{end}}
+
+{{define "bon-state"}}{{if eq .State "requested"}}Menunggu izin pemilik{{else if eq .State "reserved"}}Disisihkan untuk diambil{{else if eq .State "cancelled"}}Dibatalkan{{else if eq .Due 0}}Diambil · Lunas{{else if gt .Paid 0}}Diambil · Dibayar sebagian{{else}}Diambil · Belum dibayar{{end}}{{end}}
+{{define "bon-channel"}}<label>Cara bayar <select name="channel"><option value="cash">Tunai</option><option value="transfer">Transfer langsung</option></select></label>{{end}}
+
+{{define "bon-account"}}{{template "bon-start" .}}
+<h1>{{if .Staff}}Bon toko{{else}}Bon saya{{end}}</h1>
+{{if .Staff}}<form action="/staf/bon/pelanggan" method="post"><label>Nomor WhatsApp pelanggan <input type="tel" name="phone" required autocomplete="off"></label> <button type="submit">Cari pelanggan</button></form>{{end}}
+{{if .AccountID}}
+<h2>Pelanggan +{{.Phone}}</h2>
+<dl><dt>Batas tetap</dt><dd>{{.Limit.LimitKg}} kg</dd><dt>Terpakai, termasuk pesanan yang belum diambil</dt><dd>{{.Limit.UsedKg}} kg</dd>
+{{if .Limit.OnceKg}}<dt>Tambahan sekali untuk pengambilan berikutnya</dt><dd>{{.Limit.OnceKg}} kg</dd>{{end}}
+<dt>Sisa tagihan</dt><dd>{{rupiah .Limit.Balance}}</dd></dl>
+{{if and .Staff .Owner}}<form method="post" action="/staf/bon/izin"><fieldset><legend>Izin pemilik</legend><input type="hidden" name="customer" value="{{.AccountID}}">
+<label>Jenis izin <select name="mode"><option value="standing">Ubah batas tetap</option><option value="once">Tambahan satu kali</option></select></label>
+<label>Berat (kg) <input type="number" min="0" max="4294967295" name="kg" required></label> <button>Simpan izin</button></fieldset></form>{{end}}
+{{if or .Staff .Limit.LimitKg .Limit.OnceKg}}
+<form method="post" action="{{if .Staff}}/staf/bon{{else}}/bon{{end}}"><fieldset><legend>{{if .Staff}}Pengambilan langsung di toko{{else}}Pesan untuk ambil di toko{{end}}</legend>
+<input type="hidden" name="key" value="{{.Key}}">{{if .Staff}}<input type="hidden" name="customer" value="{{.AccountID}}">{{end}}
+{{range .Cart.Lines}}<div class="cart-row"><label for="bon-{{.Key}}">{{.Name}} (kg)</label><input id="bon-{{.Key}}" type="number" min="0" step="1" max="4294967295" name="{{.Key}}" value="{{.Kg}}" required></div>{{end}}
+<button class="button" type="submit">{{if .Staff}}Catat permintaan pengambilan{{else}}Pesan dengan bon{{end}}</button></fieldset></form>
+{{else}}<p>Hubungi pemilik toko untuk meminta izin bon.</p>{{end}}{{end}}
+<h2>Daftar pengambilan</h2>
+{{if .Pickups}}<ul>{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · +{{.Phone}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
+{{if .Next}}<a href="?pelanggan={{.AccountID}}&amp;sebelum={{.Next}}">Pengambilan sebelumnya</a>{{end}}
+</main></body></html>{{end}}
+
+{{define "bon-detail"}}{{template "bon-start" .}}
+<h1>Bon #{{.Pickup.ID}}</h1>
+<p><strong>{{template "bon-state" .Pickup}}</strong> · {{if eq .Pickup.Source "online"}}Pesanan online{{else}}Langsung di toko{{end}}</p>
+{{if .Staff}}<p><a href="/staf/bon?pelanggan={{.AccountID}}">Pelanggan +{{.Pickup.Phone}}</a></p>{{end}}
+<ul>{{range .Pickup.Lines}}<li>{{.Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
+<dl><dt>Total pengambilan</dt><dd>{{rupiah .Pickup.Total}}</dd><dt>Sudah dibayar</dt><dd>{{rupiah .Pickup.Paid}}</dd><dt>Sisa tagihan</dt><dd>{{rupiah .Pickup.Due}}</dd></dl>
+{{if eq .Pickup.State "requested"}}<p>Barang belum disisihkan. Pesanan ini memerlukan izin pemilik.</p>
+{{if .Owner}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/setujui"><input type="hidden" name="mode" value="once"><button>Izinkan pengambilan ini saja</button></form>
+<form method="post" action="/staf/bon/{{.Pickup.ID}}/setujui"><input type="hidden" name="mode" value="standing">
+<label>Batas tetap baru (kg) <input type="number" name="kg" min="1" max="4294967295" required></label> <button>Ubah batas dan setujui</button></form>{{end}}{{end}}
+{{if and .Staff (eq .Pickup.State "reserved")}}
+<form method="post" action="/staf/bon/{{.Pickup.ID}}/serahkan"><fieldset><legend>Catat serah terima barang</legend>
+<label>Uang yang sudah diterima (Rp) <input type="number" name="paid" min="0" max="{{.Pickup.Total}}" value="0" required></label> {{template "bon-channel"}}
+<button>Konfirmasi barang diserahkan</button></fieldset></form>{{end}}
+{{if and .Staff (or (eq .Pickup.State "reserved") (eq .Pickup.State "requested"))}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/batal"><button>Batalkan setelah menghubungi pelanggan</button></form>{{end}}
+{{if gt .Pickup.Due 0}}
+{{if .Staff}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/cicilan"><fieldset><legend>Catat uang yang sudah diterima</legend>
+<input type="hidden" name="key" value="{{.Key}}"><label>Nominal (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" required></label> {{template "bon-channel"}} <button>Catat cicilan</button></fieldset></form>{{end}}
+{{if .Attempt.Reference}}<p>Cicilan Xendit sedang diproses: {{rupiah .Attempt.Amount}}.</p>{{end}}
+{{if not .Staff}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar"><label>Cicilan lewat Xendit (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .Attempt.Reference}}{{.Attempt.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat Xendit</button></form>{{end}}
+{{if .Attempt.SessionID}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa"><button>Periksa pembayaran Xendit</button></form>{{end}}
+{{end}}
+{{if .Receipts}}<h2>Pembayaran diterima</h2><ul>{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}Tunai{{else if eq .Channel "transfer"}}Transfer langsung{{else}}Xendit{{end}} · {{.CreatedAt.Format "2006-01-02 15:04 MST"}}</li>{{end}}</ul>{{end}}
+</main></body></html>{{end}}

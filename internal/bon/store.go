@@ -32,7 +32,7 @@ type Pickup struct {
 }
 
 type Limit struct {
-	LimitKg, UsedKg, Balance int64
+	LimitKg, OnceKg, UsedKg, Balance int64
 }
 
 type Receipt struct {
@@ -69,9 +69,10 @@ func (s Store) write(ctx context.Context, f func(*sql.Conn) error) error {
 
 func getLimit(ctx context.Context, db rowsDB, account int64) (l Limit, err error) {
 	err = db.QueryRowContext(ctx, `SELECT COALESCE((SELECT limit_kg FROM bon_limits WHERE account_id=a.id),0),
-		COALESCE((SELECT SUM(used_kg) FROM bon_balances WHERE account_id=a.id),0),
+		COALESCE((SELECT once_kg FROM bon_limits WHERE account_id=a.id),0),
+        COALESCE((SELECT SUM(used_kg) FROM bon_balances WHERE account_id=a.id),0),
 		COALESCE((SELECT SUM(due) FROM bon_balances WHERE account_id=a.id),0) FROM accounts a WHERE a.id=?`, account).
-		Scan(&l.LimitKg, &l.UsedKg, &l.Balance)
+		Scan(&l.LimitKg, &l.OnceKg, &l.UsedKg, &l.Balance)
 	return
 }
 func (s Store) Limit(ctx context.Context, account int64) (Limit, error) {
@@ -105,6 +106,24 @@ func setLimit(ctx context.Context, c *sql.Conn, owner, account, kg int64) error 
 }
 func (s Store) SetLimit(ctx context.Context, owner, account, kg int64) error {
 	return s.write(ctx, func(c *sql.Conn) error { return setLimit(ctx, c, owner, account, kg) })
+}
+
+// AllowOnce grants a bounded pickup for a customer who may have no standing limit.
+func (s Store) AllowOnce(ctx context.Context, owner, account, kg int64) error {
+	if kg < 0 || kg > math.MaxUint32 {
+		return ErrInvalid
+	}
+	return s.write(ctx, func(c *sql.Conn) error {
+		if err := requireStaff(ctx, c, owner, true); err != nil {
+			return err
+		}
+		if _, err := getLimit(ctx, c, account); err != nil {
+			return err
+		}
+		_, err := c.ExecContext(ctx, `INSERT INTO bon_limits(account_id,limit_kg,once_kg,approved_by) VALUES(?,0,?,?)
+        ON CONFLICT(account_id) DO UPDATE SET once_kg=excluded.once_kg,approved_by=excluded.approved_by`, account, kg, owner)
+		return err
+	})
 }
 func totals(lines []Line) (int64, int64, error) {
 	seen := map[string]bool{}
@@ -161,6 +180,9 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 		if err != nil {
 			return err
 		}
+		if source == "online" && limit.LimitKg == 0 && limit.OnceKg == 0 {
+			return ErrPermission
+		}
 		res, err := c.ExecContext(ctx, `INSERT INTO bon_pickups(account_id,request_key,source,state,kg,total) VALUES(?,?,?,'requested',?,?)`, account, key, source, kg, total)
 		if err != nil {
 			return err
@@ -174,10 +196,18 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 				return err
 			}
 		}
-		if kg > limit.LimitKg-limit.UsedKg {
-			return nil
-		} // The owner can approve this exact pickup.
-		return reserve(ctx, c, id, source, lines, nil)
+		if kg <= limit.LimitKg-limit.UsedKg {
+			return reserve(ctx, c, id, source, lines, nil)
+		}
+		if limit.OnceKg > 0 && kg+limit.UsedKg <= limit.LimitKg+limit.OnceKg {
+			var owner int64
+			if err := c.QueryRowContext(ctx, "UPDATE bon_limits SET once_kg=0 WHERE account_id=? RETURNING approved_by", account).Scan(&owner); err != nil {
+				return err
+			}
+			return reserve(ctx, c, id, source, lines, owner)
+		}
+		// Do not reserve stock or charge the customer while waiting for approval.
+		return nil
 	})
 	return id, err
 }

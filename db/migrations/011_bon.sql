@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS bon_limits (
   account_id INTEGER PRIMARY KEY REFERENCES accounts(id),
   limit_kg INTEGER NOT NULL CHECK(limit_kg >= 0),
+  once_kg INTEGER NOT NULL DEFAULT 0 CHECK(once_kg >= 0),
   approved_by INTEGER NOT NULL REFERENCES accounts(id)
 );
 CREATE TABLE IF NOT EXISTS bon_pickups (
