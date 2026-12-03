@@ -104,3 +104,9 @@ Paste the link at the `read` prompt. After reviewing a cart, continue to checkou
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
+
+## Staff preparation list
+
+Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the customer’s WhatsApp number, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
+
+For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
