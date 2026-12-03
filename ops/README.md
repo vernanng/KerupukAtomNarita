@@ -53,3 +53,5 @@ A verified account starts as a customer. A trusted database administrator can gr
 ### Bon installment reconciliation
 
 Use the same Xendit merchant, credentials, public origin and verified payment-session callback as prepaid checkout. On a customer's bon, **Periksa pembayaran Xendit** queries the saved session directly. An expired or canceled session releases its claim on the outstanding amount. When a callback is delayed, a completed matching session can post the receipt through this check. If the provider is unreachable, leave the link active and retry the check before collecting the same amount through another channel.
+
+For paid-order alerts, configure the staff recipient in international format in `NARITA_STAFF_WHATSAPP`, an approved utility template name in `WHATSAPP_PAID_TEMPLATE`, and its locale in `WHATSAPP_ORDER_LANGUAGE` (defaults to `id`). The template takes one body parameter, the order number. Staff can always open **Akun → Siapkan pesanan** and reconcile an uncertain delivery against WhatsApp Business.

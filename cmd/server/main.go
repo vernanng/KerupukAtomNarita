@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"example.com/go-web-app/internal/httpserver"
+	"example.com/go-web-app/internal/orderalerts"
 	"example.com/go-web-app/internal/sqlite"
 	"flag"
 	"log"
@@ -24,6 +25,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	go orderalerts.Run(context.Background(), store)
 	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	if err := store.ExpireOrders(context.Background(), time.Now().Unix()); err != nil {
 		log.Fatal(err)

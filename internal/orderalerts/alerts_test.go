@@ -1,0 +1,60 @@
+package orderalerts
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"example.com/go-web-app/internal/sqlite"
+	"os"
+)
+
+// This fixture isolates delivery behavior from unrelated order creation rules.
+func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "alerts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, err = conn.Exec(`CREATE TABLE orders(id INTEGER PRIMARY KEY,account_id INTEGER,status TEXT);
+ CREATE TABLE accounts(id INTEGER PRIMARY KEY,phone TEXT);
+ INSERT INTO accounts VALUES(1,'62811222222'); INSERT INTO orders VALUES(42,1,'pending');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := os.ReadFile("../../db/migrations/009_staff_alerts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(string(schema)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec("UPDATE orders SET status='late_paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42"); err != nil {
+		t.Fatal(err)
+	}
+	store := &sqlite.Store{DB: conn}
+	t.Setenv("NARITA_STAFF_WHATSAPP", "628001234")
+	t.Setenv("WHATSAPP_PAID_TEMPLATE", "paid_example")
+	sends := 0
+	fake := func(_ context.Context, d destination, id int64) error {
+		sends++
+		if id != 42 || d.phone != "628001234" {
+			t.Fatalf("wrong destination %+v order %d", d, id)
+		}
+		return errors.New("delivery uncertain")
+	}
+	worked, err := deliver(context.Background(), store, fake)
+	if !worked || err == nil {
+		t.Fatal(worked, err)
+	}
+	worked, err = deliver(context.Background(), store, fake)
+	if worked || err != nil || sends != 1 {
+		t.Fatal(worked, err, sends)
+	}
+	var orderStatus, alertState string
+	if err = conn.QueryRow("SELECT o.status,q.state FROM orders o JOIN order_alerts q ON q.order_id=o.id WHERE o.id=42").Scan(&orderStatus, &alertState); err != nil || orderStatus != "paid" || alertState != "unknown" {
+		t.Fatal(orderStatus, alertState, err)
+	}
+}
