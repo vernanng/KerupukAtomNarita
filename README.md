@@ -116,3 +116,7 @@ Open a cart, continue to checkout, sign in, and choose how to receive it. Store 
 ## Reserve a cart
 
 After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.
+
+### Free delivery for regular customers in Moro
+
+A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
