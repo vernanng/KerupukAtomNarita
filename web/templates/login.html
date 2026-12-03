@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Akun · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
 <body><a class="skip-link" href="#konten-utama">Lewati ke konten utama</a><header><a class="wordmark" href="/">Narita<span>.</span></a></header><main id="konten-utama" tabindex="-1"><section class="order">
-{{if .SignedIn}}<h1>Akun Narita</h1>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}<a href="{{.Next}}">Lanjutkan</a>
+{{if .SignedIn}}<h1>Akun Narita</h1><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}<a href="{{.Next}}">Lanjutkan</a>
 <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
 {{else}}{{if .Verify}}<h1>Periksa WhatsApp Anda</h1>{{else}}<h1>Masuk dengan WhatsApp</h1>{{end}}
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
