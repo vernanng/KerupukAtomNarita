@@ -131,5 +131,6 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	mux.HandleFunc("GET /pesan", renderPage)
 	mux.HandleFunc("GET /pesan/keranjang", renderPage)
 	mux.HandleFunc("GET /checkout", renderPage)
+	registerStaffOrders(mux, store, views)
 	return mux, nil
 }

@@ -2,14 +2,17 @@
 
 A visitor page for Kerupuk Atom Narita in Moro, Karimun. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
 
-## Request and ship a feature
+## Request a feature
 
-1. **Ask for the feature.** Describe what someone should be able to do. Codex opens an issue with that outcome and a way to check it.
-2. **Review the change.** Codex implements and tests it on a feature branch, then opens a PR against `main` with `Closes #<issue-number>` in the description. Request changes on the PR if the behavior needs another pass.
-3. **Say “ship it.”** After review and a passing PR check, your approval authorizes Codex to merge. GitHub closes the linked issue on merge.
-4. **Verify the release.** Once CI passes for the merged commit, gta picks it up. Codex checks that the expected revision is active and the requested behavior works before reporting it shipped.
+In a Codex chat for this project, type `$feature` followed by what you want a visitor or shop operator to do. For example:
 
-This follows the issue-to-reviewed-PR pattern in [GitHub’s coding agent walkthrough](https://github.blog/ai-and-ml/github-copilot/assigning-and-completing-issues-with-coding-agent-in-github-copilot/).
+> $feature Let shoppers change quantities in their cart before checkout.
+
+This saves the idea for later. Codex searches open GitHub issues, reuses a match or files an issue with acceptance criteria, and tracks it on the [backlog board](https://github.com/users/vernanng/projects/9/views/1) and opens or reuses a linked draft PR. Codex returns both links. Before implementation, Codex moves the issue to Backlog Review, checks the scope and acceptance criteria against the code and draft, and records its decision on the issue. Ready items stay in review until work starts. Deferred items return to Backlog.
+
+If a GitHub issue already describes the change, use a request like `$feature Implement #42`. Codex moves the issue to In Progress and implements the change on the existing draft branch. A complete fix uses `Fixes #42`. A partial fix references `#42` and explains what remains.
+
+Codex implements, tests, and documents the change. Codex merges once the scoped acceptance criteria are met, required checks pass on the latest revision, and review blockers are resolved. Completed issues move to Done. To refresh the [Feature skill](.agents/skills/feature/SKILL.md) from its published sources, type `$feature Refresh Feature`.
 
 ## Develop on the MacBook or gta
 
@@ -48,7 +51,7 @@ Each preview uses its checkout's own `notes.db`. Press Ctrl+C in the preview ter
 
 ## View on your phone
 
-Merge your feature branch to `main` when the change is ready to view on your phone. The configured deployment on `gta` picks up the commit after its push CI passes. Connect your phone to Tailscale and open the VM's private Tailscale Serve HTTPS URL on port 8443. Bookmark that URL. It serves the deployed app on `gta` independently of either development checkout and the MacBook's power state.
+After Codex merges the feature PR to `main`, you can follow the deployment on gta. The configured deployment on `gta` picks up the commit after its push CI passes. Connect your phone to Tailscale and open the VM's private Tailscale Serve HTTPS URL on port 8443. Bookmark that URL. It serves the deployed app on `gta` independently of either development checkout and the MacBook's power state.
 
 See the [gta deployment guide](ops/README.md) for the URL lookup, service status, logs, and recovery steps.
 
@@ -99,5 +102,11 @@ Paste the link at the `read` prompt. After reviewing a cart, continue to checkou
 
 ## CI
 
-Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. Merge manually after it passes.
+Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
+
+## Staff preparation list
+
+Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the customer’s WhatsApp number, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
+
+For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
