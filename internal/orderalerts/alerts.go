@@ -85,7 +85,7 @@ func Run(ctx context.Context, store *sqlite.Store) {
 		_, err := store.ExecContext(ctx, "UPDATE order_alerts SET state='unknown' WHERE state='sending' AND claimed_at<unixepoch()-300")
 		if err != nil {
 			log.Printf("order alerts: %v", err)
-		} else {
+		} else if os.Getenv("WHATSAPP_ACCESS_TOKEN") != "" && os.Getenv("WHATSAPP_PHONE_NUMBER_ID") != "" {
 			for i := 0; i < 16; i++ {
 				worked, err := deliver(ctx, store, sendWhatsApp)
 				if err != nil {
