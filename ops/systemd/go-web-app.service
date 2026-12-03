@@ -1,6 +1,6 @@
 [Unit]
 Description=Kerupuk Atom Narita internal development server
-ConditionPathIsExecutable=/opt/go-web-app/releases/current/server
+ConditionFileIsExecutable=/opt/go-web-app/releases/current/server
 
 [Service]
 User=go-web-app
