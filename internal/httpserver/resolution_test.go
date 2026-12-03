@@ -146,6 +146,15 @@ func TestFullRefund(t *testing.T) {
 	if err := p.store.QueryRow("SELECT status FROM orders WHERE id=1").Scan(&status); err != nil || status != "refunded" || postCount != 1 {
 		t.Fatalf("refund status=%s provider requests=%d err=%v", status, postCount, err)
 	}
+	// Refunding the first shopper must preserve their earned Moro status, the
+	// second shopper's inventory and exactly one original staff notice.
+	var eligible, held, alerts int
+	if err := p.store.QueryRow(`SELECT
+	 (SELECT COUNT(*) FROM moro_delivery_eligibility WHERE account_id=1),
+	 (SELECT kg FROM order_lines WHERE order_id=(SELECT id FROM orders WHERE account_id=2)),
+	 (SELECT COUNT(*) FROM order_alerts WHERE order_id=1 AND kind='paid')`).Scan(&eligible, &held, &alerts); err != nil || eligible != 1 || held != 21 || alerts != 1 {
+		t.Fatalf("loyalty=%d other hold=%d staff notices=%d err=%v", eligible, held, alerts, err)
+	}
 }
 
 func TestRefundDashboardRecovery(t *testing.T) {
