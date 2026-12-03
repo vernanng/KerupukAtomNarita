@@ -1,7 +1,7 @@
 {{define "order-resolution"}}<a href="/orders/{{.ID}}/resolution">Lihat pilihan penyelesaian</a>{{end}}
 {{define "resolution"}}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Penyelesaian pesanan #{{.ID}} · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
-<body><main class="order"><h1>Penyelesaian pesanan #{{.ID}}</h1>
+<body><a class="skip-link" href="#konten-utama">Lewati ke konten utama</a><main class="order" id="konten-utama" tabindex="-1"><h1>Penyelesaian pesanan #{{.ID}}</h1>
 <p>Pembayaran diterima setelah stok pesanan dilepas. Total pembayaran <strong>{{rupiah .Total}}</strong>, termasuk ongkir.</p>
 {{if eq .Status "refunded"}}<p>Xendit mengonfirmasi pengembalian dana penuh.</p>
 {{else if eq .Status "paid"}}<p>Stok pengganti sudah disisihkan untuk pesanan ini.</p>
