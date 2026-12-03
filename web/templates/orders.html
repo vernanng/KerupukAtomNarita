@@ -7,6 +7,7 @@
 {{define "order-status"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pesanan #{{.ID}} · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body><main class="order">
 <h1>Pesanan #{{.ID}}</h1><p>{{template "payment-status" .Status}}</p>
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+{{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{end}}
 <p>Total: <strong>{{rupiah .Total}}</strong></p>{{if eq .Status "pending"}}<p>Stok disisihkan sampai {{.Deadline}}.</p>{{block "order-payment" .}}{{end}}{{end}}
 {{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
 <a href="/orders">Semua pesanan saya</a> · <a href="/pesan">Pesan lagi</a>

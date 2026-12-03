@@ -95,7 +95,7 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key s
 type orderSummary struct {
 	ID, Total               int64
 	Status, Method, Address string
-	Deadline                string
+	Deadline, Fulfillment   string
 }
 
 func registerReservations(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
@@ -134,7 +134,9 @@ func registerReservations(mux *http.ServeMux, store *sqlite.Store, views *templa
 		}
 		var o orderSummary
 		var deadline int64
-		err := store.QueryRowContext(r.Context(), "SELECT id,total,status,method,address,expires_at FROM orders WHERE id=? AND account_id=?", r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline)
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,'')
+			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
