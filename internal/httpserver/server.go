@@ -72,6 +72,8 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	}
 	views := template.Must(template.New("").Funcs(template.FuncMap{"rupiah": rupiah}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	paymentRoutes(mux, store)
+
 	registerAuth(mux, store, views, sendLoginCode)
 	registerStock(mux, store, views)
 	mux.HandleFunc("GET /pesan/checkout", func(w http.ResponseWriter, r *http.Request) {
@@ -90,6 +92,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	})
 	registerDelivery(mux, store, views)
 	registerReservations(mux, store, views)
+	registerLoyalty(mux, store, views)
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
 	renderPage := func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
@@ -128,11 +131,10 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			Step     string
 			Price    int64
 			sqlite.Shop
-			Details       bool
-			OrderPage     bool
-			CheckoutReady bool
-			SignedIn      bool
-		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/", CheckoutReady: testLink != ""}
+			Details   bool
+			OrderPage bool
+			SignedIn  bool
+		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/"}
 		view.SignedIn = signedIn
 		w.Header().Set("Cache-Control", "private, no-store")
 		name := "page"

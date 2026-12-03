@@ -98,12 +98,16 @@ export XENDIT_TEST_PAYMENT_LINK
 go run ./cmd/server
 ```
 
-Paste the link at the `read` prompt. After reviewing a cart, continue to checkout and select **Buka demo Xendit**. This optional link appears only when configured. Each visit opens the same hosted order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
+Paste the link at the `read` prompt. Visit `/pesan/checkout` directly to open the isolated fixed-price demo. Each visit opens the same hosted test order. After payment or expiry, create a fresh test link and restart the preview. Product details, amount and simulated payment status are managed in Xendit.
 
 ## CI
 
 Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
 
+
+### Paying for a reserved order
+
+Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. The order keeps its original stock deadline even if Xendit still shows the payment page. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
 
 ## Staff preparation list
 
@@ -128,6 +132,10 @@ Open a cart, continue to checkout, sign in, and choose how to receive it. Store 
 ## Reserve a cart
 
 After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.
+
+### Free delivery for regular customers in Moro
+
+A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
 
 ### Online stock
 
