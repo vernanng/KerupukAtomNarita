@@ -1,0 +1,13 @@
+{{define "checkout"}}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pembayaran uji · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/site.css"><link rel="stylesheet" href="/static/checkout.css"></head>
+<body><main class="narita-checkout"><a href="/">Kembali ke Narita</a>
+<h1>Pembayaran uji</h1>
+{{if .Status}}<p>{{.Product}} · Rp{{.Price}}</p><p role="status">{{.Status}}</p>
+{{if .PaymentURL}}<p><a href="{{.PaymentURL}}" rel="noreferrer">Lanjutkan pembayaran uji di Xendit</a></p>{{end}}
+{{if .Refresh}}<a href="/checkout/{{.Token}}">Periksa status lagi</a>{{end}}
+{{else if .Enabled}}<dl><dt>Produk</dt><dd>{{.Product}}</dd><dt>Total untuk satu unit</dt><dd>Rp{{.Price}}</dd></dl>
+<form method="post" action="/checkout"><input type="hidden" name="token" value="{{.Token}}"><button>Bayar di Xendit (uji)</button></form>
+<p>Gunakan metode pembayaran simulasi di halaman Xendit.</p>
+{{else}}<p>Pembayaran Xendit sedang disiapkan.</p><p><a href="/#lokasi">Lihat lokasi toko</a></p>{{end}}
+</main></body></html>{{end}}

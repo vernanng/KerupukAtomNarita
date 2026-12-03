@@ -1,6 +1,7 @@
 package main
 
 import (
+	"example.com/go-web-app/internal/checkout"
 	"example.com/go-web-app/internal/httpserver"
 	"example.com/go-web-app/internal/sqlite"
 	"flag"
@@ -18,7 +19,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	server := http.Server{Addr: *addr, Handler: httpserver.New(store), ReadHeaderTimeout: 5 * time.Second}
+	payments, err := checkout.FromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	server := http.Server{Addr: *addr, Handler: httpserver.New(store, payments), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("Listening on http://%s", *addr)
 	log.Fatal(server.ListenAndServe())
 }

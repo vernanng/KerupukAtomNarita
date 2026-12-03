@@ -17,7 +17,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	conn.SetMaxOpenConns(1)
-	if _, err := conn.Exec(db.Schema); err != nil {
+	if _, err := conn.Exec(db.Schema + "\n" + db.Orders); err != nil {
 		conn.Close()
 		return nil, err
 	}

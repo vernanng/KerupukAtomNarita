@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"example.com/go-web-app/internal/checkout"
 	"example.com/go-web-app/internal/sqlite"
 	"html"
 	"net/http/httptest"
@@ -15,7 +16,7 @@ func TestVisitorLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	handler := New(store)
+	handler := New(store, checkout.Config{})
 	for _, tc := range []struct {
 		path           string
 		hx, full, code bool

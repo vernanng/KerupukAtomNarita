@@ -1,15 +1,17 @@
 package httpserver
 
 import (
+	"example.com/go-web-app/internal/checkout"
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 	"html/template"
 	"net/http"
 )
 
-func New(store *sqlite.Store) http.Handler {
+func New(store *sqlite.Store, payments checkout.Config) http.Handler {
 	views := template.Must(template.ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	checkout.Register(mux, store.DB, views, payments)
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
