@@ -178,6 +178,12 @@ func TestOneTimeAccountAllowance(t *testing.T) {
 	check(t, s, first, 0, 0, 100, "cancelled")
 	_, err = s.Create(ctx, 3, 3, "online", "again", []Line{{"bulat", 5, 80000}})
 	rejects(t, err, ErrPermission)
+	must(t, s.AllowOnce(ctx, 1, 3, 5))
+	second := order(t, s, 3, 3, "online", "second", 5)
+	must(t, s.Handover(ctx, 2, second, 0, "cash"))
+	must(t, s.AllowOnce(ctx, 1, 3, 2))
+	third := order(t, s, 3, 3, "online", "third", 2)
+	check(t, s, third, -7, 0, 93, "reserved")
 }
 
 func TestMixedPaidWeightsUnlockOnlyOnSettlement(t *testing.T) {

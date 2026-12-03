@@ -196,10 +196,11 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 				return err
 			}
 		}
-		if kg <= limit.LimitKg-limit.UsedKg {
+		available := max(int64(0), limit.LimitKg-limit.UsedKg)
+		if kg <= available {
 			return reserve(ctx, c, id, source, lines, nil)
 		}
-		if limit.OnceKg > 0 && kg+limit.UsedKg <= limit.LimitKg+limit.OnceKg {
+		if limit.OnceKg > 0 && kg <= available+limit.OnceKg {
 			var owner int64
 			if err := c.QueryRowContext(ctx, "UPDATE bon_limits SET once_kg=0 WHERE account_id=? RETURNING approved_by", account).Scan(&owner); err != nil {
 				return err
