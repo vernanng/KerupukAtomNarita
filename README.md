@@ -112,3 +112,15 @@ Sign in with an owner or staff account and open `/staff/orders`. Confirmed order
 For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
 
 In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message to the customer. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification.
+
+### WhatsApp sign-in
+
+Choose **Masuk** on the storefront or **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+
+## Checkout delivery quote
+
+Open a cart, continue to checkout, sign in, and choose how to receive it. Store pickup is free. Approved customers can select free delivery within Kecamatan Moro. Delivery to a Batam address costs Rp50,000 for orders above 20 kg, including first orders. Enter the destination address for delivery, then select **Tinjau total pesanan** to review the items, fee, and total. A quote does not reserve stock or charge the customer. Unconfirmed quotes expire after one day.
+
+## Reserve a cart
+
+After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.

@@ -27,6 +27,18 @@ func main() {
 	}
 	go orderalerts.Run(context.Background(), store)
 	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	if err := store.ExpireOrders(context.Background(), time.Now().Unix()); err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for now := range tick.C {
+			if err := store.ExpireOrders(context.Background(), now.Unix()); err != nil {
+				log.Printf("release expired reservations: %v", err)
+			}
+		}
+	}()
 	log.Printf("Listening on http://%s", *addr)
 	log.Fatal(server.ListenAndServe())
 }
