@@ -2,6 +2,15 @@
 
 A visitor page for Kerupuk Atom Narita in Moro, Karimun. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
 
+## Request and ship a feature
+
+1. **Ask for the feature.** Describe what someone should be able to do. Codex opens an issue with that outcome and a way to check it.
+2. **Review the change.** Codex implements and tests it on a feature branch, then opens a PR against `main` with `Closes #<issue-number>` in the description. Request changes on the PR if the behavior needs another pass.
+3. **Say “ship it.”** After review and a passing PR check, your approval authorizes Codex to merge. GitHub closes the linked issue on merge.
+4. **Verify the release.** Once CI passes for the merged commit, gta picks it up. Codex checks that the expected revision is active and the requested behavior works before reporting it shipped.
+
+This follows the issue-to-reviewed-PR pattern in [GitHub’s coding agent walkthrough](https://github.blog/ai-and-ml/github-copilot/assigning-and-completing-issues-with-coding-agent-in-github-copilot/).
+
 ## Develop on the MacBook or gta
 
 ```mermaid
