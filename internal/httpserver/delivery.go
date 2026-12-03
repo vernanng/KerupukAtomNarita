@@ -39,6 +39,7 @@ func (c cart) kilograms() int64 {
 
 type deliveryQuote struct {
 	ID, Method, Address string
+	BonAllowed          bool
 	Cart                cart
 	ShippingFee, Total  int64
 }
@@ -125,8 +126,9 @@ func registerDelivery(mux *http.ServeMux, store *sqlite.Store, views *template.T
 		var q deliveryQuote
 		var query string
 		var subtotal int64
-		err := store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee
-            FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account, time.Now().Unix()-86400).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee)
+		err := store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,
+                EXISTS(SELECT 1 FROM bon_limits b WHERE b.account_id=delivery_quotes.account_id AND (b.limit_kg>0 OR b.once_kg>0))
+            FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account, time.Now().Unix()-86400).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.BonAllowed)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
