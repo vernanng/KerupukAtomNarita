@@ -73,6 +73,9 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{"rupiah": rupiah}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	paymentRoutes(mux, store)
+
+	registerAuth(mux, store, views, sendLoginCode)
+	registerStock(mux, store, views)
 	mux.HandleFunc("GET /pesan/checkout", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if testLink == "" {
@@ -112,9 +115,9 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 				status = http.StatusBadRequest
 			}
 		}
+		account, _, signedIn := currentAccount(store, r)
 		var delivery deliveryOptions
 		if step == "/checkout" {
-			account, _, _ := currentAccount(store, r)
 			delivery, err = optionsFor(r.Context(), store, account, basket.kilograms())
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", 500)
@@ -130,7 +133,10 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			Details       bool
 			OrderPage     bool
 			CheckoutReady bool
+			SignedIn      bool
 		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/", CheckoutReady: testLink != ""}
+		view.SignedIn = signedIn
+		w.Header().Set("Cache-Control", "private, no-store")
 		name := "page"
 		if !view.OrderPage && r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
 			name = "location"
@@ -144,5 +150,5 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	mux.HandleFunc("GET /pesan", renderPage)
 	mux.HandleFunc("GET /pesan/keranjang", renderPage)
 	mux.HandleFunc("GET /checkout", renderPage)
-	return mux, nil
+	return protectBrowserWrites(mux), nil
 }

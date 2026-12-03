@@ -109,6 +109,10 @@ Open a feature branch and pull request against `main`. The `go-ci` GitHub Action
 
 Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** during the 15-minute hold. The hosted checkout uses the saved order total including delivery. Returning to the order shows its current status. A verified Xendit payment changes it to **Lunas**. After expiry, a successful payment secures available stock again or shows a stock exception for the shop to resolve.
 
+### WhatsApp sign-in
+
+Choose **Masuk** on the storefront or **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+
 ## Checkout delivery quote
 
 Open a cart, continue to checkout, sign in, and choose how to receive it. Store pickup is free. Approved customers can select free delivery within Kecamatan Moro. Delivery to a Batam address costs Rp50,000 for orders above 20 kg, including first orders. Enter the destination address for delivery, then select **Tinjau total pesanan** to review the items, fee, and total. A quote does not reserve stock or charge the customer. Unconfirmed quotes expire after one day.
@@ -116,3 +120,7 @@ Open a cart, continue to checkout, sign in, and choose how to receive it. Store 
 ## Reserve a cart
 
 After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 15 menit** to reserve every line together. The order page shows the deadline in WIB. A shortage identifies the affected variants and links back to the editable quantities. Reopening the same order does not reserve stock twice. An unpaid reservation releases all its stock after 15 minutes, including after a server restart. Signed-in customers can revisit their orders from **Pesanan saya**.
+
+### Online stock
+
+After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms set aside for new online sales. Each variant starts at zero. If another update changed that quantity, the page displays the latest value and asks you to review it before saving.
