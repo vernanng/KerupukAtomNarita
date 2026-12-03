@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"example.com/go-web-app/internal/bon"
 	"example.com/go-web-app/internal/sqlite"
@@ -209,6 +210,11 @@ func (b bonHTTP) create(w http.ResponseWriter, r *http.Request, actor, customer 
 			lines = append(lines, bon.Line{Variant: l.Key, Kg: l.Kg, UnitPrice: pricePerKg})
 		}
 	}
+	if source == "online" {
+		if err := b.db.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
+			return err
+		}
+	}
 	id, err := b.ledger.Create(r.Context(), actor, customer, source, r.PostForm.Get("key"), lines)
 	if err == nil {
 		bonRedirect(w, r, id)
@@ -265,6 +271,9 @@ func (b bonHTTP) approve(w http.ResponseWriter, r *http.Request, actor int64, _ 
 		limit = &n
 	default:
 		return bon.ErrInvalid
+	}
+	if err = b.db.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
+		return err
 	}
 	if err = b.ledger.Approve(r.Context(), actor, id, limit); err != nil {
 		return err
