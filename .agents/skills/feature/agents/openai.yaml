@@ -1,0 +1,4 @@
+interface:
+  display_name: "Feature"
+  short_description: "Backlog ideas and implement them when requested"
+  default_prompt: "Use $feature to add this idea to the backlog."
