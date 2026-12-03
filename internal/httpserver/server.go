@@ -73,7 +73,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{"rupiah": rupiah}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	registerBon(mux, store, views)
-	paymentRoutes(mux, store)
+	paymentRoutes(mux, store, views)
 
 	registerAuth(mux, store, views, sendLoginCode)
 	registerStock(mux, store, views)
