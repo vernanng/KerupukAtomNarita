@@ -1,0 +1,22 @@
+{{define "delivery-options"}}{{if .Delivery.SignedIn}}
+<form method="post" action="/checkout/quotes">
+{{range .Cart.Lines}}{{if .Kg}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}{{end}}
+<fieldset><legend>Cara menerima pesanan</legend>
+<label><input type="radio" name="method" value="pickup" checked> Ambil di toko Narita, Moro · gratis</label>
+{{if .Delivery.Moro}}<label><input type="radio" name="method" value="moro"> Antar di Kecamatan Moro · gratis</label>{{end}}
+{{if .Delivery.Batam}}<label><input type="radio" name="method" value="batam"> Antar ke alamat di Batam · Rp 50.000</label>{{end}}
+</fieldset>
+{{if or .Delivery.Moro .Delivery.Batam}}<p><label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label><br>
+<textarea id="delivery-address" name="address" autocomplete="shipping street-address" maxlength="500"></textarea></p>{{end}}
+<button class="button" type="submit">Tinjau total pesanan</button></form>
+{{else}}<a class="button" href="{{printf "/masuk?next=%s" (urlquery (printf "/checkout?%s" .Cart.Query))}}">Masuk untuk memesan</a>
+{{end}}{{end}}
+
+{{define "quoted-page"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rincian pesanan · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body>
+<main class="order"><h1>Rincian pesanan</h1>
+{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
+<p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+<p>Subtotal produk: {{rupiah .Cart.Total}}</p><p>Ongkir: {{rupiah .ShippingFee}}</p><p><strong>Total: {{rupiah .Total}}</strong></p>
+<a href="{{printf "/checkout?%s" .Cart.Query}}">Ubah pilihan</a>
+{{block "confirm-quote" .}}{{end}}{{if eq .Method "pickup"}}{{block "pickup-bon" .}}{{end}}{{end}}
+</main></body></html>{{end}}
