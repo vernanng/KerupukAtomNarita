@@ -1,0 +1,15 @@
+{{define "confirm-quote"}}<form method="post" action="/checkout/quotes/{{.ID}}/reserve"><button class="button" type="submit">Konfirmasi dan tahan stok 15 menit</button></form>{{end}}
+
+{{define "stock-shortage"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Periksa stok · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body><main class="order"><h1>Stok tidak mencukupi</h1><ul>{{range .Names}}<li>{{.}}</li>{{end}}</ul><p>Belum ada stok yang disisihkan untuk pesanan ini.</p><a href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah pesanan</a></main></body></html>{{end}}
+
+{{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
+
+{{define "order-status"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pesanan #{{.ID}} · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body><main class="order">
+<h1>Pesanan #{{.ID}}</h1><p>{{template "payment-status" .Status}}</p>
+<p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+<p>Total: <strong>{{rupiah .Total}}</strong></p>{{if eq .Status "pending"}}<p>Stok disisihkan sampai {{.Deadline}}.</p>{{block "order-payment" .}}{{end}}{{end}}
+{{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
+<a href="/orders">Semua pesanan saya</a> · <a href="/pesan">Pesan lagi</a>
+</main></body></html>{{end}}
+
+{{define "order-list"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pesanan saya · Narita</title><link rel="stylesheet" href="/static/site.css"></head><body><main class="order"><h1>Pesanan saya</h1>{{range .}}<p><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> · {{rupiah .Total}} · {{template "payment-status" .Status}}</p>{{else}}<p>Belum ada pesanan.</p>{{end}}<a href="/pesan">Pesan produk</a></main></body></html>{{end}}
