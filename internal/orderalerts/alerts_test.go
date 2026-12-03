@@ -57,4 +57,28 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 	if err = conn.QueryRow("SELECT o.status,q.state FROM orders o JOIN order_alerts q ON q.order_id=o.id WHERE o.id=42").Scan(&orderStatus, &alertState); err != nil || orderStatus != "paid" || alertState != "unknown" {
 		t.Fatal(orderStatus, alertState, err)
 	}
+	// An unconfigured staff template must not block either customer notice.
+	t.Setenv("WHATSAPP_PAID_TEMPLATE", "")
+	t.Setenv("WHATSAPP_PICKUP_TEMPLATE", "ready")
+	t.Setenv("WHATSAPP_DISPATCH_TEMPLATE", "departed")
+	_, err = conn.Exec("UPDATE order_alerts SET state='pending'; INSERT INTO order_alerts(order_id,kind) VALUES(42,'pickup_ready'),(42,'dispatched')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for i := 0; i < 2; i++ {
+		worked, err := deliver(context.Background(), store, func(_ context.Context, d destination, id int64) error {
+			if d.phone != "62811222222" || id != 42 {
+				t.Fatal(d, id)
+			}
+			got[d.template]++
+			return nil
+		})
+		if !worked || err != nil {
+			t.Fatal(worked, err)
+		}
+	}
+	if got["ready"] != 1 || got["departed"] != 1 {
+		t.Fatal(got)
+	}
 }

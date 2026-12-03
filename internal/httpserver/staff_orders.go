@@ -50,6 +50,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			http.Error(w, "Pesanan gagal dibaca.", 500)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		action := r.PostFormValue("action")
 		valid := (method == "pickup" && action == "pickup_ready") || ((method == "moro" || method == "batam") && action == "dispatched")
 		if status != "paid" || !valid {
