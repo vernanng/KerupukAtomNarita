@@ -1,0 +1,105 @@
+@font-face { font-family: Inter; src: url(/static/fonts/inter.ttf); font-weight: 100 900; font-display: swap; }
+
+* { box-sizing: border-box; }
+
+body {
+  --ink: #382822;
+  --accent: #a33725;
+  --rule: #d8cdbd;
+  margin: 0;
+  background: #f7f1e4;
+  color: var(--ink);
+  font: 1rem/1.55 Inter, system-ui, sans-serif;
+}
+
+a { color: #862c1e; }
+a, input, select, button, summary { touch-action: manipulation; }
+:focus-visible { outline: 3px solid #177a83; outline-offset: 3px; }
+.buku-skip { position: absolute; z-index: 1; top: 12px; left: 12px; background: #fffdf6; padding: 10px; }
+.buku-skip:not(:focus) { clip-path: inset(50%); }
+
+.buku-header, .buku-main, .buku-footer { max-width: 1120px; margin-inline: auto; padding-inline: clamp(16px, 5vw, 64px); }
+.buku-header { min-height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--rule); }
+.buku-brand { font: bold italic 2rem Georgia, serif; color: var(--accent); text-decoration: none; }
+.buku-mast { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding-block: 38px 26px; }
+.buku-mast h1 { margin: 0; font: normal clamp(2.5rem, 7vw, 5rem)/1 Georgia, serif; letter-spacing: -.045em; }
+.buku-mast span { font-size: .85rem; }
+
+.buku-layout { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 3fr); gap: clamp(16px, 4vw, 38px); }
+.buku-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  border-inline-start: 4px solid transparent;
+  color: inherit;
+  font-size: .95rem;
+  text-decoration: none;
+}
+.buku-nav [aria-current] { background: #ede0c8; border-inline-start-color: var(--accent); font-weight: 700; }
+.buku-sheet {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 36px);
+  overflow-wrap: anywhere;
+  background: #fffdf6;
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--accent);
+  box-shadow: 0 6px 14px #39281709;
+}
+.buku-sheet h2 { font: normal clamp(1.8rem, 4vw, 2.4rem)/1.1 Georgia, serif; margin: 0; }
+.buku-note { color: #64584e; margin-block: 8px 16px; }
+.buku-period, .buku-entry { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); align-items: end; gap: 12px; }
+.buku-entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.buku-period label, .buku-entry label { display: grid; min-width: 0; gap: 4px; font-size: .875rem; font-weight: 650; }
+.buku-sheet input, .buku-sheet select, .buku-sheet button {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 7px;
+  border: 1px solid #827367;
+  border-radius: 4px;
+  background: white;
+  color: var(--ink);
+}
+.buku-sheet button { background: var(--accent); border-color: var(--accent); color: white; cursor: pointer; font-weight: 650; }
+.buku-alert, .buku-status { border-inline-start: 4px solid var(--accent); background: #f8e5dc; padding: 10px 12px; }
+.buku-status { border-color: #326555; background: #ecf0e4; }
+
+.buku-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-block: 20px; padding-block: 16px; border-block: 1px solid var(--rule); }
+.buku-totals dt, .buku-evidence dt { font-size: .84rem; }
+.buku-totals dd { font: normal clamp(1.2rem, 3vw, 1.9rem)/1.15 Georgia, serif; color: var(--accent); }
+.buku-totals div:first-child dd { font-size: clamp(1.65rem, 4vw, 2.6rem); }
+.buku-sheet dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.buku-section { margin-block-start: 22px; }
+.buku-section h3 { font-size: 1rem; margin: 0 0 4px; }
+.buku-detail { border-bottom: 1px solid var(--rule); }
+.buku-detail summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; min-height: 48px; padding-block: 12px; align-items: baseline; }
+.buku-detail summary::-webkit-details-marker { display: none; }
+.buku-detail summary::before { content: "+"; color: var(--accent); font-weight: 700; }
+.buku-detail[open] summary::before { content: "−"; }
+.buku-detail summary strong { grid-column: 2; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.buku-evidence { margin: 0 0 16px 20px; }
+.buku-evidence p { margin-block: 0 10px; }
+.buku-evidence dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.buku-footer { padding-block: 24px; color: #64584e; font-size: .8rem; }
+
+@media (min-width: 681px) {
+  .buku-detail summary:has(strong) { grid-template-columns: 14px minmax(0, 1fr) minmax(8rem, 37%); }
+  .buku-detail summary strong { grid-column: 3; text-align: end; }
+}
+
+@media (max-width: 680px) {
+  .buku-header { min-height: 60px; }
+  .buku-mast { align-items: start; flex-direction: column; padding-block: 24px 18px; }
+  .buku-layout { display: block; }
+  .buku-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 16px; }
+}
+
+@media (max-width: 400px) {
+  .buku-entry { grid-template-columns: 1fr; }
+  .buku-evidence { margin-inline-start: 0; }
+}

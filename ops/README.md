@@ -110,3 +110,9 @@ Use the same Xendit merchant, credentials, public origin and verified payment-se
 For paid-order alerts, configure the WhatsApp Business sender using `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` in the protected environment. `WHATSAPP_GRAPH_VERSION` is optional. Configure the staff recipient in international format in `NARITA_STAFF_WHATSAPP`, an approved utility template name in `WHATSAPP_PAID_TEMPLATE`, and its locale in `WHATSAPP_ORDER_LANGUAGE` (defaults to `id`). The template takes one body parameter, the order number. Staff can always open **Akun → Siapkan pesanan** and reconcile an uncertain delivery against WhatsApp Business.
 
 Customer fulfillment messages use the same sender and locale. Configure approved utility templates in `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE`, each accepting the order number as its single body parameter. A missing template leaves its alerts pending while configured templates continue sending. Orders without a WhatsApp contact remain visible in the account and staff order lists. They do not block the notification queue.
+
+## Verify Buku keuangan
+
+Buku requires no additional provider credentials or configuration. The additive `013_buku.sql` migration runs on application startup. It retains existing orders, Bon and payments, records future events through SQLite triggers, and uses only existing evidence to bound older Bon handovers.
+
+After the normal release checks, request `/staf/buku` and all four report links over private HTTPS. A signed-out request must redirect to `/masuk` and a signed-in customer must receive HTTP 403. With an existing staff or owner session, open **Akun → Buku keuangan**, follow the four report links, and check that the selected date range and reports load. Use an existing session for these live checks. Exercise submissions and monetary comparisons only on a disposable database.
