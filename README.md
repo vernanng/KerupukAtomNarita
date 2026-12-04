@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. The footer shows the full shop address, a Google Maps link, and **Lihat kode lokasi**, which expands in place with or without JavaScript.
+Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. In the footer, the map to the left of the shop address opens Google Maps. Select **QP35+5VX Moro** to copy the location code. The page confirms the copy and skips the confirmation animation when reduced motion is enabled. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still opens.
 
 ## Request a feature
 
@@ -92,9 +92,9 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## Review a cart and continue to checkout
 
-On the homepage, use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Panjang and Warna Warni Panjang. Each selection shows the line amount and contributes to the subtotal at Rp 80.000/kg. Open the red cart in the sticky header to review your items. Close the sheet or use the Narita link on the standalone cart page to return to the picker. **Lanjut Pembayaran** carries the same quantities into checkout, where you can sign in and choose how to receive the order. The separate **Pesan** picker is available at `/pesan`.
+On the homepage, use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Panjang and Warna Warni Panjang. Each selection shows the line amount and contributes to the subtotal at Rp 80.000/kg. Select the Narita logo to jump to the top while keeping the selected quantities. Open the red cart in the sticky header to review your items. Close the sheet or use the Narita link on the standalone cart page to return to the picker. **Lanjut Pembayaran** carries the same quantities into checkout, where you can sign in and choose how to receive the order. The separate **Pesan** picker is available at `/pesan`, where the logo opens the homepage.
 
-Quantities travel in the URL. Reload, use Back or Forward, or open `/?bulat=2&lonjong=1` to restore 3 kg and a Rp 240.000 subtotal. Panjang keeps the existing `lonjong` URL key. With JavaScript, rapid quantity clicks are applied in order and the cart opens as a sheet. With JavaScript disabled, the links load full pages. An empty cart links back to the picker, and invalid quantities show a correction message while retaining valid selections. Opening `/checkout` directly starts at the Pesan picker. Choosing quantities and reviewing the cart create no order or stock reservation.
+Quantities travel in the URL. Reload, use Back or Forward, or open `/?bulat=2&lonjong=1` to restore 3 kg and a Rp 240.000 subtotal. Panjang keeps the existing `lonjong` URL key. With JavaScript, quantity clicks update the picker in place without scrolling. Rapid clicks are applied in order, and the cart opens as a sheet. With JavaScript disabled, the links load full pages. An empty cart links back to the picker, and invalid quantities show a correction message while retaining valid selections. Opening `/checkout` directly starts at the Pesan picker. Choosing quantities and reviewing the cart create no order or stock reservation.
 
 ## Preview a Xendit test order
 

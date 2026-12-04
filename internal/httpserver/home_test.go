@@ -35,9 +35,10 @@ func TestHomepageCartAndCheckout(t *testing.T) {
 		want   []string
 		absent string
 	}{
-		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.jpg`, `21410025678310823`}, `Lanjut Pembayaran`},
+		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.jpg`, `21410025678310823`, `class="wrap" id="top"`}, `Lanjut Pembayaran`},
 		{"/?bulat=2&lonjong=1", 200, []string{`href="/?bulat=2&amp;lonjong=1&amp;review=1"`, `Buka keranjang, 3 kg`, "Rp 160.000", "Rp 240.000",
-			`href="/?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, `href="/?bulat=2&amp;changed=lonjong#order"`}, `>Lonjong<`},
+			`href="/?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, `href="/?bulat=2&amp;changed=lonjong#order"`,
+			`class="logo" href="#top" aria-label="Narita, kembali ke atas"`}, `>Lonjong<`},
 		{"/?bulat=2&lonjong=1&review=1", 200, []string{`href="/checkout?bulat=2&amp;lonjong=1"`, "Panjang", "Rp 240.000"}, `id="order"`},
 		{"/?review=1", 200, []string{"Keranjang masih kosong", `href="/#order" data-return-to-picker>Pilih varian`}, "Lanjut Pembayaran"},
 		{"/?bulat=-1&lonjong=1", 400, []string{"kilogram bulat", "Buka keranjang, 1 kg", "Rp 80.000"}, `id="home-receipt"`},

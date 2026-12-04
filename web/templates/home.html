@@ -14,9 +14,9 @@
 </head>
 <body hx-history="false">
 <a class="skip" href="{{if .Review}}#receipt{{else}}#order{{end}}">{{if .Review}}Lewati ke keranjang{{else}}Langsung pilih varian{{end}}</a>
-<div class="wrap">
+<div class="wrap" id="top">
 <header>
-{{if .Review}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<span class="logo">Narita.</span>{{end}}
+{{if .Review}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a class="logo" href="#top" aria-label="Narita, kembali ke atas">Narita.</a>{{end}}
 <span class="origin">MORO &nbsp; / &nbsp; KARIMUN</span>
 <a id="home-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg"{{if .Review}} aria-current="page"{{end}}>
 {{template "home-bag-icon"}}<b class="bag-weight">{{.Weight}} kg</b></a>
@@ -87,12 +87,13 @@
 </section>{{end}}
 
 {{define "home-location"}}<section id="lokasi" aria-label="Lokasi toko">
-<address><strong>{{.Name}}</strong><br>{{.Street}}<br>{{.Area}}</address>
-<div class="footer-links">
-<a href="{{.MapsURL}}">Buka Google Maps</a>
-<details{{if .Details}} open{{end}}>
-<summary>Lihat kode lokasi</summary>
-<p>Kode lokasi Google Maps<br><strong>{{.PlusCode}} Moro</strong></p>
-</details>
+<div class="location-map">
+<iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
+<a href="{{.MapsURL}}" aria-label="Buka Kerupuk Atom Narita di Google Maps">Buka Google Maps ↗</a>
+</div>
+<div><address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>
+<button type="button" class="copy-code" aria-label="Salin kode lokasi {{.PlusCode}} Moro" hidden><span>{{.PlusCode}} Moro</span> <span aria-hidden="true">⧉</span></button>
+<noscript><strong>{{.PlusCode}} Moro</strong></noscript>
+<div class="copy-status" role="status"></div>
 </div>
 </section>{{end}}

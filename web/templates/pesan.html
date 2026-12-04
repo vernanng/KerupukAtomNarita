@@ -15,7 +15,7 @@
 <a class="skip" href="{{if eq .Step "/pesan"}}#order{{else}}#receipt{{end}}">{{if eq .Step "/pesan"}}Langsung pilih varian{{else}}Lewati ke keranjang{{end}}</a>
 <div class="wrap">
 <header class="pesan-header">
-{{if eq .Step "/pesan/keranjang"}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<span class="logo">Narita.</span>{{end}}
+{{if eq .Step "/pesan/keranjang"}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a class="logo" href="/" aria-label="Narita, beranda">Narita.</a>{{end}}
 <span class="origin">MORO &nbsp; / &nbsp; KARIMUN</span>
 <a id="pesan-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg" {{if eq .Step "/pesan/keranjang"}}aria-current="page"{{end}}>
 <svg aria-hidden="true" width="20" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M4.5 7.5h15l1 13h-17z"/><path d="M8.5 8V6a3.5 3.5 0 0 1 7 0v2"/></svg>
