@@ -54,11 +54,6 @@ func TestPesanTestCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := httptest.NewRecorder()
-	handler.ServeHTTP(page, httptest.NewRequest("GET", "/", nil))
-	if !strings.Contains(page.Body.String(), `href="/pesan"`) {
-		t.Fatal("missing order link")
-	}
 	order := httptest.NewRecorder()
 	handler.ServeHTTP(order, httptest.NewRequest("GET", "/pesan", nil))
 	if order.Code != 200 || !strings.Contains(order.Body.String(), `src="/static/pesan-pack.jpg"`) ||

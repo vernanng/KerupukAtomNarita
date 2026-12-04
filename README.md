@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. The footer shows the full shop address, a Google Maps link, and **Lihat kode lokasi**, which expands in place with or without JavaScript. Use **Masuk** to sign in. Once signed in, the footer gives you **Akun** and **Pesanan saya**.
+Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. The footer shows the full shop address, a Google Maps link, and **Lihat kode lokasi**, which expands in place with or without JavaScript.
 
 ## Request a feature
 
@@ -92,7 +92,7 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## Review a cart and continue to checkout
 
-On the homepage, use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Panjang and Warna Warni Panjang. Each selection shows the line amount and contributes to the subtotal at Rp 80.000/kg. Open the red cart in the sticky header to review your items. Close the sheet or use the Narita link on the standalone cart page to return to the picker. **Lanjut Pembayaran** carries the same quantities into checkout, where you can sign in and choose how to receive the order. The footer also links to the separate **Pesan** picker.
+On the homepage, use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Panjang and Warna Warni Panjang. Each selection shows the line amount and contributes to the subtotal at Rp 80.000/kg. Open the red cart in the sticky header to review your items. Close the sheet or use the Narita link on the standalone cart page to return to the picker. **Lanjut Pembayaran** carries the same quantities into checkout, where you can sign in and choose how to receive the order. The separate **Pesan** picker is available at `/pesan`.
 
 Quantities travel in the URL. Reload, use Back or Forward, or open `/?bulat=2&lonjong=1` to restore 3 kg and a Rp 240.000 subtotal. Panjang keeps the existing `lonjong` URL key. With JavaScript, rapid quantity clicks are applied in order and the cart opens as a sheet. With JavaScript disabled, the links load full pages. An empty cart links back to the picker, and invalid quantities show a correction message while retaining valid selections. Opening `/checkout` directly starts at the Pesan picker. Choosing quantities and reviewing the cart create no order or stock reservation.
 
@@ -131,7 +131,7 @@ Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama*
 
 ## WhatsApp sign-in
 
-Choose **Masuk** on the storefront or **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+Open `/masuk` or choose **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. Signed-in shoppers can open **Pesanan saya** from **Akun** at `/masuk`. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
 
 ## Checkout delivery quote
 
