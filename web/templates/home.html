@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Narita · Kerupuk Atom</title>
 <meta name="description" content="Kerupuk Atom Narita dari Moro, Karimun, Kepri.">
+<link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/home.css">
 {{if not .Review}}
 <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
@@ -17,19 +18,19 @@
 <div class="wrap" id="top">
 <header>
 {{if .Review}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a class="logo" href="#top" aria-label="Narita, kembali ke atas">Narita.</a>{{end}}
-<span class="origin">MORO &nbsp; / &nbsp; KARIMUN</span>
+{{template "brand-nav" .Navigation}}
 <a id="home-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg"{{if .Review}} aria-current="page"{{end}}>
 {{template "home-bag-icon"}}<b class="bag-weight">{{.Weight}} kg</b></a>
 </header>
 {{if .Review}}
 <main class="review">{{template "home-receipt" .}}</main>
 {{else}}
-<main id="homepage" hx-select-oob="#home-cart">
+<main id="homepage" hx-select-oob="#home-cart,#brand-navigation">
 <section class="hero" aria-labelledby="hero-title">
 <div class="herotext">
 <p class="eyebrow">KERUPUK ATOM</p>
 <h1 id="hero-title">Oleh-oleh<br><em>Moro.</em></h1>
-<p>Kerupuk atom Narita dari Moro, Karimun, Kepri.</p>
+<p class="hero-address"><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro, {{.Area}}</p>
 <span class="halal-mark" role="img" aria-label="Halal, No. 21410025678310823"></span>
 </div>
 <img src="/static/home-pack-labelled.jpg" width="1122" height="1402" alt="Konsep kemasan Kerupuk Atom Narita dengan logo Halal dan P.IRT No. 2022 102010395-30">
@@ -54,11 +55,7 @@
 <span class="sr" data-cart-status>Keranjang {{.Weight}} kilogram, subtotal {{rupiah .Cart.Total}}</span>
 {{if not .Cart.Error}}<template id="home-receipt">{{template "home-receipt" .}}</template>{{end}}
 </section>
-<section class="stories" aria-label="Tentang Kerupuk Atom Narita">
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>Resep turun-temurun</h2><p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 3 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>Melayani grosir dan eceran</h2><p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>Teman makan nasi</h2><p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p></div></article>
-</section>
+{{template "narita-stories" .}}
 </main>
 <footer id="alamat">
 {{template "home-location" .}}
@@ -96,4 +93,10 @@
 <noscript><strong>{{.PlusCode}} Moro</strong></noscript>
 <div class="copy-status" role="status"></div>
 </div>
+</section>{{end}}
+
+{{define "narita-stories"}}<section id="cerita" class="stories" aria-label="Tentang Kerupuk Atom Narita">
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>Resep turun-temurun</h2><p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 3 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>Melayani grosir dan eceran</h2><p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>Teman makan nasi</h2><p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p></div></article>
 </section>{{end}}

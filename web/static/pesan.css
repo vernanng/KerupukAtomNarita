@@ -1,7 +1,3 @@
-@font-face {
-  font-family: Inter;
-  src: url(/static/fonts/inter.ttf);
-}
 
 * { box-sizing: border-box; }
 
@@ -12,11 +8,6 @@ html {
 }
 
 body {
-  --paper: #fffaed;
-  --ink: #3c2019;
-  --accent: #ab291f;
-  --line: #dacdb4;
-  --soft: #efe4cc;
   margin: 0;
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   background: var(--paper);

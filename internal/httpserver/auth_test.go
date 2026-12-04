@@ -21,7 +21,8 @@ func TestLoginCodesAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	views := template.Must(template.ParseFS(web.Files, "templates/login.html", "templates/layout.html"))
+	views := template.Must(template.New("").Funcs(template.FuncMap{"pageNavigation": pageNavigation}).
+		ParseFS(web.Files, "templates/login.html", "templates/layout.html"))
 	mux := http.NewServeMux()
 	var sentPhone, sentCode string
 	registerAuth(mux, db, views, func(_ context.Context, p, c string) error { sentPhone, sentCode = p, c; return nil })
@@ -41,6 +42,9 @@ func TestLoginCodesAndSession(t *testing.T) {
 	res := post("/masuk", form, nil)
 	if res.Code != 200 || sentPhone != "6281234567890" || len(sentCode) != 6 || !strings.Contains(res.Body.String(), "one-time-code") {
 		t.Fatal(res.Code, sentPhone)
+	}
+	if !strings.Contains(res.Body.String(), `href="/pesan?bulat=2&amp;lonjong=1">Order</a>`) {
+		t.Fatal("cart link lost on the code verification page")
 	}
 	browser := res.Result().Cookies()[0]
 	if !browser.HttpOnly || !browser.Secure || browser.SameSite != http.SameSiteLaxMode {
@@ -83,8 +87,9 @@ func TestLoginCodesAndSession(t *testing.T) {
 	if _, _, ok = currentAccount(db, other); ok {
 		t.Fatal("forged session")
 	}
-	if post("/keluar", nil, session).Code != 303 {
-		t.Fatal("logout failed")
+	res = post("/keluar", url.Values{"next": {next}}, session)
+	if res.Code != 303 || res.Header().Get("Location") != "/?bulat=2&lonjong=1" {
+		t.Fatal("logout failed to return to the selected cart", res.Code, res.Header())
 	}
 	if _, _, ok = currentAccount(db, req); ok {
 		t.Fatal("logged-out session")

@@ -12,7 +12,7 @@
 {{else}}<a class="button" href="{{printf "/masuk?next=%s" (urlquery (printf "/checkout?%s" .Cart.Query))}}">Masuk untuk memesan</a>
 {{end}}{{end}}
 
-{{define "quoted-page"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Rincian pesanan · Narita</title></head><body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Rincian pesanan</h1>
+{{define "quoted-page"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Rincian pesanan · Narita</title></head><body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Rincian pesanan</h1>
 {{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 <div class="receipt"><p>Subtotal produk: {{rupiah .Cart.Total}}</p><p>Ongkir: {{rupiah .ShippingFee}}</p><p class="total"><strong>Total: {{rupiah .Total}}</strong></p></div>

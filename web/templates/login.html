@@ -1,9 +1,9 @@
 {{define "login"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
 <title>Akun · Narita</title></head>
-<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
+<body>{{template "masthead" (pageNavigation .SignedIn .Next)}}<main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
 {{if .SignedIn}}<h1>Akun Narita</h1><div class="account-links"><p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div><a class="button" href="{{.Next}}">Lanjutkan</a>
-<form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+<form action="/keluar" method="post"><input type="hidden" name="next" value="{{.Next}}"><button type="submit">Keluar</button></form>
 {{else}}{{if .Verify}}<h1>Periksa WhatsApp Anda</h1>{{else}}<h1>Masuk dengan WhatsApp</h1>{{end}}
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
 {{if .Verify}}<form method="post" action="/masuk/verifikasi">

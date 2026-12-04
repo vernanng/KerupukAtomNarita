@@ -1,7 +1,7 @@
 {{define "checkout-page"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
 <title>Pesan · {{.Name}} · Moro, Karimun</title></head>
-<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="storefront" tabindex="-1">
+<body>{{template "masthead" .Navigation}}<main id="konten-utama" class="storefront" tabindex="-1">
 <section class="sheet shop-order">
 <ol class="steps" aria-label="Tahap pemesanan"><li>Pilih varian</li><li>Keranjang</li><li aria-current="step">Checkout</li></ol>
 <h1>Checkout</h1>

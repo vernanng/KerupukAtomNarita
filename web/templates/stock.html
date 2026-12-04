@@ -1,7 +1,7 @@
 {{define "stock"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
 <title>Stok online · Narita</title></head>
-<body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
+<body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
 <h1>Stok online</h1><p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
 {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
 <div class="stock-list">{{range .Lines}}<form class="cart-row" method="post" action="/staf/stok">
