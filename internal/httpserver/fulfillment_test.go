@@ -1,7 +1,9 @@
 package httpserver
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -9,6 +11,10 @@ import (
 
 func TestFulfillmentTransitions(t *testing.T) {
 	store, h := staffFixture(t)
+	boosted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("HX-Request", "true")
+		h.ServeHTTP(w, r)
+	})
 	for _, tc := range []struct {
 		id     int
 		action string
@@ -25,10 +31,13 @@ func TestFulfillmentTransitions(t *testing.T) {
 		if res := staffRequest(h, "POST", path, "a", url.Values{"action": {wrong}}); res.Code != 409 {
 			t.Fatal(res.Code)
 		}
-		for i := 0; i < 2; i++ {
-			if res := staffRequest(h, "POST", path, "a", form); res.Code != 303 {
-				t.Fatal(res.Code, res.Body.String())
-			}
+		anchor := fmt.Sprintf("/staff/orders#pesanan-%d", tc.id)
+		expectRedirect(t, staffRequest(h, "POST", path, "a", form), anchor)
+		res := staffRequest(boosted, "POST", path, "a", form)
+		var destination map[string]string
+		if err := json.Unmarshal([]byte(res.Header().Get("HX-Location")), &destination); res.Code != http.StatusNoContent ||
+			err != nil || destination["path"] != anchor || destination["select"] != "#narita-page" {
+			t.Fatalf("boosted redirect: HTTP %d, destination %v, error %v", res.Code, destination, err)
 		}
 		label := "Dikirim"
 		if tc.action == "pickup_ready" {

@@ -27,9 +27,10 @@ type authHTTP struct {
 
 type loginView struct {
 	Next, Mode, Message, FormToken         string
-	GoogleLoginURL                         string
+	Email, GoogleLoginURL                  string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
+	Invalid                                bool
 	Recovery, AccountID                    int64
 }
 
@@ -132,6 +133,10 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	// native form submissions. Keep that policy on provider redirects only.
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	data.Invalid = status >= 400
+	if data.Invalid {
+		w.Header().Set("HX-Push-Url", "false")
+	}
 	w.WriteHeader(status)
 	_ = a.views.ExecuteTemplate(w, "login", data)
 }

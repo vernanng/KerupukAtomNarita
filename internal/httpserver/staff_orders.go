@@ -64,7 +64,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			http.Error(w, "Status belum tersimpan.", 500)
 			return
 		}
-		http.Redirect(w, r, "/staff/orders#pesanan-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		redirectPage(w, r, "/staff/orders#pesanan-"+strconv.FormatInt(id, 10))
 	})
 	mux.HandleFunc("GET /staff/orders", func(w http.ResponseWriter, r *http.Request) {
 		if !staffOrderAccess(w, r, store) {

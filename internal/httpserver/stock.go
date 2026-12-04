@@ -25,6 +25,9 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			lines = append(lines, line)
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if status >= 400 {
+			w.Header().Set("HX-Push-Url", "false")
+		}
 		w.WriteHeader(status)
 		if err := views.ExecuteTemplate(w, "stock", struct {
 			Lines []stockLine

@@ -1,7 +1,21 @@
-{{define "page-head"}}<meta charset="utf-8">
+{{define "common-head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/static/brand.css">
-<link rel="stylesheet" href="/static/site.css">{{end}}
+<link rel="stylesheet" href="/static/navigation.css">
+<meta name="htmx-config" content='{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"selfRequestsOnly":true,"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"scrollIntoViewOnBoost":false,"reportValidityOfForms":true,"timeout":30000}'>
+<script defer src="/static/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"></script>
+<script defer src="/static/navigation.js"></script>
+<script defer src="/static/home.js"></script>{{end}}
+
+{{define "page-head"}}{{template "layout-head" "account"}}{{end}}
+{{define "layout-head"}}{{template "common-head"}}
+<link rel="stylesheet" href="/static/site.css" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
+<link rel="stylesheet" href="/static/home.css" data-layout-style="showcase blog-page"{{if eq . "account"}} media="not all"{{end}}>
+<link rel="stylesheet" href="/static/blog.css" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>{{end}}
+
+{{define "navigation-start"}}<div id="narita-navigation" hx-boost="true" hx-target="#narita-navigation" hx-select="#narita-page" hx-swap="innerHTML settle:0" hx-sync="#narita-navigation:drop" hx-history-elt>{{end}}
+{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" hx-history="false">{{end}}
+{{define "page-end"}}</div></div>{{end}}
 
 {{define "masthead"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
 <header class="masthead"><div class="masthead-inner">

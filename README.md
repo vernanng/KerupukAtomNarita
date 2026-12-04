@@ -1,12 +1,24 @@
 # Kerupuk Atom Narita
 
-Open the storefront (`/`) and select **Produk** to see Bulat, Panjang and Warna Warni Panjang. At viewport widths up to 720 CSS px, the gallery shows three compact thumbnails in one row with captions that wrap. Wider layouts use the full-width gallery grid. Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. The switch uses ordinary links and works with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
+Open the storefront (`/`) and select **Jelajahi tiga varian** on the Red poster or **Produk** in the header. Tap a product photo to show its name over the image and tap it again to hide it. On a keyboard, Tab to the photo and press Enter or Space. The three products stay in one row on phone and desktop. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
 
-Find the full Moro Timur address in the footer, and in the hero at widths of 700 px or more. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works. The Halal certification number **21410025678310823** is available as text in both languages. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
+Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. Both links work with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
+
+The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text in both languages. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
 Online ordering has closed. The storefront showcases products and directs visitors to the shop in Moro. Former `/pesan` links return to the showcase and `GET /checkout` serves the showcase with HTTP 200 for bookmarked URLs and the deployment health probe. Stale quote, reservation and online Bon creation requests return HTTP 410. Use **Masuk** or **Sign in** to reach existing **Pesanan saya** and **Bon saya** records. Staff can continue their work from **Akun**.
 
-The showcase and Blog serve WebP images. The showcase hero uses responsive image candidates and reserves space for photos while they load. Previous `/static/*.jpg` photo URLs still serve the WebP originals.
+The showcase and Blog serve WebP images and reserve space for photos while they load. Previous `/static/*.jpg` photo URLs still serve the WebP originals.
+
+## Navigation and forms
+
+Go renders each page from the same templates for direct visits, ordinary browser requests, and HTMX. The embedded, self-hosted HTMX script updates the page for internal links and forms. The address bar follows the server’s destination after actions such as signing in and saving a staff record. Home, Blog, and account pages retain their own layout, page title, and language. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
+
+Try switching the showcase to **EN**, opening a Blog article, and selecting **Produk** to return to the English product gallery. Open **Sign in**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. Repeated clicks while a request is pending are dropped. Successful writes redirect to a GET so refreshing shows the result without submitting the form again.
+
+With JavaScript disabled, use the same links and submit buttons for ordinary page loads and form submissions. Google sign-in and Xendit checkout use native browser navigation in both cases. Go manages authentication and sessions, and SQLite stores the account and shop records. The login page offers email when Google is unavailable.
+
+The app embeds HTMX 2.0.11 and its license. [Upstream release](https://github.com/bigskysoftware/htmx/releases/tag/v2.0.11) · [Vendored license](web/static/htmx.LICENSE)
 
 ## Read Blog Narita
 
@@ -74,6 +86,16 @@ go run ./cmd/server -addr 127.0.0.1:8081
 
 Each preview uses its checkout's own `notes.db`. Press Ctrl+C in the preview terminal to stop it.
 
+For an isolated preview, use an explicit disposable SQLite file and a free loopback port. Run these commands from the checkout you want to preview:
+
+```sh
+preview_dir="$(mktemp -d)"
+go build -o "$preview_dir/narita" ./cmd/server
+env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
+```
+
+On the Mac, open [the isolated preview](http://127.0.0.1:18478). If the checkout is on gta, first run `ssh -N -L 127.0.0.1:18478:127.0.0.1:18478 gta` in a Mac terminal and keep the tunnel open. This starts with an empty shop database seeded by the application and enables email sign-up. Provider integrations require separate test credentials to exercise their full flow.
+
 ## View on your phone
 
 After Codex merges the feature PR to `main`, you can follow the deployment on gta. The configured deployment on `gta` picks up the commit after its push CI passes. Connect your phone to Tailscale and open the VM's private Tailscale Serve HTTPS URL on port 8443. Bookmark that URL. It serves the deployed app on `gta` independently of either development checkout and the MacBook's power state.
@@ -89,7 +111,7 @@ flowchart TD
     Browser["Browser"] -->|GET /| Handler
     Handler -->|reads shop details| DB
     Handler -->|renders| View["home.html"]
-    View -->|ordinary navigation| Page["Full page"]
+    View -->|full document or HTMX page swap| Page["Rendered page"]
     Page --> Browser
 ```
 
@@ -101,7 +123,7 @@ db/migrations/       SQLite schema, embedded by db/schema.go
 internal/httpserver/ Visitor routes, responses, and integration test
 internal/sqlite/     SQLite connection and store listing
 web/templates/       Page and shared templates
-web/static/          Stylesheets, photos and copy-location script
+web/static/          Stylesheets, photos, HTMX and browser enhancements
 web/assets.go        Embeds templates and static assets in the binary
 ops/                 Deployment, release activation, and rollback test scripts
 ops/systemd/         App service, deployment service, and polling timer

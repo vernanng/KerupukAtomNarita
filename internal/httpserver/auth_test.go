@@ -245,7 +245,7 @@ func TestLoginOffersGoogleOnItsCanonicalOrigin(t *testing.T) {
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, req)
 		body := rec.Body.String()
-		if rec.Code != 200 || !strings.Contains(body, `href="`+testOrigin+`/masuk?`+tc.want+`"`) ||
+		if rec.Code != 200 || !strings.Contains(body, `hx-boost="false" href="`+testOrigin+`/masuk?`+tc.want+`"`) ||
 			!strings.Contains(body, `action="/masuk/email"`) || strings.Contains(body, `action="/masuk/google"`) ||
 			strings.Contains(body, "Google belum tersedia") {
 			t.Errorf("incorrect alternate login page for %q", tc.query)
@@ -453,6 +453,9 @@ func TestLoginRejectsCrossOriginAndOpenRedirects(t *testing.T) {
 		if localNext(raw) != "/" {
 			t.Fatal("unsafe redirect accepted")
 		}
+	}
+	if next := "/?lang=en#produk"; localNext(next) != next || pageNavigation(false, next).HomeURL != "/?lang=en" {
+		t.Fatal("sign-in destination lost its language or anchor")
 	}
 	for _, raw := range []string{"http://localhost:19481", "http://localhost:19482", "https://narita.example.test:8443"} {
 		if _, err := canonicalGoogleOrigin(raw); err != nil {

@@ -86,10 +86,10 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fail := func(status int, message string) {
-		a.render(w, r, status, loginView{Next: next, Mode: mode, Message: message})
-	}
 	email, password := normalizedEmail(r.PostForm.Get("email")), r.PostForm.Get("password")
+	fail := func(status int, message string) {
+		a.render(w, r, status, loginView{Next: next, Mode: mode, Message: message, Email: email})
+	}
 	if email == "" || !utf8.ValidString(password) || len(password) == 0 || len(password) > 1024 {
 		fail(http.StatusBadRequest, "Periksa email dan kata sandi Anda.")
 		return
@@ -175,7 +175,7 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, email
 		err = a.store.StartEmailSession(r.Context(), email, digest, hash(session), now.Unix(), expires)
 	}
 	if errors.Is(err, sqlite.ErrEmailInUse) {
-		a.render(w, r, http.StatusConflict, loginView{Next: next, Mode: "register", Message: "Permintaan belum dapat diselesaikan dengan email ini."})
+		a.render(w, r, http.StatusConflict, loginView{Next: next, Mode: "register", Email: email, Message: "Permintaan belum dapat diselesaikan dengan email ini."})
 		return
 	}
 	if err != nil {
@@ -183,5 +183,5 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, email
 		return
 	}
 	writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	redirectPage(w, r, next)
 }
