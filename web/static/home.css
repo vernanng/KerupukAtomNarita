@@ -86,7 +86,11 @@ header .bag { display:inline-flex; align-items:center; justify-content:center; g
 #order .row { display:grid; grid-template-columns:minmax(0,1fr) auto; row-gap:2px; }
 .line-price { grid-column:1/-1; text-align:right; font-size:13px; padding-bottom:4px; font-variant-numeric:tabular-nums; }
 .picker-total { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; border-top:1px solid var(--line); padding-top:12px; font-variant-numeric:tabular-nums; }
-.halal-mark { display:block; width:clamp(112px,28vw,146px); max-width:100%; aspect-ratio:3/2; margin-top:12px; background:var(--accent); mask:url(/static/halal-mark.webp) center/contain no-repeat; }
+.halal-mark { display:block; width:clamp(120px,32vw,152px); max-width:100%; margin-top:12px; color:var(--accent); font-size:clamp(.625rem,2.5vw,.75rem); font-weight:650; line-height:1.25; text-align:center; }
+.halal-emblem { display:block; height:clamp(59px,15vw,80px); margin-bottom:3px; background:currentColor; mask:url(/static/halal-mark.webp) center/contain no-repeat; }
+@media (forced-colors:active) {
+  .halal-emblem { forced-color-adjust:none; color:CanvasText; }
+}
 @media(max-width:699px) {
   .herotext { display:contents; }
   .hero { grid-template-rows:auto auto 1fr; }
