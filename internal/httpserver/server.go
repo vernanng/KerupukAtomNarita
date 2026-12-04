@@ -161,6 +161,14 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	registerReservations(mux, store, views)
 	registerLoyalty(mux, store, views)
 	mux.Handle("GET /static/", http.FileServerFS(web.Files))
+	// Shared links to these former JPEGs still load the corresponding WebP.
+	for _, name := range []string{
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang",
+	} {
+		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, web.Files, "static/"+name+".webp")
+		})
+	}
 	renderPage := func(w http.ResponseWriter, r *http.Request) {
 		shop, err := store.Shop(r.Context())
 		if err != nil {

@@ -6,6 +6,8 @@ The shared header on the storefront, checkout, account and staff pages links to 
 
 In the homepage hero, look below the pointed red Halal emblem for **No. 21410025678310823**. The number is selectable text on mobile and desktop. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
 
+The homepage, Order and Blog load the packaging photos, product thumbnails and Halal emblem as WebP. You can still open the previous `/static/*.jpg` photo URLs from a bookmark or a shared link. They serve the same WebP bytes as the new URLs. The photos are embedded in the app, and converting them requires no catalog or order data migration.
+
 ## Read Blog Narita
 
 Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
