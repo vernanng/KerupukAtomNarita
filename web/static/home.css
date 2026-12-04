@@ -110,7 +110,7 @@ footer { padding:24px 6%; font-size:13px; }
 .product { position:relative; border-radius:16px; }
 .product summary { display:block; cursor:pointer; list-style:none; position:relative; }
 .product summary::-webkit-details-marker { display:none; }
-.product summary:focus-visible { outline:3px solid #225a91; outline-offset:-4px; }
+.product summary:focus-visible { isolation:isolate; outline:3px solid #225a91; outline-offset:-4px; }
 .product summary:focus-visible img { position:relative; z-index:-1; }
 .product summary img { aspect-ratio:1; object-fit:cover; }
 .product .toggle { position:absolute; top:8px; right:8px; width:28px; height:28px; display:grid; place-items:center; border-radius:50%; background:#fff9ef; color:#85261d; font-size:22px; line-height:1; }
