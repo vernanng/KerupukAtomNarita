@@ -89,3 +89,72 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .masthead .site-menu { gap:clamp(0px,1vw,12px); }
 .masthead .site-menu a { font:600 14px Inter,sans-serif; }
 @media(max-width:380px){ .masthead-inner { padding-inline:8px; } .wordmark { font-size:28px; } }
+
+.auth {
+  width: min(30rem, calc(100% - 2rem));
+  margin: clamp(1.25rem, 6vw, 4rem) auto 3rem;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.auth-intro h1 {
+  margin: 0;
+  font-size: clamp(2.35rem, 7vw, 3rem);
+  letter-spacing: -.055em;
+}
+.auth-intro p { margin: .75rem 0 0; }
+.auth-methods { margin-top: 1.75rem; }
+.auth-methods form { margin: 0; }
+.auth-methods form > label {
+  margin: 0 0 .4rem;
+  font-size: .9375rem;
+  font-weight: 650;
+}
+.auth-methods input { width: 100%; }
+.auth-methods input:not([type=hidden]) { border-radius: 8px; }
+.auth-methods input + label { margin-top: 1rem; }
+.auth-methods small { display: block; margin-top: .45rem; color: var(--gray-5); }
+.auth-methods button { width: 100%; margin: 0; }
+.auth-methods .auth-email button { margin-top: 1.25rem; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-block: .8rem;
+  font-size: .875rem;
+  color: var(--gray-5);
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.auth-google button {
+  border-color: var(--gray-6);
+  background: var(--paper);
+  color: var(--ink);
+}
+.auth-google button:active { background: var(--soft); }
+@media (hover: hover) {
+  .auth-google button:hover { background: var(--gray-1); }
+}
+.auth-alert {
+  margin: 0 0 1rem;
+  border-inline-start-color: var(--accent);
+  color: var(--accent);
+}
+.auth-note { margin: .85rem 0 0; color: var(--gray-5); }
+.auth-account-switch {
+  margin-top: 1.25rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--line);
+  font-size: .9375rem;
+}
+.auth-account-switch p { margin: 0; }
+.auth-account-switch a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 650;
+}
