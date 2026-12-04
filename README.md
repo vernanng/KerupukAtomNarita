@@ -4,6 +4,8 @@ Open the homepage (`/`) for the Kerupuk Atom Narita packaging concept and Halal 
 
 The shared header on the storefront, checkout, account and staff pages links to **Order** (`/pesan`), **Blog** (`/blog`) and **Login** (`/masuk`). **Blog** lists articles alongside the three Narita stories from the homepage. After signing in, **Akun** opens your account, including **Bon saya**, **Pesanan saya**, and the staff tools available to your role. If you have selected quantities on the storefront, the header carries them to Order and Blog and keeps them available when you open Login or Akun. For example, open `/?bulat=2&lonjong=1`, then select **Blog** and **Order** to return to a 3 kg cart.
 
+In the homepage hero, look below the pointed red Halal emblem for **No. 21410025678310823**. The number is selectable text on mobile and desktop. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
+
 ## Read the kerupuk atom article
 
 Select **Blog** in the main navigation, then **Dari mana asal kerupuk atom?**. The article at `/blog/asal-usul-kerupuk-atom` traces kerupuk atom through accounts from Kepulauan Riau and relates them to Narita in Moro. It links to the government sources and can be read without signing in. **Kembali ke Blog Narita** returns to the article list and the original Narita stories.
