@@ -1,6 +1,8 @@
 # Kerupuk Atom Narita
 
-Open the storefront (`/`) and select **Jelajahi tiga varian** on the Red poster or **Produk** in the header. Tap or click anywhere on a product photo to show its name over the image. Activate the photo again to hide the name. The photos are badge-free in both states. On a keyboard, Tab to a photo and press Enter or Space. The three products stay in one row on phone and desktop. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
+Open the storefront (`/`) and select **Jelajahi tiga varian** on the Red poster to scroll smoothly to `#produk`. You can also Tab to the link and press Enter. With reduced motion enabled, the link takes you straight to the variants. The link works with JavaScript disabled, and you can bookmark `/#produk` or use Back and Forward as usual.
+
+You can also reach the variants from **Produk** in the header. Tap or click anywhere on a product photo to show its name over the image. Activate the photo again to hide the name. The photos are badge-free in both states. On a keyboard, Tab to a photo and press Enter or Space. The three products stay in one row on phone and desktop. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
 
 Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. Both links work with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
 
