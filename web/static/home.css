@@ -1,5 +1,8 @@
 * { box-sizing:border-box; }
 html { color-scheme:light; --header-height:64px; scroll-padding-top:calc(var(--header-height) + 12px); }
+@media (prefers-reduced-motion:no-preference) {
+  html:has(#produk:target) { scroll-behavior:smooth; }
+}
 body { margin:0; font:15px Inter,-apple-system,sans-serif; background:var(--paper); color:var(--ink); }
 a { color:inherit; text-decoration:none; }
 a:focus-visible,button:focus-visible { outline:3px solid #3782de; outline-offset:3px; }
