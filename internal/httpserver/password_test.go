@@ -45,7 +45,7 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 	if err != nil || string(digest) == string(salted) {
 		t.Fatal("password hashes were not independently salted")
 	}
-	expectRedirect(t, b.request("POST", "/keluar", url.Values{"next": {testNext}}), "/?bulat=2&lonjong=1")
+	expectRedirect(t, b.request("POST", "/keluar", url.Values{"next": {testNext}}), testNext)
 	if got, _ := b.account(store); got != 0 {
 		t.Fatal("logout left the browser signed in")
 	}

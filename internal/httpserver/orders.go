@@ -1,0 +1,81 @@
+package httpserver
+
+import (
+	"database/sql"
+	"errors"
+	"html/template"
+	"net/http"
+	"time"
+
+	"example.com/go-web-app/internal/sqlite"
+)
+
+type orderSummary struct {
+	ID, Total               int64
+	Status, Method, Address string
+	Deadline, Fulfillment   string
+}
+
+func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		account, _, ok := currentAccount(store, r)
+		if !ok {
+			http.Error(w, "Masuk untuk melihat pesanan.", 401)
+			return
+		}
+		if err := store.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
+			http.Error(w, "Status belum tersedia.", 500)
+			return
+		}
+		var o orderSummary
+		var deadline int64
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,'')
+			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Status belum tersedia.", 500)
+			return
+		}
+		o.Deadline = time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60)).Format("02 Jan 2006 15:04:05 WIB")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		views.ExecuteTemplate(w, "order-status", o)
+	})
+	mux.HandleFunc("GET /orders", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		account, _, ok := currentAccount(store, r)
+		if !ok {
+			http.Redirect(w, r, "/masuk?next=%2Forders", http.StatusSeeOther)
+			return
+		}
+		if err := store.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
+			http.Error(w, "Status belum tersedia.", 500)
+			return
+		}
+		rows, err := store.QueryContext(r.Context(), "SELECT id,total,status FROM orders WHERE account_id=? ORDER BY id DESC", account)
+		if err != nil {
+			http.Error(w, "Pesanan belum tersedia.", 500)
+			return
+		}
+		defer rows.Close()
+		var orders []orderSummary
+		for rows.Next() {
+			var o orderSummary
+			if err := rows.Scan(&o.ID, &o.Total, &o.Status); err != nil {
+				http.Error(w, "Pesanan belum tersedia.", 500)
+				return
+			}
+			orders = append(orders, o)
+		}
+		if err := rows.Err(); err != nil {
+			http.Error(w, "Pesanan belum tersedia.", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		views.ExecuteTemplate(w, "order-list", orders)
+	})
+}

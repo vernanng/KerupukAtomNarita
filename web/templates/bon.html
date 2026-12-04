@@ -1,5 +1,3 @@
-{{define "pickup-bon"}}{{if .BonAllowed}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}{{end}}
-
 {{define "bon-start"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Bon · Narita</title></head>
 <body>{{template "masthead" (pageNavigation true "")}}<main class="sheet" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</nav>{{end}}
 
@@ -17,12 +15,12 @@
 {{if and .Staff .Owner}}<form method="post" action="/staf/bon/izin"><fieldset><legend>Izin pemilik</legend><input type="hidden" name="customer" value="{{.AccountID}}">
 <label>Jenis izin <select name="mode"><option value="standing">Ubah batas tetap</option><option value="once">Tambahan satu kali</option></select></label>
 <label>Berat (kg) <input type="number" min="0" max="4294967295" name="kg" required></label> <button>Simpan izin</button></fieldset></form>{{end}}
-{{if or .Staff .Limit.LimitKg .Limit.OnceKg}}
-<form method="post" action="{{if .Staff}}/staf/bon{{else}}/bon{{end}}"><fieldset><legend>{{if .Staff}}Pengambilan langsung di toko{{else}}Pesan untuk ambil di toko{{end}}</legend>
-<input type="hidden" name="key" value="{{.Key}}">{{if .Staff}}<input type="hidden" name="customer" value="{{.AccountID}}">{{end}}
+{{if .Staff}}
+<form method="post" action="/staf/bon"><fieldset><legend>Pengambilan langsung di toko</legend>
+<input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="customer" value="{{.AccountID}}">
 {{range .Cart.Lines}}<div class="cart-row"><label for="bon-{{.Key}}">{{.Name}} (kg)</label><input id="bon-{{.Key}}" type="number" min="0" step="1" max="4294967295" name="{{.Key}}" value="{{.Kg}}" required></div>{{end}}
-<button class="button" type="submit">{{if .Staff}}Catat permintaan pengambilan{{else}}Pesan dengan bon{{end}}</button></fieldset></form>
-{{else}}<p>Hubungi pemilik toko untuk meminta izin bon.</p>{{end}}{{end}}
+<button class="button" type="submit">Catat permintaan pengambilan</button></fieldset></form>
+{{end}}{{end}}
 <h2>Daftar pengambilan</h2>
 {{if .Pickups}}<ul class="ledger">{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · +{{.Phone}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
 {{if .Next}}<a href="?pelanggan={{.AccountID}}&amp;sebelum={{.Next}}">Pengambilan sebelumnya</a>{{end}}

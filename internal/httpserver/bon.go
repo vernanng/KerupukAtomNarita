@@ -38,7 +38,6 @@ type bonHandler func(http.ResponseWriter, *http.Request, int64, string) error
 func registerBon(mux *http.ServeMux, db *sqlite.Store, views *template.Template) {
 	b := bonHTTP{db, bon.Store{DB: db.DB}, views}
 	b.route(mux, "GET /bon", false, b.customer)
-	b.route(mux, "POST /bon", false, b.createOnline)
 	b.route(mux, "GET /bon/{id}", false, b.detail)
 	b.route(mux, "GET /staf/bon", true, b.staff)
 	b.route(mux, "POST /staf/bon/pelanggan", true, b.findCustomer)
@@ -134,9 +133,12 @@ func (b bonHTTP) staff(w http.ResponseWriter, r *http.Request, actor int64, role
 	return b.account(w, r, customer, true, role)
 }
 func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff bool, role string) error {
-	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id, Cart: readCart(r.URL.Query())}
-	if data.Cart.Error != "" {
-		return bon.ErrInvalid
+	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id}
+	if staff {
+		data.Cart = readCart(r.URL.Query())
+		if data.Cart.Error != "" {
+			return bon.ErrInvalid
+		}
 	}
 	var err error
 	if id > 0 {
@@ -195,7 +197,11 @@ func (b bonHTTP) authorization(w http.ResponseWriter, r *http.Request, actor int
 	http.Redirect(w, r, fmt.Sprintf("/staf/bon?pelanggan=%d", customer), 303)
 	return nil
 }
-func (b bonHTTP) create(w http.ResponseWriter, r *http.Request, actor, customer int64, source string) error {
+func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
+	customer, err := bonNumber(r.PostForm.Get("customer"))
+	if err != nil {
+		return err
+	}
 	cart := readCart(r.PostForm)
 	if cart.Error != "" || cart.Total == 0 {
 		return bon.ErrInvalid
@@ -206,26 +212,11 @@ func (b bonHTTP) create(w http.ResponseWriter, r *http.Request, actor, customer 
 			lines = append(lines, bon.Line{Variant: l.Key, Kg: l.Kg, UnitPrice: pricePerKg})
 		}
 	}
-	if source == "online" {
-		if err := b.db.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
-			return err
-		}
-	}
-	id, err := b.ledger.Create(r.Context(), actor, customer, source, r.PostForm.Get("key"), lines)
+	id, err := b.ledger.Create(r.Context(), actor, customer, "counter", r.PostForm.Get("key"), lines)
 	if err == nil {
 		bonRedirect(w, r, id)
 	}
 	return err
-}
-func (b bonHTTP) createOnline(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
-	return b.create(w, r, actor, actor, "online")
-}
-func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
-	customer, err := bonNumber(r.PostForm.Get("customer"))
-	if err != nil {
-		return err
-	}
-	return b.create(w, r, actor, customer, "counter")
 }
 func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, role string) error {
 	id, err := bonID(r)

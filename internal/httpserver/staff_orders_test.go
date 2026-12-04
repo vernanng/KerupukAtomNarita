@@ -33,7 +33,7 @@ func staffFixture(t *testing.T) (*sqlite.Store, http.Handler) {
 			t.Fatal(err)
 		}
 	}
-	h, err := New(store, "")
+	h, err := New(store)
 	if err != nil {
 		t.Fatal(err)
 	}
