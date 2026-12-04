@@ -4,15 +4,13 @@ Open the homepage (`/`) to read the Indonesian introduction to Kerupuk Atom Nari
 
 ## Request a feature
 
-In a Codex chat for this project, type `$feature` followed by what you want a visitor or shop operator to do. For example:
+Describe the behavior in a project chat, for example “Let shoppers change quantities in their cart before checkout.” That one request starts delivery. You can also say “Implement #42” for an existing issue. The `$feature` prefix is optional.
 
-> $feature Let shoppers change quantities in their cart before checkout.
+Codex reuses the matching issue and open PR, records or reuses the backlog review, then implements and tests the change. After local verification it opens or updates the linked PR, reviews and fixes the diff, and merges after required checks pass. It follows push CI and the GTA rollout, reporting the active revision and a safe behavior check. If rollout stalls, the report identifies what merged, what is serving and the remaining step.
 
-This saves the idea for later. Codex searches open GitHub issues, reuses a match or files an issue with acceptance criteria, and tracks it on the [backlog board](https://github.com/users/vernanng/projects/9/views/1) and opens or reuses a linked draft PR. Codex returns both links. Before implementation, Codex moves the issue to Backlog Review, checks the scope and acceptance criteria against the code and draft, and records its decision on the issue. Ready items stay in review until work starts. Deferred items return to Backlog.
+Say “plan only” for a plan in chat, “backlog only” to track an idea with an issue and linked draft PR, or “check only” for a specific inspection. Use `$feature Refresh Feature` to recheck the skill’s published sources.
 
-If a GitHub issue already describes the change, use a request like `$feature Implement #42`. Codex moves the issue to In Progress and implements the change on the existing draft branch. A complete fix uses `Fixes #42`. A partial fix references `#42` and explains what remains.
-
-Codex implements, tests, and documents the change. Codex merges once the scoped acceptance criteria are met, required checks pass on the latest revision, and review blockers are resolved. Completed issues move to Done. To refresh the [Feature skill](.agents/skills/feature/SKILL.md) from its published sources, type `$feature Refresh Feature`.
+To keep delivery running when your laptop disconnects, submit the request to the [detached GTA launcher](ops/README.md#submit-a-detached-feature-request) and save the run directory it prints.
 
 ## Develop on the MacBook or gta
 

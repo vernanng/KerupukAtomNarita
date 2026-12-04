@@ -2,28 +2,52 @@
 
 Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on port 8443 to that app.
 
-## Find the phone URL and inspect deployment
+## Submit a detached feature request
+
+From your laptop, send the complete request on standard input and wait for the launcher to print the GTA run directory:
 
 ```sh
-tailscale serve status
-systemctl status go-web-deploy.timer go-web-app.service
-journalctl -u go-web-deploy.service -n 50 --no-pager
+ssh gta '~/.local/bin/narita-feature' <<'REQUEST'
+Implement issue #42. Verify the acceptance criteria and the GTA release.
+REQUEST
 ```
 
-Use the HTTPS URL shown for the port 8080 backend on a phone connected to the tailnet.
+Replace the example with your feature description or issue number. On GTA itself, use the same heredoc with `~/.local/bin/narita-feature` directly. Blank input exits with an error. The launcher fetches main, creates a private run directory and a dedicated Git worktree and branch, and starts Codex in detached tmux. Once the path appears you can close SSH. Keep that path to inspect the same run after reconnecting:
 
-The timer polls every two minutes. The [deployment script](deploy) checks CI for the current `main` commit and builds it before [activation](activate). The `/opt/go-web-app/releases/current` symlink identifies the active release. The service uses `/var/lib/go-web-app/notes.db` across releases, so schema changes must support the previous binary during rollback.
+```sh
+cd ~/.local/state/narita-features/run-XXXXXXXX  # substitute the printed path
+tail -n 40 log
+cat exit-code result                           # after the worker exits
+```
+
+The directory also holds the original `request` and the `checkout`. The exit code describes the worker process. Read `result` for the issue, PR, release evidence or access blocker.
+
+## Verify a merged release
+
+Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live checkout. That unit runs the current release against the persistent `/var/lib/go-web-app/notes.db`.
+
+Run these read-only checks on GTA after the timer has polled:
+
+```sh
+systemctl is-active go-web-deploy.timer narita-local.service
+readlink /opt/go-web-app/releases/current
+journalctl -u go-web-deploy.service -n 50 --no-pager
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/checkout
+tailscale serve status
+```
+
+Match the active SHA to the merge SHA and confirm checkout returns 200. If a later main commit deployed first, verify that it contains the merge and record both SHAs. Use the private HTTPS URL shown for the port 8080 backend to check the affected read-only behavior. For a workflow change, inspect the merged instructions at the active revision and the live checkout health. Exercise writes, payments and messages only in a disposable environment. Record any failed push CI, held revision, access failure or rollback alongside the merge result.
 
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:
 
 ```sh
-journalctl -u go-web-app.service -n 50 --no-pager
+journalctl -u narita-local.service -n 50 --no-pager
 cat /opt/go-web-app/releases/failed
 ```
 
-A new `main` SHA is considered automatically. To retry the same SHA after fixing the cause, clear its marker and trigger deployment:
+A new `main` SHA is considered automatically. The following manual recovery is for an operator explicitly retrying a rejected release. To retry the same SHA after fixing the cause, clear its marker and trigger deployment:
 
 ```sh
 sudo rm /opt/go-web-app/releases/failed
