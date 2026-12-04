@@ -78,33 +78,48 @@ func newGoogleProvider(origin *url.URL, id, secret string, endpoint oauth2.Endpo
 	}
 }
 
-func (p *googleProvider) subject(ctx context.Context, code, verifier, nonce string) (string, error) {
+type googleIdentity struct {
+	subject, verifiedEmail string
+}
+
+func (p *googleProvider) identity(ctx context.Context, code, verifier, nonce string) (googleIdentity, error) {
 	ctx, cancel := context.WithTimeout(oidc.ClientContext(ctx, p.client), 12*time.Second)
 	defer cancel()
 	grant, err := p.config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", err
+		return googleIdentity{}, err
 	}
 	raw, _ := grant.Extra("id_token").(string)
 	id, err := p.verifier.Verify(ctx, raw)
 	if err != nil {
-		return "", err
+		return googleIdentity{}, err
 	}
 	var claims struct {
 		AuthorizedParty string `json:"azp"`
+		Email           string `json:"email"`
+		EmailVerified   bool   `json:"email_verified"`
+		HostedDomain    string `json:"hd"`
 	}
 	if err = id.Claims(&claims); err != nil {
-		return "", err
+		return googleIdentity{}, err
 	}
 	// When present azp identifies the client that received the grant.
 	if (len(id.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != p.config.ClientID {
-		return "", errors.New("unexpected authorized party")
+		return googleIdentity{}, errors.New("unexpected authorized party")
 	}
 	if id.Subject == "" || len(id.Subject) > 255 || strings.IndexFunc(id.Subject, func(r rune) bool { return r <= ' ' || r >= 127 }) >= 0 ||
 		subtle.ConstantTimeCompare([]byte(nonce), []byte(id.Nonce)) != 1 {
-		return "", errors.New("invalid Google subject or nonce")
+		return googleIdentity{}, errors.New("invalid Google subject or nonce")
 	}
-	return id.Subject, nil
+	identity := googleIdentity{subject: id.Subject}
+	email := normalizedEmail(claims.Email)
+	_, domain, _ := strings.Cut(email, "@")
+	// Google is authoritative for Gmail and for a verified Workspace mailbox
+	// at the hosted domain. A verified third-party address alone is insufficient.
+	if claims.EmailVerified && email != "" && (domain == "gmail.com" || strings.EqualFold(domain, claims.HostedDomain)) {
+		identity.verifiedEmail = email
+	}
+	return identity, nil
 }
 
 func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +241,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	subject, err := a.google.subject(ctx, code, verifier, nonce)
+	identity, err := a.google.identity(ctx, code, verifier, nonce)
 	if err != nil {
 		loginRedirect(w, r, next, "unavailable")
 		return
@@ -234,14 +249,15 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	now = time.Now()
 	switch intent {
 	case "link":
-		err = a.store.LinkGoogleAccount(ctx, subject, linkedSession, now.Unix())
+		err = a.store.LinkGoogleAccount(ctx, identity.subject, linkedSession, now.Unix())
 	case "recover":
-		err = a.requestRecovery(w, r, "google", subject, nil, now)
+		err = a.requestRecovery(w, r, "google", identity.subject, nil, now)
 	default:
 		var session string
 		session, err = token()
 		if err == nil {
-			err = a.store.FinishGoogleLogin(ctx, subject, intent == "register", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
+			err = a.store.FinishGoogleLogin(ctx, identity.subject, identity.verifiedEmail, a.ownerEmail,
+				intent == "register", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
 		}
 		if err == nil {
 			writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
@@ -254,6 +270,8 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		loginRedirect(w, r, next, "no-google")
 	case errors.Is(err, sqlite.ErrGoogleAccountLinked):
 		loginRedirect(w, r, next, "conflict")
+	case errors.Is(err, sqlite.ErrAccessConflict):
+		loginRedirect(w, r, next, "access-conflict")
 	case errors.Is(err, sqlite.ErrAccountRecoveryDenied):
 		loginRedirect(w, r, next, "recovery-conflict")
 	case errors.Is(err, sqlite.ErrLinkSession):

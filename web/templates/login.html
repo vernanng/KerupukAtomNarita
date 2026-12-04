@@ -7,13 +7,13 @@
 <h1>Akun Narita</h1>
 <p>Nomor akun Narita: {{.AccountID}}</p>
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-<div class="account-links"><p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku" hx-boost="false">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div>
-{{if not .EmailLinked}}
+<div class="account-links">{{if .AccessAdmin}}<p><a href="/staf/akses">Kelola akses staf</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku" hx-boost="false">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div>
+{{if and (not .Managed) (not .EmailLinked)}}
 {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
 {{template "email-auth-form" .}}
 {{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
 {{end}}
-{{if and .GoogleReady (not .GoogleLinked)}}
+{{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
 <form method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
 {{end}}
 <a class="button" href="{{.Next}}">Lanjutkan</a>

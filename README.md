@@ -160,6 +160,14 @@ If you have a Narita account from WhatsApp sign-in, open **Akun** in a browser w
 
 **Akun → Keluar** ends this browser’s session and returns to the homepage. Staff can use the Narita account number shown on **Akun**, or the customer's existing legacy number, for Bon and delivery lookups. The order’s saved WhatsApp contact is available for fulfillment messages. See the [sign-in setup and recovery guide](ops/README.md#account-sign-in).
 
+### Kelola akses staf
+
+Pemilik membuka alamat utama Narita, memilih **Masuk dengan Google** dengan alamat pemilik yang dikonfigurasi, lalu membuka **Akun → Kelola akses staf**. Dalam sepuluh menit setelah masuk dengan Google, gunakan **Kata sandi pemilik** untuk membuat kata sandi minimal 15 karakter. Setelah disimpan, masuk dengan Google atau dengan email dan kata sandi akan membuka nomor akun pemilik yang sama. Menyimpan kata sandi mengakhiri sesi pemilik lainnya. Untuk menggantinya, keluar lalu masuk kembali dengan Google.
+
+Masukkan alamat Gmail atau Google Workspace staf dan pilih **Tambah staf**. Beri tahu staf untuk membuka **Masuk → Masuk dengan Google** dengan alamat tersebut. Narita menampilkan **Menunggu verifikasi** sampai Google membuktikan kepemilikan alamat, lalu menampilkan **Aktif**. **Cabut akses** segera mengakhiri sesi staf dan mencabut izin alat toko. Staf lama tetap tercantum dan mempertahankan akses sampai dicabut. Akun dan catatan pelanggan tetap tersedia setelah akses staf dicabut. Tautan **Alat toko** membuka pesanan, stok, bon, buku keuangan dan Antar gratis Moro.
+
+Jika tautan pemilik tidak muncul setelah masuk, atau alamat pemilik sudah digunakan saat menyimpan kata sandi, gunakan [panduan pemulihan akses](ops/README.md#managed-owner-and-staff-access). Untuk mencoba alur tanpa mengubah data toko, jalankan `go test ./internal/httpserver -run 'Test(OwnerAccess|StaffAccess)'`. Pengujian memakai SQLite sementara dan token Google sintetis.
+
 ## Existing orders and stock
 
 Signed-in customers can revisit existing orders from **Pesanan saya**. Pending orders show their existing deadline in WIB. An unpaid hold releases its stock when the deadline passes, including after a server restart.

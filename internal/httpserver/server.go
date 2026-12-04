@@ -2,9 +2,11 @@ package httpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -75,10 +77,15 @@ func New(store *sqlite.Store) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newServer(store, provider)
+	raw := os.Getenv("NARITA_OWNER_EMAIL")
+	ownerEmail := normalizedEmail(raw)
+	if raw != "" && ownerEmail == "" {
+		return nil, errors.New("NARITA_OWNER_EMAIL is invalid")
+	}
+	return newServer(store, provider, ownerEmail)
 }
 
-func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, error) {
+func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{
 		"rupiah": rupiah,
 	}).ParseFS(web.Files, "templates/*.html"))
@@ -88,7 +95,7 @@ func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, err
 	registerBuku(mux, store, views)
 	paymentRoutes(mux, store, views)
 
-	registerAuth(mux, store, views, provider)
+	registerAuth(mux, store, views, provider, ownerEmail)
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views)
 	registerLoyalty(mux, store, views)

@@ -98,6 +98,10 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Gunakan kata sandi minimal 15 karakter.")
 		return
 	}
+	if mode != "signin" && email == a.ownerEmail {
+		fail(http.StatusConflict, "Permintaan belum dapat diselesaikan dengan email ini.")
+		return
+	}
 
 	select {
 	case a.passwordWork <- struct{}{}:

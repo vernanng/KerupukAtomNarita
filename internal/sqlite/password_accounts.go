@@ -63,7 +63,7 @@ func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, ac
 			return err
 		}
 	}
-	if err = insertEmailCredential(ctx, tx, email, digest, account, nil); err != nil {
+	if err = insertEmailCredential(ctx, tx, email, digest, account, nil, false); err != nil {
 		return err
 	}
 	if newSession != nil {
@@ -74,9 +74,12 @@ func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, ac
 	return tx.Commit()
 }
 
-func insertEmailCredential(ctx context.Context, tx *sql.Tx, email string, digest []byte, account int64, request any) error {
+func insertEmailCredential(ctx context.Context, tx *sql.Tx, email string, digest []byte, account int64, request any, ownerEnrollment bool) error {
 	res, err := tx.ExecContext(ctx, `INSERT INTO email_credentials(email,account_id,password_hash,recovery_request_id)
-		VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, email, account, digest, request)
+		SELECT ?,?,?,? WHERE ? OR (
+			NOT EXISTS(SELECT 1 FROM owner_access WHERE email=? OR account_id=?)
+			AND NOT EXISTS(SELECT 1 FROM staff_access WHERE account_id=?)
+		) ON CONFLICT DO NOTHING`, email, account, digest, request, ownerEnrollment, email, account, account)
 	if err != nil {
 		return err
 	}
@@ -107,6 +110,11 @@ func (s *Store) StartEmailSession(ctx context.Context, email string, digest, ses
 	}
 	if n != 1 {
 		return sql.ErrNoRows
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO managed_access_sessions(token_hash)
+		SELECT s.token_hash FROM sessions s JOIN owner_access o ON o.account_id=s.account_id
+		WHERE s.token_hash=? AND o.email=? AND o.password_enrolled=1`, session, email); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
 		return err

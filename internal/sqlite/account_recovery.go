@@ -20,8 +20,9 @@ func (s *Store) RequestAccountRecovery(ctx context.Context, method, identifier s
 	res, err := tx.ExecContext(ctx, `INSERT INTO account_recovery_requests(method,identifier,password_hash,receipt_hash,expires_at)
 		SELECT ?,?,?,?,? WHERE
 		(?='google' AND NOT EXISTS(SELECT 1 FROM google_identities WHERE subject=?)) OR
-		(?='email' AND NOT EXISTS(SELECT 1 FROM email_credentials WHERE email=?))`,
-		method, identifier, digest, receipt, expires, method, identifier, method, identifier)
+		(?='email' AND NOT EXISTS(SELECT 1 FROM email_credentials WHERE email=?)
+			AND NOT EXISTS(SELECT 1 FROM owner_access WHERE email=?))`,
+		method, identifier, digest, receipt, expires, method, identifier, method, identifier, identifier)
 	if err != nil {
 		return err
 	}
@@ -55,7 +56,7 @@ func (s *Store) ApproveAccountRecovery(ctx context.Context, request, account, no
 		return err
 	}
 	if method == "email" {
-		err = insertEmailCredential(ctx, tx, identifier, digest, account, request)
+		err = insertEmailCredential(ctx, tx, identifier, digest, account, request, false)
 	} else {
 		err = insertGoogleLink(ctx, tx, identifier, account, now, request)
 	}

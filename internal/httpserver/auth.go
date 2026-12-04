@@ -88,7 +88,10 @@ func currentAccount(s *sqlite.Store, r *http.Request) (id int64, role string, ok
 	if session == "" {
 		return
 	}
-	err := s.QueryRowContext(r.Context(), `SELECT a.id,a.role FROM sessions s JOIN accounts a ON a.id=s.account_id
+	err := s.QueryRowContext(r.Context(), `SELECT a.id,
+		CASE WHEN a.managed AND m.token_hash IS NULL THEN 'customer' ELSE a.role END
+		FROM sessions s JOIN account_access_roles a ON a.id=s.account_id
+		LEFT JOIN managed_access_sessions m ON m.token_hash=s.token_hash
 		WHERE s.token_hash=? AND s.expires_at>?`, hash(session), time.Now().Unix()).Scan(&id, &role)
 	return id, role, err == nil
 }

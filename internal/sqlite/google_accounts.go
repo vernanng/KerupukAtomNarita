@@ -12,9 +12,9 @@ var (
 	ErrLinkSession          = errors.New("linking session is no longer active")
 )
 
-// FinishGoogleLogin uses the verified subject as the sole identity. Signing in
-// and registering are distinct so a legacy user can recover their original ID.
-func (s *Store) FinishGoogleLogin(ctx context.Context, subject string, register bool, sessionHash []byte, now, expires int64) error {
+// FinishGoogleLogin keys account lookup by subject. Authoritative email is
+// used only to claim or renew a managed grant.
+func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, ownerEmail string, register bool, sessionHash []byte, now, expires int64) error {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -25,7 +25,14 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject string, register 
 	}
 	var account int64
 	err = tx.QueryRowContext(ctx, "SELECT account_id FROM google_identities WHERE subject=?", subject).Scan(&account)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	account, managed, err := finishAccessGoogle(ctx, tx, account, subject, verifiedEmail, ownerEmail, now)
+	if err != nil {
+		return err
+	}
+	if account == 0 {
 		if !register {
 			return ErrGoogleAccountMissing
 		}
@@ -47,11 +54,14 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject string, register 
 		if _, err = tx.ExecContext(ctx, "INSERT INTO google_identities(subject,account_id,linked_at) VALUES(?,?,?)", subject, account, now); err != nil {
 			return err
 		}
-	} else if err != nil {
-		return err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at) VALUES(?,?,?)", sessionHash, account, expires); err != nil {
 		return err
+	}
+	if managed {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO managed_access_sessions VALUES(?,?)", sessionHash, now); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -63,7 +73,8 @@ func (s *Store) LinkGoogleAccount(ctx context.Context, subject string, sessionHa
 	}
 	defer tx.Rollback()
 	var account int64
-	err = tx.QueryRowContext(ctx, "UPDATE sessions SET expires_at=expires_at WHERE token_hash=? AND expires_at>? RETURNING account_id",
+	err = tx.QueryRowContext(ctx, `UPDATE sessions SET expires_at=expires_at WHERE token_hash=? AND expires_at>?
+		AND NOT EXISTS(SELECT 1 FROM account_access_roles WHERE id=sessions.account_id AND managed) RETURNING account_id`,
 		sessionHash, now).Scan(&account)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrLinkSession
