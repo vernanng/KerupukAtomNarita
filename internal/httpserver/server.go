@@ -137,13 +137,24 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 		"rupiah": rupiah, "pageNavigation": pageNavigation,
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
+	const originsArticlePath = "/blog/asal-usul-kerupuk-atom"
+	showBlog := func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(store, r)
 		basket := readCart(r.URL.Query())
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		views.ExecuteTemplate(w, "blog", basket.navigation(signedIn, basket.orderURL("/blog")))
-	})
+		views.ExecuteTemplate(w, "blog", struct {
+			navigation
+			ArticleURL  string
+			ShowArticle bool
+		}{
+			navigation:  basket.navigation(signedIn, basket.orderURL(r.URL.Path)),
+			ArticleURL:  basket.orderURL(originsArticlePath),
+			ShowArticle: r.URL.Path == originsArticlePath,
+		})
+	}
+	mux.HandleFunc("GET /blog", showBlog)
+	mux.HandleFunc("GET "+originsArticlePath, showBlog)
 	registerBon(mux, store, views)
 	paymentRoutes(mux, store, views)
 
