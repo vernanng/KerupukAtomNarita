@@ -124,6 +124,7 @@ func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, err
 	mux := http.NewServeMux()
 	registerBlog(mux, store, views)
 	registerBon(mux, store, views)
+	registerBuku(mux, store, views)
 	paymentRoutes(mux, store, views)
 
 	registerAuth(mux, store, views, provider)
