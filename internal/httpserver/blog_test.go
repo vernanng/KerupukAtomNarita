@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"html"
-	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -34,12 +33,12 @@ func TestBlogArticles(t *testing.T) {
 	articles := []struct {
 		slug, title, image, alt, citation string
 	}{
-		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "pesan-pack.jpg", "Kemasan bening", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
-		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.jpg", "Tiga kerupuk atom bulat", "Jeffry Al Bukhori"},
-		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-lonjong.jpg", "Tiga kerupuk atom lonjong", "Faisal Susandi"},
-		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "sample-bulat.jpg", "Tiga butir kerupuk atom bulat", "Tabel 21"},
-		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "sample-warna-warni-panjang.jpg", "Kerupuk atom panjang berwarna", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
-		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.jpg", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},
+		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "pesan-pack.webp", "Kemasan bening", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
+		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Jeffry Al Bukhori"},
+		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-lonjong.webp", "Tiga kerupuk atom lonjong", "Faisal Susandi"},
+		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "sample-bulat.webp", "Tiga butir kerupuk atom bulat", "Tabel 21"},
+		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "sample-warna-warni-panjang.webp", "Kerupuk atom panjang berwarna", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
+		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},
 	}
 
 	index := get("/blog" + cart)
@@ -96,11 +95,8 @@ func TestBlogArticles(t *testing.T) {
 			}
 
 			photo := get(imagePath)
-			if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/jpeg" {
+			if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/webp" {
 				t.Fatalf("GET %s returned %d (%s)", imagePath, photo.Code, photo.Header().Get("Content-Type"))
-			}
-			if _, err := jpeg.Decode(photo.Body); err != nil {
-				t.Errorf("GET %s returned an unreadable photo: %v", imagePath, err)
 			}
 		})
 	}

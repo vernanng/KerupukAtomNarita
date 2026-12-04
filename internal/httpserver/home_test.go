@@ -35,7 +35,7 @@ func TestHomepageCartAndCheckout(t *testing.T) {
 		want   []string
 		absent string
 	}{
-		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.jpg`, `21410025678310823`, `class="wrap" id="top"`,
+		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.webp`, `21410025678310823`, `class="wrap" id="top"`,
 			`class="hero-address"><strong>Kerupuk Atom Narita</strong><br>Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro, Kabupaten Karimun, Kepulauan Riau 29663`}, `Lanjut Pembayaran`},
 		{"/?bulat=2&lonjong=1", 200, []string{`href="/?bulat=2&amp;lonjong=1&amp;review=1"`, `Buka keranjang, 3 kg`, "Rp 160.000", "Rp 240.000",
 			`href="/?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, `href="/?bulat=2&amp;changed=lonjong#order"`,

@@ -48,6 +48,8 @@ For the shared branding and navigation release, select **Blog** with the same 3 
 
 For a Blog release, start at `/?bulat=2&lonjong=1` on the private HTTPS URL. Select **Blog**, follow all six article links, and use **Kembali ke Blog Narita** each time. Confirm that the index and articles have only local links and asset URLs, each article loads its captioned image with descriptive alt text, and **Order** still shows the 3 kg cart. An unknown article should return 404. These checks use read-only navigation.
 
+For an image release, check the homepage, Order and all six Blog articles on the private HTTPS URL. Confirm that the images load at their original dimensions and that the five old photo URLs still return the same bytes as their `.webp` counterparts with `Content-Type: image/webp`. For example, request `/static/pesan-pack.jpg` and `/static/pesan-pack.webp`. A missing image such as `/static/missing.webp` should return 404. Verify the 3 kg cart at checkout using the read-only homepage cart steps above.
+
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:

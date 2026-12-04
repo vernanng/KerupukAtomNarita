@@ -33,7 +33,7 @@
 <p class="hero-address"><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro, {{.Area}}</p>
 <span class="halal-mark"><span class="halal-emblem" role="img" aria-label="Halal"></span>No. 21410025678310823</span>
 </div>
-<img src="/static/home-pack-labelled.jpg" width="1122" height="1402" alt="Konsep kemasan Kerupuk Atom Narita dengan logo Halal dan P.IRT No. 2022 102010395-30">
+<img src="/static/home-pack-labelled.webp" width="1122" height="1402" alt="Konsep kemasan Kerupuk Atom Narita dengan logo Halal dan P.IRT No. 2022 102010395-30">
 </section>
 <section id="order" aria-labelledby="variants" tabindex="-1">
 <div class="orderhead"><h2 id="variants">Pilih varian</h2><span class="price">{{rupiah .Price}}<small>/ kg</small></span></div>
@@ -41,7 +41,7 @@
 <div class="rows">
 {{range .Lines}}
 <div class="row">
-<div class="product-name"><img class="sample" src="/static/sample-{{.Key}}.jpg" width="58" height="58" alt=""><strong>{{.Name}}</strong></div>
+<div class="product-name"><img class="sample" src="/static/sample-{{.Key}}.webp" width="58" height="58" alt=""><strong>{{.Name}}</strong></div>
 <div class="controls{{if eq $.Changed .Key}} changed{{end}}">
 {{if .Remove}}<a class="round" id="minus-{{.Key}}" data-quantity aria-label="Kurangi 1 kg {{.Name}}" href="{{.Remove}}">−</a>{{end}}
 {{if .Kg}}<span class="qty">{{.Kg}} kg</span>{{end}}

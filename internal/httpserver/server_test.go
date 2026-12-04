@@ -1,12 +1,55 @@
 package httpserver
 
 import (
+	"bytes"
 	"example.com/go-web-app/internal/sqlite"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestStorefrontImages(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	handler, err := New(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang", "halal-mark",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := "/static/" + name
+			image := httptest.NewRecorder()
+			handler.ServeHTTP(image, httptest.NewRequest("GET", path+".webp", nil))
+			body := image.Body.Bytes()
+			if image.Code != 200 || image.Header().Get("Content-Type") != "image/webp" ||
+				len(body) < 12 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WEBP" {
+				t.Fatalf("%s.webp: expected WebP, got %d %v", path, image.Code, image.Header())
+			}
+			if name == "halal-mark" {
+				return
+			}
+			alias := httptest.NewRecorder()
+			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
+			if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
+				!bytes.Equal(body, alias.Body.Bytes()) {
+				t.Fatalf("%s.jpg: expected the same WebP, got %d %v", path, alias.Code, alias.Header())
+			}
+		})
+	}
+	for _, path := range []string{"/static/missing.jpg", "/static/missing.webp"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Errorf("%s: got %d, want 404", path, w.Code)
+		}
+	}
+}
 
 func TestVisitorLocation(t *testing.T) {
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
@@ -63,7 +106,7 @@ func TestPesanTestCheckout(t *testing.T) {
 	}
 	order := httptest.NewRecorder()
 	handler.ServeHTTP(order, httptest.NewRequest("GET", "/pesan", nil))
-	if order.Code != 200 || !strings.Contains(order.Body.String(), `src="/static/pesan-pack.jpg"`) ||
+	if order.Code != 200 || !strings.Contains(order.Body.String(), `src="/static/pesan-pack.webp"`) ||
 		!strings.Contains(order.Body.String(), `href="/pesan/keranjang" aria-label="Buka keranjang, 0 kg"`) ||
 		!strings.Contains(order.Body.String(), `class="logo" href="/" aria-label="Narita, beranda"`) {
 		t.Fatal("missing packaging hero, empty cart link, or homepage logo link")
