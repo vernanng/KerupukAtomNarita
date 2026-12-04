@@ -1,15 +1,12 @@
 {{define "home-page"}}<!doctype html>
 <html lang="{{.Lang}}">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+{{template "layout-head" "showcase"}}
 <title>{{.Text "Narita · Kerupuk Atom dari Moro" "Narita · Fish Crackers from Moro"}}</title>
 <meta name="description" content="{{.Text "Kenali tiga varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau." "Explore three varieties of Narita fish crackers from Moro, Karimun, in the Riau Islands."}}">
-<link rel="stylesheet" href="/static/brand.css">
-<link rel="stylesheet" href="/static/home.css">
-<script defer src="/static/home.js"></script>
 </head>
-<body class="showcase">
+<body class="showcase">{{template "navigation-start"}}
+<div id="narita-page" data-layout="showcase" lang="{{.Lang}}">
 <a class="skip" href="#konten-utama">{{.Text "Lewati ke konten utama" "Skip to main content"}}</a>
 <div class="wrap">
 <header>
@@ -25,31 +22,26 @@
 </nav>
 </header>
 <main id="konten-utama" tabindex="-1">
-<section class="hero" aria-labelledby="hero-title">
-<div class="herotext">
-<p class="eyebrow">{{.Text "KERUPUK ATOM" "FISH CRACKERS"}}</p>
-<h1 id="hero-title">{{.Text "Oleh-oleh" "A taste of"}}<br><em>Moro.</em></h1>
-<p>{{.Text "Kerupuk renyah dari Moro, Karimun, Kepulauan Riau." "Crisp fish crackers from Moro, Karimun, in the Riau Islands."}}</p>
-<div class="hero-address">{{template "showcase-address" .}}</div>
-<span class="halal-mark"><span class="halal-emblem" role="img" aria-label="{{.Text "Logo Halal" "Halal logo"}}"></span>No. 21410025678310823</span>
+<section class="hero hero-poster" aria-labelledby="hero-title">
+<div class="hero-copy">
+<p class="origin">{{.Text "Moro · Kepulauan Riau" "Moro · Riau Islands"}}</p>
+<h1 id="hero-title">Kerupuk<br><em>Atom.</em></h1>
+<p class="intro">{{.Text "Oleh-oleh renyah dari Moro, dibuat dengan resep keluarga Narita." "A taste of Moro, made with Narita’s family recipe."}}</p>
+<a class="explore" href="#produk">{{.Text "Jelajahi tiga varian" "Explore three varieties"}} <span aria-hidden="true">↓</span></a>
 </div>
-<img src="/static/home-pack-labelled.webp"
-     srcset="/static/home-pack-labelled-560.webp 560w, /static/home-pack-labelled.webp 1122w"
-     sizes="(min-width: 1080px) 583px, (min-width: 600px) 54vw, 100vw"
-     width="1122" height="1402" fetchpriority="high"
-     alt="{{.Text "Konsep kemasan Kerupuk Atom Narita dengan label merah, logo Halal, dan P.IRT No. 2022 102010395-30" "Narita fish cracker packaging concept with a red label, Halal logo, and P.IRT No. 2022 102010395-30"}}">
+<figure class="cert"><img src="/static/halal-mark.webp" width="263" height="434" fetchpriority="high" alt="{{.Text "Logo Halal" "Halal logo"}}"><figcaption>No. 21410025678310823</figcaption></figure>
 </section>
 <section id="produk" class="products" aria-labelledby="variants">
-<h2 id="variants">{{.Text "Varian kerupuk" "Cracker varieties"}}</h2>
+<div class="gallery-head"><h2 id="variants">{{.Text "Varian kerupuk" "Cracker varieties"}}</h2>
+<p>{{.Text "Ketuk foto untuk melihat namanya." "Tap a photo to see its name."}}</p></div>
 <div class="product-grid">
 {{range .Products}}
-<figure class="product">
-<img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{$.Text .IDAlt .ENAlt}}">
-<figcaption>{{$.Text .IDName .ENName}}</figcaption>
-</figure>
+<details name="variety" class="product">
+<summary aria-label="{{$.Text .IDName .ENName}}"><img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{$.Text .IDAlt .ENAlt}}"><span class="toggle" aria-hidden="true">+</span></summary>
+<strong class="variety-name">{{$.Text .IDName .ENName}}</strong>
+</details>
 {{end}}
-</div>
-</section>
+</div></section>
 <section class="stories" aria-label="{{.Text "Tentang Kerupuk Atom Narita" "About Narita fish crackers"}}">
 <article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>{{.Text "Resep turun-temurun" "A recipe passed down through generations"}}</h2><p>{{.Text "Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi." "We make Narita fish crackers in Moro, in the Riau Islands, using a recipe handed down through generations."}}</p></div></article>
 <article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 2 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>{{.Text "Melayani grosir dan eceran" "Retail and wholesale"}}</h2><p>{{.Text "Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir." "Visit the Narita shop in Moro for retail and wholesale purchases, whether you're buying for home or for resale."}}</p></div></article>
@@ -60,7 +52,7 @@
 <section id="lokasi" aria-label="{{.Text "Lokasi toko" "Shop location"}}">
 <div class="location-map">
 <iframe tabindex="-1" title="{{.Text "Peta Kerupuk Atom Narita" "Map of the Narita fish cracker shop"}}" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
-<a href="{{.MapsURL}}">{{.Text "Buka Google Maps" "Open Google Maps"}} <span aria-hidden="true">↗</span></a>
+<a hx-boost="false" href="{{.MapsURL}}">{{.Text "Buka Google Maps" "Open Google Maps"}} <span aria-hidden="true">↗</span></a>
 </div>
 <div>
 {{template "showcase-address" .}}
@@ -73,7 +65,7 @@
 </section>
 </footer>
 </div>
-</body>
+{{template "page-end"}}</body>
 </html>{{end}}
 
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>{{.Text "Jl. Jend. Sudirman" "Jenderal Sudirman Street"}}<br>{{.Text "RT 004/RW 002, Kelurahan Moro Timur" "RT 004/RW 002, Moro Timur Village"}}<br>{{.Text "Kecamatan Moro" "Moro District"}}<br>{{.AreaLabel}}</address>{{end}}

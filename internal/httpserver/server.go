@@ -1,10 +1,12 @@
 package httpserver
 
 import (
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
@@ -55,7 +57,7 @@ func storefrontNavigation(signedIn bool, lang string) navigation {
 }
 
 func pageNavigation(signedIn bool, next string) navigation {
-	u, err := url.ParseRequestURI(next)
+	u, err := url.Parse(next)
 	if err != nil {
 		return storefrontNavigation(signedIn, "id")
 	}
@@ -90,6 +92,21 @@ func rupiah(amount int64) string {
 		digits = digits[:i] + "." + digits[i:]
 	}
 	return "Rp " + digits
+}
+
+func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
+	if r.Header.Get("HX-Request") == "true" && strings.Contains(destination, "#") {
+		// XHR follows a 303 but its response URL omits the destination fragment.
+		// Give HTMX the full local destination for the follow-up GET.
+		location, _ := json.Marshal(map[string]string{
+			"path": destination, "target": "#narita-navigation",
+			"select": "#narita-page", "swap": "innerHTML settle:0",
+		})
+		w.Header().Set("HX-Location", string(location))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
 func New(store *sqlite.Store) (http.Handler, error) {

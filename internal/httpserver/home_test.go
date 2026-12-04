@@ -29,16 +29,18 @@ func TestStorefrontShowcase(t *testing.T) {
 			want := append([]string{
 				`<html lang="` + tc.lang + `">`, `aria-label="` + tc.selected + `" aria-current="true"`,
 				`href="/?lang=en" lang="en" hreflang="en"`, `href="/" lang="id" hreflang="id"`,
-				`id="konten-utama" tabindex="-1"`, `id="produk"`, `fetchpriority="high"`,
-				`/static/home-pack-labelled-560.webp 560w`, `/static/sample-bulat.webp`,
+				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
+				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `<figcaption>No. 21410025678310823</figcaption>`,
+				`<details name="variety"`, `/static/sample-bulat.webp`,
 				`/static/sample-lonjong.webp`, `/static/sample-warna-warni-panjang.webp`,
+				`src="/static/htmx.min.js"`, `hx-boost="true"`, `hx-select="#narita-page"`,
 			}, tc.copy...)
 			for _, content := range want {
 				if !strings.Contains(body, content) {
 					t.Errorf("missing %q", content)
 				}
 			}
-			for _, removed := range []string{`href="/pesan`, `href="/checkout`, "<form", "keranjang", "Rp 80.000", "xendit", "htmx"} {
+			for _, removed := range []string{`href="/pesan`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}
@@ -106,7 +108,7 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 		path, want, gone string
 	}{
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
-		{customer, "/orders/1", `action="/orders/1/pay"`, "Pesan lagi"},
+		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
 		{customer, "/bon?bulat=2", `href="/bon/1"`, `action="/bon"`},
 		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
 		{owner, "/staf/bon?pelanggan=1", `action="/staf/bon"`, `action="/bon"`},

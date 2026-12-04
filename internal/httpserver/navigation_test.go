@@ -62,6 +62,13 @@ func TestSharedNavigation(t *testing.T) {
 			if w.Code != http.StatusOK || !ok || !closed || !strings.Contains(body, tc.content) {
 				t.Fatalf("missing header or page content at HTTP %d", w.Code)
 			}
+			if !strings.Contains(body, `id="narita-navigation" hx-boost="true"`) || !strings.Contains(body, `id="narita-page"`) {
+				t.Fatal("missing shared HTMX navigation")
+			}
+			private := strings.HasPrefix(tc.path, "/masuk") || strings.HasPrefix(tc.path, "/staff/")
+			if private && (!strings.Contains(body, `hx-history="false"`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
+				t.Fatal("private page can be cached in history")
+			}
 			for _, link := range []string{
 				`href="/` + tc.query + `#produk">` + tc.products + "</a>",
 				`href="/blog` + tc.query + `">Blog</a>`,

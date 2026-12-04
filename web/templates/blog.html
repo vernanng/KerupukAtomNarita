@@ -1,8 +1,6 @@
 {{define "blog-head"}}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/brand.css">
-<link rel="stylesheet" href="/static/home.css">
-<link rel="stylesheet" href="/static/blog.css"></head>
-<body class="blog-page"><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
+<html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title></head>
+<body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id"><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
 <div class="wrap"><header><a class="logo" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .}}</header>
 <main id="konten-utama" tabindex="-1">{{end}}
 
@@ -15,7 +13,7 @@
     <p>{{.Summary}}</p>
   </article>
   {{end}}
-</main></div></body></html>{{end}}
+</main></div>{{template "page-end"}}</body></html>{{end}}
 
 {{define "blog-article-start"}}{{template "blog-head" .}}
 <article class="blog-article">
@@ -26,4 +24,4 @@
 {{end}}
 
 {{define "blog-article-end"}}</article>
-</main></div></body></html>{{end}}
+</main></div>{{template "page-end"}}</body></html>{{end}}

@@ -1,5 +1,5 @@
-{{define "staff-delivery"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Antar gratis Moro · Narita</title></head><body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1">
+{{define "staff-delivery"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Antar gratis Moro · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1">
 <h1>Antar gratis di Moro</h1>{{if .Saved}}<p role="status">Perubahan disimpan.</p>{{end}}
 <div class="queue"><form class="ticket" method="post"><h2>Setujui pelanggan</h2><label>Nomor WhatsApp lama pelanggan <input name="phone" type="tel"></label> <label>atau nomor akun Narita <input name="account_id" inputmode="numeric" pattern="[0-9]+"></label><button name="action" value="approve">Aktifkan antar gratis</button></form>
 {{if .Owner}}<form class="ticket" method="post"><h2>Izin persetujuan staf</h2><label>Nomor WhatsApp lama staf <input name="phone" type="tel"></label> <label>atau nomor akun Narita <input name="account_id" inputmode="numeric" pattern="[0-9]+"></label><button name="action" value="grant">Beri izin staf</button> <button name="action" value="revoke">Cabut izin staf</button></form>{{end}}
-</div></main></body></html>{{end}}
+</div></main>{{template "page-end"}}</body></html>{{end}}

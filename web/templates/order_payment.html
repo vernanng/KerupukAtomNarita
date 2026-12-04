@@ -1,1 +1,1 @@
-{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay"><button class="button" type="submit">Bayar dengan Xendit</button></form>{{end}}
+{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay" hx-boost="false"><button class="button" type="submit">Bayar dengan Xendit</button></form>{{end}}

@@ -34,7 +34,7 @@ func normalizedPhone(value string) string {
 }
 
 func localNext(value string) string {
-	u, err := url.ParseRequestURI(value)
+	u, err := url.Parse(value)
 	if err != nil || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.ContainsAny(u.Path, "\\\r\n\t") || u.IsAbs() || u.Host != "" {
 		return "/"
 	}
@@ -43,7 +43,7 @@ func localNext(value string) string {
 			return "/"
 		}
 	}
-	return u.RequestURI()
+	return u.String()
 }
 
 func token() (string, error) {

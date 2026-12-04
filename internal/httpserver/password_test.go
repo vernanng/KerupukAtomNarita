@@ -54,7 +54,10 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 		t.Fatal("email collision replaced credentials or created an account")
 	}
 	retry := b.form("/masuk/email", emailForm("signin", "alice@example.test", "wrong password"))
-	if retry.Code != 401 || !strings.Contains(retry.Body.String(), "Email atau kata sandi salah.") {
+	if retry.Code != 401 || retry.Header().Get("HX-Push-Url") != "false" ||
+		!strings.Contains(retry.Body.String(), "Email atau kata sandi salah.") ||
+		!strings.Contains(retry.Body.String(), `name="email" value="alice@example.test"`) ||
+		strings.Contains(retry.Body.String(), "wrong password") {
 		t.Fatal("wrong password was not rejected")
 	}
 	unknown := b.form("/masuk/email", emailForm("signin", "unknown@example.test", "wrong password"))

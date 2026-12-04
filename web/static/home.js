@@ -1,5 +1,6 @@
-const copyCode = document.querySelector('.copy-code');
-if (copyCode) {
+function enableLocationCopy() {
+  const copyCode = document.querySelector('.copy-code[hidden]');
+  if (!copyCode) return;
   copyCode.hidden = false;
   const code = copyCode.firstElementChild;
   const status = document.querySelector('.copy-status');
@@ -25,3 +26,6 @@ if (copyCode) {
   });
   copyCode.addEventListener('animationend', () => copyCode.classList.remove('copied'));
 }
+
+enableLocationCopy();
+document.addEventListener('htmx:afterSwap', enableLocationCopy);
