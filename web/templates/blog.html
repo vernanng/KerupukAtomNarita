@@ -1,7 +1,8 @@
 {{define "blog-head"}}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/brand.css">
-<link rel="stylesheet" href="/static/home.css"></head>
-<body><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
+<link rel="stylesheet" href="/static/home.css">
+<link rel="stylesheet" href="/static/blog.css"></head>
+<body class="blog-page"><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
 <div class="wrap"><header><a class="logo" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .}}</header>
 <main id="konten-utama" tabindex="-1">{{end}}
 
@@ -14,13 +15,14 @@
     <p>{{.Summary}}</p>
   </article>
   {{end}}
-  {{template "narita-stories" .}}
 </main></div></body></html>{{end}}
 
 {{define "blog-article-start"}}{{template "blog-head" .}}
 <article class="blog-article">
-  <a href="{{.BlogURL}}">Kembali ke Blog Narita</a>
-  <h1>{{.Title}}</h1>
+  <div class="blog-article-heading">
+    <a href="{{.BlogURL}}">Kembali ke Blog Narita</a>
+    <h1>{{.Title}}</h1>
+  </div>
 {{end}}
 
 {{define "blog-article-end"}}</article>

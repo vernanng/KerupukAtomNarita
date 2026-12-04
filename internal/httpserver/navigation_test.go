@@ -81,12 +81,15 @@ func TestSharedNavigation(t *testing.T) {
 		})
 	}
 
-	blog := get("/blog", false)
-	for _, story := range []string{"Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
-		if strings.Count(blog.Body.String(), story) != 1 {
-			t.Errorf("blog should show %q once", story)
+	for _, path := range []string{"/", "/pesan"} {
+		body := get(path, false).Body.String()
+		for _, story := range []string{"Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
+			if strings.Count(body, story) != 1 {
+				t.Errorf("%s should show %q once", path, story)
+			}
 		}
 	}
+	blog := get("/blog", false)
 	if blog.Code != http.StatusOK || !strings.Contains(blog.Header().Get("Cache-Control"), "no-store") {
 		t.Errorf("expected a non-cacheable blog page, got HTTP %d with %q", blog.Code, blog.Header().Get("Cache-Control"))
 	}

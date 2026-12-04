@@ -50,9 +50,9 @@ func TestBlogArticles(t *testing.T) {
 		t.Errorf("Blog index has %d articles, want %d", count, len(articles))
 	}
 	checkBlogLocalURLs(t, index.Body.String())
-	for _, story := range []string{"Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
-		if !strings.Contains(index.Body.String(), story) {
-			t.Errorf("Blog index is missing %q", story)
+	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
+		if strings.Contains(index.Body.String(), promotion) {
+			t.Errorf("Blog index still includes %q", promotion)
 		}
 	}
 

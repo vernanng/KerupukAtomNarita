@@ -2,7 +2,7 @@
 
 Open the homepage (`/`) for the Kerupuk Atom Narita packaging concept and Halal certification number. Choose variants directly below the hero. The full Moro Timur address is in the footer at every width and also appears in the hero on screens 700 px and wider. In the footer, the map to the left of the shop address opens Google Maps. Select **QP35+5VX Moro** to copy the location code. The page confirms the copy and skips the confirmation animation when reduced motion is enabled. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still opens.
 
-The shared header on the storefront, checkout, account and staff pages links to **Order** (`/pesan`), **Blog** (`/blog`) and **Login** (`/masuk`). **Blog** lists articles alongside the three Narita stories from the homepage. After signing in, **Akun** opens your account, including **Bon saya**, **Pesanan saya**, and the staff tools available to your role. If you have selected quantities on the storefront, the header carries them to Order and Blog and keeps them available when you open Login or Akun. For example, open `/?bulat=2&lonjong=1`, then select **Blog** and **Order** to return to a 3 kg cart.
+The shared header on the storefront, checkout, account and staff pages links to **Order** (`/pesan`), **Blog** (`/blog`) and **Login** (`/masuk`). After signing in, **Akun** opens your account, including **Bon saya**, **Pesanan saya**, and the staff tools available to your role. If you have selected quantities on the storefront, the header carries them to Order and Blog and keeps them available when you open Login or Akun. For example, open `/?bulat=2&lonjong=1`, then select **Blog** and **Order** to return to a 3 kg cart.
 
 In the homepage hero, look below the pointed red Halal emblem for **No. 21410025678310823**. The number is selectable text on mobile and desktop. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
 
@@ -10,7 +10,7 @@ The homepage, Order and Blog load the packaging photos, product thumbnails and H
 
 ## Read Blog Narita
 
-Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
+Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
 
 - **Dari mana asal kerupuk atom?** at `/blog/asal-usul-kerupuk-atom`
 - **Kenapa kerupuk ikan bisa renyah?** at `/blog/kenapa-kerupuk-ikan-renyah`
@@ -19,7 +19,7 @@ Select **Blog** in the main navigation and open any of the six Indonesian articl
 - **Menyusuri usaha kerupuk atom di Piabung dan Piasan** at `/blog/usaha-rumahan-kerupuk-atom-anambas`
 - **Di balik sebungkus Kerupuk Atom Emy** at `/blog/di-balik-sebungkus-kerupuk-atom-emy`
 
-**Kembali ke Blog Narita** returns to the article list and the original Narita stories. To check that the cart travels with you, open `/?bulat=2&lonjong=1`, select **Blog**, read any story and return to the list. Then select **Order** to see the same 3 kg cart. An unknown article URL returns HTTP 404.
+**Kembali ke Blog Narita** returns to the index, which ends after the sixth article card. To check that the cart travels with you, open `/?bulat=2&lonjong=1`, select **Blog**, read any article and return to the list. Then select **Order** to see the same 3 kg cart. An unknown article URL returns HTTP 404.
 
 ## Request a feature
 
