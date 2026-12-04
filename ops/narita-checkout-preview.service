@@ -1,0 +1,19 @@
+[Unit]
+Description=Kerupuk Atom Narita test checkout preview
+
+[Service]
+DynamicUser=yes
+StateDirectory=narita-checkout-preview
+StateDirectoryMode=0700
+UMask=0077
+EnvironmentFile=-/etc/narita/checkout-preview.env
+ExecStart=/opt/narita-checkout-preview/server -addr 127.0.0.1:8081 -db /var/lib/narita-checkout-preview/preview.db
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

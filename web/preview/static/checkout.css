@@ -1,0 +1,5 @@
+main.narita-checkout {width:min(90%,38rem);margin:clamp(2rem,8vw,6rem) auto;font:1.1rem/1.6 system-ui,sans-serif;color:#193b36}
+.narita-checkout h1 {font:normal clamp(2.4rem,6vw,4rem)/1.1 Georgia,serif;margin:1.3rem 0}
+.narita-checkout dt {font-size:.95rem}
+.narita-checkout dd {margin:0 0 1rem;font-weight:650}
+.narita-checkout button {min-height:44px;border:0;border-radius:2rem;background:#193b36;color:white;font:inherit;padding:.6rem 1.2rem;cursor:pointer}

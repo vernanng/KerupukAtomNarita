@@ -1,0 +1,53 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#681e31">
+    <title>{{.Name}} · Moro, Karimun</title>
+    <meta name="description" content="Discover Narita’s mackerel crackers from Moro, Karimun. Find our shop on Jalan Jenderal Sudirman.">
+    <link rel="stylesheet" href="/static/site.css">
+    <script defer src="/static/htmx.min.js"></script>
+</head>
+<body class="shop">
+<a class="skip-link" href="#utama">Skip to content</a>
+<header class="masthead">
+    <a class="wordmark" href="/" aria-label="Narita home">Narita<span>.</span></a>
+    <nav aria-label="Main navigation"><a href="#lokasi">Location</a><a href="/checkout">Checkout</a></nav>
+</header>
+<main id="utama">
+    <section class="hero" aria-labelledby="brand">
+        <div class="hero-copy">
+            <p class="eyebrow">Moro · Riau Islands</p>
+            <h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
+            <p class="intro">Small, round mackerel crackers from Moro in the Riau Islands.</p>
+            {{if .Price}}<p>{{.Product}} · <b>{{.PriceLabel}}</b></p>{{end}}
+            <div class="actions"><a class="button" href="/checkout">Go to checkout</a><a class="text-link" href="#lokasi">Find the shop</a></div>
+        </div>
+        <figure class="product-art">
+            <img src="/static/kerupuk-960.webp" srcset="/static/kerupuk-480.webp 480w, /static/kerupuk-960.webp 960w" sizes="(max-width: 46rem) 90vw, (max-width: 80rem) 43vw, 35rem" width="960" height="640" fetchpriority="high" alt="Illustration of a bowl of round crackers with a few colorful pieces.">
+            <figcaption>Mackerel crackers <span>Narita</span></figcaption>
+        </figure>
+    </section>
+    {{template "location" .}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "location"}}<section id="lokasi" class="location" aria-labelledby="location-heading">
+    <div>
+        <p class="eyebrow">Store location</p>
+        <h2 id="location-heading">Visit Narita</h2>
+    </div>
+    <div class="location-info">
+        <address>{{.Street}}<br>{{.Area}}</address>
+        <div id="location-code">
+            {{if .Details}}<p class="detail">Google Maps Plus Code<br><strong>{{.PlusCode}} Moro</strong></p>{{end}}
+        </div>
+        <div class="actions">
+            <a class="text-link" href="{{.MapsURL}}">Open in Google Maps</a>
+            {{if .Details}}<a class="text-link" id="code-toggle" href="/#lokasi" hx-get="/" hx-target="#lokasi" hx-swap="outerHTML" aria-expanded="true" aria-controls="location-code">Hide location code</a>
+            {{else}}<a class="text-link" id="code-toggle" href="/?lokasi=lengkap#lokasi" hx-get="/?lokasi=lengkap" hx-target="#lokasi" hx-swap="outerHTML" aria-expanded="false" aria-controls="location-code">Show location code</a>{{end}}
+        </div>
+    </div>
+</section>{{end}}

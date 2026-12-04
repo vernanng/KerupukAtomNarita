@@ -1,0 +1,14 @@
+{{define "checkout"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test checkout · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/site.css"><link rel="stylesheet" href="/static/checkout.css"></head>
+<body><main class="narita-checkout"><a href="/">Back to Narita</a>
+<h1>Test checkout</h1>
+{{if and .Product .Price}}<p>{{.Product}} · <strong>{{.PriceLabel}}</strong></p>{{end}}
+{{if .Status}}<p role="status">{{.Status}}</p>
+{{if .PaymentURL}}<p><a href="{{.PaymentURL}}" rel="noreferrer">Continue test payment on Xendit</a></p>{{end}}
+{{if .Refresh}}<a href="/checkout/{{.Token}}">Check payment status</a>{{end}}
+{{else if .Enabled}}
+<form method="post" action="/checkout"><input type="hidden" name="token" value="{{.Token}}"><button>Pay with Xendit (test)</button></form>
+<p>Use a simulated payment method on Xendit.</p>
+{{else}}<p>Xendit test payments are not available yet.</p><p><a href="/#lokasi">Find the shop</a></p>{{end}}
+</main></body></html>{{end}}
