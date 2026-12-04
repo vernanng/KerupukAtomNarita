@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Open the storefront (`/`) and select **Produk** to see large photos of Bulat, Panjang and Warna Warni Panjang. The photos appear in a column on phones and a grid on desktop. Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. The switch uses ordinary links and works with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
+Open the storefront (`/`) and select **Produk** to see Bulat, Panjang and Warna Warni Panjang. At viewport widths up to 720 CSS px, the gallery shows three compact thumbnails in one row with captions that wrap. Wider layouts use the full-width gallery grid. Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. The switch uses ordinary links and works with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
 
 Find the full Moro Timur address in the footer, and in the hero at widths of 700 px or more. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works. The Halal certification number **21410025678310823** is available as text in both languages. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
 
