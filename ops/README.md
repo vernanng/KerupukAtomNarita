@@ -46,6 +46,8 @@ For a homepage hero release, check 465 px and 699 px for the picker directly bel
 
 For the shared branding and navigation release, select **Blog** with the same 3 kg cart and check that it shows the three Narita stories, then select **Order** to see the same cart. Open **Login** to confirm the WhatsApp sign-in form loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
 
+For a Blog release, start at `/?bulat=2&lonjong=1` on the private HTTPS URL. Select **Blog**, follow all six article links, and use **Kembali ke Blog Narita** each time. Confirm that the index and articles have only local links and asset URLs, each article loads its captioned image with descriptive alt text, and **Order** still shows the 3 kg cart. An unknown article should return 404. These checks use read-only navigation.
+
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:

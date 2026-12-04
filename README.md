@@ -6,9 +6,18 @@ The shared header on the storefront, checkout, account and staff pages links to 
 
 In the homepage hero, look below the pointed red Halal emblem for **No. 21410025678310823**. The number is selectable text on mobile and desktop. [Emblem source on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Halal_Indonesia.svg)
 
-## Read the kerupuk atom article
+## Read Blog Narita
 
-Select **Blog** in the main navigation, then **Dari mana asal kerupuk atom?**. The article at `/blog/asal-usul-kerupuk-atom` traces kerupuk atom through accounts from Kepulauan Riau and relates them to Narita in Moro. It links to the government sources and can be read without signing in. **Kembali ke Blog Narita** returns to the article list and the original Narita stories.
+Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
+
+- **Dari mana asal kerupuk atom?** at `/blog/asal-usul-kerupuk-atom`
+- **Kenapa kerupuk ikan bisa renyah?** at `/blog/kenapa-kerupuk-ikan-renyah`
+- **Ke mana kulit dan tulang tenggiri di Malang Rapat?** at `/blog/kulit-dan-tulang-tenggiri-malang-rapat`
+- **Berapa banyak kerupuk atom yang dibuat di Natuna?** at `/blog/produksi-kerupuk-atom-natuna-2023`
+- **Menyusuri usaha kerupuk atom di Piabung dan Piasan** at `/blog/usaha-rumahan-kerupuk-atom-anambas`
+- **Di balik sebungkus Kerupuk Atom Emy** at `/blog/di-balik-sebungkus-kerupuk-atom-emy`
+
+**Kembali ke Blog Narita** returns to the article list and the original Narita stories. To check that the cart travels with you, open `/?bulat=2&lonjong=1`, select **Blog**, read any story and return to the list. Then select **Order** to see the same 3 kg cart. An unknown article URL returns HTTP 404.
 
 ## Request a feature
 
