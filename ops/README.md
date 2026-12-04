@@ -1,6 +1,6 @@
 # Deployment on gta
 
-Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on port 8443 to that app.
+Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on ports 443 and 8443 to that app. Google sign-in uses the portless HTTPS URL as its canonical origin.
 
 ## Submit a detached feature request
 
@@ -76,7 +76,13 @@ Configure the Xendit Refund webhook at `<NARITA_PUBLIC_URL>/webhooks/xendit/refu
 
 Email/password is available without a provider. Email sign-up creates a customer account and treats the normalized address as a local login identifier. There is no mailbox verification, automatic email-based identity linking or email reset endpoint. Passwords use salted Argon2id and request limits by email and network peer. Run the account sign-in smoke tests in a disposable database with `go test ./internal/httpserver -run 'Test(Email|Google|Login)'`. They use locally signed mock Google responses.
 
-The Mac coordinator owns the Google web client and its configuration. Google is disabled by default. When the coordinator has verified callback readiness and the account transition, use the protected service environment to configure `NARITA_GOOGLE_LOGIN_ENABLED=true`, `NARITA_GOOGLE_CLIENT_ID` and `NARITA_GOOGLE_CLIENT_SECRET`. Use the canonical origin in `NARITA_PUBLIC_URL`, with no trailing slash. The callback is that origin plus `/masuk/google/callback`. The known local entries are `http://127.0.0.1:19481/masuk/google/callback` and `http://127.0.0.1:19482/masuk/google/callback`. The GTA callback is `https://gta.tail2a29a7.ts.net/masuk/google/callback`. The app uses the verified Google subject as the identity and discards the email claim. Preserve the original Host through the proxy and keep callback query strings out of access logs. Validate the exact production callback in a coordinator-controlled test before merging. A `redirect_uri_mismatch` leaves the release on hold.
+### Google sign-in activation
+
+The Mac coordinator owns the existing Google OAuth **Web application** client. In Google Auth Platform, confirm that the client’s authorized redirect URIs include `https://gta.tail2a29a7.ts.net/masuk/google/callback` exactly, and that the consent screen audience includes the intended users. The known local callback entries are `http://127.0.0.1:19481/masuk/google/callback` and `http://127.0.0.1:19482/masuk/google/callback`. See [Google’s web server OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+On GTA, use the protected `/etc/narita/local.env` for `narita-local.service`. Set `NARITA_GOOGLE_LOGIN_ENABLED=true`, `NARITA_PUBLIC_URL=https://gta.tail2a29a7.ts.net` with no trailing slash, and `NARITA_GOOGLE_CLIENT_ID` and `NARITA_GOOGLE_CLIENT_SECRET` from the same web client. Keep the secret in the service environment. Restart the service after changing its environment. Preserve the original Host through the proxy and keep callback query strings out of access logs. The app uses the verified Google subject as the identity and discards the email claim.
+
+Verify that the portless `/masuk` shows the Google form and that `:8443/masuk` links to the portless page while retaining the email form. Confirm the exact callback in a coordinator-controlled test with a disposable database. If Google reports `redirect_uri_mismatch`, check the authorized URI against `NARITA_PUBLIC_URL` plus `/masuk/google/callback`. The `:8443` address uses the link to the canonical page and needs no callback of its own. Google is off by default. With Google disabled or either credential missing, `/masuk` explains that Google is unavailable and email remains usable. Exercise that path in a disposable instance.
 
 ### Legacy account recovery
 

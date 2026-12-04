@@ -30,6 +30,10 @@
 {{else if eq .Mode "recover"}}<button name="intent" value="recover">Pulihkan dengan Google</button>
 {{else}}<button name="intent" value="signin">Masuk dengan Google</button>{{end}}
 </form>
+{{else if .GoogleLoginURL}}
+<p>Untuk menggunakan Google, <a href="{{.GoogleLoginURL}}">buka halaman masuk utama Narita</a>.</p>
+{{else}}
+<p>Google belum tersedia. Anda tetap bisa menggunakan email.</p>
 {{end}}
 {{if or (eq .Mode "register") (eq .Mode "recover")}}
 <p><a href="/masuk?next={{urlquery .Next}}">Kembali ke halaman masuk</a></p>
@@ -48,7 +52,7 @@
 <form method="post" action="/masuk/email">{{template "auth-fields" .}}
 <input type="hidden" name="mode" value="{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}{{.Mode}}{{else}}signin{{end}}">
 <label for="email">Email</label>
-<input type="email" id="email" name="email" autocomplete="username" required maxlength="254">
+<input type="email" id="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
 <label for="password">Kata sandi</label>
 {{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}
 <input type="password" id="password" name="password" autocomplete="new-password" minlength="15" required aria-describedby="password-hint">

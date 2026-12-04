@@ -228,11 +228,77 @@ func legacySession(t *testing.T, store *sqlite.Store, b *authBrowser, id int64, 
 	b.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: session}
 }
 
+func TestLoginOffersGoogleOnItsCanonicalOrigin(t *testing.T) {
+	origin, err := canonicalGoogleOrigin(testOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, browser := authFixture(t, &googleProvider{origin: origin})
+	b := browser()
+	for _, tc := range []struct{ query, want string }{
+		{"next=%2F%3Flang%3Den", "next=%2F%3Flang%3Den"},
+		{"mode=register&next=%2Forders", "mode=register&amp;next=%2Forders"},
+		{"mode=recover&next=%2Fbon", "mode=recover&amp;next=%2Fbon"},
+		{"mode=link&next=https%3A%2F%2Fother.invalid&notice=canceled", "next=%2F"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:19482/masuk?"+tc.query, nil)
+		rec := httptest.NewRecorder()
+		b.handler.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if rec.Code != 200 || !strings.Contains(body, `href="`+testOrigin+`/masuk?`+tc.want+`"`) ||
+			!strings.Contains(body, `action="/masuk/email"`) || strings.Contains(body, `action="/masuk/google"`) ||
+			strings.Contains(body, "Google belum tersedia") {
+			t.Errorf("incorrect alternate login page for %q", tc.query)
+		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://localhost:19482/masuk/google", nil)
+	rec := httptest.NewRecorder()
+	b.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatal("alternate origin accepted an OAuth start", rec.Code)
+	}
+}
+
+func TestLoginKeepsEmailAvailableWithoutGoogle(t *testing.T) {
+	for _, tc := range []struct{ name, enabled, id, secret string }{
+		{"disabled", "false", "fixture-id", "fixture-secret"},
+		{"missing client ID", "true", "", "fixture-secret"},
+		{"missing secret", "true", "fixture-id", " "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NARITA_GOOGLE_LOGIN_ENABLED", tc.enabled)
+			t.Setenv("NARITA_GOOGLE_CLIENT_ID", tc.id)
+			t.Setenv("NARITA_GOOGLE_CLIENT_SECRET", tc.secret)
+			t.Setenv("NARITA_PUBLIC_URL", testOrigin)
+			store, browser := authFixture(t, nil)
+			b := browser()
+			h, err := New(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.handler = h
+			res := b.loginPage(testNext)
+			body := res.Body.String()
+			if res.Code != 200 || !strings.Contains(body, "Google belum tersedia. Anda tetap bisa menggunakan email.") ||
+				!strings.Contains(body, `action="/masuk/email"`) || strings.Contains(body, `action="/masuk/google"`) ||
+				strings.Contains(body, "buka halaman masuk utama Narita") {
+				t.Fatal("missing Google availability notice or email fallback")
+			}
+			expectRedirect(t, b.form("/masuk/email", emailForm("register", "fallback@example.test", samplePassword)), testNext)
+			if id, _ := b.account(store); id == 0 {
+				t.Fatal("email sign-up did not establish a session")
+			}
+		})
+	}
+}
+
 func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 	g := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixture(t, g.googleProvider)
 	b := browser()
-	if res := b.loginPage(testNext); res.Code != 200 || !strings.Contains(res.Body.String(), "Masuk dengan Google") {
+	if res := b.loginPage(testNext); res.Code != 200 || !strings.Contains(res.Body.String(), "Masuk dengan Google") ||
+		!strings.Contains(res.Body.String(), `action="/masuk/email"`) || strings.Contains(res.Body.String(), "Google belum tersedia") ||
+		strings.Contains(res.Body.String(), "buka halaman masuk utama Narita") {
 		t.Fatal("missing Google login")
 	}
 	q := g.start(b, "signin", testNext, "first-subject")
