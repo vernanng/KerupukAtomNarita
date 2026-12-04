@@ -1,43 +1,33 @@
-{{define "page"}}<!doctype html>
+{{define "shop-page"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
-<title>{{if .OrderPage}}Pesan · {{end}}{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
-<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
+<title>{{.Name}} · Moro, Karimun</title>
+<meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
 <script defer src="/static/htmx.min.js"></script></head>
-<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="storefront" tabindex="-1">{{if .OrderPage}}
+<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="storefront" tabindex="-1">
+<section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
+<h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
+<p class="intro">Kerupuk Atom Narita adalah produsen kuliner khas yang berlokasi di Moro, Kepulauan Riau.</p>
+
+<a class="button" href="/pesan">Pesan (uji coba)</a>
+<a class="button" href="{{.MapsURL}}">Buka Google Maps</a></div>
+<img class="hero-photo" src="/static/kerupuk-bowl.webp" width="1100" height="880" alt="Semangkuk kerupuk atom Narita" loading="eager"></section>
+<section class="about"><h2>Tentang Narita</h2><p>Kami bangga menyajikan Kerupuk Atom autentik yang dibuat menggunakan resep tradisional turun-temurun dan bahan-bahan berkualitas tinggi. Setiap gigitannya menawarkan tekstur yang renyah dan cita rasa gurih alami yang memanjakan lidah. Menjadi salah satu pilihan buah tangan wajib bagi wisatawan maupun warga lokal, produk kami adalah representasi kelezatan asli Kepri. Nikmati petualangan rasa yang istimewa dalam setiap kemasan Kerupuk Atom Narita. Hubungi atau kunjungi toko kami sekarang untuk pesanan eceran dan grosir!</p></section>
+{{template "location" .}}</main></body></html>{{end}}
+
+{{define "checkout-page"}}<!doctype html>
+<html lang="id"><head>{{template "page-head"}}
+<title>Pesan · {{.Name}} · Moro, Karimun</title></head>
+<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="storefront" tabindex="-1">
 <section class="sheet shop-order">
-<ol class="steps" aria-label="Tahap pemesanan"><li {{if eq .Step "/pesan"}}aria-current="step"{{end}}>Pilih varian</li><li {{if eq .Step "/pesan/keranjang"}}aria-current="step"{{end}}>Keranjang</li><li {{if eq .Step "/checkout"}}aria-current="step"{{end}}>Checkout</li></ol>
-{{if eq .Step "/pesan"}}
-<div class="order-layout"><div><h1>Pesan {{.Name}}</h1>
-<p>Pilih berat tiap varian dalam kilogram. Semua varian {{rupiah .Price}}/kg.</p></div><div>
-{{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
-<form action="/pesan/keranjang" method="get" hx-boost="true" hx-push-url="true">
-{{range .Cart.Lines}}<div class="cart-row">
-<label for="{{.Key}}">{{.Name}} (kg)</label>
-<input id="{{.Key}}" name="{{.Key}}" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="{{.Kg}}">
-</div>{{end}}
-<button class="button" type="submit">Tinjau keranjang</button>
-</form></div></div>
-{{else}}
-<h1>{{if eq .Step "/checkout"}}Checkout{{else}}Keranjang Anda{{end}}</h1>
+<ol class="steps" aria-label="Tahap pemesanan"><li>Pilih varian</li><li>Keranjang</li><li aria-current="step">Checkout</li></ol>
+<h1>Checkout</h1>
 <div class="order-layout"><div class="receipt">{{range .Cart.Lines}}{{if .Kg}}<div class="cart-row">
 <span><strong>{{.Name}}</strong><br>{{.Kg}} kg × {{rupiah $.Price}}</span><span>{{rupiah .Amount}}</span>
 </div>{{end}}{{end}}
 <p class="cart-row"><strong>Subtotal produk</strong><strong>{{rupiah .Cart.Total}}</strong></p>
-<a hx-boost="true" href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah</a></div><div class="order-actions">
-{{if eq .Step "/pesan/keranjang"}}
-<a class="button" hx-boost="true" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
-{{else}}
+<a href="{{.PickerURL}}">Ubah jumlah</a></div><div class="order-actions">
 {{template "delivery-options" .}}
-{{end}}</div></div>{{end}}</section>
-{{else}}<section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
-<h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
-<p class="intro">Kerupuk Atom Narita adalah produsen kuliner khas yang berlokasi di Moro, Kepulauan Riau.</p>
-
-<a class="button" href="/pesan" hx-boost="true">Pesan (uji coba)</a>
-<a class="button" href="{{.MapsURL}}">Buka Google Maps</a></div>
-<img class="hero-photo" src="/static/kerupuk-bowl.webp" width="1100" height="880" alt="Semangkuk kerupuk atom Narita" loading="eager"></section>
-<section class="about"><h2>Tentang Narita</h2><p>Kami bangga menyajikan Kerupuk Atom autentik yang dibuat menggunakan resep tradisional turun-temurun dan bahan-bahan berkualitas tinggi. Setiap gigitannya menawarkan tekstur yang renyah dan cita rasa gurih alami yang memanjakan lidah. Menjadi salah satu pilihan buah tangan wajib bagi wisatawan maupun warga lokal, produk kami adalah representasi kelezatan asli Kepri. Nikmati petualangan rasa yang istimewa dalam setiap kemasan Kerupuk Atom Narita. Hubungi atau kunjungi toko kami sekarang untuk pesanan eceran dan grosir!</p></section>
-{{template "location" .}}{{end}}</main></body></html>{{end}}
+</div></div></section></main></body></html>{{end}}
 
 {{define "location"}}<section id="lokasi" aria-labelledby="location-heading"><div><p class="region">Lokasi toko</p><h2 id="location-heading">Kunjungi Narita</h2></div>
 <div><address>{{.Street}}<br>{{.Area}}</address>

@@ -5,6 +5,7 @@ import (
 	"example.com/go-web-app/web"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,6 +23,44 @@ type cart struct {
 	Total int64
 	Query string
 	Error string
+}
+
+type pickerLine struct {
+	cartLine
+	Add, Remove string
+}
+
+func (c cart) pickerLines() []pickerLine {
+	lines := make([]pickerLine, 0, len(c.Lines))
+	for _, item := range c.Lines {
+		line := pickerLine{cartLine: item}
+		if item.Kg < math.MaxUint32 {
+			line.Add = c.quantityURL(item.Key, item.Kg+1)
+		}
+		if item.Kg > 0 {
+			line.Remove = c.quantityURL(item.Key, item.Kg-1)
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func (c cart) quantityURL(key string, kg int64) string {
+	query, _ := url.ParseQuery(c.Query)
+	if kg == 0 {
+		query.Del(key)
+	} else {
+		query.Set(key, strconv.FormatInt(kg, 10))
+	}
+	query.Set("changed", key)
+	return "/pesan?" + query.Encode() + "#order"
+}
+
+func (c cart) orderURL(path string) string {
+	if c.Query == "" {
+		return path
+	}
+	return path + "?" + c.Query
 }
 
 func readCart(query url.Values) cart {
@@ -109,12 +148,15 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 		status := http.StatusOK
 		if step != "/" {
 			basket = readCart(r.URL.Query())
-			if step != "/pesan" && basket.Total == 0 && basket.Error == "" {
-				basket.Error = "Pilih minimal 1 kg untuk melihat keranjang."
-			}
 			if basket.Error != "" {
 				step = "/pesan"
 				status = http.StatusBadRequest
+			} else if step != "/pesan" && basket.kilograms() == 0 {
+				basket.Error = "Pilih minimal 1 kg untuk melihat keranjang."
+				status = http.StatusBadRequest
+				if step == "/checkout" {
+					step = "/pesan"
+				}
 			}
 		}
 		account, _, signedIn := currentAccount(store, r)
@@ -127,20 +169,35 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			}
 		}
 		view := struct {
-			Delivery deliveryOptions
-			Cart     cart
-			Step     string
-			Price    int64
+			Delivery                        deliveryOptions
+			Cart                            cart
+			Step, Changed                   string
+			PickerURL, CartURL, CheckoutURL string
+			Price, Weight                   int64
+			Lines                           []pickerLine
 			sqlite.Shop
-			Details   bool
-			OrderPage bool
-			SignedIn  bool
-		}{Delivery: delivery, Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", Cart: basket, Step: step, Price: pricePerKg, OrderPage: step != "/"}
-		view.SignedIn = signedIn
+			Details, SignedIn bool
+		}{
+			Delivery: delivery, Cart: basket, Step: step, Price: pricePerKg,
+			Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", SignedIn: signedIn,
+			PickerURL: basket.orderURL("/pesan") + "#order",
+			CartURL:   basket.orderURL("/pesan/keranjang"), CheckoutURL: basket.orderURL("/checkout"),
+			Weight: basket.kilograms(), Changed: r.URL.Query().Get("changed"),
+		}
 		w.Header().Set("Cache-Control", "private, no-store")
-		name := "page"
-		if !view.OrderPage && r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
-			name = "location"
+		name := "shop-page"
+		switch step {
+		case "/pesan":
+			view.Lines = basket.pickerLines()
+			name = "pesan-page"
+		case "/pesan/keranjang":
+			name = "pesan-page"
+		case "/checkout":
+			name = "checkout-page"
+		case "/":
+			if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
+				name = "location"
+			}
 		}
 		w.Header().Set("Vary", "HX-Request, HX-Target")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
