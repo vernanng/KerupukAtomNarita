@@ -92,7 +92,9 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## Review a cart and continue to checkout
 
-Open **Pesan (uji coba)**, enter whole kilograms for Bulat, Lonjong, or Warna Warni Panjang, then select **Tinjau keranjang**. Leave a variant at zero to skip it. Review the line amounts and subtotal at Rp 80,000/kg. **Ubah jumlah** reopens the picker with your quantities. **Lanjut ke checkout** carries the reviewed items to checkout. Opening `/checkout` directly starts at the quantity picker. The cart travels in the URL, so reloading the page preserves it. This step does not create an order or reserve stock.
+Open **Pesan (uji coba)** and use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Lonjong and Warna Warni Panjang. The red cart in the sticky header shows the total weight. Open it to review the line amounts and subtotal at Rp 80.000/kg. With JavaScript the summary opens in a sheet, which you can close to edit. Without JavaScript the cart opens as a page. Select **Ubah jumlah** there to return to the picker. **Lanjut Pembayaran** carries your items into the existing checkout, where you sign in and choose how to receive the order.
+
+Quantities travel in the URL, so reloading or opening an existing link such as `/pesan?bulat=2&lonjong=1` restores 3 kg and a Rp 240.000 subtotal. Invalid quantities show a correction message and retain valid selections. Opening `/checkout` directly starts at the picker. Choosing quantities and reviewing the cart create no order or stock reservation.
 
 ## Preview a Xendit test order
 

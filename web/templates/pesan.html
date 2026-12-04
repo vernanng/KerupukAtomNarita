@@ -1,0 +1,80 @@
+{{define "pesan-page"}}<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pesan · {{.Name}} · Moro, Karimun</title>
+<link rel="stylesheet" href="/static/pesan.css">
+{{if eq .Step "/pesan"}}
+<meta name="htmx-config" content='{"historyRestoreAsHxRequest":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
+<script defer src="/static/htmx.min.js"></script>
+<script defer src="/static/pesan.js"></script>
+{{end}}
+</head>
+<body hx-history="false">
+<a class="skip" href="{{if eq .Step "/pesan"}}#order{{else}}#receipt{{end}}">{{if eq .Step "/pesan"}}Langsung pilih varian{{else}}Lewati ke keranjang{{end}}</a>
+<div class="wrap">
+<header class="pesan-header">
+{{if eq .Step "/pesan/keranjang"}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<span class="logo">Narita.</span>{{end}}
+<span class="origin">MORO &nbsp; / &nbsp; KARIMUN</span>
+<a id="pesan-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg" {{if eq .Step "/pesan/keranjang"}}aria-current="page"{{end}}>
+<svg aria-hidden="true" width="20" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M4.5 7.5h15l1 13h-17z"/><path d="M8.5 8V6a3.5 3.5 0 0 1 7 0v2"/></svg>
+<b class="bag-weight">{{.Weight}} kg</b></a>
+</header>
+{{if eq .Step "/pesan/keranjang"}}
+<main class="review">{{template "pesan-receipt" .}}</main>
+{{else}}
+<main>
+<section class="hero">
+<div class="herotext"><p class="eyebrow">KERUPUK ATOM</p><h1>Oleh-oleh<br><em>Moro.</em></h1><p>Kerupuk atom Narita dari Karimun.</p></div>
+<img src="/static/pesan-pack.jpg" width="768" height="960" alt="Konsep kemasan Kerupuk Atom Narita">
+</section>
+<section id="order" aria-labelledby="pesan-variants" tabindex="-1">
+<div class="orderhead">
+<div><p class="eyebrow">PESAN PER KILOGRAM</p><h2 id="pesan-variants">Pilih varian</h2></div>
+<span class="price">{{rupiah .Price}}<small>/ kg</small></span>
+</div>
+{{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
+<div class="rows" hx-boost="true" hx-select="#order" hx-select-oob="#pesan-cart" hx-target="#order" hx-swap="outerHTML settle:0ms show:none" hx-push-url="true" hx-sync="this:drop">
+{{range .Lines}}
+<div class="row">
+<strong>{{.Name}}</strong>
+<div class="controls{{if eq $.Changed .Key}} changed{{end}}">
+{{if .Remove}}<a class="round" id="minus-{{.Key}}" aria-label="Kurangi 1 kg {{.Name}}" href="{{.Remove}}">−</a>{{end}}
+{{if .Kg}}<span class="qty">{{.Kg}} kg</span>{{end}}
+{{if .Add}}<a class="{{if .Kg}}round{{else}}add{{end}}" id="add-{{.Key}}" aria-label="Tambah 1 kg {{.Name}}" href="{{.Add}}">{{if not .Kg}}Tambah {{end}}<span aria-hidden="true">+</span></a>{{end}}
+</div>
+</div>
+{{end}}
+</div>
+<p class="sr" data-cart-status>Keranjang {{.Weight}} kilogram, subtotal {{rupiah .Cart.Total}}</p>
+</section>
+<section class="stories" aria-label="Tentang Kerupuk Atom Narita"><article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>Resep turun-temurun</h2><p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 3 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>Melayani grosir dan eceran</h2><p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>Teman makan nasi</h2><p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p></div></article></section>
+</main>
+<footer id="alamat"><address><strong>{{.Name}}</strong><br>{{.Street}}<br>{{.Area}}</address></footer>
+<p id="cart-announcement" class="sr" role="status"></p>
+<dialog id="cart-sheet" aria-labelledby="receipt-title">
+<form method="dialog"><button class="close" aria-label="Tutup keranjang" autofocus>×</button></form>
+<div id="sheetbody"></div>
+</dialog>
+{{end}}
+</div>
+</body>
+</html>{{end}}
+
+{{define "pesan-receipt"}}
+<section id="receipt" aria-labelledby="receipt-title" tabindex="-1">
+<p class="eyebrow">PESANAN ANDA</p>
+<h1 id="receipt-title">Keranjang</h1>
+{{range .Cart.Lines}}{{if .Kg}}
+<div class="receiptrow"><div><strong>{{.Name}}</strong><small>{{.Kg}} kg × {{rupiah $.Price}}</small></div><b>{{rupiah .Amount}}</b></div>
+{{end}}{{end}}
+{{if not .Weight}}<p>Keranjang masih kosong. {{.Cart.Error}}</p>{{end}}
+<div class="receiptrow"><b>Subtotal</b><b>{{rupiah .Cart.Total}}</b></div>
+{{if .Weight}}<a class="continue" href="{{.CheckoutURL}}">Lanjut Pembayaran</a>
+<a class="edit-cart" href="{{.PickerURL}}">Ubah jumlah</a>
+{{else}}<a class="continue" href="{{.PickerURL}}">Pilih varian</a>{{end}}
+</section>
+{{end}}

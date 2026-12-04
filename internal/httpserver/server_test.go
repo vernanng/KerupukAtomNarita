@@ -55,26 +55,33 @@ func TestPesanTestCheckout(t *testing.T) {
 	}
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest("GET", "/", nil))
-	if !strings.Contains(page.Body.String(), `href="/pesan" hx-boost="true"`) {
-		t.Fatal("missing HTMX checkout link")
+	if !strings.Contains(page.Body.String(), `href="/pesan"`) {
+		t.Fatal("missing order link")
 	}
 	order := httptest.NewRecorder()
 	handler.ServeHTTP(order, httptest.NewRequest("GET", "/pesan", nil))
-	if order.Code != 200 || !strings.Contains(order.Body.String(), "Pesan Kerupuk Atom Narita") || !strings.Contains(order.Body.String(), `action="/pesan/keranjang"`) {
-		t.Fatal("missing order page or test checkout action")
+	if order.Code != 200 || !strings.Contains(order.Body.String(), `src="/static/pesan-pack.jpg"`) ||
+		!strings.Contains(order.Body.String(), `href="/pesan/keranjang" aria-label="Buka keranjang, 0 kg"`) {
+		t.Fatal("missing packaging hero or empty cart link")
 	}
 	for _, tc := range []struct {
 		path         string
 		status       int
 		want, absent string
 	}{
-		{"/checkout", 200, "Tinjau keranjang", "Buka demo Xendit"},
+		{"/checkout", 200, "Pilih varian", "Buka demo Xendit"},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, "Rp 240.000", "Buka demo Xendit"},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/checkout?bulat=2&amp;lonjong=1"`, "%26lonjong"},
-		{"/pesan?bulat=2&lonjong=1", 200, `value="2"`, "Lanjut ke checkout"},
+		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/pesan?bulat=2&amp;lonjong=1#order"`, "method=\"post\""},
+		{"/pesan?bulat=2&lonjong=1", 200, `aria-label="Buka keranjang, 3 kg"`, "Lanjut Pembayaran"},
+		{"/pesan?bulat=2&lonjong=1", 200, `href="/pesan?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, "Rp 320.000"},
+		{"/pesan?bulat=2&lonjong=1", 200, `href="/pesan?bulat=2&amp;changed=lonjong#order"`, "lonjong=0"},
+		{"/pesan?bulat=4294967295", 200, `href="/pesan?bulat=4294967294&amp;changed=bulat#order"`, `id="add-bulat"`},
+		{"/pesan?bulat=-1&lonjong=1", 400, `href="/pesan/keranjang?lonjong=1" aria-label="Buka keranjang, 1 kg"`, "bulat=-1"},
+		{"/pesan/keranjang?bulat=1.5&lonjong=1", 400, "kilogram bulat", "Lanjut Pembayaran"},
 		{"/checkout?bulat=2&lonjong=1&total=1", 200, "Rp 240.000", "Rp 1.000"},
 		{"/checkout?warna-warni-panjang=1", 200, "Rp 80.000", "/pesan/checkout"},
-		{"/pesan/keranjang?bulat=0", 400, "Pilih minimal", "Lanjut ke checkout"},
+		{"/pesan/keranjang?bulat=0", 400, "Pilih minimal", "Lanjut Pembayaran"},
 		{"/checkout?lonjong=-1", 400, "kilogram bulat", "Buka demo Xendit"},
 		{"/checkout?bulat=1.5", 400, "kilogram bulat", "Buka demo Xendit"},
 		{"/checkout?bulat=1&bulat=2", 400, "kilogram bulat", "Buka demo Xendit"},
