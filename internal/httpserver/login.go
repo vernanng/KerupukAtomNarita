@@ -27,6 +27,7 @@ type authHTTP struct {
 
 type loginView struct {
 	Next, Mode, Message, FormToken         string
+	GoogleLoginURL                         string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
 	Recovery, AccountID                    int64
@@ -94,6 +95,16 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	data.SignedIn = ok
 	data.AccountID = account
 	data.GoogleReady = a.googleAvailable(r)
+	if !ok && !data.GoogleReady && a.google != nil {
+		query := url.Values{"next": {data.Next}}
+		if data.Mode == "register" || data.Mode == "recover" {
+			query.Set("mode", data.Mode)
+		}
+		loginURL := *a.google.origin
+		loginURL.Path = "/masuk"
+		loginURL.RawQuery = query.Encode()
+		data.GoogleLoginURL = loginURL.String()
+	}
 	data.Staff = role == "owner" || role == "staff"
 	var err error
 	if ok {

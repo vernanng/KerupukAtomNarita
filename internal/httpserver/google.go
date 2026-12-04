@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -36,13 +37,14 @@ func configuredGoogle() (*googleProvider, error) {
 	default:
 		return nil, errors.New("NARITA_GOOGLE_LOGIN_ENABLED must be true or false")
 	}
+	id, secret := os.Getenv("NARITA_GOOGLE_CLIENT_ID"), os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")
+	if strings.TrimSpace(id) == "" || strings.TrimSpace(secret) == "" {
+		log.Print("Google sign-in disabled: web client ID and secret are both required")
+		return nil, nil
+	}
 	origin, err := canonicalGoogleOrigin(os.Getenv("NARITA_PUBLIC_URL"))
 	if err != nil {
 		return nil, err
-	}
-	id, secret := os.Getenv("NARITA_GOOGLE_CLIENT_ID"), os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")
-	if id == "" || secret == "" {
-		return nil, errors.New("Google web-client configuration is incomplete")
 	}
 	return newGoogleProvider(origin, id, secret, oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token", AuthStyle: oauth2.AuthStyleInParams}, "https://accounts.google.com",
 		"https://www.googleapis.com/oauth2/v3/certs"), nil
