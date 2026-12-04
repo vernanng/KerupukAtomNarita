@@ -152,3 +152,9 @@ Staff record cash and verified direct bank transfers on the pickup. For an onlin
 ### Paid order with unavailable stock
 
 When an expired reservation can no longer be filled, open **Lihat pilihan penyelesaian** on the paid order. Staff can offer a date from the order's entry in the staff queue. The customer can accept that date or request the entire payment back, including delivery. Accepted orders become available for packing when staff allocate replacement stock. A refund appears as completed after Xendit confirms the full amount.
+
+## Responsive paper interface
+
+The storefront, account, checkout, receipts and staff tools share a grayscale layout based on Method’s [Paper Wireframe Kit](https://www.figma.com/design/P5dSHgAXLMm0wNlB0dV2Fb/Paper-Wireframe-Kit--Community-). Headings use Patrick Hand and body text uses Inter. Both fonts are served locally. Use **Lokasi**, **Pesan** or **Akun** (shown as **Masuk** to signed-out shoppers) in the header. The order flow marks the current step above the form. At desktop widths, quantities or checkout actions sit alongside the introduction or subtotal. On phones they follow it in reading order.
+
+Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their existing account links for stock, paid orders and Moro delivery approvals. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.

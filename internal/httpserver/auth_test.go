@@ -21,7 +21,7 @@ func TestLoginCodesAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	views := template.Must(template.ParseFS(web.Files, "templates/login.html"))
+	views := template.Must(template.ParseFS(web.Files, "templates/login.html", "templates/layout.html"))
 	mux := http.NewServeMux()
 	var sentPhone, sentCode string
 	registerAuth(mux, db, views, func(_ context.Context, p, c string) error { sentPhone, sentCode = p, c; return nil })

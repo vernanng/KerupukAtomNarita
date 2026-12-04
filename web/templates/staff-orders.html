@@ -1,9 +1,9 @@
 {{define "staff-orders"}}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pesanan toko · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
-<body><main><h1>Pesanan toko</h1><p><a href="/staf/bon">Kelola bon pelanggan</a></p>
-{{range .}}<section aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}">Pesanan #{{.ID}}</h2>
+<html lang="id"><head>{{template "page-head"}}<title>Pesanan toko · Narita</title></head>
+<body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan toko</h1><p><a href="/staf/bon">Kelola bon pelanggan</a></p>
+<div class="queue">{{range .}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}">Pesanan #{{.ID}}</h2>
 {{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
-{{else}}<p>Lunas · {{rupiah .Total}}</p>{{end}}
+{{else}}<p><span class="badge">Lunas</span> · {{rupiah .Total}}</p>{{end}}
 <p>{{if eq .Method "pickup"}}Ambil di toko{{else if eq .Method "moro"}}Antar di Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 <p>WhatsApp pelanggan: {{.Phone}}</p><ul>{{range .Lines}}<li>{{.Variant}} · {{.Kg}} kg</li>{{end}}</ul>
 {{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
@@ -12,4 +12,4 @@
 <form action="/staff/orders/{{.ID}}/fulfill" method="post">
 {{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
 </form>{{end}}{{if eq .CustomerAlert "unknown"}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
-</section>{{else}}<p>Belum ada pesanan yang dibayar.</p>{{end}}</main></body></html>{{end}}
+</section>{{else}}<p>Belum ada pesanan yang dibayar.</p>{{end}}</div></main></body></html>{{end}}
