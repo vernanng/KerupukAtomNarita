@@ -95,7 +95,7 @@ go build -o /tmp/narita-account-recovery ./cmd/account-recovery
 /tmp/narita-account-recovery -db /tmp/narita-preview.db -request 12 -account 34
 ```
 
-The same reference cannot be approved twice. Expired requests, occupied login identities, and changes to an already linked method are rejected. After approval, ask the claimant to return to **Login** and sign in. For a role change, a trusted database administrator verifies the account ID, sets its role to `customer`, `staff` or `owner`, and checks the affected row. Role changes apply to existing sessions.
+The same reference cannot be approved twice. Expired requests, occupied login identities, and changes to an already linked method are rejected. After approval, ask the claimant to return to **Masuk** and sign in. For a role change, a trusted database administrator verifies the account ID, sets its role to `customer`, `staff` or `owner`, and checks the affected row. Role changes apply to existing sessions.
 
 ### Authentication cutover and rollback
 

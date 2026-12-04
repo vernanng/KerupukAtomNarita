@@ -88,8 +88,8 @@ func TestBlogArticles(t *testing.T) {
 				}
 				if query != "" {
 					login := "/masuk?next=" + url.QueryEscape("/"+english)
-					if !strings.Contains(body, `href="`+login+`">Login`) {
-						t.Error("Login link should retain the storefront language")
+					if !strings.Contains(body, `href="`+login+`">Masuk`) {
+						t.Error("Masuk link should preserve the English storefront return destination")
 					}
 				}
 			}

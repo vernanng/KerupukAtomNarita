@@ -48,9 +48,9 @@ func TestSharedNavigation(t *testing.T) {
 		{"/?bulat=-1&lonjong=1", "", "/masuk", "Produk", "Masuk", "Varian kerupuk", false},
 		{"/?lang=en", english, login, "Products", "Sign in", "Cracker varieties", false},
 		{"/?lang=en", english, login, "Products", "Account", "Cracker varieties", true},
-		{"/blog", "", "/masuk", "Produk", "Login", "Blog Narita", false},
+		{"/blog", "", "/masuk", "Produk", "Masuk", "Blog Narita", false},
 		{"/blog" + english, english, login, "Produk", "Akun", "Blog Narita", true},
-		{login, english, login, "Produk", "Login", "Masuk dengan email", false},
+		{login, english, login, "Produk", "Masuk", "Masuk dengan email", false},
 		{login, english, login, "Produk", "Akun", "Pesanan saya", true},
 		{"/staff/orders", "", "/masuk", "Produk", "Akun", "Pesanan toko", true},
 	} {
