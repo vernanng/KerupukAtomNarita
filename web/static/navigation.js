@@ -19,8 +19,7 @@
   }
 
   function syncPage() {
-    const { lang, dataset: { layout } } = page();
-    document.documentElement.lang = lang;
+    const { layout } = page().dataset;
     document.body.classList.toggle('showcase', layout === 'showcase');
     document.body.classList.toggle('blog-page', layout === 'blog-page');
     for (const style of styles) {
@@ -54,12 +53,10 @@
   }
 
   function requestError(verb) {
-    const english = page().lang === 'en';
     if (verb === 'get') {
-      return english ? 'This page could not be loaded. Please try again.' : 'Halaman belum dapat dimuat. Silakan coba lagi.';
+      return 'Halaman belum dapat dimuat. Silakan coba lagi.';
     }
-    return english ? 'We could not confirm this change. Check the current status before trying again.'
-      : 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
+    return 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
   }
 
   document.addEventListener('htmx:beforeRequest', event => {

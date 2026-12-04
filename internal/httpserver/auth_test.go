@@ -25,7 +25,7 @@ import (
 )
 
 const testOrigin = "http://localhost:19481"
-const testNext = "/?lang=en"
+const testNext = "/#produk"
 
 type authBrowser struct {
 	t       *testing.T
@@ -236,7 +236,7 @@ func TestLoginOffersGoogleOnItsCanonicalOrigin(t *testing.T) {
 	_, browser := authFixture(t, &googleProvider{origin: origin})
 	b := browser()
 	for _, tc := range []struct{ query, want string }{
-		{"next=%2F%3Flang%3Den", "next=%2F%3Flang%3Den"},
+		{"next=%2F%3Flang%3Den%23produk", "next=%2F%23produk"},
 		{"mode=register&next=%2Forders", "mode=register&amp;next=%2Forders"},
 		{"mode=recover&next=%2Fbon", "mode=recover&amp;next=%2Fbon"},
 		{"mode=link&next=https%3A%2F%2Fother.invalid&notice=canceled", "next=%2F"},
@@ -308,6 +308,10 @@ func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 	}
 
 	q = g.start(b, "register", testNext, "first-subject")
+	// Simulate a Google flow started before the language switch was retired.
+	if _, err := store.Exec("UPDATE google_login_flows SET next_url=? WHERE state_hash=?", "/?lang=en#produk", hash(q.Get("state"))); err != nil {
+		t.Fatal(err)
+	}
 	expectRedirect(t, b.request("GET", callbackPath(q), nil), testNext)
 	id, role := b.account(store)
 	if id <= 0 || role != "customer" {
@@ -317,8 +321,8 @@ func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 	if err := store.QueryRow("SELECT phone FROM accounts WHERE id=?", id).Scan(&phone); err != nil || phone.Valid {
 		t.Fatal("Google registration assigned a phone")
 	}
-	if res := b.request("GET", testNext, nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Cracker varieties") || !strings.Contains(res.Body.String(), ">Account</a>") {
-		t.Fatal("signed-in English showcase unavailable")
+	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {
+		t.Fatal("signed-in showcase unavailable")
 	}
 	another := browser()
 	another.loginPage(testNext)
@@ -454,8 +458,13 @@ func TestLoginRejectsCrossOriginAndOpenRedirects(t *testing.T) {
 			t.Fatal("unsafe redirect accepted")
 		}
 	}
-	if next := "/?lang=en#produk"; localNext(next) != next || pageNavigation(false, next).HomeURL != "/?lang=en" {
-		t.Fatal("sign-in destination lost its language or anchor")
+	for raw, want := range map[string]string{
+		"/?lang=en#produk": "/#produk",
+		"/staf/bon?pelanggan=42&lang=en&lang=id#konten-utama": "/staf/bon?pelanggan=42#konten-utama",
+	} {
+		if got := localNext(raw); got != want {
+			t.Errorf("localNext(%q) = %q, want %q", raw, got, want)
+		}
 	}
 	for _, raw := range []string{"http://localhost:19481", "http://localhost:19482", "https://narita.example.test:8443"} {
 		if _, err := canonicalGoogleOrigin(raw); err != nil {

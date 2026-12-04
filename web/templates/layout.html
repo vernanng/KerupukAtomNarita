@@ -19,11 +19,11 @@
 
 {{define "masthead"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
 <header class="masthead"><div class="masthead-inner">
-<a class="wordmark" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>
+<a class="wordmark" href="/" aria-label="Narita, beranda">Narita.</a>
 {{template "brand-nav" .}}</div></header>{{end}}
 
 {{define "brand-nav"}}<nav id="brand-navigation" class="site-menu" aria-label="Navigasi utama">
-<a href="{{.ProductsURL}}">Produk</a>
-<a href="{{.BlogURL}}">Blog</a>
-<a href="{{.LoginURL}}">{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a>
+<a href="/#produk">Produk</a>
+<a href="/blog">Blog</a>
+<a href="/masuk">{{if .}}Akun{{else}}Masuk{{end}}</a>
 </nav>{{end}}

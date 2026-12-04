@@ -43,6 +43,10 @@ func localNext(value string) string {
 			return "/"
 		}
 	}
+	if query, err := url.ParseQuery(u.RawQuery); err == nil && query.Has("lang") {
+		query.Del("lang")
+		u.RawQuery = query.Encode()
+	}
 	return u.String()
 }
 
@@ -113,8 +117,6 @@ func protectBrowserWrites(next http.Handler) http.Handler {
 
 func registerLogout(mux *http.ServeMux, s *sqlite.Store) {
 	mux.HandleFunc("POST /keluar", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		navigation := pageNavigation(false, localNext(r.PostFormValue("next")))
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if _, err = s.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", hash(c.Value)); err != nil {
 				http.Error(w, "Gagal keluar.", 500)
@@ -126,6 +128,6 @@ func registerLogout(mux *http.ServeMux, s *sqlite.Store) {
 		writeAuthCookie(w, r, googleFlowCookie, "", -1)
 		writeAuthCookie(w, r, recoveryCookie, "", -1)
 		writeAuthCookie(w, r, formCookie, "", -1)
-		http.Redirect(w, r, navigation.HomeURL, http.StatusSeeOther)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 }

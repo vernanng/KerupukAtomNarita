@@ -37,13 +37,13 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		}
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil || id <= 0 {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		var method, status string
 		err = store.QueryRowContext(r.Context(), "SELECT method,status FROM orders WHERE id=?", id).Scan(&method, &status)
 		if errors.Is(err, sql.ErrNoRows) {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		if err != nil {

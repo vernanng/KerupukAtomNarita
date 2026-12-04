@@ -4,19 +4,19 @@ Open the storefront (`/`) and select **Jelajahi tiga varian** on the Red poster 
 
 You can also reach the variants from **Produk** in the header. Tap or click anywhere on a product photo to show its name over the image. Activate the photo again to hide the name. The photos are badge-free in both states. On a keyboard, Tab to a photo and press Enter or Space. The three products stay in one row on phone and desktop. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
 
-Indonesian is the default. Choose **EN** for the English showcase at `/?lang=en` or **ID** to return to Indonesian. Both links work with the keyboard and with JavaScript disabled. Blog articles, account pages and staff tools use their existing language.
+The storefront, Blog, account and staff pages use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
-The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text in both languages. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
+The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
-Online ordering has closed. The storefront showcases products and directs visitors to the shop in Moro. Former `/pesan` links return to the showcase and `GET /checkout` serves the showcase with HTTP 200 for bookmarked URLs and the deployment health probe. Stale quote, reservation and online Bon creation requests return HTTP 410. Use **Masuk** or **Sign in** to reach existing **Pesanan saya** and **Bon saya** records. Staff can continue their work from **Akun**.
+Online ordering has closed. The storefront showcases products and directs visitors to the shop in Moro. Former `/pesan` links return to the showcase and `GET /checkout` serves the showcase with HTTP 200 for bookmarked URLs and the deployment health probe. Stale quote, reservation and online Bon creation requests return HTTP 410. Use **Masuk** to reach existing **Pesanan saya** and **Bon saya** records. Staff can continue their work from **Akun**.
 
 The showcase and Blog serve WebP images and reserve space for photos while they load. Previous `/static/*.jpg` photo URLs still serve the WebP originals.
 
 ## Navigation and forms
 
-Go renders each page from the same templates for direct visits, ordinary browser requests, and HTMX. The embedded, self-hosted HTMX script updates the page for internal links and forms. The address bar follows the server’s destination after actions such as signing in and saving a staff record. Home, Blog, and account pages retain their own layout, page title, and language. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
+Go renders each page from the same templates for direct visits, ordinary browser requests, and HTMX. The embedded, self-hosted HTMX script updates the page for internal links and forms. The address bar follows the server’s destination after actions such as signing in and saving a staff record. Home, Blog, and account pages retain their own layout and page title. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
 
-Try switching the showcase to **EN**, opening a Blog article, and selecting **Produk** to return to the English product gallery. Open **Sign in**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. Repeated clicks while a request is pending are dropped. Successful writes redirect to a GET so refreshing shows the result without submitting the form again.
+Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk** to return to the Indonesian product gallery. Open **Masuk**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. Repeated clicks while a request is pending are dropped. Successful writes redirect to a GET so refreshing shows the result without submitting the form again.
 
 With JavaScript disabled, use the same links and submit buttons for ordinary page loads and form submissions. Google sign-in and Xendit checkout use native browser navigation in both cases. Go manages authentication and sessions, and SQLite stores the account and shop records. The login page offers email when Google is unavailable.
 
@@ -33,7 +33,7 @@ Select **Blog** in the main navigation and open any of the six Indonesian articl
 - **Menyusuri usaha kerupuk atom di Piabung dan Piasan** at `/blog/usaha-rumahan-kerupuk-atom-anambas`
 - **Di balik sebungkus Kerupuk Atom Emy** at `/blog/di-balik-sebungkus-kerupuk-atom-emy`
 
-**Kembali ke Blog Narita** returns to the index, which ends after the sixth article card. Select **Produk** to return to the showcase in the language you used when you opened the Blog. An unknown article URL returns HTTP 404.
+**Kembali ke Blog Narita** returns to the index, which ends after the sixth article card. Select **Produk** to return to the showcase. An unknown article URL returns HTTP 404 with `Halaman tidak ditemukan.`
 
 ## Request a feature
 
@@ -154,7 +154,7 @@ Press Tab on the storefront to reveal **Lewati ke konten utama**. Press Enter to
 
 ## Sign in to Narita
 
-Open **Masuk** or **Sign in** at `/masuk`. Use your email and password or select **Masuk dengan Google** on the main Narita address. If you opened an alternate address such as GTA’s `:8443` link, follow **buka halaman masuk utama Narita** to use Google, or sign in with email on the page you already opened. If Google is unavailable, the page says so and you can still use email. For your first Narita account, select **Daftar**, then choose **Daftar dengan email** or **Daftar dengan Google** when available. An email password needs at least 15 characters. Email is a sign-in identifier. Narita does not verify mailboxes or send email reset links. Google authenticates its own account separately. See [Google sign-in activation](ops/README.md#google-sign-in-activation) for setup.
+Open **Masuk** at `/masuk`. Use your email and password or select **Masuk dengan Google** on the main Narita address. If you opened an alternate address such as GTA’s `:8443` link, follow **buka halaman masuk utama Narita** to use Google, or sign in with email on the page you already opened. If Google is unavailable, the page says so and you can still use email. For your first Narita account, select **Daftar**, then choose **Daftar dengan email** or **Daftar dengan Google** when available. An email password needs at least 15 characters. Email is a sign-in identifier. Narita does not verify mailboxes or send email reset links. Google authenticates its own account separately. See [Google sign-in activation](ops/README.md#google-sign-in-activation) for setup.
 
 If you have a Narita account from WhatsApp sign-in, open **Akun** in a browser where you are still signed in. Select **Tambahkan email dan kata sandi** or **Hubungkan akun Google** and finish the form. You can add the other method from the same page later. This keeps your account number, role, orders, Bon, delivery eligibility and existing sessions. If you are signed out, select **Pulihkan akun lama**, choose your sign-in method and show Narita the reference from your browser. After Narita verifies ownership and approves the request, sign in with the method you chose. Recovery references expire after 24 hours.
 

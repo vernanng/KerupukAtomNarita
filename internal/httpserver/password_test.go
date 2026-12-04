@@ -30,7 +30,9 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 	if res := b.form("/masuk/email", emailForm("register", "alice@example.test", "short")); res.Code != 400 {
 		t.Fatal("short password was accepted")
 	}
-	expectRedirect(t, b.form("/masuk/email", emailForm("register", "ALICE@example.test", samplePassword)), testNext)
+	legacyForm := emailForm("register", "ALICE@example.test", samplePassword)
+	legacyForm.Set("next", "/?review=1&lang=en#produk")
+	expectRedirect(t, b.form("/masuk/email", legacyForm), "/?review=1#produk")
 	id, role := b.account(store)
 	if id <= 0 || role != "customer" {
 		t.Fatal("email sign-up did not create a customer")
@@ -45,7 +47,7 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 	if err != nil || string(digest) == string(salted) {
 		t.Fatal("password hashes were not independently salted")
 	}
-	expectRedirect(t, b.request("POST", "/keluar", url.Values{"next": {testNext}}), testNext)
+	expectRedirect(t, b.request("POST", "/keluar", url.Values{"next": {"/?lang=en"}}), "/")
 	if got, _ := b.account(store); got != 0 {
 		t.Fatal("logout left the browser signed in")
 	}

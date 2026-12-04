@@ -182,7 +182,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		http.Error(w, "Metode permintaan tidak diizinkan.", http.StatusMethodNotAllowed)
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
@@ -207,6 +207,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		loginRedirect(w, r, "/", "unavailable")
 		return
 	}
+	next = localNext(next)
 	writeAuthCookie(w, r, googleFlowCookie, "", -1)
 	if query.Get("error") == "access_denied" {
 		loginRedirect(w, r, next, "canceled")

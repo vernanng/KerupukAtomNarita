@@ -4,7 +4,6 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -29,7 +28,7 @@ func TestBlogArticles(t *testing.T) {
 		return response
 	}
 
-	const english = "?lang=en"
+	const legacyLanguage = "?lang=en"
 	articles := []struct {
 		slug, title, image, alt, citation string
 	}{
@@ -41,7 +40,7 @@ func TestBlogArticles(t *testing.T) {
 		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},
 	}
 
-	index := get("/blog" + english)
+	index := get("/blog" + legacyLanguage)
 	if index.Code != http.StatusOK {
 		t.Fatalf("GET /blog returned %d", index.Code)
 	}
@@ -59,13 +58,13 @@ func TestBlogArticles(t *testing.T) {
 	for _, article := range articles {
 		t.Run(article.slug, func(t *testing.T) {
 			path := "/blog/" + article.slug
-			link := `href="` + html.EscapeString(path+english) + `">` + article.title + `</a>`
+			link := `href="` + html.EscapeString(path) + `">` + article.title + `</a>`
 			if !strings.Contains(index.Body.String(), link) {
 				t.Errorf("Blog index is missing %s", link)
 			}
 
 			imagePath := "/static/" + article.image
-			for _, query := range []string{"", english} {
+			for _, query := range []string{"", legacyLanguage} {
 				response := get(path + query)
 				if response.Code != http.StatusOK {
 					t.Fatalf("GET %s returned %d", path+query, response.Code)
@@ -77,19 +76,13 @@ func TestBlogArticles(t *testing.T) {
 				checkBlogLocalURLs(t, body)
 				for _, want := range []string{
 					`<html lang="id">`, "<h1>" + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
-					`href="` + html.EscapeString("/blog"+query) + `">Kembali ke Blog Narita`,
-					`href="` + html.EscapeString("/"+query+"#produk") + `">Produk`,
+					`href="/blog">Kembali ke Blog Narita`,
+					`href="/#produk">Produk`, `href="/masuk">Masuk`,
 					`src="` + imagePath + `"`, `alt="` + article.alt,
 					"<figcaption>Ilustrasi", `class="blog-source"`, article.citation,
 				} {
 					if !strings.Contains(body, want) {
 						t.Errorf("GET %s is missing %q", path+query, want)
-					}
-				}
-				if query != "" {
-					login := "/masuk?next=" + url.QueryEscape("/"+english)
-					if !strings.Contains(body, `href="`+login+`">Masuk`) {
-						t.Error("Masuk link should preserve the English storefront return destination")
 					}
 				}
 			}
@@ -101,7 +94,7 @@ func TestBlogArticles(t *testing.T) {
 		})
 	}
 
-	if response := get("/blog/cerita-yang-tidak-ada" + english); response.Code != http.StatusNotFound {
+	if response := get("/blog/cerita-yang-tidak-ada" + legacyLanguage); response.Code != http.StatusNotFound {
 		t.Errorf("Unknown blog article returned %d, want 404", response.Code)
 	}
 }

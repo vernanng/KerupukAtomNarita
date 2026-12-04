@@ -1,7 +1,7 @@
 {{define "blog-head"}}<!doctype html>
 <html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title></head>
 <body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id"><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
-<div class="wrap"><header><a class="logo" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .}}</header>
+<div class="wrap"><header><a class="logo" href="/" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .SignedIn}}</header>
 <main id="konten-utama" tabindex="-1">{{end}}
 
 {{define "blog"}}
@@ -18,7 +18,7 @@
 {{define "blog-article-start"}}{{template "blog-head" .}}
 <article class="blog-article">
   <div class="blog-article-heading">
-    <a href="{{.BlogURL}}">Kembali ke Blog Narita</a>
+    <a href="/blog">Kembali ke Blog Narita</a>
     <h1>{{.Title}}</h1>
   </div>
 {{end}}

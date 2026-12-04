@@ -32,7 +32,7 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 		}
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		var v resolution
@@ -41,7 +41,7 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
  JOIN xendit_attempts a ON a.order_id=o.id LEFT JOIN payment_resolutions s ON s.order_id=o.id WHERE o.id=? AND (o.status='late_paid' OR s.order_id IS NOT NULL)`, id).Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState)
 		v.Staff = role == "staff" || role == "owner"
 		if errors.Is(err, sql.ErrNoRows) || err == nil && !v.Staff && account != v.AccountID {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		if err != nil {
