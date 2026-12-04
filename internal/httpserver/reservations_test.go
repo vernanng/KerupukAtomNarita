@@ -36,7 +36,7 @@ func TestCartReservations(t *testing.T) {
 	ctx := context.Background()
 	_, err = reserveQuote(ctx, s, 1, "mix", 1000)
 	var short *shortStock
-	if !errors.As(err, &short) || len(short.Names) != 1 || short.Names[0] != "Lonjong" {
+	if !errors.As(err, &short) || len(short.Names) != 1 || short.Names[0] != "Panjang" {
 		t.Fatal(err, short)
 	}
 	num("SELECT kg FROM online_stock WHERE variant='bulat'", 3)

@@ -30,22 +30,22 @@ type pickerLine struct {
 	Add, Remove string
 }
 
-func (c cart) pickerLines() []pickerLine {
+func (c cart) pickerLines(path string) []pickerLine {
 	lines := make([]pickerLine, 0, len(c.Lines))
 	for _, item := range c.Lines {
 		line := pickerLine{cartLine: item}
 		if item.Kg < math.MaxUint32 {
-			line.Add = c.quantityURL(item.Key, item.Kg+1)
+			line.Add = c.quantityURL(path, item.Key, item.Kg+1)
 		}
 		if item.Kg > 0 {
-			line.Remove = c.quantityURL(item.Key, item.Kg-1)
+			line.Remove = c.quantityURL(path, item.Key, item.Kg-1)
 		}
 		lines = append(lines, line)
 	}
 	return lines
 }
 
-func (c cart) quantityURL(key string, kg int64) string {
+func (c cart) quantityURL(path, key string, kg int64) string {
 	query, _ := url.ParseQuery(c.Query)
 	if kg == 0 {
 		query.Del(key)
@@ -53,7 +53,7 @@ func (c cart) quantityURL(key string, kg int64) string {
 		query.Set(key, strconv.FormatInt(kg, 10))
 	}
 	query.Set("changed", key)
-	return "/pesan?" + query.Encode() + "#order"
+	return path + "?" + query.Encode() + "#order"
 }
 
 func (c cart) orderURL(path string) string {
@@ -66,7 +66,7 @@ func (c cart) orderURL(path string) string {
 func readCart(query url.Values) cart {
 	c := cart{Lines: []cartLine{
 		{Key: "bulat", Name: "Bulat"},
-		{Key: "lonjong", Name: "Lonjong"},
+		{Key: "lonjong", Name: "Panjang"},
 		{Key: "warna-warni-panjang", Name: "Warna Warni Panjang"},
 	}}
 	selected := url.Values{}
@@ -144,19 +144,22 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 		if step == "/checkout" && r.URL.RawQuery == "" {
 			step = "/pesan"
 		}
-		var basket cart
+		query, queryErr := url.ParseQuery(r.URL.RawQuery)
+		basket := readCart(query)
 		status := http.StatusOK
-		if step != "/" {
-			basket = readCart(r.URL.Query())
-			if basket.Error != "" {
+		if step == "/" && queryErr != nil {
+			basket.Error = "Masukkan jumlah kilogram bulat, minimal 0."
+		}
+		if basket.Error != "" {
+			status = http.StatusBadRequest
+			if step != "/" {
 				step = "/pesan"
-				status = http.StatusBadRequest
-			} else if step != "/pesan" && basket.kilograms() == 0 {
-				basket.Error = "Pilih minimal 1 kg untuk melihat keranjang."
-				status = http.StatusBadRequest
-				if step == "/checkout" {
-					step = "/pesan"
-				}
+			}
+		} else if (step == "/pesan/keranjang" || step == "/checkout") && basket.kilograms() == 0 {
+			basket.Error = "Pilih minimal 1 kg untuk melihat keranjang."
+			status = http.StatusBadRequest
+			if step == "/checkout" {
+				step = "/pesan"
 			}
 		}
 		account, _, signedIn := currentAccount(store, r)
@@ -176,27 +179,34 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			Price, Weight                   int64
 			Lines                           []pickerLine
 			sqlite.Shop
-			Details, SignedIn bool
+			Details, SignedIn, Review bool
 		}{
 			Delivery: delivery, Cart: basket, Step: step, Price: pricePerKg,
-			Shop: shop, Details: r.URL.Query().Get("lokasi") == "lengkap", SignedIn: signedIn,
+			Shop: shop, Details: query.Get("lokasi") == "lengkap", SignedIn: signedIn,
 			PickerURL: basket.orderURL("/pesan") + "#order",
 			CartURL:   basket.orderURL("/pesan/keranjang"), CheckoutURL: basket.orderURL("/checkout"),
-			Weight: basket.kilograms(), Changed: r.URL.Query().Get("changed"),
+			Weight: basket.kilograms(), Changed: query.Get("changed"),
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
-		name := "shop-page"
+		var name string
 		switch step {
 		case "/pesan":
-			view.Lines = basket.pickerLines()
+			view.Lines = basket.pickerLines(step)
 			name = "pesan-page"
 		case "/pesan/keranjang":
 			name = "pesan-page"
 		case "/checkout":
 			name = "checkout-page"
 		case "/":
+			name = "home-page"
+			view.Review = query.Get("review") == "1"
+			view.Lines = basket.pickerLines(step)
+			view.PickerURL = basket.orderURL("/") + "#order"
+			reviewQuery, _ := url.ParseQuery(basket.Query)
+			reviewQuery.Set("review", "1")
+			view.CartURL = "/?" + reviewQuery.Encode()
 			if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
-				name = "location"
+				name = "home-location"
 			}
 		}
 		w.Header().Set("Vary", "HX-Request, HX-Target")
