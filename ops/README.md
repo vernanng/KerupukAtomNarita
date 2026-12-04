@@ -42,7 +42,9 @@ Match the active SHA to the merge SHA and confirm checkout returns 200. If a lat
 
 For a homepage cart release, open `/?bulat=2&lonjong=1` on the private HTTPS URL. The sticky cart should show 3 kg. Open it and check that Bulat and Panjang subtotal Rp 240.000. Follow **Lanjut Pembayaran** to confirm the same quantities at `/checkout`. These pages use read-only GET requests. Stop before signing in, submitting a checkout form, or starting payment.
 
-For the shared branding and navigation release, confirm the homepage hero shows the full Moro Timur address. With the same 3 kg cart, select **Blog** and check that it shows the three Narita stories, then select **Order** to see the same cart. Open **Login** to confirm the WhatsApp sign-in form loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
+For a homepage hero release, check 465 px and 699 px for the picker directly below the hero and the full Moro Timur address in the footer. At 700 px, confirm the address is also visible in the hero.
+
+For the shared branding and navigation release, select **Blog** with the same 3 kg cart and check that it shows the three Narita stories, then select **Order** to see the same cart. Open **Login** to confirm the WhatsApp sign-in form loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
 
 ## Retry a rejected release
 
