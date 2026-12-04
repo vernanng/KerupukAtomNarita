@@ -1,102 +1,79 @@
 {{define "home-page"}}<!doctype html>
-<html lang="id">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Narita · Kerupuk Atom</title>
-<meta name="description" content="Kerupuk Atom Narita dari Moro, Karimun, Kepri.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Text "Narita · Kerupuk Atom dari Moro" "Narita · Fish Crackers from Moro"}}</title>
+<meta name="description" content="{{.Text "Kenali tiga varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau." "Explore three varieties of Narita fish crackers from Moro, Karimun, in the Riau Islands."}}">
 <link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/home.css">
-{{if not .Review}}
-<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
-<script defer src="/static/htmx.min.js"></script>
 <script defer src="/static/home.js"></script>
-{{end}}
 </head>
-<body hx-history="false">
-<a class="skip" href="{{if .Review}}#receipt{{else}}#order{{end}}">{{if .Review}}Lewati ke keranjang{{else}}Langsung pilih varian{{end}}</a>
-<div class="wrap" id="top">
+<body class="showcase">
+<a class="skip" href="#konten-utama">{{.Text "Lewati ke konten utama" "Skip to main content"}}</a>
+<div class="wrap">
 <header>
-{{if .Review}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a class="logo" href="#top" aria-label="Narita, kembali ke atas">Narita.</a>{{end}}
-{{template "brand-nav" .Navigation}}
-<a id="home-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg"{{if .Review}} aria-current="page"{{end}}>
-{{template "home-bag-icon"}}<b class="bag-weight">{{.Weight}} kg</b></a>
+<a class="logo" href="{{.HomeURL}}" aria-label="{{.Text "Narita, beranda" "Narita, home"}}">Narita.</a>
+<nav id="brand-navigation" class="site-menu" aria-label="{{.Text "Navigasi utama" "Main navigation"}}">
+<a href="{{.ProductsURL}}">{{.Text "Produk" "Products"}}</a>
+<a href="{{.BlogURL}}">Blog</a>
+<a href="{{.LoginURL}}">{{if .SignedIn}}{{.Text "Akun" "Account"}}{{else}}{{.Text "Masuk" "Sign in"}}{{end}}</a>
+</nav>
+<nav class="language-switch" aria-label="{{.Text "Bahasa" "Language"}}">
+<a href="/" lang="id" hreflang="id" aria-label="Bahasa Indonesia"{{if eq .Lang "id"}} aria-current="true"{{end}}>ID</a>
+<a href="/?lang=en" lang="en" hreflang="en" aria-label="English"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a>
+</nav>
 </header>
-{{if .Review}}
-<main class="review">{{template "home-receipt" .}}</main>
-{{else}}
-<main id="homepage" hx-select-oob="#home-cart,#brand-navigation">
+<main id="konten-utama" tabindex="-1">
 <section class="hero" aria-labelledby="hero-title">
 <div class="herotext">
-<p class="eyebrow">KERUPUK ATOM</p>
-<h1 id="hero-title">Oleh-oleh<br><em>Moro.</em></h1>
-<p class="hero-address"><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro, {{.Area}}</p>
-<span class="halal-mark"><span class="halal-emblem" role="img" aria-label="Halal"></span>No. 21410025678310823</span>
+<p class="eyebrow">{{.Text "KERUPUK ATOM" "FISH CRACKERS"}}</p>
+<h1 id="hero-title">{{.Text "Oleh-oleh" "A taste of"}}<br><em>Moro.</em></h1>
+<p>{{.Text "Kerupuk renyah dari Moro, Karimun, Kepulauan Riau." "Crisp fish crackers from Moro, Karimun, in the Riau Islands."}}</p>
+<div class="hero-address">{{template "showcase-address" .}}</div>
+<span class="halal-mark"><span class="halal-emblem" role="img" aria-label="{{.Text "Logo Halal" "Halal logo"}}"></span>No. 21410025678310823</span>
 </div>
-<img src="/static/home-pack-labelled.webp" width="1122" height="1402" alt="Konsep kemasan Kerupuk Atom Narita dengan logo Halal dan P.IRT No. 2022 102010395-30">
+<img src="/static/home-pack-labelled.webp"
+     srcset="/static/home-pack-labelled-560.webp 560w, /static/home-pack-labelled.webp 1122w"
+     sizes="(min-width: 1080px) 583px, (min-width: 600px) 54vw, 100vw"
+     width="1122" height="1402" fetchpriority="high"
+     alt="{{.Text "Konsep kemasan Kerupuk Atom Narita dengan label merah, logo Halal, dan P.IRT No. 2022 102010395-30" "Narita fish cracker packaging concept with a red label, Halal logo, and P.IRT No. 2022 102010395-30"}}">
 </section>
-<section id="order" aria-labelledby="variants" tabindex="-1">
-<div class="orderhead"><h2 id="variants">Pilih varian</h2><span class="price">{{rupiah .Price}}<small>/ kg</small></span></div>
-{{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
-<div class="rows">
-{{range .Lines}}
-<div class="row">
-<div class="product-name"><img class="sample" src="/static/sample-{{.Key}}.webp" width="58" height="58" alt=""><strong>{{.Name}}</strong></div>
-<div class="controls{{if eq $.Changed .Key}} changed{{end}}">
-{{if .Remove}}<a class="round" id="minus-{{.Key}}" data-quantity aria-label="Kurangi 1 kg {{.Name}}" href="{{.Remove}}">−</a>{{end}}
-{{if .Kg}}<span class="qty">{{.Kg}} kg</span>{{end}}
-{{if .Add}}<a class="{{if .Kg}}round{{else}}add{{end}}" id="add-{{.Key}}" data-quantity aria-label="Tambah 1 kg {{.Name}}" href="{{.Add}}">{{if not .Kg}}Tambah {{end}}<span aria-hidden="true">+</span></a>{{end}}
-</div>
-{{if .Kg}}<small class="line-price">{{.Kg}} kg × {{rupiah $.Price}}/kg = <b>{{rupiah .Amount}}</b></small>{{end}}
-</div>
+<section id="produk" class="products" aria-labelledby="variants">
+<h2 id="variants">{{.Text "Varian kerupuk" "Cracker varieties"}}</h2>
+<div class="product-grid">
+{{range .Products}}
+<figure class="product">
+<img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{$.Text .IDAlt .ENAlt}}">
+<figcaption>{{$.Text .IDName .ENName}}</figcaption>
+</figure>
 {{end}}
 </div>
-{{if .Weight}}<div class="picker-total"><span>Subtotal produk · {{.Weight}} kg</span><strong>{{rupiah .Cart.Total}}</strong></div>{{end}}
-<span class="sr" data-cart-status>Keranjang {{.Weight}} kilogram, subtotal {{rupiah .Cart.Total}}</span>
-{{if not .Cart.Error}}<template id="home-receipt">{{template "home-receipt" .}}</template>{{end}}
 </section>
-{{template "narita-stories" .}}
+<section class="stories" aria-label="{{.Text "Tentang Kerupuk Atom Narita" "About Narita fish crackers"}}">
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>{{.Text "Resep turun-temurun" "A recipe passed down through generations"}}</h2><p>{{.Text "Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi." "We make Narita fish crackers in Moro, in the Riau Islands, using a recipe handed down through generations."}}</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 2 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>{{.Text "Melayani grosir dan eceran" "Retail and wholesale"}}</h2><p>{{.Text "Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir." "Visit the Narita shop in Moro for retail and wholesale purchases, whether you're buying for home or for resale."}}</p></div></article>
+<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>{{.Text "Teman makan nasi" "Good with rice"}}</h2><p>{{.Text "Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari." "Scatter the crackers over warm rice or crunch on them between bites. Their savory flavor and crisp texture go well with everyday meals."}}</p></div></article>
+</section>
 </main>
-<footer id="alamat">
-{{template "home-location" .}}
+<footer>
+<section id="lokasi" aria-label="{{.Text "Lokasi toko" "Shop location"}}">
+<div class="location-map">
+<iframe tabindex="-1" title="{{.Text "Peta Kerupuk Atom Narita" "Map of the Narita fish cracker shop"}}" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
+<a href="{{.MapsURL}}">{{.Text "Buka Google Maps" "Open Google Maps"}} <span aria-hidden="true">↗</span></a>
+</div>
+<div>
+{{template "showcase-address" .}}
+<button type="button" class="copy-code" aria-label="{{.Text "Salin kode lokasi" "Copy location code"}} {{.PlusCode}} Moro"
+        data-copied="{{.Text "Kode lokasi tersalin" "Location code copied"}}"
+        data-copy-fallback="{{.Text "Pilih Salin untuk menyalin kode" "Use Copy to copy the selected code"}}" hidden><span>{{.PlusCode}} Moro</span> <span aria-hidden="true">⧉</span></button>
+<noscript><strong>{{.PlusCode}} Moro</strong></noscript>
+<div class="copy-status" role="status"></div>
+</div>
+</section>
 </footer>
-<p id="cart-announcement" class="sr" role="status"></p>
-<dialog id="cart-sheet" aria-labelledby="receipt-title">
-<form method="dialog"><button class="close" aria-label="Tutup keranjang" autofocus>×</button></form>
-<div id="sheetbody"></div>
-</dialog>
-{{end}}
 </div>
 </body>
 </html>{{end}}
 
-{{define "home-bag-icon"}}<svg aria-hidden="true" width="20" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M4.5 7.5h15l1 13h-17z"/><path d="M8.5 8V6a3.5 3.5 0 0 1 7 0v2"/></svg>{{end}}
-
-{{define "home-receipt"}}<section id="receipt" tabindex="-1">
-<p class="eyebrow">PESANAN ANDA</p>
-<h2 id="receipt-title">Keranjang</h2>
-{{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
-{{range .Cart.Lines}}{{if .Kg}}<div class="receiptrow"><div><strong>{{.Name}}</strong><small>{{.Kg}} kg × {{rupiah $.Price}}</small></div><b>{{rupiah .Amount}}</b></div>{{end}}{{end}}
-{{if not .Weight}}<p>Keranjang masih kosong.</p>{{end}}
-<div class="receiptrow"><b>Subtotal</b><b>{{rupiah .Cart.Total}}</b></div>
-{{if and .Weight (not .Cart.Error)}}<a class="continue" href="{{.CheckoutURL}}">Lanjut Pembayaran</a>
-{{else}}<a class="continue" href="{{.PickerURL}}" data-return-to-picker>Pilih varian</a>{{end}}
-</section>{{end}}
-
-{{define "home-location"}}<section id="lokasi" aria-label="Lokasi toko">
-<div class="location-map">
-<iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
-<a href="{{.MapsURL}}" aria-label="Buka Kerupuk Atom Narita di Google Maps">Buka Google Maps ↗</a>
-</div>
-<div><address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>
-<button type="button" class="copy-code" aria-label="Salin kode lokasi {{.PlusCode}} Moro" hidden><span>{{.PlusCode}} Moro</span> <span aria-hidden="true">⧉</span></button>
-<noscript><strong>{{.PlusCode}} Moro</strong></noscript>
-<div class="copy-status" role="status"></div>
-</div>
-</section>{{end}}
-
-{{define "narita-stories"}}<section id="cerita" class="stories" aria-label="Tentang Kerupuk Atom Narita">
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>Resep turun-temurun</h2><p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 3 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>Melayani grosir dan eceran</h2><p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>Teman makan nasi</h2><p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p></div></article>
-</section>{{end}}
+{{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>{{.Text "Jl. Jend. Sudirman" "Jenderal Sudirman Street"}}<br>{{.Text "RT 004/RW 002, Kelurahan Moro Timur" "RT 004/RW 002, Moro Timur Village"}}<br>{{.Text "Kecamatan Moro" "Moro District"}}<br>{{.AreaLabel}}</address>{{end}}

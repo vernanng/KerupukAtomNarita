@@ -25,7 +25,7 @@ import (
 )
 
 const testOrigin = "http://localhost:19481"
-const testNext = "/checkout?bulat=2&lonjong=1"
+const testNext = "/?lang=en"
 
 type authBrowser struct {
 	t       *testing.T
@@ -183,7 +183,7 @@ func authFixture(t *testing.T, google *googleProvider) (*sqlite.Store, func() *a
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	h, err := newServer(store, "", google)
+	h, err := newServer(store, google)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,8 +251,8 @@ func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 	if err := store.QueryRow("SELECT phone FROM accounts WHERE id=?", id).Scan(&phone); err != nil || phone.Valid {
 		t.Fatal("Google registration assigned a phone")
 	}
-	if res := b.request("GET", testNext, nil); res.Code != 200 || !strings.Contains(res.Body.String(), "contact_phone") {
-		t.Fatal("checkout or separate contact field unavailable")
+	if res := b.request("GET", testNext, nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Cracker varieties") || !strings.Contains(res.Body.String(), ">Account</a>") {
+		t.Fatal("signed-in English showcase unavailable")
 	}
 	another := browser()
 	another.loginPage(testNext)

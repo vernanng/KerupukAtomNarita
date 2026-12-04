@@ -16,9 +16,8 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 	}
 	render := func(w http.ResponseWriter, r *http.Request, status int, message string) {
 		lines := []stockLine{}
-		// Display the same ordering and customer-facing names as the cart.
-		for _, variant := range readCart(nil).Lines {
-			line := stockLine{Key: variant.Key, Name: variant.Name}
+		for _, variant := range products {
+			line := stockLine{Key: variant.Key, Name: variant.IDName}
 			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", line.Key).Scan(&line.Available); err != nil {
 				http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
 				return

@@ -19,7 +19,7 @@ func TestBlogArticles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	handler, err := New(store, "")
+	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestBlogArticles(t *testing.T) {
 		return response
 	}
 
-	const cart = "?bulat=2&lonjong=1"
+	const english = "?lang=en"
 	articles := []struct {
 		slug, title, image, alt, citation string
 	}{
@@ -41,7 +41,7 @@ func TestBlogArticles(t *testing.T) {
 		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},
 	}
 
-	index := get("/blog" + cart)
+	index := get("/blog" + english)
 	if index.Code != http.StatusOK {
 		t.Fatalf("GET /blog returned %d", index.Code)
 	}
@@ -59,26 +59,26 @@ func TestBlogArticles(t *testing.T) {
 	for _, article := range articles {
 		t.Run(article.slug, func(t *testing.T) {
 			path := "/blog/" + article.slug
-			link := `href="` + html.EscapeString(path+cart) + `">` + article.title + `</a>`
+			link := `href="` + html.EscapeString(path+english) + `">` + article.title + `</a>`
 			if !strings.Contains(index.Body.String(), link) {
 				t.Errorf("Blog index is missing %s", link)
 			}
 
 			imagePath := "/static/" + article.image
-			for _, query := range []string{"", cart} {
+			for _, query := range []string{"", english} {
 				response := get(path + query)
 				if response.Code != http.StatusOK {
 					t.Fatalf("GET %s returned %d", path+query, response.Code)
 				}
 				if response.Header().Get("Cache-Control") != "private, no-store" {
-					t.Error("Blog articles should not cache cart or account state")
+					t.Error("Blog articles should not cache account state")
 				}
 				body := response.Body.String()
 				checkBlogLocalURLs(t, body)
 				for _, want := range []string{
 					`<html lang="id">`, "<h1>" + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
 					`href="` + html.EscapeString("/blog"+query) + `">Kembali ke Blog Narita`,
-					`href="` + html.EscapeString("/pesan"+query) + `">Order`,
+					`href="` + html.EscapeString("/"+query+"#produk") + `">Produk`,
 					`src="` + imagePath + `"`, `alt="` + article.alt,
 					"<figcaption>Ilustrasi", `class="blog-source"`, article.citation,
 				} {
@@ -87,9 +87,9 @@ func TestBlogArticles(t *testing.T) {
 					}
 				}
 				if query != "" {
-					login := "/masuk?next=" + url.QueryEscape(path+cart)
+					login := "/masuk?next=" + url.QueryEscape("/"+english)
 					if !strings.Contains(body, `href="`+login+`">Login`) {
-						t.Error("Login link should preserve the article and cart")
+						t.Error("Login link should retain the storefront language")
 					}
 				}
 			}
@@ -101,7 +101,7 @@ func TestBlogArticles(t *testing.T) {
 		})
 	}
 
-	if response := get("/blog/cerita-yang-tidak-ada" + cart); response.Code != http.StatusNotFound {
+	if response := get("/blog/cerita-yang-tidak-ada" + english); response.Code != http.StatusNotFound {
 		t.Errorf("Unknown blog article returned %d, want 404", response.Code)
 	}
 }

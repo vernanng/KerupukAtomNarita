@@ -53,31 +53,31 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		Title   string
 		Entries []entry
 	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title string, entries []entry, basket cart) {
+	render := func(w http.ResponseWriter, r *http.Request, name, title string, entries []entry, lang string) {
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, page{
-			navigation: basket.navigation(signedIn, basket.orderURL(r.URL.Path)),
+			navigation: storefrontNavigation(signedIn, lang),
 			Title:      title,
 			Entries:    entries,
 		})
 	}
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
-		basket := readCart(r.URL.Query())
+		lang := storefrontLanguage(r.URL.Query())
 		entries := make([]entry, 0, len(blogArticles))
 		for _, article := range blogArticles {
 			entries = append(entries, entry{
-				URL:     basket.orderURL("/blog/" + article.slug),
+				URL:     storefrontURL("/blog/"+article.slug, lang),
 				Title:   article.title,
 				Summary: article.summary,
 			})
 		}
-		render(w, r, "blog", "Blog", entries, basket)
+		render(w, r, "blog", "Blog", entries, lang)
 	})
 	for _, article := range blogArticles {
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, article.slug, article.title, nil, readCart(r.URL.Query()))
+			render(w, r, article.slug, article.title, nil, storefrontLanguage(r.URL.Query()))
 		})
 	}
 }

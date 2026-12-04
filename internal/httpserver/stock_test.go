@@ -19,7 +19,7 @@ func TestStaffStock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	h, err := New(s, "")
+	h, err := New(s)
 	if err != nil {
 		t.Fatal(err)
 	}

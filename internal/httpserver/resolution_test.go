@@ -30,12 +30,19 @@ func lateFixture(t *testing.T) (*payments, resolution) {
 	if err := p.store.ExpireOrders(ctx, time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
-	// A second shopper reserves all 21 released kilograms.
-	if _, err := p.store.Exec("INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at) VALUES('second',2,'bulat=21','pickup','',1680000,0,21,?)", time.Now().Unix()); err != nil {
+	// Another existing order holds all 21 released kilograms.
+	now := time.Now().Unix()
+	if _, err := p.store.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+		VALUES(2,2,'pickup','',1680000,0,1680000,21,?,?,'second')`, now, now+900); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reserveQuote(ctx, p.store, 2, "second", time.Now().Unix()); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		"INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(2,'bulat',21,80000)",
+		"UPDATE online_stock SET kg=0 WHERE variant='bulat'",
+	} {
+		if _, err := p.store.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := p.confirm(ctx, xendit.Session{Reference: "order-test", ID: "ps-test", PaymentID: "py-test", Amount: 1730000}); err != nil {
 		t.Fatal(err)

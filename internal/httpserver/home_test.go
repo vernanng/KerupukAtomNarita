@@ -3,114 +3,126 @@ package httpserver
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"net/url"
 	"strings"
 	"testing"
-
-	"example.com/go-web-app/internal/sqlite"
 )
 
-func TestHomepageCartAndCheckout(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "home.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	session := strings.Repeat("a", 64)
-	if _, err := store.Exec(`INSERT INTO accounts(id,phone) VALUES (1,'62811111111');
-		UPDATE online_stock SET kg=20`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Exec("INSERT INTO sessions(token_hash,account_id,expires_at) VALUES (?,1,unixepoch()+3600)", hash(session)); err != nil {
-		t.Fatal(err)
-	}
-	handler, err := New(store, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
+func TestStorefrontShowcase(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	guest := browser()
 	for _, tc := range []struct {
-		path   string
-		status int
-		want   []string
-		absent string
+		path, lang, selected string
+		copy                 []string
 	}{
-		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.webp`, `21410025678310823`, `class="wrap" id="top"`,
-			`class="hero-address"><strong>Kerupuk Atom Narita</strong><br>Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro, Kabupaten Karimun, Kepulauan Riau 29663`}, `Lanjut Pembayaran`},
-		{"/?bulat=2&lonjong=1", 200, []string{`href="/?bulat=2&amp;lonjong=1&amp;review=1"`, `Buka keranjang, 3 kg`, "Rp 160.000", "Rp 240.000",
-			`href="/?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, `href="/?bulat=2&amp;changed=lonjong#order"`,
-			`class="logo" href="#top" aria-label="Narita, kembali ke atas"`}, `>Lonjong<`},
-		{"/?bulat=2&lonjong=1&review=1", 200, []string{`href="/checkout?bulat=2&amp;lonjong=1"`, "Panjang", "Rp 240.000"}, `id="order"`},
-		{"/?review=1", 200, []string{"Keranjang masih kosong", `href="/#order" data-return-to-picker>Pilih varian`}, "Lanjut Pembayaran"},
-		{"/?bulat=-1&lonjong=1", 400, []string{"kilogram bulat", "Buka keranjang, 1 kg", "Rp 80.000"}, `id="home-receipt"`},
-		{"/?bulat=1&bulat=2&lonjong=1&review=1", 400, []string{"kilogram bulat", `href="/?lonjong=1#order" data-return-to-picker>Pilih varian`}, "Lanjut Pembayaran"},
-		{"/?bulat=%zz&lonjong=1", 400, []string{"kilogram bulat", "Buka keranjang, 1 kg"}, `id="home-receipt"`},
-		{"/?bulat=4294967295", 200, []string{`id="minus-bulat"`}, `id="add-bulat"`},
-		{"/checkout?bulat=2&lonjong=1", 200, []string{"Panjang", "Rp 240.000", "Masuk untuk memesan"}, `name="method"`},
+		{"/", "id", "Bahasa Indonesia", []string{"Lewati ke konten utama", "Oleh-oleh", "Varian kerupuk", "Bulat", "Panjang", "Warna Warni Panjang", "Resep turun-temurun", "Buka Google Maps"}},
+		{"/?lang=en", "en", "English", []string{"Skip to main content", "A taste of", "Cracker varieties", "Round", "Long", "Multicolored Long", "Retail and wholesale", "Open Google Maps"}},
+		{"/?lang=unknown&review=1&bulat=-1", "id", "Bahasa Indonesia", []string{"Varian kerupuk"}},
+		{"/checkout?lang=en&bulat=2&lonjong=1", "en", "English", []string{"Cracker varieties"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			w := guest.request("GET", tc.path, nil)
 			body := w.Body.String()
-			if w.Code != tc.status || strings.Contains(body, tc.absent) {
-				t.Fatalf("unexpected page (HTTP %d): %s", w.Code, body)
+			if w.Code != http.StatusOK || w.Header().Get("Content-Language") != tc.lang {
+				t.Fatalf("got %d, Content-Language %q", w.Code, w.Header().Get("Content-Language"))
 			}
-			for _, want := range tc.want {
-				if !strings.Contains(body, want) {
-					t.Errorf("missing %q", want)
+			want := append([]string{
+				`<html lang="` + tc.lang + `">`, `aria-label="` + tc.selected + `" aria-current="true"`,
+				`href="/?lang=en" lang="en" hreflang="en"`, `href="/" lang="id" hreflang="id"`,
+				`id="konten-utama" tabindex="-1"`, `id="produk"`, `fetchpriority="high"`,
+				`/static/home-pack-labelled-560.webp 560w`, `/static/sample-bulat.webp`,
+				`/static/sample-lonjong.webp`, `/static/sample-warna-warni-panjang.webp`,
+			}, tc.copy...)
+			for _, content := range want {
+				if !strings.Contains(body, content) {
+					t.Errorf("missing %q", content)
+				}
+			}
+			for _, removed := range []string{`href="/pesan`, `href="/checkout`, "<form", "keranjang", "Rp 80.000", "xendit", "htmx"} {
+				if strings.Contains(body, removed) {
+					t.Errorf("unexpected %q", removed)
 				}
 			}
 		})
 	}
-
-	signedIn := func(method, path, form string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, strings.NewReader(form))
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
-		if method == http.MethodPost {
-			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		return w
+	for _, path := range []string{"/pesan?bulat=2", "/pesan/keranjang?review=1", "/pesan/checkout"} {
+		expectRedirect(t, guest.request("GET", path, nil), "/")
 	}
-	for _, sessionToken := range []string{"", session} {
-		request := httptest.NewRequest(http.MethodGet, "/", nil)
-		if sessionToken != "" {
-			request.AddCookie(&http.Cookie{Name: sessionCookie, Value: sessionToken})
+	expectRedirect(t, guest.request("GET", "/pesan?lang=en&bulat=2", nil), "/?lang=en")
+}
+
+func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	customer, owner := browser(), browser()
+	legacySession(t, store, customer, 1, "customer")
+	legacySession(t, store, owner, 2, "owner")
+	for _, statement := range []string{
+		"UPDATE online_stock SET kg=10 WHERE variant='bulat'",
+		"INSERT INTO bon_limits(account_id,limit_kg,approved_by) VALUES(1,10,2)",
+		`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+		VALUES(1,1,'batam','Alamat lama',1680000,50000,1730000,21,unixepoch(),unixepoch()+900,'existing')`,
+		"INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',21,80000)",
+		"INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'old-pickup','online','requested',2,160000)",
+		"INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000)",
+		`INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
+		VALUES('stale',1,'bulat=2','pickup','',160000,0,2,unixepoch())`,
+	} {
+		if _, err := store.Exec(statement); err != nil {
+			t.Fatal(err)
 		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, request)
-		_, footer, found := strings.Cut(w.Body.String(), `<footer id="alamat">`)
-		footer, _, closed := strings.Cut(footer, `</footer>`)
-		if w.Code != http.StatusOK || !found || !closed {
-			t.Fatalf("missing homepage footer (signed in: %t, HTTP %d)", sessionToken != "", w.Code)
-		}
-		for _, removed := range []string{"<nav", `href="/pesan"`, `href="/masuk"`, `href="/orders"`} {
-			if strings.Contains(footer, removed) {
-				t.Errorf("homepage footer contains %q (signed in: %t)", removed, sessionToken != "")
+	}
+
+	for _, visitor := range []*authBrowser{browser(), customer, owner} {
+		for _, tc := range []struct{ method, path string }{
+			{"POST", "/checkout/quotes"}, {"GET", "/checkout/quotes/stale"},
+			{"POST", "/checkout/quotes/stale/reserve"}, {"POST", "/bon"},
+		} {
+			req := httptest.NewRequest(tc.method, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", testOrigin)
+			req.Header.Set("HX-Request", "true")
+			for _, cookie := range visitor.cookies {
+				req.AddCookie(cookie)
+			}
+			w := httptest.NewRecorder()
+			visitor.handler.ServeHTTP(w, req)
+			if w.Code != http.StatusGone || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
+				t.Errorf("%s %s returned %d, %v", tc.method, tc.path, w.Code, w.Header())
 			}
 		}
 	}
-	w := signedIn(http.MethodGet, "/checkout?bulat=2&lonjong=1", "")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `action="/checkout/quotes"`) ||
-		!strings.Contains(w.Body.String(), `name="bulat" value="2"`) || !strings.Contains(w.Body.String(), `name="lonjong" value="1"`) {
-		t.Fatalf("signed-in checkout lost quantities: %s", w.Body.String())
+
+	var orders, lines, quotes, pickups, stock, total int
+	err := store.QueryRow(`SELECT (SELECT COUNT(*) FROM orders), (SELECT COUNT(*) FROM order_lines),
+		(SELECT COUNT(*) FROM delivery_quotes), (SELECT COUNT(*) FROM bon_pickups),
+		(SELECT kg FROM online_stock WHERE variant='bulat'), (SELECT total FROM orders WHERE id=1)`).
+		Scan(&orders, &lines, &quotes, &pickups, &stock, &total)
+	if err != nil || orders != 1 || lines != 1 || quotes != 1 || pickups != 1 || stock != 10 || total != 21*80000+50000 {
+		t.Fatalf("after stale requests: orders=%d lines=%d quotes=%d pickups=%d stock=%d total=%d err=%v",
+			orders, lines, quotes, pickups, stock, total, err)
+	}
+	for _, tc := range []struct {
+		visitor          *authBrowser
+		path, want, gone string
+	}{
+		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
+		{customer, "/orders/1", `action="/orders/1/pay"`, "Pesan lagi"},
+		{customer, "/bon?bulat=2", `href="/bon/1"`, `action="/bon"`},
+		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
+		{owner, "/staf/bon?pelanggan=1", `action="/staf/bon"`, `action="/bon"`},
+	} {
+		w := tc.visitor.request("GET", tc.path, nil)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), tc.want) || strings.Contains(w.Body.String(), tc.gone) {
+			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
+		}
+	}
+	expectRedirect(t, owner.request("POST", "/staf/bon", url.Values{
+		"customer": {"1"}, "bulat": {"2"}, "key": {"counter-pickup"},
+	}), "/bon/2")
+	err = store.QueryRow(`SELECT total, (SELECT kg FROM online_stock WHERE variant='bulat')
+		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &stock)
+	if err != nil || total != 2*80000 || stock != 10 {
+		t.Fatalf("counter pickup total=%d online stock=%d err=%v", total, stock, err)
 	}
 
-	var orders, quotes, stock int
-	if err := store.QueryRow(`SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM delivery_quotes),
-		(SELECT sum(kg) FROM online_stock)`).Scan(&orders, &quotes, &stock); err != nil || orders != 0 || quotes != 0 || stock != 60 {
-		t.Fatalf("cart GETs changed the store: orders=%d quotes=%d stock=%d err=%v", orders, quotes, stock, err)
-	}
-	w = signedIn(http.MethodPost, "/checkout/quotes", "bulat=2&lonjong=1&method=pickup")
-	if w.Code != http.StatusSeeOther {
-		t.Fatalf("pickup quote: HTTP %d %s", w.Code, w.Body.String())
-	}
-	var cart string
-	var kg, subtotal, shipping int
-	if err := store.QueryRow("SELECT cart,total_kg,subtotal,shipping_fee FROM delivery_quotes").
-		Scan(&cart, &kg, &subtotal, &shipping); err != nil || cart != "bulat=2&lonjong=1" || kg != 3 ||
-		subtotal != (2+1)*80_000 || shipping != 0 {
-		t.Fatalf("persisted quote: cart=%q kg=%d subtotal=%d shipping=%d err=%v", cart, kg, subtotal, shipping, err)
-	}
 }

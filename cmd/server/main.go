@@ -8,7 +8,6 @@ import (
 	"flag"
 	"log"
 	"net/http"
-	"os"
 	"time"
 )
 
@@ -21,7 +20,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	handler, err := httpserver.New(store, os.Getenv("XENDIT_TEST_PAYMENT_LINK"))
+	handler, err := httpserver.New(store)
 	if err != nil {
 		log.Fatal(err)
 	}

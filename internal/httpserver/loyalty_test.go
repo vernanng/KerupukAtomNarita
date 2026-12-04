@@ -1,7 +1,6 @@
 package httpserver
 
 import (
-	"context"
 	"example.com/go-web-app/internal/sqlite"
 	"net/http"
 	"net/http/httptest"
@@ -28,9 +27,10 @@ func TestMoroEligibility(t *testing.T) {
 	exec("INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key) VALUES(1,'pickup','',640000,0,640000,8,1,901,'a'),(1,'pickup','',160000,0,160000,2,1,901,'b')")
 	assertEligible := func(account int64, want bool) {
 		t.Helper()
-		opt, err := optionsFor(context.Background(), s, account, 1)
-		if err != nil || opt.Moro != want {
-			t.Fatal(account, opt, err, want)
+		var eligible bool
+		err := s.QueryRow("SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=?)", account).Scan(&eligible)
+		if err != nil || eligible != want {
+			t.Fatal(account, eligible, err, want)
 		}
 	}
 	exec("UPDATE orders SET status='late_paid' WHERE request_key='a'")
@@ -48,7 +48,7 @@ func TestMoroEligibility(t *testing.T) {
 	if err = s.QueryRow("SELECT method FROM orders WHERE request_key='b'").Scan(&method); err != nil || method != "pickup" {
 		t.Fatal(method, err)
 	}
-	h, err := New(s, "")
+	h, err := New(s)
 	if err != nil {
 		t.Fatal(err)
 	}
