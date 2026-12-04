@@ -1,6 +1,17 @@
 {{define "blog"}}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blog · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/brand.css">
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{if .ShowArticle}}{{template "kerupuk-atom-origins-title"}}{{else}}Blog{{end}} · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/home.css"></head>
 <body><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
 <div class="wrap"><header><a class="logo" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .}}</header>
-<main id="konten-utama" tabindex="-1"><h1 class="blog-title">Blog Narita</h1>{{template "narita-stories" .}}</main></div></body></html>{{end}}
+<main id="konten-utama" tabindex="-1">
+{{if .ShowArticle}}
+  {{template "kerupuk-atom-origins" .}}
+{{else}}
+  <h1 class="blog-title">Blog Narita</h1>
+  <article class="blog-entry">
+    <h2><a href="{{.ArticleURL}}">{{template "kerupuk-atom-origins-title"}}</a></h2>
+    <p>Jejak camilan ikan Kepulauan Riau dari dapur keluarga, pusat oleh-oleh dan bazar hingga cerita Narita di Moro.</p>
+  </article>
+  {{template "narita-stories" .}}
+{{end}}
+</main></div></body></html>{{end}}
