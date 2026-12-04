@@ -37,7 +37,7 @@
 <div class="product-grid">
 {{range .Products}}
 <details name="variety" class="product">
-<summary aria-label="{{$.Text .IDName .ENName}}"><img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{$.Text .IDAlt .ENAlt}}"><span class="toggle" aria-hidden="true">+</span></summary>
+<summary aria-label="{{$.Text .IDName .ENName}}"><img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{$.Text .IDAlt .ENAlt}}"></summary>
 <strong class="variety-name">{{$.Text .IDName .ENName}}</strong>
 </details>
 {{end}}
