@@ -254,7 +254,7 @@ func getLines(ctx context.Context, db queryer, id int64) ([]Line, error) {
 	return lines, rows.Err()
 }
 
-const pickupQuery = `SELECT b.id,b.account_id,a.phone,b.source,b.state,b.kg,b.total,b.paid,b.due FROM bon_balances b JOIN accounts a ON a.id=b.account_id`
+const pickupQuery = `SELECT b.id,b.account_id,COALESCE(a.phone,''),b.source,b.state,b.kg,b.total,b.paid,b.due FROM bon_balances b JOIN accounts a ON a.id=b.account_id`
 
 type scanner interface{ Scan(...any) error }
 

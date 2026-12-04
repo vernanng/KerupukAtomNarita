@@ -144,7 +144,7 @@ func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff
 		if err != nil {
 			return err
 		}
-		if err = b.db.QueryRowContext(r.Context(), "SELECT phone FROM accounts WHERE id=?", id).Scan(&data.Phone); err != nil {
+		if err = b.db.QueryRowContext(r.Context(), "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", id).Scan(&data.Phone); err != nil {
 			return err
 		}
 	}
@@ -165,12 +165,8 @@ func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff
 	return b.render(w, "bon-account", data)
 }
 func (b bonHTTP) findCustomer(w http.ResponseWriter, r *http.Request, _ int64, _ string) error {
-	phone := normalizedPhone(r.PostForm.Get("phone"))
-	if phone == "" {
-		return bon.ErrInvalid
-	}
-	var id int64
-	if err := b.db.QueryRowContext(r.Context(), "SELECT id FROM accounts WHERE phone=?", phone).Scan(&id); err != nil {
+	id, err := findAccount(r.Context(), b.db, r.PostForm.Get("account_id"), r.PostForm.Get("phone"), "")
+	if err != nil {
 		return err
 	}
 	http.Redirect(w, r, fmt.Sprintf("/staf/bon?pelanggan=%d", id), 303)

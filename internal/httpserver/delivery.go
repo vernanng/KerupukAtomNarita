@@ -17,13 +17,13 @@ import (
 )
 
 type deliveryOptions struct {
-	SignedIn, Moro, Batam bool
+	SignedIn, Moro, Batam, NeedsContact bool
 }
 
 func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
 	o := deliveryOptions{SignedIn: account > 0, Batam: kg > 20}
 	if account > 0 {
-		err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=?)", account).Scan(&o.Moro)
+		err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=accounts.id), phone IS NULL FROM accounts WHERE id=?", account).Scan(&o.Moro, &o.NeedsContact)
 		return o, err
 	}
 	return o, nil
@@ -38,10 +38,10 @@ func (c cart) kilograms() int64 {
 }
 
 type deliveryQuote struct {
-	ID, Method, Address string
-	BonAllowed          bool
-	Cart                cart
-	ShippingFee, Total  int64
+	ID, Method, Address, ContactPhone string
+	BonAllowed                        bool
+	Cart                              cart
+	ShippingFee, Total                int64
 }
 
 func newQuote(b cart, o deliveryOptions, method, address string) (deliveryQuote, error) {
@@ -96,6 +96,13 @@ func registerDelivery(mux *http.ServeMux, store *sqlite.Store, views *template.T
 			http.Error(w, err.Error(), 400)
 			return
 		}
+		if raw := strings.TrimSpace(r.PostForm.Get("contact_phone")); options.NeedsContact && raw != "" {
+			q.ContactPhone = normalizedPhone(raw)
+			if q.ContactPhone == "" {
+				http.Error(w, "Masukkan nomor WhatsApp yang benar untuk pemberitahuan pesanan.", http.StatusBadRequest)
+				return
+			}
+		}
 		var id [16]byte
 		if _, err = rand.Read(id[:]); err != nil {
 			http.Error(w, "Pesanan belum dapat ditinjau.", 500)
@@ -107,8 +114,8 @@ func registerDelivery(mux *http.ServeMux, store *sqlite.Store, views *template.T
 		_, err = store.ExecContext(r.Context(), "DELETE FROM delivery_quotes WHERE created_at < ?", now-86400)
 		if err == nil {
 			_, err = store.ExecContext(r.Context(), `INSERT INTO delivery_quotes
-                (id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-                VALUES(?,?,?,?,?,?,?,?,?)`, q.ID, account, b.Query, q.Method, q.Address, b.Total, q.ShippingFee, b.kilograms(), now)
+                (id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone)
+                VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''))`, q.ID, account, b.Query, q.Method, q.Address, b.Total, q.ShippingFee, b.kilograms(), now, q.ContactPhone)
 		}
 		if err != nil {
 			http.Error(w, "Pesanan belum dapat ditinjau.", 500)
@@ -126,9 +133,9 @@ func registerDelivery(mux *http.ServeMux, store *sqlite.Store, views *template.T
 		var q deliveryQuote
 		var query string
 		var subtotal int64
-		err := store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,
+		err := store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,''),
                 EXISTS(SELECT 1 FROM bon_limits b WHERE b.account_id=delivery_quotes.account_id AND (b.limit_kg>0 OR b.once_kg>0))
-            FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account, time.Now().Unix()-86400).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.BonAllowed)
+            FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account, time.Now().Unix()-86400).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone, &q.BonAllowed)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return

@@ -8,7 +8,7 @@
 
 {{define "bon-account"}}{{template "bon-start" .}}
 <h1>{{if .Staff}}Bon toko{{else}}Bon saya{{end}}</h1>
-{{if .Staff}}<form action="/staf/bon/pelanggan" method="post"><label>Nomor WhatsApp pelanggan <input type="tel" name="phone" required autocomplete="off"></label> <button type="submit">Cari pelanggan</button></form>{{end}}
+{{if .Staff}}<form action="/staf/bon/pelanggan" method="post"><label>Nomor WhatsApp lama pelanggan <input type="tel" name="phone" autocomplete="off"></label> <label>atau nomor akun Narita <input name="account_id" inputmode="numeric" pattern="[0-9]+"></label> <button type="submit">Cari pelanggan</button></form>{{end}}
 {{if .AccountID}}
 <h2>Pelanggan +{{.Phone}}</h2>
 <dl><dt>Batas tetap</dt><dd>{{.Limit.LimitKg}} kg</dd><dt>Terpakai, termasuk pesanan yang belum diambil</dt><dd>{{.Limit.UsedKg}} kg</dd>

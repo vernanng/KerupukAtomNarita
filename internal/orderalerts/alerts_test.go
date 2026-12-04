@@ -18,9 +18,9 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	_, err = conn.Exec(`CREATE TABLE orders(id INTEGER PRIMARY KEY,account_id INTEGER,status TEXT);
+	_, err = conn.Exec(`CREATE TABLE orders(id INTEGER PRIMARY KEY,account_id INTEGER,status TEXT,contact_phone TEXT);
  CREATE TABLE accounts(id INTEGER PRIMARY KEY,phone TEXT);
- INSERT INTO accounts VALUES(1,'62811222222'); INSERT INTO orders VALUES(42,1,'pending');`)
+ INSERT INTO accounts VALUES(1,'62811222222'); INSERT INTO orders(id,account_id,status) VALUES(42,1,'pending');`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,5 +80,43 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 	}
 	if got["ready"] != 1 || got["departed"] != 1 {
 		t.Fatal(got)
+	}
+}
+
+func TestAccountsWithoutLegacyPhonesDoNotBlockAlerts(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "contacts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	_, err = store.Exec(`INSERT INTO accounts(id) VALUES(1),(2);
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone)
+		VALUES(1,1,'pickup','',80000,0,80000,1,1000,2000,'paid','pickup',NULL),
+			(2,2,'batam','Fixture address',1680000,50000,1730000,21,1000,2000,'paid','delivery','62811222222');
+		INSERT INTO order_alerts(order_id,kind) VALUES(1,'pickup_ready'),(1,'paid'),(2,'dispatched')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NARITA_STAFF_WHATSAPP", "62811000000")
+	t.Setenv("WHATSAPP_PAID_TEMPLATE", "paid")
+	t.Setenv("WHATSAPP_PICKUP_TEMPLATE", "pickup")
+	t.Setenv("WHATSAPP_DISPATCH_TEMPLATE", "dispatch")
+	expected := map[string]string{"paid": "62811000000", "dispatch": "62811222222"}
+	fake := func(_ context.Context, d destination, _ int64) error {
+		if expected[d.template] != d.phone {
+			t.Fatal("unexpected order alert recipient")
+		}
+		delete(expected, d.template)
+		return nil
+	}
+	for i := 0; i < 2; i++ {
+		worked, err := deliver(context.Background(), store, fake)
+		if !worked || err != nil {
+			t.Fatal("order alert did not reach the eligible recipient", err)
+		}
+	}
+	worked, err := deliver(context.Background(), store, fake)
+	if worked || err != nil || len(expected) != 0 {
+		t.Fatal("missing contact blocked or generated an alert", err)
 	}
 }

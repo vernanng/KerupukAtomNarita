@@ -31,7 +31,7 @@ func lateFixture(t *testing.T) (*payments, resolution) {
 		t.Fatal(err)
 	}
 	// A second shopper reserves all 21 released kilograms.
-	if _, err := p.store.Exec("INSERT INTO delivery_quotes VALUES('second',2,'bulat=21','pickup','',1680000,0,21,?)", time.Now().Unix()); err != nil {
+	if _, err := p.store.Exec("INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at) VALUES('second',2,'bulat=21','pickup','',1680000,0,21,?)", time.Now().Unix()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := reserveQuote(ctx, p.store, 2, "second", time.Now().Unix()); err != nil {

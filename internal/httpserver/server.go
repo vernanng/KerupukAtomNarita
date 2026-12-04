@@ -127,6 +127,14 @@ func rupiah(amount int64) string {
 }
 
 func New(store *sqlite.Store, testLink string) (http.Handler, error) {
+	provider, err := configuredGoogle()
+	if err != nil {
+		return nil, err
+	}
+	return newServer(store, testLink, provider)
+}
+
+func newServer(store *sqlite.Store, testLink string, provider *googleProvider) (http.Handler, error) {
 	if testLink != "" {
 		u, err := url.Parse(testLink)
 		if err != nil || u.Scheme != "https" || u.User != nil || (u.Host != "checkout-staging.xendit.co" && u.Host != "dev.xen.to") || len(u.Path) < 2 {
@@ -141,7 +149,7 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 	registerBon(mux, store, views)
 	paymentRoutes(mux, store, views)
 
-	registerAuth(mux, store, views, sendLoginCode)
+	registerAuth(mux, store, views, provider)
 	registerStock(mux, store, views)
 	mux.HandleFunc("GET /pesan/checkout", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

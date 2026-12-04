@@ -12,15 +12,25 @@ import (
 type Store struct{ *sql.DB }
 
 func Open(path string) (*Store, error) {
+	store, err := OpenExisting(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Migrate(store.DB); err != nil {
+		store.Close()
+		return nil, err
+	}
+	return store, nil
+}
+
+// OpenExisting opens without running migrations. Use SQLite mode=rw for tools
+// that should only operate on an explicitly selected, existing database.
+func OpenExisting(path string) (*Store, error) {
 	conn, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return nil, err
 	}
 	conn.SetMaxOpenConns(1)
-	if err := db.Migrate(conn); err != nil {
-		conn.Close()
-		return nil, err
-	}
 	return &Store{conn}, nil
 }
 

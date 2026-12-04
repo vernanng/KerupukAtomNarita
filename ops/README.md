@@ -44,7 +44,7 @@ For a homepage cart release, open `/?bulat=2&lonjong=1` on the private HTTPS URL
 
 For a homepage hero release, check 465 px and 699 px for the picker directly below the hero and the full Moro Timur address in the footer. At 700 px, confirm the address is also visible in the hero.
 
-For a shared branding or navigation release, select **Blog** with the same 3 kg cart and check that it shows the article list, then select **Order** to see the same cart. Open **Login** to confirm the WhatsApp sign-in form loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
+For a shared branding or navigation release, select **Blog** with the same 3 kg cart and check that it shows the article list, then select **Order** to see the same cart. Open **Login** to confirm the account sign-in page loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
 
 For a Blog release, start at `/?bulat=2&lonjong=1` on the private HTTPS URL. Select **Blog** and check the storefront’s gold heading, the soft-gold cards and the normal spacing after the sixth card at mobile and desktop widths. Use Tab to check visible focus on a card link. Follow all six article links, check the gold title panel and cream reading area, and use the red **Kembali ke Blog Narita** link each time. Confirm that the index and articles have only local links and asset URLs, each article loads its captioned image with descriptive alt text, and **Order** still shows the 3 kg cart. An unknown article should return 404. These checks use read-only navigation.
 
@@ -76,24 +76,35 @@ Set `XENDIT_SECRET_KEY`, `XENDIT_WEBHOOK_TOKEN`, `XENDIT_BUSINESS_ID` and the ca
 
 Configure the Xendit Refund webhook at `<NARITA_PUBLIC_URL>/webhooks/xendit/refund` with the same merchant webhook token. The server uses the V3 Refund API and the original payment ID. Enable refund permissions for the key and verify refund support for the payment channels enabled in checkout. For interrupted requests, open the order as staff and select **Periksa pengembalian dana di Xendit**. This looks up the original payment and verifies the amount and merchant reference. A failed or unsupported refund requires staff follow-up in the Xendit dashboard. Keep the order visible until the refund is confirmed.
 
-## WhatsApp authentication
+## Account sign-in
 
-Provision an approved WhatsApp Business **authentication** template with a copy-code button. Configure the web service with its sender and template using a systemd drop-in with an `EnvironmentFile=` pointing to a protected file outside the checkout. Set these names there:
+Email/password is available without a provider. Email sign-up creates a customer account and treats the normalized address as a local login identifier. There is no mailbox verification, automatic email-based identity linking or email reset endpoint. Passwords use salted Argon2id and request limits by email and network peer. Run the account and checkout smoke tests in a disposable database with `go test ./internal/httpserver -run 'Test(Email|Google|Login)'`. They use locally signed mock Google responses.
 
-- `WHATSAPP_PHONE_NUMBER_ID` — the Meta sender phone number ID.
-- `WHATSAPP_ACCESS_TOKEN` — a system user token authorized to send messages for the sender.
-- `WHATSAPP_AUTH_TEMPLATE` — your approved authentication template name.
-- `WHATSAPP_AUTH_LANGUAGE` — the approved template language (defaults to `id`).
-- `WHATSAPP_GRAPH_VERSION` — optional Graph API version (defaults to `v27.0`).
+The Mac coordinator owns the Google web client and its configuration. Google is disabled by default. When the coordinator has verified callback readiness and the account transition, use the protected service environment to configure `NARITA_GOOGLE_LOGIN_ENABLED=true`, `NARITA_GOOGLE_CLIENT_ID` and `NARITA_GOOGLE_CLIENT_SECRET`. Use the canonical origin in `NARITA_PUBLIC_URL`, with no trailing slash. The callback is that origin plus `/masuk/google/callback`. The known local entries are `http://localhost:19481/masuk/google/callback` and `http://localhost:19482/masuk/google/callback`. Use HTTPS on GTA. The app uses the verified Google subject as the identity and discards the email claim. Preserve the original Host through the proxy and keep callback query strings out of access logs. Validate the exact production callback in a coordinator-controlled test before merging. A `redirect_uri_mismatch` leaves the release on hold.
 
-Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Login**, request a code and verify it in the same browser.
+### Legacy account recovery
 
-A verified account starts as a customer. A trusted database administrator can grant an existing account a role using its international number without the plus sign (for example, `UPDATE accounts SET role='staff' WHERE phone='6281234567890';`). Valid roles are `customer`, `staff`, and `owner`. Check the target phone and the affected row count. Role changes apply to that account's existing sessions.
+Ask anyone who still has a session to link a method from **Akun**. For a signed-out account, have the claimant open **Pulihkan akun lama**, choose email/password or Google, then show you the reference in their browser. Confirm ownership independently against the established legacy contact and your customer records, or in person using established records. Verify staff and owners through an established administrator channel. Treat the reference as a lookup only. A claimed phone number, email address, order number, or a forwarded screenshot alone is insufficient. The claimant creates and enters their own password or signs in to Google in their browser.
+
+After verifying the original account ID and the exact request from the claimant's browser, use the account-recovery executable with a restricted operator account and the intended existing SQLite file. The tool prints only the reference and target account ID. For example, on a disposable copy containing an unexpired request 12 for account 34:
+
+```sh
+go build -o /tmp/narita-account-recovery ./cmd/account-recovery
+/tmp/narita-account-recovery -db /tmp/narita-preview.db -request 12 -account 34
+```
+
+The same reference cannot be approved twice. Expired requests, occupied login identities, and changes to an already linked method are rejected. After approval, ask the claimant to return to **Login** and sign in. For a role change, a trusted database administrator verifies the account ID, sets its role to `customer`, `staff` or `owner`, and checks the affected row. Role changes apply to existing sessions.
+
+### Authentication cutover and rollback
+
+Before merging, confirm the exact Google callback works, inventory privileged accounts and agree how they retain access. Rehearse linking and recovery on a disposable database and take a consistent SQLite backup before activation. The migration copies the original account IDs, numbers, roles and references. Existing sessions and the old challenge table stay in the database for the pre-cutover binary. The current server does not create or redeem WhatsApp authentication challenges.
+
+The previous binary can restart against the upgraded legacy database before new accounts are created. After sign-up creates accounts without a legacy number, the previous binary cannot sign those users in, and its staff/WhatsApp readers do not support missing legacy phone values or order-specific contacts. Use a data-preserving forward fix after sign-ups. If Google alone is failing, set `NARITA_GOOGLE_LOGIN_ENABLED=false` on the new binary to retain email sign-in, linked accounts, active sessions and order handling while the coordinator corrects the callback. Never restore an earlier database over post-cutover orders.
 
 ### Bon installment reconciliation
 
 Use the same Xendit merchant, credentials, public origin and verified payment-session callback as prepaid checkout. On a customer's bon, **Periksa pembayaran Xendit** queries the saved session directly. An expired or canceled session releases its claim on the outstanding amount. When a callback is delayed, a completed matching session can post the receipt through this check. If the provider is unreachable, leave the link active and retry the check before collecting the same amount through another channel.
 
-For paid-order alerts, configure the staff recipient in international format in `NARITA_STAFF_WHATSAPP`, an approved utility template name in `WHATSAPP_PAID_TEMPLATE`, and its locale in `WHATSAPP_ORDER_LANGUAGE` (defaults to `id`). The template takes one body parameter, the order number. Staff can always open **Akun → Siapkan pesanan** and reconcile an uncertain delivery against WhatsApp Business.
+For paid-order alerts, configure the WhatsApp Business sender using `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` in the protected environment. `WHATSAPP_GRAPH_VERSION` is optional. Configure the staff recipient in international format in `NARITA_STAFF_WHATSAPP`, an approved utility template name in `WHATSAPP_PAID_TEMPLATE`, and its locale in `WHATSAPP_ORDER_LANGUAGE` (defaults to `id`). The template takes one body parameter, the order number. Staff can always open **Akun → Siapkan pesanan** and reconcile an uncertain delivery against WhatsApp Business.
 
-Customer fulfillment messages use the same sender and locale. Configure approved utility templates in `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE`, each accepting the order number as its single body parameter. A missing template leaves its alerts pending while configured templates continue sending.
+Customer fulfillment messages use the same sender and locale. Configure approved utility templates in `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE`, each accepting the order number as its single body parameter. A missing template leaves its alerts pending while configured templates continue sending. Orders without a WhatsApp contact remain visible in the account and staff order lists. They do not block the notification queue.

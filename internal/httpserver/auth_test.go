@@ -2,127 +2,405 @@ package httpserver
 
 import (
 	"context"
-	"html/template"
+	"crypto/rand"
+	"crypto/rsa"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"example.com/go-web-app/internal/sqlite"
-	"example.com/go-web-app/web"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"golang.org/x/oauth2"
 )
 
-func TestLoginCodesAndSession(t *testing.T) {
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
+const testOrigin = "http://localhost:19481"
+const testNext = "/checkout?bulat=2&lonjong=1"
+
+type authBrowser struct {
+	t       *testing.T
+	handler http.Handler
+	cookies map[string]*http.Cookie
+}
+
+func (b *authBrowser) request(method, path string, form url.Values) *httptest.ResponseRecorder {
+	b.t.Helper()
+	req := httptest.NewRequest(method, testOrigin+path, strings.NewReader(form.Encode()))
+	for _, cookie := range b.cookies {
+		req.AddCookie(cookie)
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", testOrigin)
+	}
+	rec := httptest.NewRecorder()
+	b.handler.ServeHTTP(rec, req)
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.MaxAge < 0 {
+			delete(b.cookies, cookie.Name)
+		} else {
+			b.cookies[cookie.Name] = cookie
+		}
+	}
+	return rec
+}
+
+func (b *authBrowser) loginPage(next string) *httptest.ResponseRecorder {
+	return b.request(http.MethodGet, "/masuk?next="+url.QueryEscape(next), nil)
+}
+
+func (b *authBrowser) form(path string, form url.Values) *httptest.ResponseRecorder {
+	b.t.Helper()
+	form.Set("form_token", b.cookies[formCookie].Value)
+	return b.request(http.MethodPost, path, form)
+}
+
+func (b *authBrowser) account(store *sqlite.Store) (int64, string) {
+	b.t.Helper()
+	cookie := b.cookies[sessionCookie]
+	if cookie == nil {
+		return 0, ""
+	}
+	req := httptest.NewRequest(http.MethodGet, testOrigin+"/masuk", nil)
+	req.AddCookie(cookie)
+	id, role, _ := currentAccount(store, req)
+	return id, role
+}
+
+type testTransport func(*http.Request) (*http.Response, error)
+
+func (fn testTransport) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+type mockGoogle struct {
+	*googleProvider
+	signing      jose.Signer
+	claims       map[string]any
+	challenge    string
+	exchanges    int
+	denyExchange bool
+}
+
+func newMockGoogle(t *testing.T, authURL string) *mockGoogle {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal("could not create mock signing key")
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "test"))
+	if err != nil {
+		t.Fatal("could not configure mock signer")
+	}
+	origin, err := canonicalGoogleOrigin(testOrigin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	views := template.Must(template.New("").Funcs(template.FuncMap{"pageNavigation": pageNavigation}).
-		ParseFS(web.Files, "templates/login.html", "templates/layout.html"))
-	mux := http.NewServeMux()
-	var sentPhone, sentCode string
-	registerAuth(mux, db, views, func(_ context.Context, p, c string) error { sentPhone, sentCode = p, c; return nil })
-	handler := protectBrowserWrites(mux)
-	post := func(path string, values url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
-		req := httptest.NewRequest("POST", path, strings.NewReader(values.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		if cookie != nil {
-			req.AddCookie(cookie)
+	const issuer = "https://mock-google.invalid"
+	provider := newGoogleProvider(origin, "fixture-client", "fixture-client-secret",
+		oauth2.Endpoint{AuthURL: authURL, TokenURL: issuer + "/token", AuthStyle: oauth2.AuthStyleInParams}, issuer, issuer+"/keys")
+	g := &mockGoogle{googleProvider: provider, signing: signer}
+	g.client.Transport = testTransport(func(req *http.Request) (*http.Response, error) {
+		response := func(status int, body string) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 		}
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		return rec
-	}
-	next := "/checkout?bulat=2&lonjong=1"
-	form := url.Values{"phone": {"0812-3456-7890"}, "next": {next}}
-	res := post("/masuk", form, nil)
-	if res.Code != 200 || sentPhone != "6281234567890" || len(sentCode) != 6 || !strings.Contains(res.Body.String(), "one-time-code") {
-		t.Fatal(res.Code, sentPhone)
-	}
-	if !strings.Contains(res.Body.String(), `href="/pesan?bulat=2&amp;lonjong=1">Order</a>`) {
-		t.Fatal("cart link lost on the code verification page")
-	}
-	browser := res.Result().Cookies()[0]
-	if !browser.HttpOnly || !browser.Secure || browser.SameSite != http.SameSiteLaxMode {
-		t.Fatal("challenge cookie protections")
-	}
-	if post("/masuk", form, nil).Code != 429 {
-		t.Fatal("resend limit")
-	}
-	verify := url.Values{"code": {sentCode}, "next": {next}}
-	if post("/masuk/verifikasi", verify, nil).Code != 400 {
-		t.Fatal("missing browser binding")
-	}
-	if post("/masuk/verifikasi", url.Values{"code": {"xxxxxx"}}, browser).Code != 400 {
-		t.Fatal("wrong code succeeded")
-	}
-	res = post("/masuk/verifikasi", verify, browser)
-	if res.Code != 303 || res.Header().Get("Location") != next {
-		t.Fatal(res.Code, res.Header())
-	}
-	if post("/masuk/verifikasi", verify, browser).Code != 400 {
-		t.Fatal("reused code")
-	}
-	var session *http.Cookie
-	for _, c := range res.Result().Cookies() {
-		if c.Name == sessionCookie {
-			session = c
+		switch req.URL.String() {
+		case issuer + "/keys":
+			data, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "test", Algorithm: "RS256"}}})
+			if err != nil {
+				return nil, err
+			}
+			return response(http.StatusOK, string(data))
+		case issuer + "/token":
+			g.exchanges++
+			if err := req.ParseForm(); err != nil {
+				return nil, err
+			}
+			form := req.PostForm
+			verifier := form.Get("code_verifier")
+			if g.denyExchange || form.Get("code") != "fixture-code" || form.Get("client_id") != provider.config.ClientID ||
+				form.Get("client_secret") != provider.config.ClientSecret || form.Get("redirect_uri") != testOrigin+googleCallback ||
+				form.Get("grant_type") != "authorization_code" || len(verifier) < 43 || oauth2.S256ChallengeFromVerifier(verifier) != g.challenge {
+				return response(http.StatusBadRequest, `{"error":"invalid_grant"}`)
+			}
+			idToken, err := jwt.Signed(g.signing).Claims(g.claims).Serialize()
+			if err != nil {
+				return nil, err
+			}
+			data, err := json.Marshal(map[string]string{"id_token": idToken, "access_token": "fixture-access", "token_type": "Bearer"})
+			if err != nil {
+				return nil, err
+			}
+			return response(http.StatusOK, string(data))
+		default:
+			return nil, fmt.Errorf("unexpected provider endpoint")
 		}
-	}
-	if session == nil {
-		t.Fatal("missing session")
-	}
-	req := httptest.NewRequest("GET", "/masuk", nil)
-	req.AddCookie(session)
-	uid, role, ok := currentAccount(db, req)
-	if !ok || uid <= 0 || role != "customer" {
-		t.Fatal("bad account")
-	}
-	other := httptest.NewRequest("GET", "/masuk", nil)
-	other.AddCookie(&http.Cookie{Name: sessionCookie, Value: strings.Repeat("0", 64)})
-	if _, _, ok = currentAccount(db, other); ok {
-		t.Fatal("forged session")
-	}
-	res = post("/keluar", url.Values{"next": {next}}, session)
-	if res.Code != 303 || res.Header().Get("Location") != "/?bulat=2&lonjong=1" {
-		t.Fatal("logout failed to return to the selected cart", res.Code, res.Header())
-	}
-	if _, _, ok = currentAccount(db, req); ok {
-		t.Fatal("logged-out session")
-	}
-	if err = issueChallenge(context.Background(), db, "62811111111", "other", strings.Repeat("a", 64), "123456"); err != nil {
-		t.Fatal(err)
-	}
-	c := &http.Cookie{Name: challengeCookie, Value: strings.Repeat("a", 64)}
-	for i := 0; i < 5; i++ {
-		if post("/masuk/verifikasi", url.Values{"code": {"000000"}}, c).Code != 400 {
-			t.Fatal("wrong guesses")
-		}
-	}
-	if post("/masuk/verifikasi", url.Values{"code": {"123456"}}, c).Code != 400 {
-		t.Fatal("attempt limit")
-	}
-	if _, err = db.Exec("UPDATE login_challenges SET created_at=?,attempts=5", time.Now().Add(-codeLifetime-time.Second).Unix()); err != nil {
-		t.Fatal(err)
-	}
-	if post("/masuk/verifikasi", url.Values{"code": {"123456"}}, c).Code != 400 {
-		t.Fatal("expired code")
+	})
+	return g
+}
+
+func (g *mockGoogle) approve(q url.Values, subject string) {
+	g.challenge = q.Get("code_challenge")
+	g.claims = map[string]any{
+		"iss": "https://mock-google.invalid", "aud": "fixture-client", "sub": subject,
+		"exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(), "nonce": q.Get("nonce"),
+		"email": "same@example.test", "email_verified": true,
 	}
 }
 
+func (g *mockGoogle) start(b *authBrowser, intent, next, subject string) url.Values {
+	b.t.Helper()
+	res := b.form("/masuk/google", url.Values{"intent": {intent}, "next": {next}})
+	u, err := url.Parse(res.Header().Get("Location"))
+	if res.Code != 303 || err != nil || u.Host == "" {
+		b.t.Fatal("Google authorization did not start", res.Code)
+	}
+	q := u.Query()
+	if q.Get("redirect_uri") != testOrigin+googleCallback || q.Get("code_challenge_method") != "S256" ||
+		q.Get("code_challenge") == "" || q.Get("state") == "" || q.Get("nonce") == "" || q.Get("scope") != "openid email" {
+		b.t.Fatal("incomplete Google authorization parameters")
+	}
+	c := b.cookies[googleFlowCookie]
+	if c == nil || c.Path != "/masuk" || c.SameSite != http.SameSiteLaxMode || !c.HttpOnly {
+		b.t.Fatal("flow cookie is missing its protections")
+	}
+	g.approve(q, subject)
+	return q
+}
+
+func authFixture(t *testing.T, google *googleProvider) (*sqlite.Store, func() *authBrowser) {
+	t.Helper()
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	h, err := newServer(store, "", google)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, func() *authBrowser { return &authBrowser{t: t, handler: h, cookies: map[string]*http.Cookie{}} }
+}
+
+func callbackPath(q url.Values) string {
+	return googleCallback + "?" + url.Values{"state": {q.Get("state")}, "code": {"fixture-code"}, "next": {"//foreign.invalid"}}.Encode()
+}
+
+func expectRedirect(t *testing.T, rec *httptest.ResponseRecorder, want string) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+		t.Fatal("unexpected navigation", rec.Code, want)
+	}
+}
+
+func expectNotice(t *testing.T, rec *httptest.ResponseRecorder, want string) {
+	t.Helper()
+	u, err := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != 303 || err != nil || u.Path != "/masuk" || u.Query().Get("notice") != want ||
+		u.Query().Has("code") || u.Query().Has("state") || rec.Header().Get("Cache-Control") != "no-store" ||
+		rec.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("unexpected OAuth callback result", rec.Code, want)
+	}
+}
+
+func legacySession(t *testing.T, store *sqlite.Store, b *authBrowser, id int64, role string) {
+	t.Helper()
+	session, err := token()
+	if err != nil {
+		t.Fatal("failed to generate fixture session")
+	}
+	phone := "628112220" + strconv.FormatInt(id, 10)
+	_, err = store.Exec("INSERT INTO accounts(id,phone,role) VALUES(?,?,?)", id, phone, role)
+	if err == nil {
+		_, err = store.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(session), id, time.Now().Add(time.Hour).Unix())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: session}
+}
+
+func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	b := browser()
+	if res := b.loginPage(testNext); res.Code != 200 || !strings.Contains(res.Body.String(), "Masuk dengan Google") {
+		t.Fatal("missing Google login")
+	}
+	q := g.start(b, "signin", testNext, "first-subject")
+	expectNotice(t, b.request("GET", callbackPath(q), nil), "no-google")
+	if id, _ := b.account(store); id != 0 {
+		t.Fatal("sign-in unexpectedly created an account")
+	}
+
+	q = g.start(b, "register", testNext, "first-subject")
+	expectRedirect(t, b.request("GET", callbackPath(q), nil), testNext)
+	id, role := b.account(store)
+	if id <= 0 || role != "customer" {
+		t.Fatal("new Google account lacks customer session")
+	}
+	var phone sql.NullString
+	if err := store.QueryRow("SELECT phone FROM accounts WHERE id=?", id).Scan(&phone); err != nil || phone.Valid {
+		t.Fatal("Google registration assigned a phone")
+	}
+	if res := b.request("GET", testNext, nil); res.Code != 200 || !strings.Contains(res.Body.String(), "contact_phone") {
+		t.Fatal("checkout or separate contact field unavailable")
+	}
+	another := browser()
+	another.loginPage(testNext)
+	q = g.start(another, "signin", testNext, "first-subject")
+	expectRedirect(t, another.request("GET", callbackPath(q), nil), testNext)
+	if got, _ := another.account(store); got != id {
+		t.Fatal("repeat sign-in did not keep the account")
+	}
+}
+
+func TestGoogleCallbackFailureAndRetry(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	b := browser()
+	b.loginPage(testNext)
+	q := g.start(b, "register", testNext, "first-subject")
+	expectNotice(t, browser().request("GET", callbackPath(q), nil), "expired")
+	expectNotice(t, b.request("GET", googleCallback+"?state="+strings.Repeat("a", 64), nil), "expired")
+	if g.exchanges != 0 {
+		t.Fatal("invalid callback contacted the provider")
+	}
+	cancel := googleCallback + "?" + url.Values{"state": {q.Get("state")}, "error": {"access_denied"}}.Encode()
+	res := b.request("GET", cancel, nil)
+	expectNotice(t, res, "canceled")
+	u, _ := url.Parse(res.Header().Get("Location"))
+	if u.Query().Get("next") != testNext {
+		t.Fatal("cancel lost checkout")
+	}
+	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
+	for _, bad := range []string{"nonce", "aud", "iss", "exp", "azp", "signature", "exchange"} {
+		t.Run(bad, func(t *testing.T) {
+			q := g.start(b, "register", testNext, "first-subject")
+			switch bad {
+			case "exp":
+				g.claims[bad] = time.Now().Add(-time.Minute).Unix()
+			case "exchange":
+				g.denyExchange = true
+				defer func() { g.denyExchange = false }()
+			case "signature":
+				original := g.signing
+				key, err := rsa.GenerateKey(rand.Reader, 2048)
+				if err != nil {
+					t.Fatal("could not generate incorrect signing key")
+				}
+				g.signing, err = jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
+				if err != nil {
+					t.Fatal("could not configure incorrect signer")
+				}
+				defer func() { g.signing = original }()
+			default:
+				g.claims[bad] = "invalid"
+			}
+			expectNotice(t, b.request("GET", callbackPath(q), nil), "unavailable")
+			expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
+		})
+	}
+	q = g.start(b, "register", testNext, "first-subject")
+	if _, err := store.Exec("UPDATE google_login_flows SET expires_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
+	if id, _ := b.account(store); id != 0 {
+		t.Fatal("failed callback created a session")
+	}
+	q = g.start(b, "register", "/%2fevil.invalid", "first-subject")
+	expectRedirect(t, b.request("GET", callbackPath(q), nil), "/")
+}
+
+func TestGoogleLinkAndOperatorRecovery(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	owner, staff := browser(), browser()
+	legacySession(t, store, owner, 30, "owner")
+	legacySession(t, store, staff, 31, "staff")
+	owner.loginPage(testNext)
+	staff.loginPage(testNext)
+	q := g.start(owner, "link", testNext, "owner-subject")
+	staff.cookies[googleFlowCookie] = owner.cookies[googleFlowCookie]
+	expectNotice(t, staff.request("GET", callbackPath(q), nil), "session")
+	q = g.start(owner, "link", testNext, "owner-subject")
+	expectNotice(t, owner.request("GET", callbackPath(q), nil), "linked")
+	if id, role := owner.account(store); id != 30 || role != "owner" {
+		t.Fatal("link changed the owner's legacy session")
+	}
+	q = g.start(staff, "link", testNext, "owner-subject")
+	expectNotice(t, staff.request("GET", callbackPath(q), nil), "conflict")
+
+	recovery := browser()
+	recovery.loginPage(testNext)
+	q = g.start(recovery, "recover", testNext, "staff-subject")
+	expectRedirect(t, recovery.request("GET", callbackPath(q), nil), "/masuk?next="+url.QueryEscape(testNext))
+	reference := recoveryReference(t, recovery)
+	if _, role := recovery.account(store); role != "" {
+		t.Fatal("recovery signed in before approval")
+	}
+	if strings.Contains(browser().loginPage(testNext).Body.String(), "recovery-reference") {
+		t.Fatal("recovery reference was shown to a different browser")
+	}
+	if err := store.ApproveAccountRecovery(context.Background(), reference, 30, time.Now().Unix()); err == nil {
+		t.Fatal("recovery replaced an existing Google identity")
+	}
+	if err := store.ApproveAccountRecovery(context.Background(), reference, 31, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApproveAccountRecovery(context.Background(), reference, 31, time.Now().Unix()); err == nil {
+		t.Fatal("recovery approval was reused")
+	}
+	q = g.start(recovery, "signin", testNext, "staff-subject")
+	expectRedirect(t, recovery.request("GET", callbackPath(q), nil), testNext)
+	if id, role := recovery.account(store); id != 31 || role != "staff" {
+		t.Fatal("recovery did not retain legacy staff ID and role")
+	}
+	if id, _ := staff.account(store); id != 31 {
+		t.Fatal("recovery invalidated an existing session")
+	}
+}
+
+var recoveryPattern = regexp.MustCompile(`id="recovery-reference">([0-9]+)</strong>`)
+
+func recoveryReference(t *testing.T, b *authBrowser) int64 {
+	t.Helper()
+	match := recoveryPattern.FindStringSubmatch(b.loginPage(testNext).Body.String())
+	if len(match) != 2 {
+		t.Fatal("recovery reference missing")
+	}
+	id, _ := strconv.ParseInt(match[1], 10, 64)
+	return id
+}
+
 func TestLoginRejectsCrossOriginAndOpenRedirects(t *testing.T) {
-	for _, raw := range []string{"https://other.invalid", "//other.invalid", "/%2fother.invalid", "/%5cevil.invalid", ""} {
+	for _, raw := range []string{"https://other.invalid", "//other.invalid", "/%2fother.invalid", "/%5cevil.invalid", "/foo/..//evil.invalid", "/%0a", ""} {
 		if localNext(raw) != "/" {
-			t.Fatalf("unsafe next %q", raw)
+			t.Fatal("unsafe redirect accepted")
+		}
+	}
+	for _, raw := range []string{"http://localhost:19481", "http://localhost:19482", "https://narita.example.test:8443"} {
+		if _, err := canonicalGoogleOrigin(raw); err != nil {
+			t.Fatal("valid canonical origin rejected")
+		}
+	}
+	for _, raw := range []string{"http://narita.example.test", "https://user@narita.example.test", "https://narita.example.test/", "https://narita.example.test?", "https://narita.example.test/#"} {
+		if _, err := canonicalGoogleOrigin(raw); err == nil {
+			t.Fatal("invalid canonical origin accepted")
 		}
 	}
 	h := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	for _, origin := range []string{"https://other.invalid", "null"} {
-		r := httptest.NewRequest("POST", "https://narita.test/masuk", nil)
+		r := httptest.NewRequest("POST", "https://narita.test/masuk/email", nil)
 		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

@@ -138,19 +138,23 @@ Sign in, confirm the cart and open the order. Select **Bayar dengan Xendit** dur
 
 ## Staff preparation list
 
-Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the customer’s WhatsApp number, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
+Sign in with an owner or staff account and open `/staff/orders`. Confirmed orders appear once with the Narita account number, WhatsApp contact when available, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately.
 
-For a WhatsApp staff alert, configure the provider credentials used for sign-in, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
+For a WhatsApp staff alert, configure the WhatsApp Business sender, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
 
-In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message to the customer. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification. Customers can also open the order from **Pesanan saya** to see its status.
+In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message when the order has a contact. For new accounts, checkout offers an optional WhatsApp field for that order. Older orders continue to use the legacy account contact. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification. Customers can also open the order from **Pesanan saya** to see its status.
 
 ## Keyboard navigation
 
 Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama**. Press Enter to focus the main content, then Tab to reach its first control. This works with JavaScript disabled.
 
-## WhatsApp sign-in
+## Sign in to Narita
 
-Open `/masuk` or choose **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. Signed-in shoppers can open **Pesanan saya** from **Akun** at `/masuk`. **Akun → Keluar** ends this browser's session and returns to the homepage with any quantities carried into Akun. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+Open **Login** at `/masuk` or select **Masuk untuk memesan** at checkout. Use your email and password or select **Masuk dengan Google** when Google is configured. For your first Narita account, select **Buat akun baru**, then register with either method. An email password needs at least 15 characters. Email is a sign-in identifier. Narita does not verify mailboxes or send email reset links. Google authenticates its own account separately. When you entered from checkout, signing in returns you to the same cart.
+
+If you have a Narita account from WhatsApp sign-in, open **Akun** in a browser where you are still signed in. Select **Tambahkan email dan kata sandi** or **Hubungkan akun Google** and finish the form. You can add the other method from the same page later. This keeps your account number, role, orders, Bon, delivery eligibility and existing sessions. If you are signed out, select **Pulihkan akun lama**, choose your sign-in method and show Narita the reference from your browser. After Narita verifies ownership and approves the request, sign in with the method you chose. Recovery references expire after 24 hours.
+
+**Akun → Keluar** ends this browser’s session and carries your selected cart back to the homepage. Staff can use the Narita account number shown on **Akun**, or the customer's existing legacy number, for Bon and delivery lookups. A WhatsApp contact entered at checkout is kept with the order for fulfillment messages. See the [sign-in setup and recovery guide](ops/README.md#account-sign-in).
 
 ## Checkout delivery quote
 
@@ -162,7 +166,7 @@ After reviewing the complete checkout quote, choose **Konfirmasi dan tahan stok 
 
 ### Free delivery for regular customers in Moro
 
-A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
+A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg their next order can select free delivery anywhere in Moro. The order that reaches 10 kg keeps its original fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's Narita account number or legacy WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
 
 ### Online stock
 
@@ -170,7 +174,7 @@ After signing in to a staff or owner account, open **Akun → Kelola stok online
 
 ### Bon pickup and installments
 
-Sign in, choose **Ambil di toko**, then **Bon untuk ambil di toko**. Customers can also open **Akun → Bon saya** to see their limit, pickups, installment history and outstanding rupiah. Owners and staff use `/staf/bon` to find an account by its WhatsApp number, record an in-store pickup, or open an online request before the customer arrives.
+Sign in, choose **Ambil di toko**, then **Bon untuk ambil di toko**. Customers can also open **Akun → Bon saya** to see their limit, pickups, installment history and outstanding rupiah. Owners and staff use `/staf/bon` to find an account by Narita account number or legacy WhatsApp number, record an in-store pickup, or open an online request before the customer arrives.
 
 The owner can set a standing kilogram limit, grant an additional one-time allowance, or approve a specific pickup. Both channels draw on the same account limit. Approved online pickups reserve available online stock until staff confirm handover or cancel after contacting the customer. In-store pickups use the store allocation. An over-limit request waits for an owner decision and reserves nothing. The owner can approve that pickup alone or set a new standing limit.
 

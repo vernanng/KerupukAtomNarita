@@ -1,0 +1,269 @@
+package httpserver
+
+import (
+	"context"
+	"crypto/subtle"
+	"database/sql"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"example.com/go-web-app/internal/sqlite"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+const googleCallback = "/masuk/google/callback"
+const googleFlowCookie = "narita_google_flow"
+const googleFlowLifetime = 10 * time.Minute
+
+type googleProvider struct {
+	config   oauth2.Config
+	verifier *oidc.IDTokenVerifier
+	client   *http.Client
+	origin   *url.URL
+	issuer   string
+}
+
+func configuredGoogle() (*googleProvider, error) {
+	switch os.Getenv("NARITA_GOOGLE_LOGIN_ENABLED") {
+	case "", "false":
+		return nil, nil
+	case "true":
+	default:
+		return nil, errors.New("NARITA_GOOGLE_LOGIN_ENABLED must be true or false")
+	}
+	origin, err := canonicalGoogleOrigin(os.Getenv("NARITA_PUBLIC_URL"))
+	if err != nil {
+		return nil, err
+	}
+	id, secret := os.Getenv("NARITA_GOOGLE_CLIENT_ID"), os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")
+	if id == "" || secret == "" {
+		return nil, errors.New("Google web-client configuration is incomplete")
+	}
+	return newGoogleProvider(origin, id, secret, oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/v2/auth", TokenURL: "https://oauth2.googleapis.com/token", AuthStyle: oauth2.AuthStyleInParams}, "https://accounts.google.com",
+		"https://www.googleapis.com/oauth2/v3/certs"), nil
+}
+
+func canonicalGoogleOrigin(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err == nil && u.Hostname() != "" && u.User == nil && u.Path == "" && !strings.ContainsAny(raw, "?#") {
+		host := u.Hostname()
+		local := host == "localhost" || host == "127.0.0.1" || host == "::1"
+		if (local && u.Scheme == "http") || u.Scheme == "https" {
+			return u, nil
+		}
+	}
+	return nil, errors.New("NARITA_PUBLIC_URL must be a canonical HTTPS origin or an approved HTTP localhost origin")
+}
+
+func newGoogleProvider(origin *url.URL, id, secret string, endpoint oauth2.Endpoint, issuer, jwks string) *googleProvider {
+	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	ctx := oidc.ClientContext(context.Background(), client)
+	keys := oidc.NewRemoteKeySet(ctx, jwks)
+	return &googleProvider{
+		origin: origin, issuer: issuer, client: client,
+		config: oauth2.Config{
+			ClientID: id, ClientSecret: secret, Endpoint: endpoint,
+			RedirectURL: origin.String() + googleCallback, Scopes: []string{oidc.ScopeOpenID, "email"},
+		},
+		verifier: oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: id}),
+	}
+}
+
+func (p *googleProvider) subject(ctx context.Context, code, verifier, nonce string) (string, error) {
+	ctx, cancel := context.WithTimeout(oidc.ClientContext(ctx, p.client), 12*time.Second)
+	defer cancel()
+	grant, err := p.config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	if err != nil {
+		return "", err
+	}
+	raw, _ := grant.Extra("id_token").(string)
+	id, err := p.verifier.Verify(ctx, raw)
+	if err != nil {
+		return "", err
+	}
+	var claims struct {
+		AuthorizedParty string `json:"azp"`
+	}
+	if err = id.Claims(&claims); err != nil {
+		return "", err
+	}
+	// When present azp identifies the client that received the grant.
+	if (len(id.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != p.config.ClientID {
+		return "", errors.New("unexpected authorized party")
+	}
+	if id.Subject == "" || len(id.Subject) > 255 || strings.IndexFunc(id.Subject, func(r rune) bool { return r <= ' ' || r >= 127 }) >= 0 ||
+		subtle.ConstantTimeCompare([]byte(nonce), []byte(id.Nonce)) != 1 {
+		return "", errors.New("invalid Google subject or nonce")
+	}
+	return id.Subject, nil
+}
+
+func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
+	if !a.googleAvailable(r) {
+		http.Error(w, "Masuk dengan Google belum tersedia.", http.StatusServiceUnavailable)
+		return
+	}
+	if !a.readForm(w, r) {
+		return
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != a.google.origin.String() {
+		http.Error(w, "Permintaan lintas situs ditolak.", http.StatusForbidden)
+		return
+	}
+	intent := r.PostForm.Get("intent")
+	switch intent {
+	case "signin", "register", "link", "recover":
+	default:
+		http.Error(w, "Pilihan masuk tidak tersedia.", http.StatusBadRequest)
+		return
+	}
+	next := localNext(r.PostForm.Get("next"))
+	_, _, signedIn := currentAccount(a.store, r)
+	if (intent == "link") != signedIn {
+		loginRedirect(w, r, next, "session")
+		return
+	}
+
+	state, err := token()
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	browser, err := token()
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	nonce, err := token()
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	verifier := oauth2.GenerateVerifier()
+	var sessionHash []byte
+	if signedIn {
+		sessionHash = hash(readCookieToken(r, sessionCookie))
+	}
+	now := time.Now()
+	ctx := r.Context()
+	tx, err := a.store.BeginTx(ctx, nil)
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "DELETE FROM google_login_flows WHERE expires_at<=? OR browser_hash=?", now.Unix(), hash(readCookieToken(r, googleFlowCookie)))
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `INSERT INTO google_login_flows VALUES(?,?,?,?,?,?,?,?)`,
+			hash(state), hash(browser), verifier, nonce, intent, next, sessionHash, now.Add(googleFlowLifetime).Unix())
+	}
+	if err != nil || tx.Commit() != nil {
+		authUnavailable(w)
+		return
+	}
+	writeAuthCookie(w, r, googleFlowCookie, browser, int(googleFlowLifetime.Seconds()))
+	http.Redirect(w, r, a.google.config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce),
+		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusSeeOther)
+}
+
+func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
+	if !a.googleAvailable(r) {
+		http.Error(w, "Masuk dengan Google belum tersedia.", http.StatusServiceUnavailable)
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	browser := readCookieToken(r, googleFlowCookie)
+	if err != nil || len(query["state"]) != 1 || len(query.Get("state")) != 64 || browser == "" {
+		loginRedirect(w, r, "/", "expired")
+		return
+	}
+	ctx := r.Context()
+	now := time.Now()
+	var verifier, nonce, intent, next string
+	var linkedSession []byte
+	err = a.store.QueryRowContext(ctx, `DELETE FROM google_login_flows
+		WHERE state_hash=? AND browser_hash=? AND expires_at>?
+		RETURNING verifier,nonce,intent,next_url,session_hash`, hash(query.Get("state")), hash(browser), now.Unix()).
+		Scan(&verifier, &nonce, &intent, &next, &linkedSession)
+	if errors.Is(err, sql.ErrNoRows) {
+		loginRedirect(w, r, "/", "expired")
+		return
+	}
+	if err != nil {
+		loginRedirect(w, r, "/", "unavailable")
+		return
+	}
+	writeAuthCookie(w, r, googleFlowCookie, "", -1)
+	if query.Get("error") == "access_denied" {
+		loginRedirect(w, r, next, "canceled")
+		return
+	}
+	code := query.Get("code")
+	issuer := query["iss"]
+	if len(query["error"]) != 0 || len(query["code"]) != 1 || code == "" || len(code) > 4096 ||
+		(len(issuer) != 0 && (len(issuer) != 1 || issuer[0] != a.google.issuer)) {
+		loginRedirect(w, r, next, "unavailable")
+		return
+	}
+	_, _, signedIn := currentAccount(a.store, r)
+	if (intent == "link") != signedIn || (signedIn && subtle.ConstantTimeCompare(linkedSession, hash(readCookieToken(r, sessionCookie))) != 1) {
+		loginRedirect(w, r, next, "session")
+		return
+	}
+
+	subject, err := a.google.subject(ctx, code, verifier, nonce)
+	if err != nil {
+		loginRedirect(w, r, next, "unavailable")
+		return
+	}
+	now = time.Now()
+	switch intent {
+	case "link":
+		err = a.store.LinkGoogleAccount(ctx, subject, linkedSession, now.Unix())
+	case "recover":
+		err = a.requestRecovery(w, r, "google", subject, nil, now)
+	default:
+		var session string
+		session, err = token()
+		if err == nil {
+			err = a.store.FinishGoogleLogin(ctx, subject, intent == "register", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
+		}
+		if err == nil {
+			writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+	}
+	switch {
+	case errors.Is(err, sqlite.ErrGoogleAccountMissing):
+		loginRedirect(w, r, next, "no-google")
+	case errors.Is(err, sqlite.ErrGoogleAccountLinked):
+		loginRedirect(w, r, next, "conflict")
+	case errors.Is(err, sqlite.ErrAccountRecoveryDenied):
+		loginRedirect(w, r, next, "recovery-conflict")
+	case errors.Is(err, sqlite.ErrLinkSession):
+		loginRedirect(w, r, next, "session")
+	case err != nil:
+		loginRedirect(w, r, next, "unavailable")
+	case intent == "link":
+		loginRedirect(w, r, next, "linked")
+	default:
+		loginRedirect(w, r, next, "")
+	}
+}
+
+func (a *authHTTP) googleAvailable(r *http.Request) bool {
+	return a.google != nil && r.Host == a.google.origin.Host
+}
