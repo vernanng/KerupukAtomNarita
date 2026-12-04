@@ -10,7 +10,7 @@ The homepage, Order and Blog load the packaging photos, product thumbnails and H
 
 ## Read Blog Narita
 
-Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
+Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
 
 - **Dari mana asal kerupuk atom?** at `/blog/asal-usul-kerupuk-atom`
 - **Kenapa kerupuk ikan bisa renyah?** at `/blog/kenapa-kerupuk-ikan-renyah`
