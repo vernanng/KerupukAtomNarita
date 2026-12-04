@@ -33,7 +33,8 @@ func TestVisitorLocation(t *testing.T) {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		page := html.UnescapeString(w.Body.String())
-		if w.Code != 200 || !strings.Contains(page, "Jl. Jend. Sudirman, Moro") || strings.Contains(page, "<!doctype html>") != tc.full || strings.Contains(page, "QP35+5VX") != tc.code {
+		if w.Code != 200 || !strings.Contains(page, "Jl. Jend. Sudirman, Moro") || strings.Contains(page, "<!doctype html>") != tc.full ||
+			!strings.Contains(page, "QP35+5VX") || strings.Contains(page, "<details open>") != tc.code {
 			t.Fatalf("unexpected response for %+v: %s", tc, page)
 		}
 		if tc.full && (!strings.Contains(page, "Kerupuk Atom Narita") || !strings.Contains(page, "https://maps.app.goo.gl/XA1im9bhXS4HT4hD6?g_st=ic")) {

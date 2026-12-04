@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Open the homepage (`/`) to read the Indonesian introduction to Kerupuk Atom Narita in Moro, Karimun. The hero shows a photo of the kerupuk in a bowl. Below the introduction, visitors can start an order or open the store location in Google Maps. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
+Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. The footer shows the full shop address, a Google Maps link, and **Lihat kode lokasi**, which expands in place with or without JavaScript. Use **Masuk** to sign in. Once signed in, the footer gives you **Akun** and **Pesanan saya**.
 
 ## Request a feature
 
@@ -69,14 +69,14 @@ flowchart TD
     Main -->|starts| Handler["Go HTTP handler"]
     Browser["Browser"] -->|GET /| Handler
     Handler -->|reads shop details| DB
-    Handler -->|renders| View["shop.html"]
+    Handler -->|renders| View["home.html"]
     View -->|ordinary navigation| Page["Full page"]
-    View -->|htmx targeting lokasi| Section["Location section"]
+    View -->|htmx quantity link| Section["Picker and header cart"]
     Page --> Browser
-    Section -->|replaces location section| Browser
+    Section -->|updates quantities and weight| Browser
 ```
 
-Start with [the visitor handler](internal/httpserver/server.go) to trace a request. It reads the shop from [SQLite](internal/sqlite/shop.go) and renders either the full page or the location section from [the shop template](web/templates/shop.html).
+Start with [the visitor handler](internal/httpserver/server.go). It reads the shop from [SQLite](internal/sqlite/shop.go) and builds the homepage and cart review in [the homepage template](web/templates/home.html).
 
 ```text
 cmd/server/          Server entry point and flags
@@ -92,9 +92,9 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## Review a cart and continue to checkout
 
-Open **Pesan (uji coba)** and use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Lonjong and Warna Warni Panjang. The red cart in the sticky header shows the total weight. Open it to review the line amounts and subtotal at Rp 80.000/kg. With JavaScript the summary opens in a sheet, which you can close to edit. Without JavaScript the cart opens as a page. Select **Ubah jumlah** there to return to the picker. **Lanjut Pembayaran** carries your items into the existing checkout, where you sign in and choose how to receive the order.
+On the homepage, use **Tambah**, **+** or **−** to choose whole kilograms of Bulat, Panjang and Warna Warni Panjang. Each selection shows the line amount and contributes to the subtotal at Rp 80.000/kg. Open the red cart in the sticky header to review your items. Close the sheet or use the Narita link on the standalone cart page to return to the picker. **Lanjut Pembayaran** carries the same quantities into checkout, where you can sign in and choose how to receive the order. The footer also links to the separate **Pesan** picker.
 
-Quantities travel in the URL, so reloading or opening an existing link such as `/pesan?bulat=2&lonjong=1` restores 3 kg and a Rp 240.000 subtotal. Invalid quantities show a correction message and retain valid selections. Opening `/checkout` directly starts at the picker. Choosing quantities and reviewing the cart create no order or stock reservation.
+Quantities travel in the URL. Reload, use Back or Forward, or open `/?bulat=2&lonjong=1` to restore 3 kg and a Rp 240.000 subtotal. Panjang keeps the existing `lonjong` URL key. With JavaScript, rapid quantity clicks are applied in order and the cart opens as a sheet. With JavaScript disabled, the links load full pages. An empty cart links back to the picker, and invalid quantities show a correction message while retaining valid selections. Opening `/checkout` directly starts at the Pesan picker. Choosing quantities and reviewing the cart create no order or stock reservation.
 
 ## Preview a Xendit test order
 

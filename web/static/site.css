@@ -43,7 +43,7 @@ h1, h2, legend { font-family: var(--hand); font-weight: 400; line-height: 1.08; 
 h1 { margin: 0 0 1rem; font-size: clamp(2.35rem, 4vw, 3.75rem); }
 h2, legend { margin: 1.6rem 0 .6rem; font-size: 2rem; }
 p { max-width: 70ch; }
-.sheet, .hero, #lokasi, .about {
+.sheet {
   background: var(--paper);
   border: 1px solid var(--ink);
   box-shadow: 4px 4px 0 var(--gray-3);
@@ -52,15 +52,7 @@ p { max-width: 70ch; }
 .sheet { max-width: 56rem; margin-block: clamp(1.5rem, 4vw, 3rem) 4rem; }
 .sheet.narrow { max-width: 32rem; }
 .storefront > .sheet { width: 100%; max-width: none; }
-.hero { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 2.5rem; margin-top: 2.5rem; }
-.region { color: var(--gray-6); text-transform: uppercase; font-size: .8rem; letter-spacing: .14em; font-weight: 700; }
-.hero h1 { font-size: clamp(2.8rem, 6vw, 5rem); margin-block: 1rem; }
-.hero h1 strong { display: block; font-weight: 400; font-size: 1.5em; line-height: .95; }
-.intro { max-width: 39ch; }
-.hero-photo { display: block; width: 100%; height: auto; filter: grayscale(1); padding: .5rem; border: 1px solid var(--ink); box-shadow: 3px 3px var(--gray-2); }
-.about, #lokasi { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; margin-block: 1.5rem; }
-.about h2, #lokasi h2, .ticket h2 { margin: 0; }
-.about p, #lokasi .region { margin-top: 0; }
+.ticket h2 { margin: 0; }
 address { font-style: normal; }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; text-align: center;
@@ -102,8 +94,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .local-nav, .account-links { margin-bottom: 1.5rem; }
 .stock-list .cart-row { margin: 0; }
 @media (max-width: 46rem) {
-  .order-layout, .hero, .about, #lokasi, .queue { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .hero { margin-top: 1.5rem; }
+  .order-layout, .queue { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .masthead nav { gap: 0 .8rem; }
   .steps { font-size: .9rem; margin-bottom: 1.25rem; }
 }

@@ -40,6 +40,8 @@ tailscale serve status
 
 Match the active SHA to the merge SHA and confirm checkout returns 200. If a later main commit deployed first, verify that it contains the merge and record both SHAs. Use the private HTTPS URL shown for the port 8080 backend to check the affected read-only behavior. For a workflow change, inspect the merged instructions at the active revision and the live checkout health. Exercise writes, payments and messages only in a disposable environment. Record any failed push CI, held revision, access failure or rollback alongside the merge result.
 
+For a homepage cart release, open `/?bulat=2&lonjong=1` on the private HTTPS URL. The sticky cart should show 3 kg. Open it and check that Bulat and Panjang subtotal Rp 240.000. Follow **Lanjut Pembayaran** to confirm the same quantities at `/checkout`. These pages use read-only GET requests. Stop before signing in, submitting a checkout form, or starting payment.
+
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:
