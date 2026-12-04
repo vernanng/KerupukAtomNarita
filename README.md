@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-A visitor page for Kerupuk Atom Narita in Moro, Karimun. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
+Open the homepage (`/`) to read the Indonesian introduction to Kerupuk Atom Narita in Moro, Karimun. Below the introduction, visitors can start an order or open the store location in Google Maps. Go renders the store address from SQLite running as embedded WebAssembly. htmx expands the location code in place. The same link works without JavaScript.
 
 ## Request a feature
 
