@@ -29,6 +29,7 @@ func testStore(t *testing.T) Store {
 		t.Fatal(err)
 	}
 	_, err = db.Exec(`CREATE TABLE accounts(id INTEGER PRIMARY KEY,phone TEXT,role TEXT);
+	CREATE VIEW account_access_roles AS SELECT id,phone,role FROM accounts;
 	INSERT INTO accounts VALUES(1,'62001','owner'),(2,'62002','staff'),(3,'62003','customer'),(4,'62004','customer');
 	CREATE TABLE moro_paid_weights(order_id INTEGER PRIMARY KEY,account_id INTEGER,kg INTEGER);
     CREATE TABLE moro_delivery_eligibility(account_id INTEGER PRIMARY KEY);

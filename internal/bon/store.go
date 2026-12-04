@@ -81,7 +81,7 @@ func (s Store) Limit(ctx context.Context, account int64) (Limit, error) {
 
 func requireStaff(ctx context.Context, db rowsDB, actor int64, ownerOnly bool) error {
 	var role string
-	if err := db.QueryRowContext(ctx, "SELECT role FROM accounts WHERE id=?", actor).Scan(&role); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT role FROM account_access_roles WHERE id=?", actor).Scan(&role); err != nil {
 		return err
 	}
 	if role != "owner" && (ownerOnly || role != "staff") {

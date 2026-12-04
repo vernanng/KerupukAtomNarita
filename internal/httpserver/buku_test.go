@@ -29,7 +29,7 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO accounts(id,role) VALUES(1,'staff'),(2,'customer'),(3,'owner'),(4,'customer')")
-	h, err := newServer(s, nil)
+	h, err := newServer(s, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

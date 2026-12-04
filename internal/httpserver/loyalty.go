@@ -82,7 +82,7 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 		switch action {
 		case "approve":
 			_, err = tx.ExecContext(r.Context(), `INSERT OR IGNORE INTO moro_delivery_eligibility
-            SELECT ? WHERE EXISTS(SELECT 1 FROM accounts a WHERE a.id=? AND (a.role='owner' OR
+            SELECT ? WHERE EXISTS(SELECT 1 FROM account_access_roles a WHERE a.id=? AND (a.role='owner' OR
             (a.role='staff' AND EXISTS(SELECT 1 FROM moro_delivery_delegates d WHERE d.account_id=a.id))))`, target, actor)
 		case "grant":
 			_, err = tx.ExecContext(r.Context(), "INSERT OR IGNORE INTO moro_delivery_delegates VALUES(?)", target)

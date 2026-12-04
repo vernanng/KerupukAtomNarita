@@ -127,7 +127,7 @@ func newMockGoogle(t *testing.T, authURL string) *mockGoogle {
 			form := req.PostForm
 			verifier := form.Get("code_verifier")
 			if g.denyExchange || form.Get("code") != "fixture-code" || form.Get("client_id") != provider.config.ClientID ||
-				form.Get("client_secret") != provider.config.ClientSecret || form.Get("redirect_uri") != testOrigin+googleCallback ||
+				form.Get("client_secret") != provider.config.ClientSecret || form.Get("redirect_uri") != provider.config.RedirectURL ||
 				form.Get("grant_type") != "authorization_code" || len(verifier) < 43 || oauth2.S256ChallengeFromVerifier(verifier) != g.challenge {
 				return response(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 			}
@@ -178,12 +178,17 @@ func (g *mockGoogle) start(b *authBrowser, intent, next, subject string) url.Val
 
 func authFixture(t *testing.T, google *googleProvider) (*sqlite.Store, func() *authBrowser) {
 	t.Helper()
+	return authFixtureWithOwner(t, google, "")
+}
+
+func authFixtureWithOwner(t *testing.T, google *googleProvider, ownerEmail string) (*sqlite.Store, func() *authBrowser) {
+	t.Helper()
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	h, err := newServer(store, google)
+	h, err := newServer(store, google, ownerEmail)
 	if err != nil {
 		t.Fatal(err)
 	}

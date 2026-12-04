@@ -1,0 +1,82 @@
+{{define "staff-access"}}<!doctype html>
+<html lang="id"><head>{{template "page-head"}}
+<title>Kelola akses staf · Narita</title></head>
+<body>{{template "private-page-start"}}{{template "masthead" true}}
+<main id="konten-utama" class="sheet access-sheet" tabindex="-1">
+  <nav class="local-nav" aria-label="Akun"><a href="/masuk">Kembali ke Akun</a></nav>
+  <h1>Kelola akses staf</h1>
+  {{if .Message}}<p id="hasil-akses" tabindex="-1" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+
+  <div class="access-columns">
+    <div>
+      <section aria-labelledby="tambah-staf">
+        <h2 id="tambah-staf">Tambah staf</h2>
+        <p id="petunjuk-staf">Gunakan alamat Gmail atau Google Workspace. Minta staf memilih <strong>Masuk dengan Google</strong> dengan alamat tersebut. Akses aktif setelah Google memverifikasi emailnya.</p>
+        <form method="post" action="/staf/akses/tambah" hx-boost="false">
+          <input type="hidden" name="form_token" value="{{.FormToken}}">
+          <label for="email-staf">Email staf</label>
+          <div class="access-add">
+            <input id="email-staf" name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" value="{{.Email}}" aria-describedby="petunjuk-staf" required>
+            <button type="submit">Tambah staf</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="daftar-staf">
+        <h2 id="daftar-staf">Daftar staf</h2>
+        {{if .Entries}}
+        <p>Mencabut akses mengakhiri sesi staf yang aktif.</p>
+        <ul class="access-list">
+          {{range .Entries}}
+          <li>
+            <div>
+              <strong>{{if .Email}}{{.Email}}{{else}}Akun #{{.Account}}{{end}}</strong>
+              <div class="access-state">
+                <span class="badge">{{if .Active}}Aktif{{else}}Menunggu verifikasi{{end}}</span>
+                {{if .Legacy}}<span>Staf lama{{if .Email}} · Akun #{{.Account}}{{end}}</span>{{end}}
+              </div>
+            </div>
+            <form method="post" action="/staf/akses/cabut" hx-boost="false">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <input type="hidden" name="kind" value="{{if .Legacy}}legacy{{else}}email{{end}}">
+              <button class="access-revoke" type="submit" aria-label="Cabut akses {{if .Email}}{{.Email}}{{else}}akun #{{.Account}}{{end}}">Cabut akses</button>
+            </form>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}<p>Belum ada akses staf.</p>{{end}}
+      </section>
+
+      <section class="access-password" aria-labelledby="kata-sandi-pemilik">
+        <h2 id="kata-sandi-pemilik">Kata sandi pemilik</h2>
+        {{if .RecentGoogle}}
+        <p>Atur kata sandi untuk masuk dengan email pemilik. Menyimpannya akan mengakhiri sesi pemilik lainnya.</p>
+        <form method="post" action="/staf/akses/kata-sandi" hx-boost="false">
+          <input type="hidden" name="form_token" value="{{.FormToken}}">
+          <label for="kata-sandi-baru">Kata sandi baru</label>
+          <input id="kata-sandi-baru" name="password" type="password" autocomplete="new-password" minlength="15" aria-describedby="petunjuk-sandi" required>
+          <small id="petunjuk-sandi">Gunakan minimal 15 karakter.</small>
+          <label for="ulangi-kata-sandi">Ulangi kata sandi</label>
+          <input id="ulangi-kata-sandi" name="confirm_password" type="password" autocomplete="new-password" minlength="15" required>
+          <button type="submit">Simpan kata sandi</button>
+        </form>
+        {{else}}
+        <p>Untuk membuat atau mengganti kata sandi, keluar lalu masuk kembali dengan Google.</p>
+        <a href="/masuk">Buka Akun</a>
+        {{end}}
+      </section>
+    </div>
+
+    <nav class="access-tools" aria-labelledby="alat-toko">
+      <h2 id="alat-toko">Alat toko</h2>
+      <ul>
+        <li><a href="/staff/orders">Siapkan pesanan</a></li>
+        <li><a href="/staf/stok">Kelola stok online</a></li>
+        <li><a href="/staf/bon">Kelola bon pelanggan</a></li>
+        <li><a href="/staf/buku" hx-boost="false">Buku keuangan</a></li>
+        <li><a href="/staff/delivery">Antar gratis Moro</a></li>
+      </ul>
+    </nav>
+  </div>
+</main>{{template "page-end"}}</body></html>{{end}}

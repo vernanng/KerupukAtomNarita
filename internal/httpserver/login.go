@@ -22,6 +22,7 @@ type authHTTP struct {
 	store        *sqlite.Store
 	views        *template.Template
 	google       *googleProvider
+	ownerEmail   string
 	passwordWork chan struct{}
 }
 
@@ -30,6 +31,7 @@ type loginView struct {
 	Email, GoogleLoginURL                  string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
+	AccessAdmin, Managed                   bool
 	Invalid                                bool
 	Recovery, AccountID                    int64
 }
@@ -41,16 +43,18 @@ var loginMessages = map[string]string{
 	"session":           "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
 	"no-google":         "Akun Google ini belum terhubung. Jika Anda punya akun lama, pilih Pulihkan akun lama.",
 	"conflict":          "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
+	"access-conflict":   "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
 	"linked":            "Metode masuk berhasil ditambahkan.",
 	"recovery-conflict": "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
 }
 
-func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider) {
-	a := &authHTTP{store: store, views: views, google: google, passwordWork: make(chan struct{}, 4)}
+func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) {
+	a := &authHTTP{store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))
 	mux.HandleFunc("POST /masuk/google", authHeaders(a.startGoogle))
 	mux.HandleFunc("GET "+googleCallback, authHeaders(a.callbackGoogle))
+	a.registerAccess(mux)
 	registerLogout(mux, store)
 }
 
@@ -113,7 +117,13 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 		if err == nil {
 			err = a.store.QueryRowContext(r.Context(), `SELECT
 				EXISTS(SELECT 1 FROM google_identities WHERE account_id=?),
-				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?)`, account, account).Scan(&data.GoogleLinked, &data.EmailLinked)
+				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?),
+				managed FROM account_access_roles WHERE id=?`, account, account, account).
+				Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed)
+		}
+		if err == nil && data.Managed && role == "owner" {
+			now := time.Now()
+			data.AccessAdmin, _, err = a.store.OwnerAccess(r.Context(), hash(readCookieToken(r, sessionCookie)), now.Unix(), now.Unix())
 		}
 		if err != nil {
 			authUnavailable(w)
@@ -183,7 +193,7 @@ func findAccount(ctx context.Context, q accountLookup, rawID, rawPhone, role str
 	if id <= 0 && (rawID != "" || phone == "") {
 		return 0, sql.ErrNoRows
 	}
-	err := q.QueryRowContext(ctx, "SELECT id FROM accounts WHERE (id=? OR phone=NULLIF(?,'')) AND (?='' OR role=?)",
+	err := q.QueryRowContext(ctx, "SELECT id FROM account_access_roles WHERE (id=? OR phone=NULLIF(?,'')) AND (?='' OR role=?)",
 		id, phone, role, role).Scan(&account)
 	return account, err
 }
