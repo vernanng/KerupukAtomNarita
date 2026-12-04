@@ -22,6 +22,8 @@ cat exit-code result                           # after the worker exits
 
 The directory also holds the original `request` and the `checkout`. The exit code describes the worker process. Read `result` for the issue, PR, release evidence or access blocker.
 
+Use an interactive project chat for [comparing UI previews and giving feedback](../README.md#request-a-ui-design-or-preview). Once the direction is chosen, you can submit its explicit delivery request to the detached launcher.
+
 ## Verify a merged release
 
 Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live checkout. That unit runs the current release against the persistent `/var/lib/go-web-app/notes.db`.
