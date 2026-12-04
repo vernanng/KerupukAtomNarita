@@ -75,6 +75,18 @@ footer { padding:24px 6%; font-size:13px; }
   .wrap { border-inline:1px solid var(--line); }
   .hero-address { display:block; }
 }
+@media (max-width:720px) {
+  #produk > .product-grid {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    max-width:27rem;
+    gap:clamp(8px,2vw,12px);
+  }
+  #produk > .product-grid .product figcaption {
+    padding:8px 6px;
+    font:normal .875rem/1.4 Inter,-apple-system,sans-serif;
+    overflow-wrap:anywhere;
+  }
+}
 @media (max-width:460px) {
   .showcase header { flex-wrap:wrap; gap:0 4px; padding-inline:8px; }
   .showcase .logo { font-size:28px; }
