@@ -1,6 +1,8 @@
 # Kerupuk Atom Narita
 
-Open the homepage (`/`) to see the Kerupuk Atom Narita packaging concept, Halal certification number and stories from Moro, Karimun, Kepri. Choose variants directly below the hero. In the footer, the map to the left of the shop address opens Google Maps. Select **QP35+5VX Moro** to copy the location code. The page confirms the copy and skips the confirmation animation when reduced motion is enabled. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still opens.
+Open the homepage (`/`) for the shop's full address in Moro Timur, Kerupuk Atom Narita packaging concept and Halal certification number. Choose variants directly below the hero. In the footer, the map to the left of the shop address opens Google Maps. Select **QP35+5VX Moro** to copy the location code. The page confirms the copy and skips the confirmation animation when reduced motion is enabled. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still opens.
+
+The shared header on the storefront, checkout, account and staff pages links to **Order** (`/pesan`), **Blog** (`/blog`) and **Login** (`/masuk`). **Blog** collects the same three Narita stories shown on the homepage. After signing in, **Akun** opens your account, including **Bon saya**, **Pesanan saya**, and the staff tools available to your role. If you have selected quantities on the storefront, the header carries them to Order and Blog and keeps them available when you open Login or Akun. For example, open `/?bulat=2&lonjong=1`, then select **Blog** and **Order** to return to a 3 kg cart.
 
 ## Request a feature
 
@@ -131,7 +133,7 @@ Press Tab on the storefront or ordering page to reveal **Lewati ke konten utama*
 
 ## WhatsApp sign-in
 
-Open `/masuk` or choose **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. Signed-in shoppers can open **Pesanan saya** from **Akun** at `/masuk`. **Akun → Keluar** ends this browser's session. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
+Open `/masuk` or choose **Masuk untuk memesan** at checkout. Enter your WhatsApp number (an Indonesian 08 number or an international number with country code) and the six-digit code received on that device. Verification returns you to the cart you were reviewing. Codes expire after five minutes and cannot be reused. Signed-in shoppers can open **Pesanan saya** from **Akun** at `/masuk`. **Akun → Keluar** ends this browser's session and returns to the homepage with any quantities carried into Akun. Configure sender credentials as described in [the deployment guide](ops/README.md#whatsapp-authentication).
 
 ## Checkout delivery quote
 

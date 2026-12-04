@@ -1,12 +1,15 @@
 {{define "page-head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/site.css">{{end}}
 
 {{define "masthead"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
 <header class="masthead"><div class="masthead-inner">
-<a class="wordmark" href="/" aria-label="Narita, beranda">Narita.</a>
-<nav aria-label="Navigasi utama">
-<a href="/#lokasi">Lokasi</a><a href="/pesan">Pesan</a>
-{{if eq . "signed"}}<a href="/orders">Pesanan saya</a>{{end}}
-<a href="/masuk">{{if eq . "guest"}}Masuk{{else}}Akun{{end}}</a>
-</nav></div></header>{{end}}
+<a class="wordmark" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>
+{{template "brand-nav" .}}</div></header>{{end}}
+
+{{define "brand-nav"}}<nav id="brand-navigation" class="site-menu" aria-label="Navigasi utama">
+<a href="{{.OrderURL}}">Order</a>
+<a href="{{.BlogURL}}">Blog</a>
+<a href="{{.LoginURL}}">{{if .SignedIn}}Akun{{else}}Login{{end}}</a>
+</nav>{{end}}

@@ -75,7 +75,7 @@ func TestPesanTestCheckout(t *testing.T) {
 	}{
 		{"/checkout", 200, "Pilih varian", "Buka demo Xendit"},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, "Rp 240.000", "Buka demo Xendit"},
-		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/checkout?bulat=2&amp;lonjong=1"`, "%26lonjong"},
+		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/checkout?bulat=2&amp;lonjong=1"`, `href="/checkout?bulat=2%26lonjong`},
 		{"/pesan/keranjang?bulat=2&lonjong=1", 200, `href="/pesan?bulat=2&amp;lonjong=1#order"`, "method=\"post\""},
 		{"/pesan?bulat=2&lonjong=1", 200, `aria-label="Buka keranjang, 3 kg"`, "Lanjut Pembayaran"},
 		{"/pesan?bulat=2&lonjong=1", 200, `href="/pesan?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, "Rp 320.000"},

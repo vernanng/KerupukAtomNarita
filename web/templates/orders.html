@@ -1,10 +1,10 @@
 {{define "confirm-quote"}}<form method="post" action="/checkout/quotes/{{.ID}}/reserve"><button class="button" type="submit">Konfirmasi dan tahan stok 15 menit</button></form>{{end}}
 
-{{define "stock-shortage"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Periksa stok · Narita</title></head><body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Stok tidak mencukupi</h1><ul>{{range .Names}}<li>{{.}}</li>{{end}}</ul><p>Belum ada stok yang disisihkan untuk pesanan ini.</p><a href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah pesanan</a></main></body></html>{{end}}
+{{define "stock-shortage"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Periksa stok · Narita</title></head><body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Stok tidak mencukupi</h1><ul>{{range .Names}}<li>{{.}}</li>{{end}}</ul><p>Belum ada stok yang disisihkan untuk pesanan ini.</p><a href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah pesanan</a></main></body></html>{{end}}
 
 {{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
-{{define "order-status"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head><body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1">
+{{define "order-status"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head><body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1">
 <h1>Pesanan #{{.ID}}</h1>
 <div class="order-layout"><div class="receipt"><p class="badge">{{template "payment-status" .Status}}</p>
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
@@ -14,4 +14,4 @@
 <a href="/orders">Semua pesanan saya</a> · <a href="/pesan">Pesan lagi</a></div></div>
 </main></body></html>{{end}}
 
-{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "masthead" "account"}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul><a href="/pesan">Pesan produk</a></main></body></html>{{end}}
+{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul><a href="/pesan">Pesan produk</a></main></body></html>{{end}}

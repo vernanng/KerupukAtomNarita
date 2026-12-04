@@ -1,0 +1,14 @@
+@font-face { font-family:Inter; src:url(/static/fonts/inter.ttf); font-weight:100 900; font-display:swap; }
+:root { --paper:#fffaed; --ink:#3c2019; --accent:#ab291f; --line:#dacdb4; --soft:#efe4cc; }
+.site-menu { display:flex; align-items:center; gap:clamp(0px,1vw,12px); }
+.site-menu a { display:grid; place-items:center; min-height:44px; padding-inline:clamp(4px,1vw,10px); font-size:14px; font-weight:600; color:var(--ink); text-decoration:none; }
+.site-menu a:hover { color:var(--accent); text-decoration:underline; }
+@media (max-width:380px) {
+  header, header.pesan-header { padding-inline:8px; }
+  header.pesan-header { gap:4px; }
+  header .logo { font-size:28px; }
+  .site-menu { gap:0; }
+  .site-menu a { padding-inline:3px; }
+  header .bag { gap:4px; padding-inline:6px; }
+  header .bag-weight { max-inline-size:5ch; white-space:normal; overflow-wrap:anywhere; }
+}

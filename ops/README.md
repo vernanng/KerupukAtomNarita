@@ -42,6 +42,8 @@ Match the active SHA to the merge SHA and confirm checkout returns 200. If a lat
 
 For a homepage cart release, open `/?bulat=2&lonjong=1` on the private HTTPS URL. The sticky cart should show 3 kg. Open it and check that Bulat and Panjang subtotal Rp 240.000. Follow **Lanjut Pembayaran** to confirm the same quantities at `/checkout`. These pages use read-only GET requests. Stop before signing in, submitting a checkout form, or starting payment.
 
+For the shared branding and navigation release, confirm the homepage hero shows the full Moro Timur address. With the same 3 kg cart, select **Blog** and check that it shows the three Narita stories, then select **Order** to see the same cart. Open **Login** to confirm the WhatsApp sign-in form loads with the cart still available via **Order**. Check signed-in layouts against a disposable preview database.
+
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:
@@ -78,7 +80,7 @@ Provision an approved WhatsApp Business **authentication** template with a copy-
 - `WHATSAPP_AUTH_LANGUAGE` — the approved template language (defaults to `id`).
 - `WHATSAPP_GRAPH_VERSION` — optional Graph API version (defaults to `v27.0`).
 
-Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Masuk**, request a code and verify it in the same browser.
+Use HTTPS for sign-in outside loopback and preserve the browser's Host when reverse-proxying. Restart the service after changing its environment. If delivery is unavailable, the form reports the failure without starting a session. With your own authorized test recipient, open **Login**, request a code and verify it in the same browser.
 
 A verified account starts as a customer. A trusted database administrator can grant an existing account a role using its international number without the plus sign (for example, `UPDATE accounts SET role='staff' WHERE phone='6281234567890';`). Valid roles are `customer`, `staff`, and `owner`. Check the target phone and the affected row count. Role changes apply to that account's existing sessions.
 

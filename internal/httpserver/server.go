@@ -63,6 +63,30 @@ func (c cart) orderURL(path string) string {
 	return path + "?" + c.Query
 }
 
+type navigation struct {
+	SignedIn                             bool
+	HomeURL, OrderURL, BlogURL, LoginURL string
+}
+
+func (c cart) navigation(signedIn bool, returnURL string) navigation {
+	loginURL := "/masuk"
+	if c.Query != "" {
+		loginURL += "?" + url.Values{"next": {returnURL}}.Encode()
+	}
+	return navigation{
+		SignedIn: signedIn, HomeURL: c.orderURL("/"), OrderURL: c.orderURL("/pesan"),
+		BlogURL: c.orderURL("/blog"), LoginURL: loginURL,
+	}
+}
+
+func pageNavigation(signedIn bool, next string) navigation {
+	u, _ := url.ParseRequestURI(next)
+	if u == nil {
+		return cart{}.navigation(signedIn, "")
+	}
+	return readCart(u.Query()).navigation(signedIn, next)
+}
+
 func readCart(query url.Values) cart {
 	c := cart{Lines: []cartLine{
 		{Key: "bulat", Name: "Bulat"},
@@ -109,8 +133,17 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 			return nil, fmt.Errorf("XENDIT_TEST_PAYMENT_LINK must be a Xendit test-mode HTTPS payment link")
 		}
 	}
-	views := template.Must(template.New("").Funcs(template.FuncMap{"rupiah": rupiah}).ParseFS(web.Files, "templates/*.html"))
+	views := template.Must(template.New("").Funcs(template.FuncMap{
+		"rupiah": rupiah, "pageNavigation": pageNavigation,
+	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
+		_, _, signedIn := currentAccount(store, r)
+		basket := readCart(r.URL.Query())
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		views.ExecuteTemplate(w, "blog", basket.navigation(signedIn, basket.orderURL("/blog")))
+	})
 	registerBon(mux, store, views)
 	paymentRoutes(mux, store, views)
 
@@ -174,15 +207,17 @@ func New(store *sqlite.Store, testLink string) (http.Handler, error) {
 		view := struct {
 			Delivery                        deliveryOptions
 			Cart                            cart
+			Navigation                      navigation
 			Step, Changed                   string
 			PickerURL, CartURL, CheckoutURL string
 			Price, Weight                   int64
 			Lines                           []pickerLine
 			sqlite.Shop
-			Details, SignedIn, Review bool
+			Details, Review bool
 		}{
-			Delivery: delivery, Cart: basket, Step: step, Price: pricePerKg,
-			Shop: shop, Details: query.Get("lokasi") == "lengkap", SignedIn: signedIn,
+			Delivery: delivery, Cart: basket, Navigation: basket.navigation(signedIn, basket.orderURL(step)),
+			Step: step, Price: pricePerKg,
+			Shop: shop, Details: query.Get("lokasi") == "lengkap",
 			PickerURL: basket.orderURL("/pesan") + "#order",
 			CartURL:   basket.orderURL("/pesan/keranjang"), CheckoutURL: basket.orderURL("/checkout"),
 			Weight: basket.kilograms(), Changed: query.Get("changed"),

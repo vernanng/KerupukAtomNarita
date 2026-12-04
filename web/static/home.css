@@ -1,7 +1,6 @@
-@font-face { font-family:Inter; src:url(/static/fonts/inter.ttf); }
 * { box-sizing:border-box; }
 html { color-scheme:light; --header-height:63px; scroll-padding-top:calc(var(--header-height) + 12px); }
-body { margin:0; font:15px Inter,-apple-system,sans-serif; background:var(--paper); color:var(--ink); --paper:#fffaed; --ink:#3c2019; --accent:#ab291f; --line:#dacdb4; --soft:#efe4cc; }
+body { margin:0; font:15px Inter,-apple-system,sans-serif; background:var(--paper); color:var(--ink); }
 a { color:inherit; text-decoration:none; }
 a:focus-visible,button:focus-visible,summary:focus-visible { outline:3px solid #3782de; outline-offset:3px; }
 .wrap { max-width:900px; margin:auto; }
@@ -111,3 +110,7 @@ header .bag { display:inline-flex; align-items:center; justify-content:center; g
   .copy-code.copied { animation:copy-confirm 260ms ease-out; }
   @keyframes copy-confirm { 45% { transform:scale(.96); background:var(--soft); } }
 }
+
+.herotext .hero-address { white-space:normal; }
+
+.blog-title { margin:32px 6% 0; font:normal 42px/1.1 Georgia,serif; }

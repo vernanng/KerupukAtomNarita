@@ -281,6 +281,8 @@ func registerAuth(mux *http.ServeMux, s *sqlite.Store, views *template.Template,
 		http.Redirect(w, r, data.Next, http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /keluar", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		navigation := pageNavigation(false, localNext(r.PostFormValue("next")))
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if _, err = s.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", hash(c.Value)); err != nil {
 				http.Error(w, "Gagal keluar.", 500)
@@ -288,6 +290,6 @@ func registerAuth(mux *http.ServeMux, s *sqlite.Store, views *template.Template,
 			}
 		}
 		writeCookie(w, r, sessionCookie, "", -1)
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, navigation.HomeURL, http.StatusSeeOther)
 	})
 }

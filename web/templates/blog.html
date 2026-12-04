@@ -1,0 +1,6 @@
+{{define "blog"}}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blog · Kerupuk Atom Narita</title><link rel="stylesheet" href="/static/brand.css">
+<link rel="stylesheet" href="/static/home.css"></head>
+<body><a class="skip" href="#konten-utama">Lewati ke konten utama</a>
+<div class="wrap"><header><a class="logo" href="{{.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{template "brand-nav" .}}</header>
+<main id="konten-utama" tabindex="-1"><h1 class="blog-title">Blog Narita</h1>{{template "narita-stories" .}}</main></div></body></html>{{end}}

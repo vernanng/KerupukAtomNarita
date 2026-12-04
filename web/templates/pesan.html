@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pesan · {{.Name}} · Moro, Karimun</title>
+<link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/pesan.css">
 {{if eq .Step "/pesan"}}
 <meta name="htmx-config" content='{"historyRestoreAsHxRequest":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
@@ -15,8 +16,8 @@
 <a class="skip" href="{{if eq .Step "/pesan"}}#order{{else}}#receipt{{end}}">{{if eq .Step "/pesan"}}Langsung pilih varian{{else}}Lewati ke keranjang{{end}}</a>
 <div class="wrap">
 <header class="pesan-header">
-{{if eq .Step "/pesan/keranjang"}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a class="logo" href="/" aria-label="Narita, beranda">Narita.</a>{{end}}
-<span class="origin">MORO &nbsp; / &nbsp; KARIMUN</span>
+{{if eq .Step "/pesan/keranjang"}}<a class="logo" href="{{.PickerURL}}" aria-label="Narita, kembali ke pilihan varian">Narita.</a>{{else}}<a id="pesan-logo" class="logo" href="{{.Navigation.HomeURL}}" aria-label="Narita, beranda">Narita.</a>{{end}}
+{{template "brand-nav" .Navigation}}
 <a id="pesan-cart" class="bag" href="{{.CartURL}}" aria-label="Buka keranjang, {{.Weight}} kg" {{if eq .Step "/pesan/keranjang"}}aria-current="page"{{end}}>
 <svg aria-hidden="true" width="20" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M4.5 7.5h15l1 13h-17z"/><path d="M8.5 8V6a3.5 3.5 0 0 1 7 0v2"/></svg>
 <b class="bag-weight">{{.Weight}} kg</b></a>
@@ -35,7 +36,7 @@
 <span class="price">{{rupiah .Price}}<small>/ kg</small></span>
 </div>
 {{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
-<div class="rows" hx-boost="true" hx-select="#order" hx-select-oob="#pesan-cart" hx-target="#order" hx-swap="outerHTML settle:0ms show:none" hx-push-url="true" hx-sync="this:drop">
+<div class="rows" hx-boost="true" hx-select="#order" hx-select-oob="#pesan-cart,#brand-navigation,#pesan-logo" hx-target="#order" hx-swap="outerHTML settle:0ms show:none" hx-push-url="true" hx-sync="this:drop">
 {{range .Lines}}
 <div class="row">
 <strong>{{.Name}}</strong>

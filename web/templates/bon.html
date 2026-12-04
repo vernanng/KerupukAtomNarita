@@ -1,7 +1,7 @@
 {{define "pickup-bon"}}{{if .BonAllowed}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}{{end}}
 
 {{define "bon-start"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Bon · Narita</title></head>
-<body>{{template "masthead" "account"}}<main class="sheet" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</nav>{{end}}
+<body>{{template "masthead" (pageNavigation true "")}}<main class="sheet" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</nav>{{end}}
 
 {{define "bon-state"}}{{if eq .State "requested"}}Menunggu izin pemilik{{else if eq .State "reserved"}}Disisihkan untuk diambil{{else if eq .State "cancelled"}}Dibatalkan{{else if eq .Due 0}}Diambil · Lunas{{else if gt .Paid 0}}Diambil · Dibayar sebagian{{else}}Diambil · Belum dibayar{{end}}{{end}}
 {{define "bon-channel"}}<label>Cara bayar <select name="channel"><option value="cash">Tunai</option><option value="transfer">Transfer langsung</option></select></label>{{end}}
