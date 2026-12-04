@@ -1,8 +1,7 @@
 {{define "pickup-bon"}}{{if .BonAllowed}}<p><a href="{{printf "/bon?%s" .Cart.Query}}">Bon untuk ambil di toko</a></p>{{end}}{{end}}
 
-{{define "bon-start"}}<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bon · Narita</title><link rel="stylesheet" href="/static/site.css"></head>
-<body><a class="skip-link" href="#bon-main">Lewati ke konten utama</a><header><a class="wordmark" href="/">Narita.</a>{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</header>
-<main class="order" id="bon-main" tabindex="-1">{{end}}
+{{define "bon-start"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Bon · Narita</title></head>
+<body>{{template "masthead" "account"}}<main class="sheet" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if .Staff}}<a href="/staf/bon">Daftar bon toko</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</nav>{{end}}
 
 {{define "bon-state"}}{{if eq .State "requested"}}Menunggu izin pemilik{{else if eq .State "reserved"}}Disisihkan untuk diambil{{else if eq .State "cancelled"}}Dibatalkan{{else if eq .Due 0}}Diambil · Lunas{{else if gt .Paid 0}}Diambil · Dibayar sebagian{{else}}Diambil · Belum dibayar{{end}}{{end}}
 {{define "bon-channel"}}<label>Cara bayar <select name="channel"><option value="cash">Tunai</option><option value="transfer">Transfer langsung</option></select></label>{{end}}
@@ -25,16 +24,16 @@
 <button class="button" type="submit">{{if .Staff}}Catat permintaan pengambilan{{else}}Pesan dengan bon{{end}}</button></fieldset></form>
 {{else}}<p>Hubungi pemilik toko untuk meminta izin bon.</p>{{end}}{{end}}
 <h2>Daftar pengambilan</h2>
-{{if .Pickups}}<ul>{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · +{{.Phone}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
+{{if .Pickups}}<ul class="ledger">{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · +{{.Phone}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
 {{if .Next}}<a href="?pelanggan={{.AccountID}}&amp;sebelum={{.Next}}">Pengambilan sebelumnya</a>{{end}}
 </main></body></html>{{end}}
 
 {{define "bon-detail"}}{{template "bon-start" .}}
 <h1>Bon #{{.Pickup.ID}}</h1>
-<p><strong>{{template "bon-state" .Pickup}}</strong> · {{if eq .Pickup.Source "online"}}Pesanan online{{else}}Langsung di toko{{end}}</p>
+<p><strong class="badge">{{template "bon-state" .Pickup}}</strong> · {{if eq .Pickup.Source "online"}}Pesanan online{{else}}Langsung di toko{{end}}</p>
 {{if .Staff}}<p><a href="/staf/bon?pelanggan={{.AccountID}}">Pelanggan +{{.Pickup.Phone}}</a></p>{{end}}
-<ul>{{range .Pickup.Lines}}<li>{{.Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
-<dl><dt>Total pengambilan</dt><dd>{{rupiah .Pickup.Total}}</dd><dt>Sudah dibayar</dt><dd>{{rupiah .Pickup.Paid}}</dd><dt>Sisa tagihan</dt><dd>{{rupiah .Pickup.Due}}</dd></dl>
+<div class="order-layout"><ul class="ledger">{{range .Pickup.Lines}}<li>{{.Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
+<dl><dt>Total pengambilan</dt><dd>{{rupiah .Pickup.Total}}</dd><dt>Sudah dibayar</dt><dd>{{rupiah .Pickup.Paid}}</dd><dt>Sisa tagihan</dt><dd>{{rupiah .Pickup.Due}}</dd></dl></div>
 {{if eq .Pickup.State "requested"}}<p>Barang belum disisihkan. Pesanan ini memerlukan izin pemilik.</p>
 {{if .Owner}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/setujui"><input type="hidden" name="mode" value="once"><button>Izinkan pengambilan ini saja</button></form>
 <form method="post" action="/staf/bon/{{.Pickup.ID}}/setujui"><input type="hidden" name="mode" value="standing">
@@ -51,5 +50,5 @@
 {{if not .Staff}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar"><label>Cicilan lewat Xendit (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .Attempt.Reference}}{{.Attempt.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat Xendit</button></form>{{end}}
 {{if .Attempt.SessionID}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa"><button>Periksa pembayaran Xendit</button></form>{{end}}
 {{end}}
-{{if .Receipts}}<h2>Pembayaran diterima</h2><ul>{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}Tunai{{else if eq .Channel "transfer"}}Transfer langsung{{else}}Xendit{{end}} · {{.CreatedAt.Format "2006-01-02 15:04 MST"}}</li>{{end}}</ul>{{end}}
+{{if .Receipts}}<h2>Pembayaran diterima</h2><ul class="ledger">{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}Tunai{{else if eq .Channel "transfer"}}Transfer langsung{{else}}Xendit{{end}} · {{.CreatedAt.Format "2006-01-02 15:04 MST"}}</li>{{end}}</ul>{{end}}
 </main></body></html>{{end}}

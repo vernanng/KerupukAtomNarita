@@ -1,39 +1,42 @@
 {{define "page"}}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="id"><head>{{template "page-head"}}
 <title>{{if .OrderPage}}Pesan · {{end}}{{.Name}} · Moro, Karimun</title><meta name="description" content="Temukan Kerupuk Atom Narita di Jl. Jend. Sudirman, Moro, Kabupaten Karimun, Kepulauan Riau.">
-<link rel="stylesheet" href="/static/site.css"><script defer src="/static/htmx.min.js"></script></head>
-<body><a class="skip-link" href="#konten-utama">Lewati ke konten utama</a><header><a class="wordmark" href="/" aria-label="Narita, beranda">Narita<span>.</span></a><nav><a href="/#lokasi">Lokasi</a> · {{if .SignedIn}}<a href="/orders">Pesanan saya</a> · {{end}}<a href="/masuk">{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></nav></header>
-<main id="konten-utama" tabindex="-1">{{if .OrderPage}}
-<section class="order">
+<meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
+<script defer src="/static/htmx.min.js"></script></head>
+<body>{{if .SignedIn}}{{template "masthead" "signed"}}{{else}}{{template "masthead" "guest"}}{{end}}<main id="konten-utama" class="storefront" tabindex="-1">{{if .OrderPage}}
+<section class="sheet shop-order">
+<ol class="steps" aria-label="Tahap pemesanan"><li {{if eq .Step "/pesan"}}aria-current="step"{{end}}>Pilih varian</li><li {{if eq .Step "/pesan/keranjang"}}aria-current="step"{{end}}>Keranjang</li><li {{if eq .Step "/checkout"}}aria-current="step"{{end}}>Checkout</li></ol>
 {{if eq .Step "/pesan"}}
-<h1>Pesan {{.Name}}</h1>
-<p>Pilih berat tiap varian dalam kilogram. Semua varian {{rupiah .Price}}/kg.</p>
+<div class="order-layout"><div><h1>Pesan {{.Name}}</h1>
+<p>Pilih berat tiap varian dalam kilogram. Semua varian {{rupiah .Price}}/kg.</p></div><div>
 {{if .Cart.Error}}<p role="alert">{{.Cart.Error}}</p>{{end}}
-<form action="/pesan/keranjang" method="get">
+<form action="/pesan/keranjang" method="get" hx-boost="true" hx-push-url="true">
 {{range .Cart.Lines}}<div class="cart-row">
 <label for="{{.Key}}">{{.Name}} (kg)</label>
 <input id="{{.Key}}" name="{{.Key}}" type="number" min="0" max="4294967295" step="1" inputmode="numeric" value="{{.Kg}}">
 </div>{{end}}
 <button class="button" type="submit">Tinjau keranjang</button>
-</form>
+</form></div></div>
 {{else}}
 <h1>{{if eq .Step "/checkout"}}Checkout{{else}}Keranjang Anda{{end}}</h1>
-{{range .Cart.Lines}}{{if .Kg}}<div class="cart-row">
+<div class="order-layout"><div class="receipt">{{range .Cart.Lines}}{{if .Kg}}<div class="cart-row">
 <span><strong>{{.Name}}</strong><br>{{.Kg}} kg × {{rupiah $.Price}}</span><span>{{rupiah .Amount}}</span>
 </div>{{end}}{{end}}
 <p class="cart-row"><strong>Subtotal produk</strong><strong>{{rupiah .Cart.Total}}</strong></p>
-<a href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah</a>
+<a hx-boost="true" href="{{printf "/pesan?%s" .Cart.Query}}">Ubah jumlah</a></div><div class="order-actions">
 {{if eq .Step "/pesan/keranjang"}}
-<a class="button" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
+<a class="button" hx-boost="true" href="{{printf "/checkout?%s" .Cart.Query}}">Lanjut ke checkout</a>
 {{else}}
 {{template "delivery-options" .}}
-{{end}}{{end}}</section>
+{{end}}</div></div>{{end}}</section>
 {{else}}<section class="hero" aria-labelledby="brand"><div><p class="region">Moro · Kepulauan Riau</p>
 <h1 id="brand">Kerupuk Atom <strong>Narita<span>.</span></strong></h1>
-<p class="intro">Kerupuk Atom Narita adalah produsen kuliner khas yang berlokasi di Moro, Kepulauan Riau. Kami bangga menyajikan Kerupuk Atom autentik yang dibuat menggunakan resep tradisional turun-temurun dan bahan-bahan berkualitas tinggi. Setiap gigitannya menawarkan tekstur yang renyah dan cita rasa gurih alami yang memanjakan lidah. Menjadi salah satu pilihan buah tangan wajib bagi wisatawan maupun warga lokal, produk kami adalah representasi kelezatan asli Kepri. Nikmati petualangan rasa yang istimewa dalam setiap kemasan Kerupuk Atom Narita. Hubungi atau kunjungi toko kami sekarang untuk pesanan eceran dan grosir!</p>
+<p class="intro">Kerupuk Atom Narita adalah produsen kuliner khas yang berlokasi di Moro, Kepulauan Riau.</p>
+
 <a class="button" href="/pesan" hx-boost="true">Pesan (uji coba)</a>
 <a class="button" href="{{.MapsURL}}">Buka Google Maps</a></div>
 <img class="hero-photo" src="/static/kerupuk-bowl.webp" width="1100" height="880" alt="Semangkuk kerupuk atom Narita" loading="eager"></section>
+<section class="about"><h2>Tentang Narita</h2><p>Kami bangga menyajikan Kerupuk Atom autentik yang dibuat menggunakan resep tradisional turun-temurun dan bahan-bahan berkualitas tinggi. Setiap gigitannya menawarkan tekstur yang renyah dan cita rasa gurih alami yang memanjakan lidah. Menjadi salah satu pilihan buah tangan wajib bagi wisatawan maupun warga lokal, produk kami adalah representasi kelezatan asli Kepri. Nikmati petualangan rasa yang istimewa dalam setiap kemasan Kerupuk Atom Narita. Hubungi atau kunjungi toko kami sekarang untuk pesanan eceran dan grosir!</p></section>
 {{template "location" .}}{{end}}</main></body></html>{{end}}
 
 {{define "location"}}<section id="lokasi" aria-labelledby="location-heading"><div><p class="region">Lokasi toko</p><h2 id="location-heading">Kunjungi Narita</h2></div>
