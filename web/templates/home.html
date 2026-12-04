@@ -62,10 +62,6 @@
 </main>
 <footer id="alamat">
 {{template "home-location" .}}
-<nav class="footer-links" aria-label="Tautan toko">
-<a href="/pesan">Pesan</a>
-{{if .SignedIn}}<a href="/orders">Pesanan saya</a><a href="/masuk">Akun</a>{{else}}<a href="/masuk">Masuk</a>{{end}}
-</nav>
 </footer>
 <p id="cart-announcement" class="sr" role="status"></p>
 <dialog id="cart-sheet" aria-labelledby="receipt-title">

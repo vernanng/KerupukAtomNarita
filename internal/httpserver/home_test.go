@@ -35,7 +35,7 @@ func TestHomepageCartAndCheckout(t *testing.T) {
 		want   []string
 		absent string
 	}{
-		{"/", 200, []string{`href="/masuk">Masuk`, `href="/?review=1"`, `sample-lonjong.jpg`, `21410025678310823`}, `href="/orders"`},
+		{"/", 200, []string{`href="/?review=1"`, `sample-lonjong.jpg`, `21410025678310823`}, `Lanjut Pembayaran`},
 		{"/?bulat=2&lonjong=1", 200, []string{`href="/?bulat=2&amp;lonjong=1&amp;review=1"`, `Buka keranjang, 3 kg`, "Rp 160.000", "Rp 240.000",
 			`href="/?bulat=3&amp;changed=bulat&amp;lonjong=1#order"`, `href="/?bulat=2&amp;changed=lonjong#order"`}, `>Lonjong<`},
 		{"/?bulat=2&lonjong=1&review=1", 200, []string{`href="/checkout?bulat=2&amp;lonjong=1"`, "Panjang", "Rp 240.000"}, `id="order"`},
@@ -71,11 +71,25 @@ func TestHomepageCartAndCheckout(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w
 	}
-	w := signedIn(http.MethodGet, "/", "")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `href="/orders">Pesanan saya`) || !strings.Contains(w.Body.String(), `href="/masuk">Akun`) {
-		t.Fatal("missing signed-in navigation")
+	for _, sessionToken := range []string{"", session} {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		if sessionToken != "" {
+			request.AddCookie(&http.Cookie{Name: sessionCookie, Value: sessionToken})
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, request)
+		_, footer, found := strings.Cut(w.Body.String(), `<footer id="alamat">`)
+		footer, _, closed := strings.Cut(footer, `</footer>`)
+		if w.Code != http.StatusOK || !found || !closed {
+			t.Fatalf("missing homepage footer (signed in: %t, HTTP %d)", sessionToken != "", w.Code)
+		}
+		for _, removed := range []string{"<nav", `href="/pesan"`, `href="/masuk"`, `href="/orders"`} {
+			if strings.Contains(footer, removed) {
+				t.Errorf("homepage footer contains %q (signed in: %t)", removed, sessionToken != "")
+			}
+		}
 	}
-	w = signedIn(http.MethodGet, "/checkout?bulat=2&lonjong=1", "")
+	w := signedIn(http.MethodGet, "/checkout?bulat=2&lonjong=1", "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `action="/checkout/quotes"`) ||
 		!strings.Contains(w.Body.String(), `name="bulat" value="2"`) || !strings.Contains(w.Body.String(), `name="lonjong" value="1"`) {
 		t.Fatalf("signed-in checkout lost quantities: %s", w.Body.String())
