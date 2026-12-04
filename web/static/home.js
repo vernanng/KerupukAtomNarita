@@ -92,8 +92,9 @@
         // Each click uses the link from the last confirmed cart, even if the click arrived earlier.
         const link = document.getElementById(id);
         if (!link) return;
-        if (await swapPicker(link.href, current)) {
-          history.pushState(null, '', link.href);
+        const url = link.pathname + link.search;
+        if (await swapPicker(url, current)) {
+          history.pushState(null, '', url);
           renderedPath = cartPath();
         } else if (current === generation) {
           cancelPending();
@@ -128,3 +129,31 @@
     }
   });
 })();
+
+const copyCode = document.querySelector('.copy-code');
+if (copyCode) {
+  copyCode.hidden = false;
+  const code = copyCode.firstElementChild;
+  const status = document.querySelector('.copy-status');
+  let reset;
+  copyCode.addEventListener('click', async () => {
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      status.textContent = 'Kode lokasi tersalin';
+      copyCode.classList.add('copied');
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      status.textContent = 'Pilih Salin untuk menyalin kode';
+    }
+    reset = setTimeout(() => {
+      status.textContent = '';
+      copyCode.classList.remove('copied');
+    }, 2400);
+  });
+  copyCode.addEventListener('animationend', () => copyCode.classList.remove('copied'));
+}

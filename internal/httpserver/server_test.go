@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"example.com/go-web-app/internal/sqlite"
-	"html"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -20,10 +19,10 @@ func TestVisitorLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		path           string
-		hx, full, code bool
+		path string
+		hx   bool
 	}{
-		{"/", false, true, false}, {"/?lokasi=lengkap", false, true, true}, {"/?lokasi=lengkap", true, false, true}, {"/", true, false, false},
+		{"/", false}, {"/?lokasi=lengkap", false}, {"/?lokasi=lengkap", true}, {"/", true},
 	} {
 		req := httptest.NewRequest("GET", tc.path, nil)
 		if tc.hx {
@@ -32,13 +31,21 @@ func TestVisitorLocation(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
-		page := html.UnescapeString(w.Body.String())
-		if w.Code != 200 || !strings.Contains(page, "Jl. Jend. Sudirman, Moro") || strings.Contains(page, "<!doctype html>") != tc.full ||
-			!strings.Contains(page, "QP35+5VX") || strings.Contains(page, "<details open>") != tc.code {
+		page := w.Body.String()
+		if w.Code != 200 || strings.Contains(page, "<!doctype html>") == tc.hx || strings.Contains(page, "Lihat kode lokasi") {
 			t.Fatalf("unexpected response for %+v: %s", tc, page)
 		}
-		if tc.full && (!strings.Contains(page, "Kerupuk Atom Narita") || !strings.Contains(page, "https://maps.app.goo.gl/XA1im9bhXS4HT4hD6?g_st=ic")) {
-			t.Fatal("missing business identity or map link")
+		for _, want := range []string{
+			`<address><strong>Kerupuk Atom Narita</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>Kabupaten Karimun, Kepulauan Riau 29663</address>`,
+			`https://www.google.com/maps?q=QP35%2b5VX%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed`,
+			`href="https://maps.app.goo.gl/XA1im9bhXS4HT4hD6?g_st=ic"`,
+			`aria-label="Salin kode lokasi QP35&#43;5VX Moro" hidden`,
+			`<noscript><strong>QP35&#43;5VX Moro</strong></noscript>`,
+			`<div class="copy-status" role="status"></div>`,
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%+v: missing %q", tc, want)
+			}
 		}
 	}
 }
@@ -57,8 +64,9 @@ func TestPesanTestCheckout(t *testing.T) {
 	order := httptest.NewRecorder()
 	handler.ServeHTTP(order, httptest.NewRequest("GET", "/pesan", nil))
 	if order.Code != 200 || !strings.Contains(order.Body.String(), `src="/static/pesan-pack.jpg"`) ||
-		!strings.Contains(order.Body.String(), `href="/pesan/keranjang" aria-label="Buka keranjang, 0 kg"`) {
-		t.Fatal("missing packaging hero or empty cart link")
+		!strings.Contains(order.Body.String(), `href="/pesan/keranjang" aria-label="Buka keranjang, 0 kg"`) ||
+		!strings.Contains(order.Body.String(), `class="logo" href="/" aria-label="Narita, beranda"`) {
+		t.Fatal("missing packaging hero, empty cart link, or homepage logo link")
 	}
 	for _, tc := range []struct {
 		path         string
