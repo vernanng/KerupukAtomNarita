@@ -1,18 +1,61 @@
 {{define "login"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
 <title>Akun · Narita</title></head>
-<body>{{template "masthead" (pageNavigation .SignedIn .Next)}}<main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
-{{if .SignedIn}}<h1>Akun Narita</h1><div class="account-links"><p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div><a class="button" href="{{.Next}}">Lanjutkan</a>
+<body>{{template "masthead" (pageNavigation .SignedIn .Next)}}
+<main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
+{{if .SignedIn}}
+<h1>Akun Narita</h1>
+<p>Nomor akun Narita: {{.AccountID}}</p>
+{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
+<div class="account-links"><p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div>
+{{if not .EmailLinked}}
+{{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
+{{template "email-auth-form" .}}
+{{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
+{{end}}
+{{if and .GoogleReady (not .GoogleLinked)}}
+<form method="post" action="/masuk/google">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+{{end}}
+<a class="button" href="{{.Next}}">Lanjutkan</a>
 <form action="/keluar" method="post"><input type="hidden" name="next" value="{{.Next}}"><button type="submit">Keluar</button></form>
-{{else}}{{if .Verify}}<h1>Periksa WhatsApp Anda</h1>{{else}}<h1>Masuk dengan WhatsApp</h1>{{end}}
-{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
-{{if .Verify}}<form method="post" action="/masuk/verifikasi">
-<label for="code">Kode 6 digit</label>
-<input type="text" id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
-<input type="hidden" name="next" value="{{.Next}}"><button class="button" type="submit">Verifikasi</button></form>
-<a href="{{printf "/masuk?next=%s" (urlquery .Next)}}">Minta kode baru</a>
-{{else}}<form method="post" action="/masuk">
-<label for="phone">Nomor WhatsApp</label>
-<input type="tel" id="phone" name="phone" autocomplete="tel" maxlength="30" required>
-<input type="hidden" name="next" value="{{.Next}}"><button class="button" type="submit">Kirim kode</button></form>
-{{end}}{{end}}</section></main></body></html>{{end}}
+{{else}}
+<h1>{{if eq .Mode "register"}}Buat akun Narita{{else if eq .Mode "recover"}}Pulihkan akun lama{{else}}Masuk ke Narita{{end}}</h1>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if .Recovery}}<p role="status">Hubungi Narita untuk verifikasi akun lama Anda. Tunjukkan referensi ini dari halaman Anda: <strong id="recovery-reference">{{.Recovery}}</strong>.</p>{{end}}
+{{if eq .Mode "recover"}}<p>Pilih metode masuk yang akan dihubungkan setelah Narita memverifikasi akun lama Anda.</p>{{end}}
+{{template "email-auth-form" .}}
+{{if .GoogleReady}}
+<form method="post" action="/masuk/google">{{template "auth-fields" .}}
+{{if eq .Mode "register"}}<button name="intent" value="register">Daftar dengan Google</button>
+{{else if eq .Mode "recover"}}<button name="intent" value="recover">Pulihkan dengan Google</button>
+{{else}}<button name="intent" value="signin">Masuk dengan Google</button>{{end}}
+</form>
+{{end}}
+{{if or (eq .Mode "register") (eq .Mode "recover")}}
+<p><a href="/masuk?next={{urlquery .Next}}">Kembali ke halaman masuk</a></p>
+{{else}}
+<p><a href="/masuk?mode=register&amp;next={{urlquery .Next}}">Buat akun baru</a> · <a href="/masuk?mode=recover&amp;next={{urlquery .Next}}">Pulihkan akun lama</a></p>
+{{end}}
+{{end}}
+</section></main></body></html>{{end}}
+
+{{define "auth-fields"}}
+<input type="hidden" name="form_token" value="{{.FormToken}}">
+<input type="hidden" name="next" value="{{.Next}}">
+{{end}}
+
+{{define "email-auth-form"}}
+<form method="post" action="/masuk/email">{{template "auth-fields" .}}
+<input type="hidden" name="mode" value="{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}{{.Mode}}{{else}}signin{{end}}">
+<label for="email">Email</label>
+<input type="email" id="email" name="email" autocomplete="username" required maxlength="254">
+<label for="password">Kata sandi</label>
+{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}
+<input type="password" id="password" name="password" autocomplete="new-password" minlength="15" required aria-describedby="password-hint">
+<small id="password-hint">Gunakan minimal 15 karakter.</small>
+{{else}}
+<input type="password" id="password" name="password" autocomplete="current-password" required>
+{{end}}
+<button class="button" type="submit">{{if eq .Mode "register"}}Daftar dengan email{{else if eq .Mode "recover"}}Minta pemulihan dengan email{{else if eq .Mode "link"}}Simpan metode masuk{{else}}Masuk dengan email{{end}}</button>
+</form>
+{{end}}

@@ -51,7 +51,6 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 			http.Error(w, "Formulir tidak valid.", 400)
 			return
 		}
-		phone := normalizedPhone(r.PostForm.Get("phone"))
 		action := r.PostForm.Get("action")
 		targetRole := "customer"
 		if action != "approve" {
@@ -71,8 +70,7 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 			return
 		}
 		defer tx.Rollback()
-		var target int64
-		err = tx.QueryRowContext(r.Context(), "SELECT id FROM accounts WHERE phone=? AND role=?", phone, targetRole).Scan(&target)
+		target, err := findAccount(r.Context(), tx, r.PostForm.Get("account_id"), r.PostForm.Get("phone"), targetRole)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.Error(w, "Akun dengan peran tersebut belum ditemukan.", 404)
 			return

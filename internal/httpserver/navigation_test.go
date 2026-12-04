@@ -53,7 +53,7 @@ func TestSharedNavigation(t *testing.T) {
 		{"/blog", "", "/masuk", "Blog Narita", true},
 		{checkout, query, login, "Rp 240.000", false},
 		{checkout, query, login, "Rp 240.000", true},
-		{login, query, login, "Masuk dengan WhatsApp", false},
+		{login, query, login, "Masuk dengan email", false},
 		{login, query, login, "Pesanan saya", true},
 		{"/staff/orders", "", "/masuk", "Pesanan toko", true},
 	} {

@@ -30,7 +30,7 @@ func TestCartReservations(t *testing.T) {
 	exec("INSERT INTO accounts(id,phone) VALUES(1,'628000000001'),(2,'628000000002')")
 	exec("UPDATE online_stock SET kg=3 WHERE variant='bulat'")
 	quote := func(key, cart string, kg int) {
-		exec("INSERT INTO delivery_quotes VALUES(?,1,?,'pickup','',?,0,?,1000)", key, cart, kg*80000, kg)
+		exec("INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at) VALUES(?,1,?,'pickup','',?,0,?,1000)", key, cart, kg*80000, kg)
 	}
 	quote("mix", "bulat=2&lonjong=1", 3)
 	ctx := context.Background()
