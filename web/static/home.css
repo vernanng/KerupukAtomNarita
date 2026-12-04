@@ -89,13 +89,13 @@ header .bag { display:inline-flex; align-items:center; justify-content:center; g
 .halal-mark { display:block; width:clamp(112px,28vw,146px); max-width:100%; aspect-ratio:3/2; margin-top:12px; background:var(--accent); mask:url(/static/halal-mark.webp) center/contain no-repeat; }
 @media(max-width:699px) {
   .herotext { display:contents; }
-  .hero { grid-template-rows:auto auto 1fr auto; }
+  .hero { grid-template-rows:auto auto 1fr; }
   .herotext .eyebrow,.herotext h1,.halal-mark { grid-column:1; margin-left:13%; }
   .herotext .eyebrow { grid-row:1; align-self:end; margin-top:22px; }
   .herotext h1 { grid-row:2; }
   .halal-mark { grid-row:3; align-self:start; }
   .hero img { grid-column:2; grid-row:1/4; }
-  .herotext p:not(.eyebrow) { grid-column:1/-1; grid-row:4; margin:0; padding:8px 5%; font-size:clamp(12px,3.35vw,14px); }
+  .herotext p.hero-address { display:none; }
 }
 
 #lokasi { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:16px; align-items:center; }
