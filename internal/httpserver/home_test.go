@@ -11,46 +11,43 @@ import (
 func TestStorefrontShowcase(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
-	for _, tc := range []struct {
-		path, lang, selected string
-		copy                 []string
-	}{
-		{"/", "id", "Bahasa Indonesia", []string{"Lewati ke konten utama", "Oleh-oleh", "Varian kerupuk", "Bulat", "Panjang", "Warna Warni Panjang", "Resep turun-temurun", "Buka Google Maps"}},
-		{"/?lang=en", "en", "English", []string{"Skip to main content", "A taste of", "Cracker varieties", "Round", "Long", "Multicolored Long", "Retail and wholesale", "Open Google Maps"}},
-		{"/?lang=unknown&review=1&bulat=-1", "id", "Bahasa Indonesia", []string{"Varian kerupuk"}},
-		{"/checkout?lang=en&bulat=2&lonjong=1", "en", "English", []string{"Cracker varieties"}},
-	} {
-		t.Run(tc.path, func(t *testing.T) {
-			w := guest.request("GET", tc.path, nil)
+	for _, path := range []string{"/", "/?lang=en#produk", "/?lang=unknown&review=1&bulat=-1", "/checkout?lang=en&bulat=2&lonjong=1"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest("GET", testOrigin+path, nil)
+			req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+			req.AddCookie(&http.Cookie{Name: "lang", Value: "en"})
+			w := httptest.NewRecorder()
+			guest.handler.ServeHTTP(w, req)
 			body := w.Body.String()
-			if w.Code != http.StatusOK || w.Header().Get("Content-Language") != tc.lang {
+			if w.Code != http.StatusOK || w.Header().Get("Content-Language") != "id" {
 				t.Fatalf("got %d, Content-Language %q", w.Code, w.Header().Get("Content-Language"))
 			}
-			want := append([]string{
-				`<html lang="` + tc.lang + `">`, `aria-label="` + tc.selected + `" aria-current="true"`,
-				`href="/?lang=en" lang="en" hreflang="en"`, `href="/" lang="id" hreflang="id"`,
+			want := []string{
+				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali tiga varian Kerupuk Atom Narita`,
+				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Oleh-oleh`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
-				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `<figcaption>No. 21410025678310823</figcaption>`,
-				`<details name="variety"`, `/static/sample-bulat.webp`,
-				`/static/sample-lonjong.webp`, `/static/sample-warna-warni-panjang.webp`,
+				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `<figcaption>No. 21410025678310823</figcaption>`,
+				`<details name="variety"`, `aria-label="Bulat"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `/static/sample-bulat.webp`,
+				`aria-label="Panjang"`, `/static/sample-lonjong.webp`, `aria-label="Warna Warni Panjang"`, `/static/sample-warna-warni-panjang.webp`,
 				`src="/static/htmx.min.js"`, `hx-boost="true"`, `hx-select="#narita-page"`,
-			}, tc.copy...)
+				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
+				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
+			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {
 					t.Errorf("missing %q", content)
 				}
 			}
-			for _, removed := range []string{`class="toggle"`, `href="/pesan`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/pesan`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}
 			}
 		})
 	}
-	for _, path := range []string{"/pesan?bulat=2", "/pesan/keranjang?review=1", "/pesan/checkout"} {
+	for _, path := range []string{"/pesan?lang=en&bulat=2", "/pesan/keranjang?review=1", "/pesan/checkout"} {
 		expectRedirect(t, guest.request("GET", path, nil), "/")
 	}
-	expectRedirect(t, guest.request("GET", "/pesan?lang=en&bulat=2", nil), "/?lang=en")
 }
 
 func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
@@ -88,7 +85,7 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			visitor.handler.ServeHTTP(w, req)
-			if w.Code != http.StatusGone || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
+			if w.Code != http.StatusGone || w.Body.String() != "Pemesanan online sudah ditutup.\n" || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
 				t.Errorf("%s %s returned %d, %v", tc.method, tc.path, w.Code, w.Header())
 			}
 		}

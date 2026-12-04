@@ -1,6 +1,6 @@
 {{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
-{{define "order-status"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1">
+{{define "order-status"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1">
 <h1>Pesanan #{{.ID}}</h1>
 <div class="order-layout"><div class="receipt"><p class="badge">{{template "payment-status" .Status}}</p>
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
@@ -10,4 +10,4 @@
 <a href="/orders">Semua pesanan saya</a></div></div>
 </main>{{template "page-end"}}</body></html>{{end}}
 
-{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}
+{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}

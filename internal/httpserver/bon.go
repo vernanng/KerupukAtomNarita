@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"time"
 
@@ -55,7 +54,7 @@ func (b bonHTTP) route(mux *http.ServeMux, pattern string, staff bool, handler b
 		actor, role, ok := currentAccount(b.db, r)
 		if !ok {
 			if r.Method == http.MethodGet {
-				http.Redirect(w, r, "/masuk?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+				loginRedirect(w, r, r.URL.RequestURI(), "")
 			} else {
 				http.Error(w, "Masuk untuk mengelola bon.", http.StatusUnauthorized)
 			}

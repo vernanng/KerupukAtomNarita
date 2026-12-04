@@ -16,6 +16,11 @@ type orderSummary struct {
 	Deadline, Fulfillment   string
 }
 
+var indonesianMonths = [...]string{
+	"Januari", "Februari", "Maret", "April", "Mei", "Juni",
+	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
+}
+
 func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -34,14 +39,15 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment)
 		if errors.Is(err, sql.ErrNoRows) {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		if err != nil {
 			http.Error(w, "Status belum tersedia.", 500)
 			return
 		}
-		o.Deadline = time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60)).Format("02 Jan 2006 15:04:05 WIB")
+		localDeadline := time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60))
+		o.Deadline = localDeadline.Format("02 ") + indonesianMonths[localDeadline.Month()-1] + localDeadline.Format(" 2006 15:04:05 MST")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-status", o)
 	})

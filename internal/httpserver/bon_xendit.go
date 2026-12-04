@@ -93,7 +93,7 @@ func (p *payments) checkBon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pickup.AccountID != account && role != "owner" && role != "staff" {
-		http.NotFound(w, r)
+		pageNotFound(w)
 		return
 	}
 	a, err := ledger.ActiveAttempt(r.Context(), id)

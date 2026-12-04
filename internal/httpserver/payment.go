@@ -53,14 +53,14 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		http.NotFound(w, r)
+		pageNotFound(w)
 		return
 	}
 	var total, expires int64
 	var status string
 	err = p.store.QueryRowContext(r.Context(), "SELECT total,expires_at,status FROM orders WHERE id=? AND account_id=?", id, account).Scan(&total, &expires, &status)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
+		pageNotFound(w)
 		return
 	}
 	if err != nil {

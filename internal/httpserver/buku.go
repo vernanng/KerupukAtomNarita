@@ -38,7 +38,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		actor, role, ok := currentAccount(store, r)
 		if !ok {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
-				http.Redirect(w, r, "/masuk?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+				loginRedirect(w, r, r.URL.RequestURI(), "")
 			} else {
 				http.Error(w, "Masuk sebagai staf untuk mencatat bukti.", http.StatusUnauthorized)
 			}
@@ -53,7 +53,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			id = "bon"
 		}
 		if buku.Title(id) == "" {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		now := time.Now()

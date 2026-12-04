@@ -1,7 +1,7 @@
 {{define "login"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
 <title>{{if .SignedIn}}Akun{{else if eq .Mode "register"}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" (pageNavigation .SignedIn .Next)}}
+<body>{{template "private-page-start"}}{{template "masthead" .SignedIn}}
 {{if .SignedIn}}
 <main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
 <h1>Akun Narita</h1>
@@ -17,7 +17,7 @@
 <form method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
 {{end}}
 <a class="button" href="{{.Next}}">Lanjutkan</a>
-<form action="/keluar" method="post"><input type="hidden" name="next" value="{{.Next}}"><button type="submit">Keluar</button></form>
+<form action="/keluar" method="post"><button type="submit">Keluar</button></form>
 </section></main>
 {{else}}
 <main id="konten-utama" class="auth" tabindex="-1">

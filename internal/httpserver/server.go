@@ -25,50 +25,11 @@ type cart struct {
 	Error string
 }
 
-type navigation struct {
-	SignedIn                                bool
-	HomeURL, ProductsURL, BlogURL, LoginURL string
-}
-
-func storefrontLanguage(query url.Values) string {
-	if query.Get("lang") == "en" {
-		return "en"
-	}
-	return "id"
-}
-
-func storefrontURL(path, lang string) string {
-	if lang == "en" {
-		return path + "?lang=en"
-	}
-	return path
-}
-
-func storefrontNavigation(signedIn bool, lang string) navigation {
-	home := storefrontURL("/", lang)
-	login := "/masuk"
-	if lang == "en" {
-		login += "?" + url.Values{"next": {home}}.Encode()
-	}
-	return navigation{
-		SignedIn: signedIn, HomeURL: home, ProductsURL: home + "#produk",
-		BlogURL: storefrontURL("/blog", lang), LoginURL: login,
-	}
-}
-
-func pageNavigation(signedIn bool, next string) navigation {
-	u, err := url.Parse(next)
-	if err != nil {
-		return storefrontNavigation(signedIn, "id")
-	}
-	return storefrontNavigation(signedIn, storefrontLanguage(u.Query()))
-}
-
 func readCart(query url.Values) cart {
 	c := cart{Lines: make([]cartLine, len(products))}
 	for i, product := range products {
 		line := &c.Lines[i]
-		line.Key, line.Name = product.Key, product.IDName
+		line.Key, line.Name = product.Key, product.Name
 		if !query.Has(line.Key) {
 			continue
 		}
@@ -119,7 +80,7 @@ func New(store *sqlite.Store) (http.Handler, error) {
 
 func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{
-		"rupiah": rupiah, "pageNavigation": pageNavigation,
+		"rupiah": rupiah,
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	registerBlog(mux, store, views)
@@ -131,7 +92,7 @@ func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, err
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views)
 	registerLoyalty(mux, store, views)
-	mux.Handle("GET /static/", http.FileServerFS(web.Files))
+	mux.Handle("GET /static/", localizeHTTPError(http.FileServerFS(web.Files)))
 	// Shared links to these former JPEGs still load the corresponding WebP.
 	for _, name := range []string{
 		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang",
@@ -142,5 +103,18 @@ func newServer(store *sqlite.Store, provider *googleProvider) (http.Handler, err
 	}
 	registerStorefront(mux, store, views)
 	registerStaffOrders(mux, store, views)
-	return protectBrowserWrites(mux), nil
+	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.
+		if handler, pattern := mux.Handler(r); pattern == "" {
+			localizeHTTPError(handler).ServeHTTP(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/webhooks/") && !strings.HasPrefix(r.URL.Path, "/static/") {
+			w.Header().Set("Content-Language", "id")
+		}
+		protected.ServeHTTP(w, r)
+	}), nil
 }

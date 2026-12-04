@@ -1,6 +1,6 @@
 {{define "staff-orders"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan toko · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" (pageNavigation true "")}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan toko</h1><p><a href="/staf/bon">Kelola bon pelanggan</a></p>
+<body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan toko</h1><p><a href="/staf/bon">Kelola bon pelanggan</a></p>
 <div class="queue">{{range .}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}">Pesanan #{{.ID}}</h2>
 {{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
 {{else}}<p><span class="badge">Lunas</span> · {{rupiah .Total}}</p>{{end}}
