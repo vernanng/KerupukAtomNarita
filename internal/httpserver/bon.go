@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -14,12 +15,19 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+const bonPricePerKg int64 = 80000
+
+type bonQuantity struct {
+	Key, Name string
+	Kg        int64
+}
+
 type bonPage struct {
 	Staff, Owner    bool
 	Key, Phone      string
 	AccountID, Next int64
 	Limit           bon.Limit
-	Cart            cart
+	Quantities      []bonQuantity
 	Pickups         []bon.Pickup
 	Pickup          bon.Pickup
 	Receipts        []bon.Receipt
@@ -98,6 +106,27 @@ func bonNumber(raw string) (int64, error) {
 	}
 	return i, nil
 }
+
+func readBonQuantities(values url.Values) ([]bonQuantity, error) {
+	quantities := make([]bonQuantity, 0, len(products))
+	for _, product := range products {
+		quantity := bonQuantity{Key: product.Key, Name: product.Name}
+		input := values[product.Key]
+		if len(input) > 1 {
+			return nil, bon.ErrInvalid
+		}
+		if len(input) == 1 && input[0] != "" {
+			kg, err := strconv.ParseUint(input[0], 10, 32)
+			if err != nil {
+				return nil, bon.ErrInvalid
+			}
+			quantity.Kg = int64(kg)
+		}
+		quantities = append(quantities, quantity)
+	}
+	return quantities, nil
+}
+
 func bonID(r *http.Request) (int64, error) {
 	id, e := bonNumber(r.PathValue("id"))
 	if e != nil || id == 0 {
@@ -133,13 +162,13 @@ func (b bonHTTP) staff(w http.ResponseWriter, r *http.Request, actor int64, role
 }
 func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff bool, role string) error {
 	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id}
+	var err error
 	if staff {
-		data.Cart = readCart(r.URL.Query())
-		if data.Cart.Error != "" {
-			return bon.ErrInvalid
+		data.Quantities, err = readBonQuantities(r.URL.Query())
+		if err != nil {
+			return err
 		}
 	}
-	var err error
 	if id > 0 {
 		data.Limit, err = b.ledger.Limit(r.Context(), id)
 		if err != nil {
@@ -201,14 +230,14 @@ func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ 
 	if err != nil {
 		return err
 	}
-	cart := readCart(r.PostForm)
-	if cart.Error != "" || cart.Total == 0 {
-		return bon.ErrInvalid
+	quantities, err := readBonQuantities(r.PostForm)
+	if err != nil {
+		return err
 	}
 	var lines []bon.Line
-	for _, l := range cart.Lines {
-		if l.Kg > 0 {
-			lines = append(lines, bon.Line{Variant: l.Key, Kg: l.Kg, UnitPrice: pricePerKg})
+	for _, quantity := range quantities {
+		if quantity.Kg > 0 {
+			lines = append(lines, bon.Line{Variant: quantity.Key, Kg: quantity.Kg, UnitPrice: bonPricePerKg})
 		}
 	}
 	id, err := b.ledger.Create(r.Context(), actor, customer, "counter", r.PostForm.Get("key"), lines)
