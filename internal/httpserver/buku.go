@@ -34,6 +34,9 @@ type bukuPage struct {
 	Accounts    []buku.Option
 }
 
+func (bukuPage) TaxProfileChoices() []buku.TaxProfileChoice  { return buku.TaxProfileChoices }
+func (bukuPage) TaxProfileDates() []buku.TaxProfileDateField { return buku.TaxProfileDates }
+
 func bukuURL(report string, p buku.Period) string {
 	return bukuPath + "/" + report + "?" + url.Values{"dari": {p.From()}, "sampai": {p.Through()}}.Encode()
 }
