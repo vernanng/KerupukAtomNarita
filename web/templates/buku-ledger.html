@@ -115,16 +115,19 @@
 {{end}}
 
 {{define "buku-tax"}}
+{{template "buku-umkm" .}}
 {{template "buku-tax-profile" .}}
 <section class="buku-section"><h3>Cakupan tinjauan pajak</h3>
 <p>Jumlah di atas merangkum bukti yang ditelaah sesuai tanggal omzet yang dimasukkan. Buku masih parsial. Telusuri tanggal jurnal, tanggal dokumen, dan setiap pembalikan sebelum menetapkan masa pajak.</p>
-<p>Telaah ini belum menghitung PPh umum orang pribadi atau badan, pemotongan dan pemungutan PPh, PPN/PPnBM, maupun ketentuan khusus dan peralihan PPh final untuk Narita.</p>
+<p>PPh umum, PPN/PPnBM, penghitungan kewajiban sebagai pemotong atau pemungut, tahun pajak nonkalender, dan kasus khusus di luar jalur yang didukung perlu telaah terpisah. Gunakan arsip bukti untuk potong, pungut dan setor.</p>
 <details class="buku-detail"><summary>Rujukan resmi</summary><div class="buku-evidence"><ul>
 <li><a href="https://web.iaiglobal.or.id/SAK-IAI/Tentang%20SAK%20EMKM" rel="noreferrer">IAI · Ruang lingkup SAK EMKM, efektif 1 Januari 2018</a></li>
 <li><a href="https://web.iaiglobal.or.id/SAK-IAI/Tentang%20SAK%20Entitas%20Privat%20%28EP%29" rel="noreferrer">IAI · SAK Entitas Privat Bab 2, efektif 1 Januari 2025</a></li>
 <li><a href="https://www.jdih.kemenkeu.go.id/api/download/FullText/2007/28TAHUN2007UU.htm" rel="noreferrer">JDIH · UU KUP Pasal 28 ayat (7) dan (11)</a></li>
 <li><a href="https://jdih.kemenkeu.go.id/api/download/cab6ec99-3dbc-47c6-adbf-ea5f0f7117d6/55TAHUN2022PP.pdf#page=57" rel="noreferrer">JDIH · PP 55/2022 Pasal 56–63</a></li>
 <li><a href="https://pajak.go.id/id/peraturan/2v3qBj01rD-20-tahun-2026" rel="noreferrer">DJP · PP 20/2026 Pasal I angka 3–6 dan Pasal II</a></li>
+<li><a href="https://pajak.go.id/id/edukasi-pajak/sumber-belajar-pajak/faq-pp-nomor-20-tahun-2026-penyesuaian-pengaturan-di-bidang-pajak-penghasilan-20261020" rel="noreferrer">DJP · FAQ PP 20/2026 tentang agregasi, pengecualian dan peralihan</a></li>
+<li><a href="https://jdih.kemenkeu.go.id/api/download/a99b8e80-9694-46ab-8de1-63c2484aa636/2023pmkeuangan164.pdf#page=8" rel="noreferrer">JDIH · PMK 164/2023 Pasal 6–9 tentang omzet, setor dan potong atau pungut</a></li>
 <li><a href="https://jdih.kemenkeu.go.id/dok/pmk-164-tahun-2023" rel="noreferrer">JDIH · PMK 164/2023, Bab VIII Pasal 17–20 tentang PKP</a></li>
 <li><a href="https://jdih.kemenkeu.go.id/dok/pmk-131-tahun-2024" rel="noreferrer">JDIH · PMK 131/2024 Pasal 2–5 tentang PPN</a></li>
 </ul></div></details>
@@ -132,7 +135,7 @@
 <section class="buku-section"><h3>Bukti untuk ditelaah</h3>
 {{range .Ledger.Journals}}
 {{$id := printf "%d" .ID}}{{$row := eq $id $.FormID}}
-<details class="buku-detail"{{if $row}} open{{end}}>
+<details class="buku-detail" id="telaah-{{.ID}}"{{if $row}} open{{end}}>
 <summary><span>#{{.ID}} · {{.Day}} · {{.Reference}}</span><strong>{{if or .Reverses .ReversedBy}}Periksa pembalikan{{else if .Tax}}{{(index .Tax 0).Label}}{{else}}Belum ditelaah{{end}}</strong></summary>
 <div class="buku-evidence">
 {{template "buku-journal-source" .}}
@@ -147,8 +150,8 @@
 <input type="hidden" name="version" value="{{.TaxVersion}}">
 <label>Klasifikasi bukti<select name="category" required>
 <option value="">Pilih</option>
-<option value="gross"{{if and $row (eq ($.Values.Get "category") "gross")}} selected{{end}}>Omzet usaha</option>
-<option value="outside"{{if and $row (eq ($.Values.Get "category") "outside")}} selected{{end}}>Di luar omzet usaha</option>
+<option value="gross"{{if and $row (eq ($.Values.Get "category") "gross")}} selected{{end}}>Omzet usaha dalam dasar PPh Final UMKM</option>
+<option value="outside"{{if and $row (eq ($.Values.Get "category") "outside")}} selected{{end}}>Di luar dasar PPh Final UMKM</option>
 <option value="pending"{{if and $row (eq ($.Values.Get "category") "pending")}} selected{{end}}>Perlu telaah</option>
 </select></label>
 <label>Tanggal omzet (jika omzet usaha)<input type="date" name="fiscal_day" min="2000-01-01" max="{{$.Today}}" value="{{if $row}}{{$.Values.Get "fiscal_day"}}{{end}}"></label>

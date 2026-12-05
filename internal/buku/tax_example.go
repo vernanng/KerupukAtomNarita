@@ -42,13 +42,17 @@ func SimulateFinalTax(fields url.Values, now time.Time) (FinalTaxExample, error)
 	if fields.Get("asumsi") != "ya" {
 		return FinalTaxExample{}, ledgerInvalid("Konfirmasikan asumsi wajib pajak orang pribadi pada contoh.")
 	}
-	yearToDate := before + current
-	basis := max(0, yearToDate-personExemption) - max(0, before-personExemption)
-	// At 0.5% the result in hundredths of one rupiah is exactly basis/2.
-	// Display the exact illustrative outcome, to three decimal places if needed.
-	thousandths := basis * 5
+	basis := finalTaxIndividualBasis(before, current)
 	result.Basis = money(basis)
-	result.Amount = money(thousandths/1000) + fmt.Sprintf(",%03d", thousandths%1000)
-	result.CrossedLimit = yearToDate > finalTaxLimit
+	result.Amount = taxMoney(basis * 5)
+	result.CrossedLimit = before+current > finalTaxLimit
 	return result, nil
+}
+
+func finalTaxIndividualBasis(before, current int64) int64 {
+	return max(0, before+current-personExemption) - max(0, before-personExemption)
+}
+
+func taxMoney(thousandths int64) string {
+	return money(thousandths/1000) + fmt.Sprintf(",%03d", thousandths%1000)
 }

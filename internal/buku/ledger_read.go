@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 type LedgerDocument struct {
@@ -57,7 +58,7 @@ func (a TaxAnnotation) Label() string {
 	case "gross":
 		return "Omzet bruto dari bukti"
 	case "outside":
-		return "Di luar omzet usaha"
+		return "Di luar dasar PPh Final UMKM"
 	default:
 		return "Perlu telaah"
 	}
@@ -70,6 +71,7 @@ type LedgerPage struct {
 	Totals                        []Fact
 	TaxExample                    *FinalTaxExample
 	TaxProfile                    TaxProfileReview
+	UMKM                          *UMKMMonth
 	WaitingEvidence, Returned     int64
 	Unclassified, Reversals       int64
 	GrossRecords, DocumentedGross int64
@@ -94,7 +96,7 @@ func balanceLabel(net int64) string {
 	}
 }
 
-func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin bool, p Period) (LedgerPage, error) {
+func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin bool, p Period, month Period, now time.Time) (LedgerPage, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return LedgerPage{}, err
@@ -119,6 +121,11 @@ func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin
 		}
 		if err == nil {
 			result.TaxProfile, err = readTaxProfileReview(ctx, tx, p)
+		}
+		if err == nil && !month.Start.IsZero() {
+			var review UMKMMonth
+			review, err = readUMKMMonth(ctx, tx, month, now)
+			result.UMKM = &review
 		}
 	default:
 		return result, fmt.Errorf("halaman Buku tidak dikenal: %q", page)

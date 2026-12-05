@@ -44,7 +44,7 @@ func ledgerFormToken(session string) string {
 
 var ledgerActions = map[string]string{
 	"bukti": "bukti", "jurnal": "bukti", "kembalikan": "bukti", "balik": "jurnal", "tinjau": "pajak",
-	buku.TaxProfileAction: "pajak",
+	buku.TaxProfileAction: "pajak", buku.UMKMAction: "pajak",
 }
 
 func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, views *template.Template, actor int64, role, id, title string) {
@@ -66,7 +66,7 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 		data.Description = "Pembukuan belum lengkap. Saldo hanya mencakup jurnal yang dimasukkan di Buku. Saldo awal resmi, rekonsiliasi dan standar pelaporan Narita masih perlu dikonfirmasi."
 	}
 	if id == "pajak" {
-		data.Description = "Pajak Narita terutang belum ditetapkan. Ringkasan mencakup bukti yang sudah ditelaah."
+		data.Description = "Kerupuk Atom Narita adalah UMKM keluarga. Gunakan profil dan bukti masa pajak untuk meninjau PPh Final UMKM."
 	}
 	for i := 1; i <= buku.JournalLineCount; i++ {
 		data.LineNumbers = append(data.LineNumbers, i)
@@ -96,6 +96,14 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 		data.OpenForm, data.FormID = action, query.Get("id")
 	}
 	data.From, data.Through = query.Get("dari"), query.Get("sampai")
+	var month buku.Period
+	var monthErr error
+	if id == "pajak" && query.Get("masa") != "" {
+		month, monthErr = buku.UMKMPeriod(query.Get("masa"), now)
+		if monthErr == nil && data.From == "" && data.Through == "" {
+			data.From, data.Through = month.From(), min(today, month.Through())
+		}
+	}
 	if data.From == "" && data.Through == "" {
 		data.From, data.Through = today[:8]+"01", today
 	}
@@ -109,6 +117,12 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 	}
 	data.Links = bukuLinks(id, period, admin)
 	status := http.StatusOK
+	if id == "pajak" && month.Start.IsZero() {
+		month, _ = buku.UMKMPeriod(period.From()[:7], now)
+	}
+	if monthErr != nil {
+		status, data.Error = http.StatusBadRequest, monthErr.Error()
+	}
 	if r.Method == http.MethodPost {
 		err := buku.SaveLedger(r.Context(), store.DB, hash(session), action, query, now)
 		switch {
@@ -117,7 +131,11 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 			if (action == "bukti" || action == "balik") && (day < period.From() || day > period.Through()) {
 				period, _ = buku.ParsePeriod(day, day, now)
 			}
-			http.Redirect(w, r, bukuURL(id, period)+"&tersimpan="+action+"#hasil-buku", http.StatusSeeOther)
+			target := bukuURL(id, period) + "&tersimpan=" + action + "#hasil-buku"
+			if action == buku.UMKMAction {
+				target = "/staf/buku/pajak?masa=" + month.From()[:7] + "&tersimpan=" + action + "#pph-umkm"
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		case errors.Is(err, buku.ErrLedgerAccess):
 			http.Error(w, err.Error(), http.StatusForbidden)
@@ -126,6 +144,9 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 			status, data.Error = http.StatusBadRequest, err.Error()
 		case errors.Is(err, buku.ErrConflict):
 			status, data.Error = http.StatusConflict, err.Error()
+			if action == buku.UMKMAction {
+				data.OpenForm = ""
+			}
 		default:
 			log.Printf("buku ledger write: %v", err)
 			http.Error(w, "Catatan belum dapat disimpan.", http.StatusInternalServerError)
@@ -135,10 +156,10 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 		data.Message = map[string]string{
 			"bukti": "Bukti diajukan.", "jurnal": "Jurnal disimpan.", "kembalikan": "Bukti dikembalikan.",
 			"balik": "Jurnal pembalik disimpan.", "tinjau": "Telaah pajak disimpan.",
-			buku.TaxProfileAction: "Profil pajak disimpan.",
+			buku.TaxProfileAction: "Profil pajak disimpan.", buku.UMKMAction: "Telaah PPh Final UMKM disimpan.",
 		}[query.Get("tersimpan")]
 	}
-	result, err := buku.ReadLedger(r.Context(), store.DB, id, actor, admin, period)
+	result, err := buku.ReadLedger(r.Context(), store.DB, id, actor, admin, period, month, now)
 	if err != nil {
 		log.Printf("buku ledger read: %v", err)
 		http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
