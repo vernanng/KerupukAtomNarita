@@ -48,6 +48,14 @@ The legacy `GET /pesan`, `GET /pesan/keranjang` and `GET /pesan/checkout` return
 
 For an image or Blog release, verify the showcase photos, Blog index and six article images on the private HTTPS URL. The poster uses `/static/halal-mark.webp` with the certification number rendered as text. The five original `/static/*.jpg` photo URLs serve the same bytes as their `.webp` counterparts with `Content-Type: image/webp`. A missing image or article returns 404.
 
+## Release the private English checkout preview
+
+The showcase timer builds `cmd/server`. Update the preview separately after the **Go CI** push run passes for the chosen main revision. Its installed `narita-checkout-preview.service` uses `/opt/narita-checkout-preview/server`, `/etc/narita/checkout-preview.env` and `/var/lib/narita-checkout-preview/preview.db`. It listens on `127.0.0.1:8081` behind a tailnet-only HTTPS route on port 9443. Keep the existing preview environment, database and ingress when updating the binary.
+
+From a clean checkout at the verified revision on GTA, run `preview_release=$(mktemp -d)` and `go build -mod=readonly -buildvcs=true -o "$preview_release/server" ./cmd/storefront-preview`. Verify the revision using `go version -m "$preview_release/server"`. Keep a backup of the current binary, stage the new one in the same directory as the installed binary, rename it over `server`, and restart only `narita-checkout-preview.service`. If the service or smoke fails, restore the backup binary and restart the same unit.
+
+For a read-only smoke, confirm `systemctl is-active narita-checkout-preview.service narita-local.service` and `tailscale serve status`. Open `/checkout` on the port 9443 HTTPS origin. Check for HTTP 200, the English 1 kg Rp80.000 offer, and **Pay as a guest**. When the protected environment has no development key, expect the disabled button with the test payment availability message. Leave the form unsubmitted. Check `/checkout` on the showcase origin as well. It should show the Indonesian showcase. Exercise the guest POST and payment status only against a disposable database.
+
 ## Retry a rejected release
 
 If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:

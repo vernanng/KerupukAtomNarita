@@ -19,19 +19,27 @@ type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestHostedCheckout(t *testing.T) {
+func TestGuestHostedCheckout(t *testing.T) {
 	db, err := sqlite.Open(filepath.Join(t.TempDir(), "narita.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	views := template.Must(template.ParseFS(preview.Files, "templates/*.html"))
-	c := Config{key: "xnd_development_fixture", origin: "https://narita.example:8443", product: "Test product", price: 2500}
+	t.Setenv("XENDIT_TEST_SECRET_KEY", "xnd_development_fixture")
+	t.Setenv("NARITA_CHECKOUT_ORIGIN", "https://narita.example:9443")
+	t.Setenv("NARITA_PRODUCT_NAME", "")
+	t.Setenv("NARITA_PRICE_IDR", "")
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var ref string
 	creates, reads := 0, 0
 	const sid = "ps-661f87c614802d6c402cd82d"
 	const hosted = "https://dev.xen.to/example"
 	wrongAmount := true
+	rejectCreation := false
 	c.client = &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 		key, pw, ok := r.BasicAuth()
 		if !ok || key != c.key || pw != "" || r.URL.Host != "api.xendit.co" {
@@ -45,8 +53,11 @@ func TestHostedCheckout(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 				t.Fatal(err)
 			}
-			if payload["amount"] != float64(c.price) || payload["reference_id"] != ref || payload["mode"] != "PAYMENT_LINK" || payload["success_return_url"] != c.origin+"/checkout/"+ref || payload["currency"] != "IDR" {
+			if payload["amount"] != float64(80000) || payload["reference_id"] != ref || payload["mode"] != "PAYMENT_LINK" || payload["success_return_url"] != c.origin+"/checkout/"+ref || payload["currency"] != "IDR" {
 				t.Fatal(payload)
+			}
+			if rejectCreation {
+				return &http.Response{StatusCode: 502, Body: http.NoBody}, nil
 			}
 			result.Status = "ACTIVE"
 		case r.Method == "GET" && r.URL.Path == "/sessions/"+sid:
@@ -69,6 +80,19 @@ func TestHostedCheckout(t *testing.T) {
 		return w
 	}
 	w := run(httptest.NewRequest("GET", "/checkout", nil))
+	if w.Code != 200 {
+		t.Fatalf("unexpected guest checkout status: %d", w.Code)
+	}
+	for _, want := range []string{
+		"Kerupuk Atom Narita 1 kg · <strong>Rp80.000</strong>",
+		"Pay as a guest</button>",
+		"No Narita account is required.",
+		`href="https://gta.tail2a29a7.ts.net/masuk"`,
+	} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("guest checkout is missing %q", want)
+		}
+	}
 	cookie := w.Result().Cookies()[0]
 	ref = cookie.Value
 	if !strings.Contains(w.Body.String(), ref) || !cookie.Secure || !cookie.HttpOnly {
@@ -83,8 +107,18 @@ func TestHostedCheckout(t *testing.T) {
 	if w := post("forged"); w.Code != 403 {
 		t.Fatal("accepted forged form")
 	}
+	var previews, accounts, orders int
+	counts := "SELECT (SELECT count(*) FROM checkout_orders), (SELECT count(*) FROM accounts), (SELECT count(*) FROM orders)"
+	if err := db.QueryRow(counts).Scan(&previews, &accounts, &orders); err != nil || previews != 0 || accounts != 0 || orders != 0 || creates != 0 {
+		t.Fatalf("opening checkout or submitting a forged form created records or called Xendit: %d %d %d %d (%v)", previews, accounts, orders, creates, err)
+	}
 	if w := post(ref); w.Code != 303 || w.Header().Get("Location") != hosted {
 		t.Fatal(w)
+	}
+	var amount int64
+	var savedSession, state string
+	if err := db.QueryRow("SELECT amount, session_id, status FROM checkout_orders WHERE reference = ?", ref).Scan(&amount, &savedSession, &state); err != nil || amount != 80000 || savedSession != sid || state != "ACTIVE" {
+		t.Fatalf("unexpected saved guest payment: %d %q %q (%v)", amount, savedSession, state, err)
 	}
 	if w := post(ref); w.Header().Get("Location") != "/checkout/"+ref || creates != 1 {
 		t.Fatal("double submission created a second session")
@@ -99,6 +133,24 @@ func TestHostedCheckout(t *testing.T) {
 	if !strings.Contains(receipt(), "Test payment successful.") || !strings.Contains(receipt(), "Test payment successful.") || reads != 2 {
 		t.Fatal("failed to persist verified status")
 	}
+
+	rejectCreation = true
+	cookie = run(httptest.NewRequest("GET", "/checkout", nil)).Result().Cookies()[0]
+	ref = cookie.Value
+	for attempt := 0; attempt < 2; attempt++ {
+		if w := post(ref); w.Code != 303 || w.Header().Get("Location") != "/checkout/"+ref {
+			t.Fatal("expected the local status page after provider rejection")
+		}
+	}
+	if got := receipt(); !strings.Contains(got, "This test session is unconfirmed.") || strings.Contains(got, "Test payment successful.") || creates != 2 || reads != 2 {
+		t.Fatalf("provider failure wasn't safely retained: %d creates, %d reads, %s", creates, reads, got)
+	}
+	if err := db.QueryRow("SELECT amount, session_id, status FROM checkout_orders WHERE reference = ?", ref).Scan(&amount, &savedSession, &state); err != nil || amount != 80000 || savedSession != "" || state != "UNCONFIRMED" {
+		t.Fatalf("unexpected saved failed payment: %d %q %q (%v)", amount, savedSession, state, err)
+	}
+	if err := db.QueryRow(counts).Scan(&previews, &accounts, &orders); err != nil || previews != 2 || accounts != 0 || orders != 0 {
+		t.Fatalf("unexpected record counts: %d preview, %d account, %d shop order (%v)", previews, accounts, orders, err)
+	}
 }
 
 func TestDisabledCheckout(t *testing.T) {
@@ -107,7 +159,7 @@ func TestDisabledCheckout(t *testing.T) {
 	Register(mux, nil, views, Config{})
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/checkout", nil))
-	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "Xendit test payments are not available yet.") {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "<form") || !strings.Contains(w.Body.String(), "disabled>Pay as a guest</button>") || !strings.Contains(w.Body.String(), "Xendit test payments are not available yet.") || len(w.Result().Cookies()) != 0 {
 		t.Fatal(w)
 	}
 	w = httptest.NewRecorder()
