@@ -1,9 +1,42 @@
 (() => {
   const shell = document.getElementById('narita-navigation');
+  const status = document.querySelector('.navigation-status');
   const styles = document.querySelectorAll('link[data-layout-style]');
   let request;
   let historyRequest;
   let nativeSubmissions = new WeakSet();
+
+  function fitHeader(row) {
+    const header = row.closest('.masthead');
+    const menu = row.querySelector('.site-menu');
+    const toggle = row.querySelector('.site-menu-toggle');
+    const wasOpen = menu.matches(':popover-open');
+    const activeLink = menu.contains(document.activeElement) ? document.activeElement : null;
+    menu.removeAttribute('popover');
+    header.classList.add('is-inline');
+    if (row.scrollWidth <= row.clientWidth) {
+      if (activeLink) activeLink.focus({ preventScroll: true });
+      return;
+    }
+    header.classList.remove('is-inline');
+    menu.setAttribute('popover', 'auto');
+    if (wasOpen) {
+      menu.showPopover({ source: toggle });
+      if (activeLink) activeLink.focus({ preventScroll: true });
+    } else if (activeLink) {
+      toggle.focus({ preventScroll: true });
+    }
+  }
+
+  const headerObserver = new ResizeObserver(entries => {
+    for (const { target } of entries) fitHeader(target);
+  });
+
+  function observeHeader() {
+    if (!('popover' in HTMLElement.prototype)) return;
+    headerObserver.disconnect();
+    headerObserver.observe(shell.querySelector('.masthead-inner'));
+  }
 
   function page() {
     return document.getElementById('narita-page');
@@ -25,7 +58,10 @@
     for (const style of styles) {
       style.media = style.dataset.layoutStyle.split(' ').includes(layout) ? 'all' : 'not all';
     }
+    observeHeader();
   }
+
+  observeHeader();
 
   function anchorTarget() {
     try {
@@ -59,20 +95,37 @@
     return 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
   }
 
+  function updateStatus() {
+    status.textContent = historyRequest || request?.verb === 'get' ? 'Memuat halaman…'
+      : request ? 'Mengirim perubahan…' : '';
+  }
+
+  document.addEventListener('htmx:confirm', event => {
+    const { elt, target, verb, path } = event.detail;
+    if (target === shell && verb === 'get' && elt instanceof HTMLAnchorElement &&
+        request?.link && request.path !== path) {
+      request.xhr.abort();
+    }
+  });
+
   document.addEventListener('htmx:beforeRequest', event => {
     if (event.detail.target !== shell) return;
     if (historyRequest || (request && event.detail.requestConfig.triggeringEvent)) {
       event.preventDefault();
       return;
     }
-    const { xhr } = event.detail;
-    request = xhr;
-    const form = event.detail.elt instanceof HTMLFormElement ? event.detail.elt : null;
+    const { xhr, elt, requestConfig } = event.detail;
+    request = { xhr, verb: requestConfig.verb, path: requestConfig.path,
+      link: requestConfig.verb === 'get' && elt instanceof HTMLAnchorElement };
+    const form = elt instanceof HTMLFormElement ? elt : null;
     for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
+    elt.closest('.site-menu[popover]')?.hidePopover();
     if (form) form.setAttribute('aria-busy', 'true');
+    updateStatus();
     xhr.addEventListener('loadend', () => {
       if (form) form.removeAttribute('aria-busy');
-      if (request === xhr) request = null;
+      if (request?.xhr === xhr) request = null;
+      updateStatus();
     }, { once: true });
   });
 
@@ -94,7 +147,8 @@
 
   for (const name of ['htmx:sendError', 'htmx:timeout']) {
     document.addEventListener(name, event => {
-      const { elt, requestConfig } = event.detail;
+      const { elt, target, requestConfig } = event.detail;
+      if (target !== shell) return;
       showError(elt, requestError(requestConfig.verb));
     });
   }
@@ -111,6 +165,7 @@
   document.addEventListener('htmx:afterSettle', event => {
     if (event.target !== shell || !event.detail.xhr) return;
     const main = document.getElementById('konten-utama');
+    if (!main) return;
     if (event.detail.xhr.status >= 400) {
       const alert = main.querySelector('[role="alert"]');
       if (alert) {
@@ -128,18 +183,22 @@
   });
 
   window.addEventListener('popstate', () => {
-    request?.abort();
+    request?.xhr.abort();
     historyRequest?.abort();
   });
 
   document.addEventListener('htmx:historyCacheMiss', event => {
     const { xhr } = event.detail;
     historyRequest = xhr;
+    updateStatus();
     xhr.timeout = 30000;
     for (const name of ['error', 'timeout']) {
       xhr.addEventListener(name, () => location.reload(), { once: true });
     }
-    xhr.addEventListener('loadend', () => { historyRequest = null; }, { once: true });
+    xhr.addEventListener('loadend', () => {
+      if (historyRequest === xhr) historyRequest = null;
+      updateStatus();
+    }, { once: true });
   });
   document.addEventListener('htmx:historyCacheMissLoad', event => {
     const finalURL = new URL(event.detail.xhr.responseURL);
@@ -154,7 +213,7 @@
   });
 
   document.addEventListener('submit', event => {
-    if (!event.target.matches('form[hx-boost="false"]')) return;
+    if (!event.target.closest('[hx-boost="false"]')) return;
     // Leave the native submitter enabled so its name and value reach Go.
     if (request || historyRequest || nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);

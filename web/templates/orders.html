@@ -1,13 +1,38 @@
 {{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
-{{define "order-status"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1">
+{{define "order-status"}}<!doctype html>
+<html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
+<body>{{template "private-page-start"}}{{template "masthead" true}}
+<main id="konten-utama" class="checkout" tabindex="-1">
+<header class="checkout-heading">
+<p><a href="/orders">Semua pesanan saya</a></p>
 <h1>Pesanan #{{.ID}}</h1>
-<div class="order-layout"><div class="receipt"><p class="badge">{{template "payment-status" .Status}}</p>
+<span class="badge">{{template "payment-status" .Status}}</span>
+</header>
+<div class="checkout-layout">
+<section class="checkout-panel">
+<h2>Cara menerima pesanan</h2>
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 {{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{end}}
-<p class="total">Total: <strong>{{rupiah .Total}}</strong></p></div><div>{{if eq .Status "pending"}}<p>Stok disisihkan sampai {{.Deadline}}.</p>{{block "order-payment" .}}{{end}}{{end}}
+{{if eq .Status "pending"}}
+<p>Stok disisihkan sampai {{.Deadline}}.</p>
+{{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
+{{block "order-payment" .}}{{end}}
+{{end}}
 {{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
-<a href="/orders">Semua pesanan saya</a></div></div>
+</section>
+<aside class="checkout-panel checkout-summary" aria-labelledby="order-summary">
+<h2 id="order-summary">Ringkasan pesanan</h2>
+{{if .Lines}}<ul class="checkout-summary-items">
+{{range .Lines}}<li><span>{{.Name}} · {{.Kg}} kg</span><strong>{{rupiah .Amount}}</strong></li>{{end}}
+</ul>{{end}}
+<dl class="checkout-costs">
+<div><dt>Subtotal produk</dt><dd>{{rupiah .Subtotal}}</dd></div>
+<div><dt>Ongkir</dt><dd>{{rupiah .ShippingFee}}</dd></div>
+<div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Total}}</dd></div>
+</dl>
+</aside>
+</div>
 </main>{{template "page-end"}}</body></html>{{end}}
 
 {{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}

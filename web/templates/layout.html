@@ -10,20 +10,25 @@
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
 <link rel="stylesheet" href="/static/site.css" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
-<link rel="stylesheet" href="/static/home.css" data-layout-style="showcase blog-page"{{if eq . "account"}} media="not all"{{end}}>
-<link rel="stylesheet" href="/static/blog.css" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>{{end}}
+<link rel="stylesheet" href="/static/home.css" data-layout-style="showcase blog-page"{{if and (ne . "showcase") (ne . "blog-page")}} media="not all"{{end}}>
+<link rel="stylesheet" href="/static/blog.css" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>
+<link rel="stylesheet" href="/static/buku.css" data-layout-style="buku"{{if ne . "buku"}} media="not all"{{end}}>{{end}}
 
-{{define "navigation-start"}}<div id="narita-navigation" hx-boost="true" hx-target="#narita-navigation" hx-select="#narita-page" hx-swap="innerHTML settle:0" hx-sync="#narita-navigation:drop" hx-history-elt>{{end}}
+{{define "navigation-start"}}<p class="navigation-status" role="status"></p>
+<div id="narita-navigation" hx-boost="true" hx-target="#narita-navigation" hx-select="#narita-page" hx-swap="innerHTML settle:0" hx-sync="#narita-navigation:drop" hx-history-elt>{{end}}
 {{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" hx-history="false">{{end}}
 {{define "page-end"}}</div></div>{{end}}
 
-{{define "masthead"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
-<header class="masthead"><div class="masthead-inner">
-<a class="wordmark" href="/" aria-label="Narita, beranda">Narita.</a>
-{{template "brand-nav" .}}</div></header>{{end}}
+{{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}
 
-{{define "brand-nav"}}<nav id="brand-navigation" class="site-menu" aria-label="Navigasi utama">
-<a href="/#produk">Produk</a>
-<a href="/blog">Blog</a>
-<a href="/masuk">{{if .}}Akun{{else}}Masuk{{end}}</a>
-</nav>{{end}}
+{{define "site-header"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
+<header class="masthead"><div class="masthead-inner">
+<a class="wordmark" href="/" aria-label="Narita, beranda"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
+<nav id="brand-navigation" aria-label="Navigasi utama">
+<button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
+<ul id="site-menu" class="site-menu">
+<li><a href="/#produk">Produk</a></li>
+<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
+<li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{else if eq .Section "article"}} aria-current="location"{{end}}>Blog</a></li>
+<li><a href="/masuk"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+</ul></nav></div></header>{{end}}

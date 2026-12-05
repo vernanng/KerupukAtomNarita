@@ -21,6 +21,11 @@ func rupiah(amount int64) string {
 	return "Rp " + digits
 }
 
+type navigationView struct {
+	SignedIn bool
+	Section  string
+}
+
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
 	if r.Header.Get("HX-Request") == "true" && strings.Contains(destination, "#") {
 		// XHR follows a 303 but its response URL omits the destination fragment.
@@ -52,12 +57,15 @@ func New(store *sqlite.Store) (http.Handler, error) {
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{
 		"rupiah": rupiah,
+		"navigation": func(signedIn bool, section string) navigationView {
+			return navigationView{SignedIn: signedIn, Section: section}
+		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	registerBlog(mux, store, views)
 	registerBon(mux, store, views)
 	registerBuku(mux, store, views)
-	paymentRoutes(mux, store, views)
+	payments := paymentRoutes(mux, store, views)
 
 	registerAuth(mux, store, views, provider, ownerEmail)
 	registerStock(mux, store, views)
@@ -73,6 +81,7 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 		})
 	}
 	registerStorefront(mux, store, views)
+	registerCheckout(mux, store, views, payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true")
 	registerStaffOrders(mux, store, views)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.

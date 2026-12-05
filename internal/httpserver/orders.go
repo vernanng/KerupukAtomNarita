@@ -14,6 +14,14 @@ type orderSummary struct {
 	ID, Total               int64
 	Status, Method, Address string
 	Deadline, Fulfillment   string
+	Subtotal, ShippingFee   int64
+	Lines                   []orderItem
+	Notice                  string
+}
+
+type orderItem struct {
+	Name       string
+	Kg, Amount int64
 }
 
 var indonesianMonths = [...]string{
@@ -35,9 +43,9 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		}
 		var o orderSummary
 		var deadline int64
-		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,'')
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
-			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment)
+			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
@@ -48,6 +56,14 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		}
 		localDeadline := time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60))
 		o.Deadline = localDeadline.Format("02 ") + indonesianMonths[localDeadline.Month()-1] + localDeadline.Format(" 2006 15:04:05 MST")
+		o.Lines, err = orderItems(r, store, o.ID)
+		if err != nil {
+			http.Error(w, "Rincian pesanan belum tersedia.", http.StatusInternalServerError)
+			return
+		}
+		if o.Status == "pending" {
+			o.Notice = orderPaymentNotices[r.URL.Query().Get("pembayaran")]
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-status", o)
 	})
@@ -84,4 +100,27 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-list", orders)
 	})
+}
+
+func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, error) {
+	rows, err := store.QueryContext(r.Context(), "SELECT variant,kg,kg*unit_price FROM order_lines WHERE order_id=? ORDER BY variant", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []orderItem
+	for rows.Next() {
+		var item orderItem
+		if err := rows.Scan(&item.Name, &item.Kg, &item.Amount); err != nil {
+			return nil, err
+		}
+		for _, p := range products {
+			if p.Key == item.Name {
+				item.Name = p.Name
+				break
+			}
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }

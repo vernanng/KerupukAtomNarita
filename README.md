@@ -8,17 +8,23 @@ The storefront, Blog, account and staff pages use Bahasa Indonesia, including th
 
 The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
-Online ordering has closed. The storefront showcases products and directs visitors to the shop in Moro. Former `/pesan` links return to the showcase and `GET /checkout` serves the showcase with HTTP 200 for bookmarked URLs and the deployment health probe. Stale quote, reservation and online Bon creation requests return HTTP 410. Use **Masuk** to reach existing **Pesanan saya** and **Bon saya** records. Staff can continue their work from **Akun**.
+Open **Pesan** to choose Bulat, Panjang, or Warna Warni Panjang at Rp 80.000 per kg. Enter whole kilograms, open **Lihat keranjang**, and adjust quantities before selecting **Lanjut ke pengiriman**. Sign in or create an account when prompted. The checkout link carries your cart through sign-in.
+
+Choose free pickup at Narita in Moro, free Moro delivery for eligible accounts, or Batam delivery for orders over 20 kg at Rp 50.000. Enter the delivery address when required. **Tinjau pesanan** shows the items, subtotal, shipping fee and final total. Use **Ubah pilihan pengiriman** to correct your delivery details. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order receipt. If stock has changed, the cart shows which items need adjusting. **Bayar dengan Xendit** opens the hosted payment page for that order. Use **Akun → Pesanan saya** to check payment and fulfillment later.
+
+If payment setup is incomplete, the storefront shows **Pemesanan online sementara tidak tersedia** before checkout can create an order or reserve stock. The product picker and cart remain available for browsing. `GET /checkout` still serves HTTP 200 for bookmarks and health checks. Existing Bon records and staff tools remain available from **Akun**.
 
 The showcase and Blog serve WebP images and reserve space for photos while they load. Previous `/static/*.jpg` photo URLs still serve the WebP originals.
 
 ## Navigation and forms
 
-Go renders each page from the same templates for direct visits, ordinary browser requests, and HTMX. The embedded, self-hosted HTMX script updates the page for internal links and forms. The address bar follows the server’s destination after actions such as signing in and saving a staff record. Home, Blog, and account pages retain their own layout and page title. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
+Use **Produk**, **Pesan**, **Blog**, and **Masuk** or **Akun** in the same header on the showcase, Blog, customer pages, staff pages, and Buku. Open **Menu** when the links need more room. With a keyboard, press Tab to reach **Lewati ke konten utama** first. The navigation indicates the current page or section.
 
-Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk** to return to the Indonesian product gallery. Open **Masuk**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. Repeated clicks while a request is pending are dropped. Successful writes redirect to a GET so refreshing shows the result without submitting the form again.
+Go renders the same markup for direct visits and HTMX. The address bar and page title follow the server’s destination. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
 
-With JavaScript disabled, use the same links and submit buttons for ordinary page loads and form submissions. Google sign-in and Xendit checkout use native browser navigation in both cases. Go manages authentication and sessions, and SQLite stores the account and shop records. The login page offers email when Google is unavailable.
+Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk** to return to the Indonesian product gallery. Open **Masuk**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. While HTMX loads or submits, the page shows a status message. A new link can replace a pending link request. A form already submitting ignores repeated submissions. Successful writes redirect to a GET so refreshing shows the result without submitting again.
+
+With JavaScript disabled, the header links wrap as needed and links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and Xendit checkout also use native browser navigation. The login page offers email when Google is unavailable.
 
 The app embeds HTMX 2.0.11 and its license. [Upstream release](https://github.com/bigskysoftware/htmx/releases/tag/v2.0.11) · [Vendored license](web/static/htmx.LICENSE)
 

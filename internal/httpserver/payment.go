@@ -27,13 +27,14 @@ type payments struct {
 	token, business, origin string
 }
 
-func paymentRoutes(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+func paymentRoutes(mux *http.ServeMux, store *sqlite.Store, views *template.Template) *payments {
 	p := payments{store: store, client: xendit.Client{Key: os.Getenv("XENDIT_SECRET_KEY")}, token: os.Getenv("XENDIT_WEBHOOK_TOKEN"), business: os.Getenv("XENDIT_BUSINESS_ID"), origin: strings.TrimRight(os.Getenv("NARITA_PUBLIC_URL"), "/")}
 	p.resolutionRoutes(mux, views)
 	mux.HandleFunc("POST /orders/{id}/pay", p.pay)
 	mux.HandleFunc("POST /webhooks/xendit", p.webhook)
 	mux.HandleFunc("POST /bon/{id}/bayar", p.payBon)
 	mux.HandleFunc("POST /bon/{id}/periksa", p.checkBon)
+	return &p
 }
 
 func (p *payments) configured() bool {
@@ -45,10 +46,6 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	account, _, ok := currentAccount(p.store, r)
 	if !ok {
 		http.Error(w, "Masuk untuk membayar.", http.StatusUnauthorized)
-		return
-	}
-	if !p.configured() {
-		http.Error(w, "Pembayaran belum tersedia.", 503)
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -70,6 +67,10 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().Unix()
 	if status != "pending" || expires <= now {
 		http.Redirect(w, r, fmt.Sprintf("/orders/%d", id), 303)
+		return
+	}
+	if !p.configured() {
+		paymentProblem(w, r, id, "tidak-tersedia", http.StatusServiceUnavailable)
 		return
 	}
 	// Claim before calling Xendit: two tabs must never return different payable links.
@@ -99,7 +100,7 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 		}
 		if !existing.Valid {
 			w.Header().Set("Retry-After", "5")
-			http.Error(w, "Tautan pembayaran sedang disiapkan. Coba lagi.", 503)
+			paymentProblem(w, r, id, "sedang-disiapkan", http.StatusServiceUnavailable)
 			return
 		}
 		http.Redirect(w, r, existing.String, 303)
@@ -113,7 +114,7 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := p.client.CreateSession(r.Context(), ref, total, sessionExpiry, fmt.Sprintf("%s/orders/%d", p.origin, id))
 	if err != nil || session.BusinessID != p.business {
-		http.Error(w, "Tautan pembayaran belum tersedia. Coba lagi.", 502)
+		paymentProblem(w, r, id, "gagal", http.StatusBadGateway)
 		return
 	}
 	// A superseded request cannot publish its checkout URL.
@@ -128,6 +129,21 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, session.URL, 303)
+}
+
+var orderPaymentNotices = map[string]string{
+	"tidak-tersedia":   "Pembayaran belum tersedia.",
+	"sedang-disiapkan": "Tautan pembayaran sedang disiapkan. Tunggu sebentar, lalu coba lagi.",
+	"gagal":            "Tautan pembayaran belum tersedia. Coba lagi dari pesanan ini.",
+}
+
+func paymentProblem(w http.ResponseWriter, r *http.Request, id int64, code string, status int) {
+	w.Header().Set("Cache-Control", "no-store")
+	if strings.Contains(r.Header.Get("Accept"), "text/html") {
+		http.Redirect(w, r, fmt.Sprintf("/orders/%d?pembayaran=%s", id, code), http.StatusSeeOther)
+		return
+	}
+	http.Error(w, orderPaymentNotices[code], status)
 }
 
 var errPaymentMismatch = errors.New("payment does not match the order")

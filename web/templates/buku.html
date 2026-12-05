@@ -1,10 +1,9 @@
 {{define "buku"}}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} · Buku keuangan Narita</title><link rel="stylesheet" href="/static/buku.css"></head>
-<body>
-<a class="buku-skip" href="#konten-utama">Lewati ke konten utama</a>
-<header class="buku-header"><a class="buku-brand" href="/">Narita</a><a href="/masuk">Kembali ke Akun</a></header>
-<main class="buku-main" id="konten-utama" tabindex="-1">
+<html lang="id"><head>{{template "layout-head" "buku"}}
+<title>{{.Title}} · Buku keuangan Narita</title></head>
+<body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="id" hx-history="false">
+{{template "masthead" true}}
+<main class="buku-main" id="konten-utama" tabindex="-1" hx-boost="false">
 <div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
 <div class="buku-layout">
 <nav class="buku-nav" aria-label="Laporan keuangan">
@@ -53,4 +52,4 @@
 </article></div>
 </main>
 <footer class="buku-footer">Kerupuk Atom Narita · Keuangan toko</footer>
-</body></html>{{end}}
+{{template "page-end"}}</body></html>{{end}}
