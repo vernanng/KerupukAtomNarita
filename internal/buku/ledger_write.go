@@ -74,6 +74,8 @@ func SaveLedger(ctx context.Context, db *sql.DB, session []byte, action string, 
 	switch action {
 	case "bukti":
 		err = submitLedgerDocument(ctx, tx, actor, fields, now)
+	case TaxProfileAction:
+		err = saveTaxProfile(ctx, tx, actor, fields, now)
 	case "jurnal", "kembalikan", "balik", "tinjau":
 		id, parseErr := strconv.ParseInt(fields.Get("id"), 10, 64)
 		note := ledgerText(fields.Get("note"), 240)
