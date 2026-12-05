@@ -7,14 +7,13 @@ import (
 )
 
 var (
-	ErrGoogleAccountMissing = errors.New("Google account is not linked")
-	ErrGoogleAccountLinked  = errors.New("Google account is already linked")
-	ErrLinkSession          = errors.New("linking session is no longer active")
+	ErrGoogleAccountLinked = errors.New("Google account is already linked")
+	ErrLinkSession         = errors.New("linking session is no longer active")
 )
 
-// FinishGoogleLogin keys account lookup by subject. Authoritative email is
-// used only to claim or renew a managed grant.
-func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, ownerEmail string, register bool, sessionHash []byte, now, expires int64) error {
+// FinishGoogleLogin finds or creates an account by subject. Authoritative email
+// is used only to claim or renew a managed grant.
+func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, ownerEmail string, sessionHash []byte, now, expires int64) error {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -33,9 +32,6 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, o
 		return err
 	}
 	if account == 0 {
-		if !register {
-			return ErrGoogleAccountMissing
-		}
 		var pending bool
 		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM account_recovery_requests WHERE method='google' AND identifier=? AND expires_at>?)", subject, now).Scan(&pending); err != nil {
 			return err

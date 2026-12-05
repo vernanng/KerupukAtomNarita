@@ -32,8 +32,7 @@
 {{if .GoogleReady}}
 <div class="auth-divider">atau</div>
 <form class="auth-google" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}
-{{if eq .Mode "register"}}<button name="intent" value="register">Daftar dengan Google</button>
-{{else if eq .Mode "recover"}}<button name="intent" value="recover">Pulihkan dengan Google</button>
+{{if eq .Mode "recover"}}<button name="intent" value="recover">Pulihkan dengan Google</button>
 {{else}}<button name="intent" value="signin">Masuk dengan Google</button>{{end}}
 </form>
 {{else if .GoogleLoginURL}}
@@ -73,9 +72,9 @@
 <label for="email">Email</label>
 <input type="email" id="email" name="email" value="{{.Email}}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
 <label for="password">Kata sandi</label>
-{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}
-<input type="password" id="password" name="password" autocomplete="new-password" minlength="15" required aria-describedby="password-hint">
-<small id="password-hint">Gunakan minimal 15 karakter.</small>
+{{if .PasswordMinimum}}
+<input type="password" id="password" name="password" autocomplete="new-password" minlength="{{.PasswordMinimum}}" required aria-describedby="password-hint">
+<small id="password-hint">Gunakan minimal {{.PasswordMinimum}} karakter.</small>
 {{else}}
 <input type="password" id="password" name="password" autocomplete="current-password" required>
 {{end}}
