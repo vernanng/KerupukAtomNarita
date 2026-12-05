@@ -7,12 +7,8 @@
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id">
-<a class="skip" href="#konten-utama">Lewati ke konten utama</a>
+{{template "site-header" (navigation .SignedIn "home")}}
 <div class="wrap">
-<header>
-<a class="logo" href="/" aria-label="Narita, beranda">Narita.</a>
-{{template "brand-nav" .SignedIn}}
-</header>
 <main id="konten-utama" tabindex="-1">
 <section class="hero hero-poster" aria-labelledby="hero-title">
 <div class="hero-copy">

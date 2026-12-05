@@ -40,19 +40,23 @@ func TestSharedNavigation(t *testing.T) {
 
 	legacy := "/masuk?lang=en&next=" + url.QueryEscape("/blog?lang=en#konten-utama")
 	for _, tc := range []struct {
-		path, account, content string
-		signedIn               bool
+		path, account, content, current string
+		signedIn, private               bool
 	}{
-		{"/", "Masuk", "Oleh-oleh", false},
-		{"/?bulat=-1&lonjong=1", "Masuk", "Varian kerupuk", false},
-		{"/?lang=en", "Masuk", "Varian kerupuk", false},
-		{"/?lang=en", "Akun", "Varian kerupuk", true},
-		{"/blog", "Masuk", "Blog Narita", false},
-		{"/blog?lang=en", "Akun", "Blog Narita", true},
-		{legacy, "Masuk", "Masuk dengan email", false},
-		{legacy, "Akun", "Pesanan saya", true},
-		{"/staff/orders?lang=en", "Akun", "Pesanan toko", true},
-		{"/staf/stok?lang=en", "Akun", `aria-label="Simpan stok Bulat"`, true},
+		{"/", "Masuk", "Oleh-oleh", `aria-current="page">Narita.</a>`, false, false},
+		{"/?bulat=-1&lonjong=1", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
+		{"/?lang=en", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
+		{"/?lang=en", "Akun", "Varian kerupuk", `aria-current="page">Narita.</a>`, true, false},
+		{"/blog", "Masuk", "Blog Narita", `aria-current="page">Blog</a>`, false, false},
+		{"/blog?lang=en", "Akun", "Blog Narita", `aria-current="page">Blog</a>`, true, false},
+		{"/blog/asal-usul-kerupuk-atom", "Masuk", "Kembali ke Blog Narita", `aria-current="location">Blog</a>`, false, false},
+		{legacy, "Masuk", "Masuk dengan email", `aria-current="page">Masuk</a>`, false, true},
+		{legacy, "Akun", "Pesanan saya", `aria-current="page">Akun</a>`, true, true},
+		{"/orders", "Akun", "Pesanan saya", `aria-current="location">Akun</a>`, true, true},
+		{"/staff/orders?lang=en", "Akun", "Pesanan toko", `aria-current="location">Akun</a>`, true, true},
+		{"/staf/stok?lang=en", "Akun", `aria-label="Simpan stok Bulat"`, `aria-current="location">Akun</a>`, true, true},
+		{"/staf/buku?lang=en", "Akun", `aria-label="Laporan keuangan"`, `aria-current="location">Akun</a>`, true, true},
+		{"/staf/buku/kas", "Akun", `class="buku-period"`, `aria-current="location">Akun</a>`, true, true},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := get(tc.path, tc.signedIn)
@@ -62,17 +66,18 @@ func TestSharedNavigation(t *testing.T) {
 			if w.Code != http.StatusOK || w.Header().Get("Content-Language") != "id" || !strings.Contains(body, `<html lang="id">`) || !ok || !closed || !strings.Contains(body, tc.content) {
 				t.Fatalf("missing header or page content at HTTP %d", w.Code)
 			}
-			if !strings.Contains(body, `id="narita-navigation" hx-boost="true"`) || !strings.Contains(body, `id="narita-page"`) {
-				t.Fatal("missing shared HTMX navigation")
+			if strings.Count(body, `<header class="masthead">`) != 1 || strings.Count(body, `id="brand-navigation"`) != 1 ||
+				!strings.Contains(body, `id="narita-navigation" hx-boost="true"`) || !strings.Contains(body, `id="narita-page"`) ||
+				!strings.Contains(body, `href="#konten-utama">Lewati ke konten utama</a>`) || !strings.Contains(body, tc.current) {
+				t.Fatal("missing shared header, skip link or current destination")
 			}
-			private := strings.HasPrefix(tc.path, "/masuk") || strings.HasPrefix(tc.path, "/staff/")
-			if private && (!strings.Contains(body, `hx-history="false"`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
+			if tc.private && (!strings.Contains(body, `hx-history="false"`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
 				t.Fatal("private page can be cached in history")
 			}
 			for _, link := range []string{
-				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`,
-				`href="/blog">Blog</a>`,
-				`href="/masuk">` + tc.account + "</a>",
+				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`, `href="/pesan"`,
+				`popovertarget="site-menu"`, `href="/blog"`, `>Blog</a>`,
+				`href="/masuk"`, ">" + tc.account + "</a>",
 			} {
 				if !strings.Contains(nav, link) {
 					t.Errorf("navigation missing %s", link)
@@ -90,6 +95,16 @@ func TestSharedNavigation(t *testing.T) {
 	if w := get("/orders", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Forders" {
 		t.Errorf("guest orders request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
 	}
+	if w := get("/staf/buku", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Fstaf%2Fbuku" {
+		t.Errorf("guest Buku request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
+	}
+	buku := get("/staf/buku/kas", true).Body.String()
+	if !strings.Contains(buku, `data-layout="buku" lang="id" hx-history="false"`) ||
+		!strings.Contains(buku, `id="konten-utama" tabindex="-1" hx-boost="false"`) ||
+		!strings.Contains(buku, `aria-current="page">Tutup kas</a>`) ||
+		strings.Contains(buku, `>Tinjauan pajak</a>`) {
+		t.Error("Buku lost its private layout, native forms, current report marker or role-specific reports")
+	}
 }
 
 func TestBrowserErrorsInIndonesian(t *testing.T) {
@@ -104,7 +119,7 @@ func TestBrowserErrorsInIndonesian(t *testing.T) {
 		{guest, "GET", "/blog/tidak-ada?lang=en", "Halaman tidak ditemukan.", "", 404},
 		{guest, "GET", "/static/tidak-ada.webp", "Halaman tidak ditemukan.", "", 404},
 		{guest, "POST", "/blog?lang=en", "Metode permintaan tidak diizinkan.", "GET, HEAD", 405},
-		{guest, "GET", "/checkout/quotes/retired?lang=en", "Pemesanan online sudah ditutup.", "", 410},
+		{customer, "GET", "/checkout/quotes/retired?lang=en", "Halaman tidak ditemukan.", "", 404},
 		{customer, "GET", "/orders/999?lang=en", "Halaman tidak ditemukan.", "", 404},
 		{customer, "GET", "/staf/buku?lang=en", "Akses staf diperlukan.", "", 403},
 	} {

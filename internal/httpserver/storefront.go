@@ -36,23 +36,8 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		views.ExecuteTemplate(w, "home-page", storefrontPage{Shop: shop, SignedIn: signedIn, Products: products})
 	}
 	mux.HandleFunc("GET /{$}", showcase)
-	// The installed GTA health check expects 200 from this legacy URL.
-	mux.HandleFunc("GET /checkout", showcase)
-	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout"} {
-		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-		})
-	}
-	for _, pattern := range []string{
-		"GET /checkout/quotes/{key}",
-		"POST /checkout/quotes",
-		"POST /checkout/quotes/{key}/reserve",
-		"POST /bon",
-	} {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
-			http.Error(w, "Pemesanan online sudah ditutup.", http.StatusGone)
-		})
-	}
+	mux.HandleFunc("POST /bon", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, "Pemesanan bon online ditutup.", http.StatusGone)
+	})
 }

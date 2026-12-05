@@ -1,11 +1,6 @@
-@font-face { font-family: Inter; src: url(/static/fonts/inter.ttf); font-weight: 100 900; font-display: swap; }
-
 * { box-sizing: border-box; }
 
 body {
-  --ink: #382822;
-  --accent: #a33725;
-  --rule: #d8cdbd;
   margin: 0;
   background: #f7f1e4;
   color: var(--ink);
@@ -15,12 +10,15 @@ body {
 a { color: #862c1e; }
 a, input, select, button, summary { touch-action: manipulation; }
 :focus-visible { outline: 3px solid #177a83; outline-offset: 3px; }
-.buku-skip { position: absolute; z-index: 1; top: 12px; left: 12px; background: #fffdf6; padding: 10px; }
-.buku-skip:not(:focus) { clip-path: inset(50%); }
-
-.buku-header, .buku-main, .buku-footer { max-width: 1120px; margin-inline: auto; padding-inline: clamp(16px, 5vw, 64px); }
-.buku-header { min-height: 80px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--rule); }
-.buku-brand { font: bold italic 2rem Georgia, serif; color: var(--accent); text-decoration: none; }
+.buku-main, .buku-footer {
+  --ink: #382822;
+  --accent: #a33725;
+  --rule: #d8cdbd;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 5vw, 64px);
+}
+.buku-main { color: var(--ink); }
 .buku-mast { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding-block: 38px 26px; }
 .buku-mast h1 { margin: 0; font: normal clamp(2.5rem, 7vw, 5rem)/1 Georgia, serif; letter-spacing: -.045em; }
 .buku-mast span { font-size: .85rem; }
@@ -93,7 +91,6 @@ a, input, select, button, summary { touch-action: manipulation; }
 }
 
 @media (max-width: 680px) {
-  .buku-header { min-height: 60px; }
   .buku-mast { align-items: start; flex-direction: column; padding-block: 24px 18px; }
   .buku-layout { display: block; }
   .buku-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 16px; }

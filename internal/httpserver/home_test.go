@@ -11,7 +11,7 @@ import (
 func TestStorefrontShowcase(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
-	for _, path := range []string{"/", "/?lang=en#produk", "/?lang=unknown&review=1&bulat=-1", "/checkout?lang=en&bulat=2&lonjong=1"} {
+	for _, path := range []string{"/", "/?lang=en#produk", "/?lang=unknown&review=1&bulat=-1"} {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest("GET", testOrigin+path, nil)
 			req.Header.Set("Accept-Language", "en-US,en;q=0.9")
@@ -38,19 +38,18 @@ func TestStorefrontShowcase(t *testing.T) {
 					t.Errorf("missing %q", content)
 				}
 			}
-			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/pesan`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}
 			}
 		})
 	}
-	for _, path := range []string{"/pesan?lang=en&bulat=2", "/pesan/keranjang?review=1", "/pesan/checkout"} {
-		expectRedirect(t, guest.request("GET", path, nil), "/")
-	}
 }
 
-func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
+func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
+	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
+	t.Setenv("XENDIT_SECRET_KEY", "")
 	store, browser := authFixture(t, nil)
 	customer, owner := browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
@@ -71,12 +70,16 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 		}
 	}
 
-	for _, visitor := range []*authBrowser{browser(), customer, owner} {
-		for _, tc := range []struct{ method, path string }{
-			{"POST", "/checkout/quotes"}, {"GET", "/checkout/quotes/stale"},
-			{"POST", "/checkout/quotes/stale/reserve"}, {"POST", "/bon"},
+	for _, visitor := range []*authBrowser{customer, owner} {
+		for _, tc := range []struct {
+			path, message string
+			status        int
+		}{
+			{"/checkout/quotes", checkoutUnavailable, http.StatusServiceUnavailable},
+			{"/checkout/quotes/stale/reserve", checkoutUnavailable, http.StatusServiceUnavailable},
+			{"/bon", "Pemesanan bon online ditutup.", http.StatusGone},
 		} {
-			req := httptest.NewRequest(tc.method, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
+			req := httptest.NewRequest(http.MethodPost, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("Origin", testOrigin)
 			req.Header.Set("HX-Request", "true")
@@ -85,8 +88,8 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			visitor.handler.ServeHTTP(w, req)
-			if w.Code != http.StatusGone || w.Body.String() != "Pemesanan online sudah ditutup.\n" || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
-				t.Errorf("%s %s returned %d, %v", tc.method, tc.path, w.Code, w.Header())
+			if w.Code != tc.status || w.Body.String() != tc.message+"\n" || w.Header().Get("Location") != "" || w.Header().Get("HX-Redirect") != "" {
+				t.Errorf("%s returned %d, %v", tc.path, w.Code, w.Header())
 			}
 		}
 	}
@@ -104,6 +107,9 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 		visitor          *authBrowser
 		path, want, gone string
 	}{
+		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
+		{customer, "/pesan/checkout?bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
+		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
 		{customer, "/bon?bulat=2", `href="/bon/1"`, `action="/bon"`},
