@@ -7,8 +7,15 @@
 {{if .Status}}<p role="status">{{.Status}}</p>
 {{if .PaymentURL}}<p><a href="{{.PaymentURL}}" rel="noreferrer">Continue test payment on Xendit</a></p>{{end}}
 {{if .Refresh}}<a href="/checkout/{{.Token}}">Check payment status</a>{{end}}
-{{else if .Enabled}}
-<form method="post" action="/checkout"><input type="hidden" name="token" value="{{.Token}}"><button>Pay with Xendit (test)</button></form>
-<p>Use a simulated payment method on Xendit.</p>
-{{else}}<p>Xendit test payments are not available yet.</p><p><a href="/#lokasi">Find the shop</a></p>{{end}}
+{{else}}
+<p>No Narita account is required. Payment takes place on Xendit in test mode.</p>
+{{if .Enabled}}
+<form method="post" action="/checkout"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">Pay as a guest</button></form>
+{{else}}
+<button type="button" disabled>Pay as a guest</button>
+<p role="status">Xendit test payments are not available yet.</p>
+<p><a href="/#lokasi">Find the shop</a></p>
+{{end}}
+<p><a href="https://gta.tail2a29a7.ts.net/masuk" rel="noreferrer">Sign in to your Narita account</a></p>
+{{end}}
 </main></body></html>{{end}}
