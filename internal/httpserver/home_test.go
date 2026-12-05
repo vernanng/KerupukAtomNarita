@@ -115,13 +115,33 @@ func TestRetiredPurchaseRoutesPreserveOrdersAndStock(t *testing.T) {
 			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
 		}
 	}
-	expectRedirect(t, owner.request("POST", "/staf/bon", url.Values{
-		"customer": {"1"}, "bulat": {"2"}, "key": {"counter-pickup"},
-	}), "/bon/2")
-	err = store.QueryRow(`SELECT total, (SELECT kg FROM online_stock WHERE variant='bulat')
-		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &stock)
-	if err != nil || total != 2*80000 || stock != 10 {
-		t.Fatalf("counter pickup total=%d online stock=%d err=%v", total, stock, err)
+	const staffBon = "/staf/bon"
+	form := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&lonjong=1&warna-warni-panjang=", nil)
+	for _, field := range []string{`name="bulat" value="2"`, `name="lonjong" value="1"`, `name="warna-warni-panjang" value="0"`} {
+		if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), field) {
+			t.Fatalf("counter form status %d, expected %s", form.Code, field)
+		}
 	}
-
+	if w := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&bulat=1", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate quantity in prefilled form returned %d", w.Code)
+	}
+	for _, invalid := range [][]string{{"2", "1"}, {"0"}, {"4294967296"}} {
+		w := owner.request("POST", staffBon, url.Values{
+			"customer": {"1"}, "bulat": invalid, "key": {"invalid-counter-pickup"},
+		})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("counter pickup with bulat=%q returned %d", invalid, w.Code)
+		}
+	}
+	request := url.Values{"customer": {"1"}, "bulat": {"2"}, "lonjong": {"1"}, "key": {"counter-pickup"}}
+	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
+	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
+	var kg, counterLines int
+	err = store.QueryRow(`SELECT total, kg, (SELECT kg FROM online_stock WHERE variant='bulat'),
+		(SELECT COUNT(*) FROM bon_pickups WHERE source='counter'),
+		(SELECT COUNT(*) FROM bon_lines WHERE pickup_id=2)
+		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &kg, &stock, &pickups, &counterLines)
+	if err != nil || total != 2*80000+1*80000 || kg != 3 || stock != 10 || pickups != 1 || counterLines != 2 {
+		t.Fatalf("counter pickup total=%d kg=%d online stock=%d pickups=%d lines=%d err=%v", total, kg, stock, pickups, counterLines, err)
+	}
 }

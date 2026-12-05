@@ -184,6 +184,8 @@ After signing in to a staff or owner account, open **Akun → Kelola stok online
 
 Sign in and open **Akun → Bon saya** to see existing pickups, limits, installment history and outstanding rupiah. Owners and staff use `/staf/bon` to find an account by Narita account number or legacy WhatsApp number, record an in-store pickup, or open an existing online request.
 
+After finding the customer, enter whole kilograms for each variant under **Pengambilan langsung di toko**. Leave unselected variants at zero, then choose **Catat permintaan pengambilan** to open the saved Bon. For example, 2 kg of Bulat and 1 kg of Panjang total Rp240,000 at Rp80,000/kg. An all-zero submission is rejected before any pickup is saved.
+
 The owner can set a standing kilogram limit, grant an additional one-time allowance, or approve a specific pickup. Both channels draw on the same account limit. Approved online pickups reserve available online stock until staff confirm handover or cancel after contacting the customer. In-store pickups use the store allocation. An over-limit request waits for an owner decision and reserves nothing. The owner can approve that pickup alone or set a new standing limit.
 
 At handover, enter the amount already received, including zero, and confirm. For example, 30 kg at Rp80,000/kg creates Rp2,400,000 due at unpaid handover. Recording a Rp1,000,000 payment leaves Rp1,400,000. Subsequent payments of Rp400,000 and Rp1,000,000 settle it. The full 30 kg stays against the limit until settlement. Only the owner can grant extra kilograms earlier. Fully settled bon pickups count toward the same lifetime 10 kg threshold for free Moro delivery as confirmed prepaid orders.

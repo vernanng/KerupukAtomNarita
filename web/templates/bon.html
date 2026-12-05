@@ -18,7 +18,7 @@
 {{if .Staff}}
 <form method="post" action="/staf/bon"><fieldset><legend>Pengambilan langsung di toko</legend>
 <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="customer" value="{{.AccountID}}">
-{{range .Cart.Lines}}<div class="cart-row"><label for="bon-{{.Key}}">{{.Name}} (kg)</label><input id="bon-{{.Key}}" type="number" min="0" step="1" max="4294967295" name="{{.Key}}" value="{{.Kg}}" required></div>{{end}}
+{{range .Quantities}}<div class="cart-row"><label for="bon-{{.Key}}">{{.Name}} (kg)</label><input id="bon-{{.Key}}" type="number" min="0" step="1" max="4294967295" name="{{.Key}}" value="{{.Kg}}" required></div>{{end}}
 <button class="button" type="submit">Catat permintaan pengambilan</button></fieldset></form>
 {{end}}{{end}}
 <h2>Daftar pengambilan</h2>

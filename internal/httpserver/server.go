@@ -5,7 +5,6 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,41 +12,6 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 )
-
-const pricePerKg int64 = 80000
-
-type cartLine struct {
-	Key, Name string
-	Kg        int64
-}
-
-type cart struct {
-	Lines []cartLine
-	Total int64
-	Error string
-}
-
-func readCart(query url.Values) cart {
-	c := cart{Lines: make([]cartLine, len(products))}
-	for i, product := range products {
-		line := &c.Lines[i]
-		line.Key, line.Name = product.Key, product.Name
-		if !query.Has(line.Key) {
-			continue
-		}
-		kg, err := strconv.ParseUint(query.Get(line.Key), 10, 32)
-		if query.Get(line.Key) == "" && len(query[line.Key]) == 1 {
-			continue
-		}
-		if err != nil || len(query[line.Key]) != 1 {
-			c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
-			continue
-		}
-		line.Kg = int64(kg)
-		c.Total += line.Kg * pricePerKg
-	}
-	return c
-}
 
 func rupiah(amount int64) string {
 	digits := strconv.FormatInt(amount, 10)
