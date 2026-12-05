@@ -34,6 +34,20 @@ type bukuPage struct {
 	Accounts    []buku.Option
 }
 
+func (bukuPage) UMKMAmounts() []struct{ Name, Label string } { return buku.UMKMAmounts }
+
+func (p bukuPage) UMKMValues() url.Values {
+	if p.OpenForm == buku.UMKMAction && p.Error != "" {
+		return p.Values
+	}
+	review := p.Ledger.UMKM.Latest()
+	values := review.Values()
+	if review.EvidenceVersion != p.Ledger.UMKM.EvidenceVersion {
+		values.Del("complete")
+	}
+	return values
+}
+
 func (bukuPage) TaxProfileChoices() []buku.TaxProfileChoice  { return buku.TaxProfileChoices }
 func (bukuPage) TaxProfileDates() []buku.TaxProfileDateField { return buku.TaxProfileDates }
 

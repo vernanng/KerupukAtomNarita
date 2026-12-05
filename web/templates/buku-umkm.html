@@ -1,0 +1,71 @@
+{{define "buku-umkm"}}
+<section class="buku-section" id="pph-umkm">
+<h3>PPh Final UMKM bulanan</h3>
+<form class="buku-entry" method="get" action="/staf/buku/pajak#pph-umkm">
+<label>Masa pajak (WIB)<input type="month" name="masa" min="2023-01" max="{{printf "%.7s" .Today}}" value="{{with .Ledger.UMKM}}{{.Month}}{{end}}" required></label>
+<button>Buka masa pajak</button>
+</form>
+{{with .Ledger.UMKM}}
+<p>{{.Month}} · {{.Rule}}. <a href="/staf/buku/pajak?masa={{.LatestClosed}}#pph-umkm">Buka bulan terakhir yang sudah selesai</a>.</p>
+<p>{{if .ReviewedMonthRecords}}Subtotal dari bukti Buku bulan ini <strong>{{rupiah .ReviewedMonth}}</strong>.{{else}}Belum ada omzet yang ditelaah di Buku untuk bulan ini.{{end}} Gunakan telaah jurnal untuk memasukkan omzet usaha yang memenuhi syarat, berdasarkan nilai sebelum diskon, biaya platform, dan potongan sejenis.</p>
+{{if .Pending}}
+<div class="buku-status">
+<h4>Penghitungan belum tersedia</h4>
+<dl>{{range .Pending}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+</div>
+{{if .Outstanding}}
+<details class="buku-detail"><summary>Bukti yang belum tuntas</summary><div class="buku-evidence">
+<ul>{{range .Outstanding}}<li>{{.Label}} · <a href="{{.URL}}">{{.Link}}</a></li>{{end}}</ul>
+</div></details>
+{{end}}
+{{else}}
+<div class="buku-status" role="status"><h4>Hasil dari bukti yang direkonsiliasi</h4>
+<dl>{{range .Result}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}
+<div><dt>Sisa setelah potong, pungut dan setor</dt><dd>{{.Settlement}}</dd></div></dl>
+<p>PPh bruto dihitung sebelum pembulatan setor. Sisa memakai bukti yang dicatat untuk masa ini.</p>
+{{if .CrossedLimit}}<p>Total tahun berjalan melewati Rp 4,8 miliar. Pasal 61 mempertahankan tarif final sampai akhir tahun bagi wajib pajak yang memenuhi syarat pada tahun tersebut. Telaah kelayakan untuk tahun pajak berikutnya.</p>{{end}}
+</div>
+{{end}}
+{{if .Closed}}
+{{$values := $.UMKMValues}}
+<details class="buku-detail"{{if eq $.OpenForm "umkm"}} open{{end}}><summary>Rekonsiliasi dan simpan telaah masa</summary><div class="buku-evidence">
+<p>Periksa bukti semua saluran, gabungkan transaksi yang sama, dan pastikan retur, pembalikan serta tanggal omzet sudah ditelaah. Gunakan rujukan arsip internal. Kosong berarti belum diketahui. Isi 0 hanya jika bukti mendukung nihil.</p>
+<form class="buku-entry" method="post" action="/staf/buku/pajak/umkm#pph-umkm">
+{{template "buku-ledger-fields" $}}
+<input type="hidden" name="masa" value="{{.Month}}">
+<input type="hidden" name="version" value="{{.Latest.ID}}">
+<input type="hidden" name="evidence_version" value="{{.EvidenceVersion}}">
+<label>Hasil telaah kelayakan<select name="eligibility">
+<option value="">Belum diketahui</option>
+<option value="eligible"{{if eq ($values.Get "eligibility") "eligible"}} selected{{end}}>Memenuhi syarat untuk seluruh masa</option>
+<option value="ineligible"{{if eq ($values.Get "eligibility") "ineligible"}} selected{{end}}>Tidak memenuhi syarat</option>
+<option value="manual"{{if eq ($values.Get "eligibility") "manual"}} selected{{end}}>Kasus khusus atau peralihan yang perlu telaah manual</option>
+</select></label>
+<p class="buku-note">Periksa domisili dalam negeri, pilihan ketentuan umum, riwayat ambang dan masa fasilitas, pekerjaan bebas atau fasilitas badan yang dikecualikan, dan ketentuan peralihan. Kasus khusus Pasal II angka 1 huruf f, termasuk perseroan yang memberi jasa sejenis dengan keahlian pendirinya atau agregat terkait yang melampaui ambang saat aturan berubah, perlu telaah manual. Untuk dasar tahun lalu, {{.PreviousBasis}}</p>
+<label>Rujukan bukti kelayakan dan riwayat rezim<input name="eligibility_ref" maxlength="240" value="{{$values.Get "eligibility_ref"}}"></label>
+{{range $.UMKMAmounts}}
+{{if or $.Ledger.UMKM.Modern (ne .Name "other_aggregate")}}
+<label>{{.Label}} (Rp)<input type="number" name="{{.Name}}" min="0" max="10000000000" step="1" value="{{$values.Get .Name}}"></label>
+{{end}}
+{{end}}
+{{if .Modern}}<p class="buku-note">Tambahan untuk uji agregat mencakup omzet yang diwajibkan oleh aturan tetapi belum tercakup dalam omzet usaha di atas. Tambahan ini hanya digunakan untuk uji batas.</p>{{end}}
+<label>Rujukan rekonsiliasi omzet, termasuk sumber di luar Buku<input name="turnover_ref" maxlength="240" value="{{$values.Get "turnover_ref"}}"></label>
+<label class="buku-choice"><input type="checkbox" name="complete" value="ya"{{if eq ($values.Get "complete") "ya"}} checked{{end}}>Saya telah mencocokkan seluruh omzet yang relevan dan kelengkapannya, termasuk total tahun lalu dan seluruh masa sebelum dan selama bulan ini.</label>
+<label>Rujukan bukti potong, pungut dan setor masa ini atau rekonsiliasi nihil<input name="settlement_ref" maxlength="240" value="{{$values.Get "settlement_ref"}}"></label>
+<button>Simpan telaah PPh Final UMKM</button>
+</form></div></details>
+{{end}}
+{{if .Reviews}}
+<details class="buku-detail"><summary>Riwayat telaah masa ini</summary><div class="buku-evidence">
+{{range .Reviews}}
+<details class="buku-detail"><summary>#{{.ID}} · {{.Recorded}} WIB · Akun Narita #{{.Actor}}</summary>
+<div class="buku-evidence"><dl>{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl></div>
+</details>
+{{end}}
+</div></details>
+{{end}}
+{{else}}
+<p>Penghitungan dari bukti tersedia mulai Januari 2023.</p>
+{{end}}
+</section>
+{{end}}
