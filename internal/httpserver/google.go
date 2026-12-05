@@ -136,7 +136,7 @@ func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
 	}
 	intent := r.PostForm.Get("intent")
 	switch intent {
-	case "signin", "register", "link", "recover":
+	case "signin", "register", "link", "recover": // Keep accepting register from older signup pages.
 	default:
 		http.Error(w, "Pilihan masuk tidak tersedia.", http.StatusBadRequest)
 		return
@@ -257,7 +257,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		session, err = token()
 		if err == nil {
 			err = a.store.FinishGoogleLogin(ctx, identity.subject, identity.verifiedEmail, a.ownerEmail,
-				intent == "register", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
+				hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
 		}
 		if err == nil {
 			writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
@@ -266,8 +266,6 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
-	case errors.Is(err, sqlite.ErrGoogleAccountMissing):
-		loginRedirect(w, r, next, "no-google")
 	case errors.Is(err, sqlite.ErrGoogleAccountLinked):
 		loginRedirect(w, r, next, "conflict")
 	case errors.Is(err, sqlite.ErrAccessConflict):

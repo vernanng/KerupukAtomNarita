@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"net/netip"
@@ -19,6 +20,17 @@ import (
 const passwordSaltBytes = 16
 const passwordDigestBytes = 32
 const emailAttemptWindow = 15 * time.Minute
+
+func emailPasswordMinimum(mode string) int {
+	switch mode {
+	case "register":
+		return 8
+	case "recover", "link":
+		return 15
+	default:
+		return 0
+	}
+}
 
 func normalizedEmail(raw string) string {
 	email := strings.ToLower(strings.TrimSpace(raw))
@@ -94,8 +106,8 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Periksa email dan kata sandi Anda.")
 		return
 	}
-	if mode != "signin" && utf8.RuneCountInString(password) < 15 {
-		fail(http.StatusBadRequest, "Gunakan kata sandi minimal 15 karakter.")
+	if minimum := emailPasswordMinimum(mode); minimum > 0 && utf8.RuneCountInString(password) < minimum {
+		fail(http.StatusBadRequest, fmt.Sprintf("Gunakan kata sandi minimal %d karakter.", minimum))
 		return
 	}
 	if mode != "signin" && email == a.ownerEmail {

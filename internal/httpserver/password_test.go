@@ -16,6 +16,50 @@ func emailForm(mode, email, password string) url.Values {
 	return url.Values{"mode": {mode}, "email": {email}, "password": {password}, "next": {testNext}}
 }
 
+func TestEmailSignupPasswordMinimum(t *testing.T) {
+	for _, tc := range []struct{ name, short, minimum string }{
+		{"ASCII", "abcdefg", "abcdefgh"},
+		{"Unicode", "é🙂é🙂é🙂é", "é🙂é🙂é🙂é🙂"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, browser := authFixture(t, nil)
+			b := browser()
+			page := b.request(http.MethodGet, "/masuk?mode=register", nil)
+			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `minlength="8"`) ||
+				!strings.Contains(page.Body.String(), "Gunakan minimal 8 karakter.") {
+				t.Fatal("signup form does not show the password minimum")
+			}
+			const email = "customer@example.test"
+			res := b.form("/masuk/email", emailForm("register", email, tc.short))
+			if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "Gunakan kata sandi minimal 8 karakter.") || b.cookies[sessionCookie] != nil {
+				t.Fatal("short signup password did not return the expected error")
+			}
+			var accounts int
+			if err := store.QueryRow("SELECT COUNT(*) FROM accounts").Scan(&accounts); err != nil || accounts != 0 {
+				t.Fatal("short signup password created an account", accounts, err)
+			}
+			expectRedirect(t, b.form("/masuk/email", emailForm("register", email, tc.minimum)), testNext)
+			id, role := b.account(store)
+			if id == 0 || role != "customer" {
+				t.Fatal("eight-character signup did not establish a customer session")
+			}
+			link := b.request(http.MethodGet, "/masuk?mode=link", nil)
+			if strings.Contains(link.Body.String(), `id="password"`) {
+				t.Fatal("customer can replace an existing email credential through linking")
+			}
+			returning := browser()
+			page = returning.loginPage(testNext)
+			if strings.Contains(page.Body.String(), "minlength=") {
+				t.Fatal("sign-in unexpectedly applies a signup password minimum")
+			}
+			expectRedirect(t, returning.form("/masuk/email", emailForm("signin", email, tc.minimum)), testNext)
+			if got, _ := returning.account(store); got != id {
+				t.Fatal("eight-character password did not reopen the same account")
+			}
+		})
+	}
+}
+
 func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	b := browser()
@@ -92,26 +136,35 @@ func TestEmailLinkAndRecoveryNeverMergeMatchingGoogleEmail(t *testing.T) {
 	owner, staff := browser(), browser()
 	legacySession(t, store, owner, 30, "owner")
 	legacySession(t, store, staff, 31, "staff")
-	owner.loginPage(testNext)
-	expectNotice(t, owner.form("/masuk/email", emailForm("link", "same@example.test", samplePassword)), "linked")
+	link := owner.request(http.MethodGet, "/masuk?mode=link", nil)
+	if !strings.Contains(link.Body.String(), `minlength="15"`) ||
+		owner.form("/masuk/email", emailForm("link", "same@gmail.com", "abcdefgh")).Code != http.StatusBadRequest {
+		t.Fatal("linking lost its existing password minimum")
+	}
+	expectNotice(t, owner.form("/masuk/email", emailForm("link", "same@gmail.com", samplePassword)), "linked")
 	if got, role := owner.account(store); got != 30 || role != "owner" {
 		t.Fatal("email link changed the legacy session")
 	}
 
 	google := browser()
 	google.loginPage(testNext)
-	q := g.start(google, "register", testNext, "other-subject")
+	q := g.start(google, "signin", testNext, "other-subject")
+	g.claims["email"] = "same@gmail.com"
 	expectRedirect(t, google.request("GET", callbackPath(q), nil), testNext)
 	if got, role := google.account(store); got <= 31 || role != "customer" {
 		t.Fatal("Google email assertion claimed an owner's account")
 	}
-	rec := google.form("/masuk/email", emailForm("link", "same@example.test", samplePassword))
+	rec := google.form("/masuk/email", emailForm("link", "same@gmail.com", samplePassword))
 	if rec.Code != 409 {
 		t.Fatal("a signed-in Google account claimed an occupied password identity")
 	}
 
 	recovery := browser()
-	recovery.loginPage(testNext)
+	page := recovery.request(http.MethodGet, "/masuk?mode=recover", nil)
+	if !strings.Contains(page.Body.String(), `minlength="15"`) ||
+		recovery.form("/masuk/email", emailForm("recover", "staff@example.test", "abcdefgh")).Code != http.StatusBadRequest {
+		t.Fatal("recovery lost its existing password minimum")
+	}
 	expectRedirect(t, recovery.form("/masuk/email", emailForm("recover", "staff@example.test", samplePassword)), "/masuk?next="+url.QueryEscape(testNext))
 	ref := recoveryReference(t, recovery)
 	if id, _ := recovery.account(store); id != 0 {

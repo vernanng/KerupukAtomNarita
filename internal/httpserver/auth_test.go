@@ -297,7 +297,7 @@ func TestLoginKeepsEmailAvailableWithoutGoogle(t *testing.T) {
 	}
 }
 
-func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
+func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 	g := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixture(t, g.googleProvider)
 	b := browser()
@@ -306,13 +306,11 @@ func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 		strings.Contains(res.Body.String(), "buka halaman masuk utama Narita") {
 		t.Fatal("missing Google login")
 	}
-	q := g.start(b, "signin", testNext, "first-subject")
-	expectNotice(t, b.request("GET", callbackPath(q), nil), "no-google")
-	if id, _ := b.account(store); id != 0 {
-		t.Fatal("sign-in unexpectedly created an account")
+	if res := b.request(http.MethodGet, "/masuk?mode=register", nil); res.Code != http.StatusOK ||
+		!strings.Contains(res.Body.String(), `name="intent" value="signin">Masuk dengan Google`) {
+		t.Fatal("signup did not offer the same Google sign-in")
 	}
-
-	q = g.start(b, "register", testNext, "first-subject")
+	q := g.start(b, "signin", testNext, "first-subject")
 	// Simulate a Google flow started before the language switch was retired.
 	if _, err := store.Exec("UPDATE google_login_flows SET next_url=? WHERE state_hash=?", "/?lang=en#produk", hash(q.Get("state"))); err != nil {
 		t.Fatal(err)
@@ -323,18 +321,38 @@ func TestGoogleSignInAndExplicitRegistration(t *testing.T) {
 		t.Fatal("new Google account lacks customer session")
 	}
 	var phone sql.NullString
-	if err := store.QueryRow("SELECT phone FROM accounts WHERE id=?", id).Scan(&phone); err != nil || phone.Valid {
-		t.Fatal("Google registration assigned a phone")
+	var hasPassword bool
+	if err := store.QueryRow(`SELECT phone, EXISTS(SELECT 1 FROM email_credentials WHERE account_id=accounts.id)
+		FROM accounts WHERE id=?`, id).Scan(&phone, &hasPassword); err != nil || phone.Valid || hasPassword {
+		t.Fatal("Google sign-in assigned a phone or password", err)
 	}
+	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
 	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {
 		t.Fatal("signed-in showcase unavailable")
 	}
 	another := browser()
 	another.loginPage(testNext)
 	q = g.start(another, "signin", testNext, "first-subject")
+	g.claims["email"] = "updated@gmail.com"
 	expectRedirect(t, another.request("GET", callbackPath(q), nil), testNext)
-	if got, _ := another.account(store); got != id {
+	if got, role := another.account(store); got != id || role != "customer" {
 		t.Fatal("repeat sign-in did not keep the account")
+	}
+	var accounts int
+	if err := store.QueryRow("SELECT COUNT(*) FROM accounts").Scan(&accounts); err != nil || accounts != 1 {
+		t.Fatal("repeat sign-in created another account", accounts, err)
+	}
+}
+
+func TestGoogleLegacyRegistrationFlowStillCompletes(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	b := browser()
+	b.loginPage(testNext)
+	q := g.start(b, "register", testNext, "first-subject")
+	expectRedirect(t, b.request("GET", callbackPath(q), nil), testNext)
+	if id, role := b.account(store); id == 0 || role != "customer" {
+		t.Fatal("legacy registration did not establish a customer session")
 	}
 }
 
@@ -343,7 +361,7 @@ func TestGoogleCallbackFailureAndRetry(t *testing.T) {
 	store, browser := authFixture(t, g.googleProvider)
 	b := browser()
 	b.loginPage(testNext)
-	q := g.start(b, "register", testNext, "first-subject")
+	q := g.start(b, "signin", testNext, "first-subject")
 	expectNotice(t, browser().request("GET", callbackPath(q), nil), "expired")
 	expectNotice(t, b.request("GET", googleCallback+"?state="+strings.Repeat("a", 64), nil), "expired")
 	if g.exchanges != 0 {
@@ -359,7 +377,7 @@ func TestGoogleCallbackFailureAndRetry(t *testing.T) {
 	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
 	for _, bad := range []string{"nonce", "aud", "iss", "exp", "azp", "signature", "exchange"} {
 		t.Run(bad, func(t *testing.T) {
-			q := g.start(b, "register", testNext, "first-subject")
+			q := g.start(b, "signin", testNext, "first-subject")
 			switch bad {
 			case "exp":
 				g.claims[bad] = time.Now().Add(-time.Minute).Unix()
@@ -384,7 +402,7 @@ func TestGoogleCallbackFailureAndRetry(t *testing.T) {
 			expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
 		})
 	}
-	q = g.start(b, "register", testNext, "first-subject")
+	q = g.start(b, "signin", testNext, "first-subject")
 	if _, err := store.Exec("UPDATE google_login_flows SET expires_at=0"); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +410,11 @@ func TestGoogleCallbackFailureAndRetry(t *testing.T) {
 	if id, _ := b.account(store); id != 0 {
 		t.Fatal("failed callback created a session")
 	}
-	q = g.start(b, "register", "/%2fevil.invalid", "first-subject")
+	var accounts int
+	if err := store.QueryRow("SELECT COUNT(*) FROM accounts").Scan(&accounts); err != nil || accounts != 0 {
+		t.Fatal("failed callback created an account", accounts, err)
+	}
+	q = g.start(b, "signin", "/%2fevil.invalid", "first-subject")
 	expectRedirect(t, b.request("GET", callbackPath(q), nil), "/")
 }
 
@@ -425,6 +447,11 @@ func TestGoogleLinkAndOperatorRecovery(t *testing.T) {
 	}
 	if strings.Contains(browser().loginPage(testNext).Body.String(), "recovery-reference") {
 		t.Fatal("recovery reference was shown to a different browser")
+	}
+	q = g.start(recovery, "signin", testNext, "staff-subject")
+	expectNotice(t, recovery.request("GET", callbackPath(q), nil), "recovery-conflict")
+	if recovery.cookies[sessionCookie] != nil {
+		t.Fatal("Google sign-in bypassed pending recovery")
 	}
 	if err := store.ApproveAccountRecovery(context.Background(), reference, 30, time.Now().Unix()); err == nil {
 		t.Fatal("recovery replaced an existing Google identity")

@@ -33,6 +33,7 @@ type loginView struct {
 	GoogleReady, GoogleLinked, EmailLinked bool
 	AccessAdmin, Managed                   bool
 	Invalid                                bool
+	PasswordMinimum                        int
 	Recovery, AccountID                    int64
 }
 
@@ -41,7 +42,6 @@ var loginMessages = map[string]string{
 	"canceled":          "Masuk dengan Google dibatalkan. Anda dapat mencoba lagi.",
 	"unavailable":       "Proses masuk belum berhasil. Silakan coba lagi.",
 	"session":           "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
-	"no-google":         "Akun Google ini belum terhubung. Jika Anda punya akun lama, pilih Pulihkan akun lama.",
 	"conflict":          "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
 	"access-conflict":   "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
 	"linked":            "Metode masuk berhasil ditambahkan.",
@@ -98,6 +98,7 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 		data.Mode = ""
 	}
 	data.SignedIn = ok
+	data.PasswordMinimum = emailPasswordMinimum(data.Mode)
 	data.AccountID = account
 	data.GoogleReady = a.googleAvailable(r)
 	if !ok && !data.GoogleReady && a.google != nil {
