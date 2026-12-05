@@ -24,8 +24,14 @@ type bukuPage struct {
 	Message, Error, OpenForm string
 	Links                    []bukuLink
 	buku.Report
-	Forms  []buku.EntryForm
-	Values url.Values
+	Forms       []buku.EntryForm
+	Values      url.Values
+	Ledger      *buku.LedgerPage
+	LedgerAdmin bool
+	FormToken   string
+	FormID      string
+	LineNumbers []int
+	Accounts    []buku.Option
 }
 
 func bukuURL(report string, p buku.Period) string {
@@ -51,6 +57,10 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		id := r.PathValue("report")
 		if id == "" {
 			id = "bon"
+		}
+		if title := ledgerTitle(id); title != "" {
+			serveLedger(w, r, store, views, actor, role, id, title)
+			return
 		}
 		if buku.Title(id) == "" {
 			pageNotFound(w)
@@ -105,20 +115,41 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 				return
 			}
 		}
-		for _, report := range []string{"bon", "kas", "xendit", "hpp"} {
-			data.Links = append(data.Links, bukuLink{report, buku.Title(report), bukuURL(report, period)})
-		}
-		var rendered bytes.Buffer
-		if err := views.ExecuteTemplate(&rendered, "buku", data); err != nil {
-			log.Printf("buku template: %v", err)
-			http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(status)
-		_, _ = rendered.WriteTo(w)
+		data.Links = bukuLinks(id, period, mayAdministerLedger(store, r, role, now))
+		renderBuku(w, views, status, data)
 	}
 	mux.HandleFunc("GET "+bukuPath, handler)
 	mux.HandleFunc("GET "+bukuPath+"/{report}", handler)
 	mux.HandleFunc("POST "+bukuPath+"/{report}/{form}", handler)
+}
+
+func bukuLinks(current string, p buku.Period, admin bool) []bukuLink {
+	var links []bukuLink
+	for _, id := range []string{"bon", "kas", "xendit", "hpp", "bukti", "jurnal", "pajak"} {
+		if (id == "jurnal" || id == "pajak") && !admin {
+			continue
+		}
+		title := buku.Title(id)
+		if title == "" {
+			title = ledgerTitle(id)
+		}
+		path := bukuURL(id, p)
+		if ledgerTitle(current) == "" && ledgerTitle(id) != "" {
+			path = bukuPath + "/" + id
+		}
+		links = append(links, bukuLink{id, title, path})
+	}
+	return links
+}
+
+func renderBuku(w http.ResponseWriter, views *template.Template, status int, data bukuPage) {
+	var rendered bytes.Buffer
+	if err := views.ExecuteTemplate(&rendered, "buku", data); err != nil {
+		log.Printf("buku template: %v", err)
+		http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = rendered.WriteTo(w)
 }

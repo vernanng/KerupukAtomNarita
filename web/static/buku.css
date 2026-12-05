@@ -103,3 +103,22 @@ a, input, select, button, summary { touch-action: manipulation; }
   .buku-entry { grid-template-columns: 1fr; }
   .buku-evidence { margin-inline-start: 0; }
 }
+
+.buku-journal-line {
+  border: 1px solid var(--rule);
+  margin: 12px 0;
+  min-width: 0;
+  padding: 10px;
+}
+.buku-journal-line legend { font-size: .875rem; }
+.buku-entry .buku-choice {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-self: center;
+}
+.buku-choice input { width: 24px; margin: 0 6px 0 0; }
+.buku-detail:target { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (min-width: 681px) {
+  .buku-journal-line { grid-template-columns: 2fr 1fr 1fr; }
+}
