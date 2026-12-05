@@ -1,0 +1,183 @@
+{{define "buku-ledger-period"}}
+<input type="hidden" name="dari" value="{{.From}}"><input type="hidden" name="sampai" value="{{.Through}}">
+{{end}}
+
+{{define "buku-ledger-fields"}}
+{{template "buku-ledger-period" .}}
+<input type="hidden" name="form_token" value="{{.FormToken}}">
+{{end}}
+
+{{define "buku-ledger"}}
+{{if eq .ID "bukti"}}
+<p class="buku-note">Ajukan bukti transaksi Kerupuk Atom Narita. Simpan dokumen asli di arsip toko dan isi lokasi arsip. Gunakan satu pengajuan untuk satu transaksi, meskipun muncul di beberapa laporan Buku.</p>
+<section class="buku-section">
+<h3>Ajukan bukti</h3>
+<form method="post" class="buku-entry" action="/staf/buku/bukti/bukti">
+{{template "buku-ledger-fields" .}}
+<label>Tanggal bukti (WIB)<input type="date" name="day" min="2000-01-01" max="{{.Today}}" value="{{if eq .OpenForm "bukti"}}{{.Values.Get "day"}}{{else}}{{.Today}}{{end}}" required></label>
+<label>Nomor dokumen atau baris<input name="reference" value="{{.Values.Get "reference"}}" maxlength="128" required></label>
+<label>Lokasi dokumen di arsip toko<input name="source" value="{{.Values.Get "source"}}" maxlength="240" required></label>
+<label>Nominal tertera (Rp)<input type="number" name="amount" value="{{.Values.Get "amount"}}" min="0" max="10000000000" step="1" required></label>
+<label>Sumber
+<select name="origin" required>
+<option value="document"{{if eq (.Values.Get "origin") "document"}} selected{{end}}>Dokumen di arsip</option>
+<option value="cash"{{if eq (.Values.Get "origin") "cash"}} selected{{end}}>Mutasi tunai</option>
+<option value="batch"{{if eq (.Values.Get "origin") "batch"}} selected{{end}}>Penjualan batch</option>
+<option value="bon"{{if eq (.Values.Get "origin") "bon"}} selected{{end}}>Serah terima bon</option>
+<option value="xendit"{{if eq (.Values.Get "origin") "xendit"}} selected{{end}}>Aktivitas Xendit</option>
+</select></label>
+<label>Referensi Buku (nomor bon atau ID sumber)<input name="origin_reference" value="{{.Values.Get "origin_reference"}}" maxlength="128"></label>
+<label>No. bukti dikembalikan (jika mengganti)<input type="number" name="replaces" min="1" step="1" value="{{.Values.Get "replaces"}}"></label>
+<button>Ajukan bukti</button>
+</form>
+</section>
+<section class="buku-section">
+<h3>{{if .LedgerAdmin}}Daftar bukti Narita{{else}}Pengajuan saya{{end}}</h3>
+{{range .Ledger.Documents}}
+{{$id := printf "%d" .ID}}{{$row := eq $id $.FormID}}
+<details class="buku-detail" id="bukti-{{.ID}}"{{if $row}} open{{end}}><summary><span>#{{.ID}} · {{.Day}} · {{.Reference}}</span><strong>{{.Status}}</strong></summary>
+<div class="buku-evidence">
+<dl><div><dt>Nominal tertera</dt><dd>{{rupiah .Amount}}</dd></div><div><dt>Lokasi dokumen</dt><dd>{{.Source}}</dd></div>
+{{if $.LedgerAdmin}}<div><dt>Pengaju</dt><dd>Akun Narita #{{.Actor}}</dd></div>{{end}}
+{{if .Replaces}}<div><dt>Menggantikan bukti</dt><dd>#{{.Replaces}}</dd></div>{{end}}
+{{if .OriginRef}}<div><dt>Sumber Buku</dt><dd>{{.OriginRef}} · {{.OriginDoc}} · <a href="{{.OriginURL}}">Buka laporan sumber</a></dd></div>{{end}}
+{{if .ReturnReason}}<div><dt>Alasan dikembalikan</dt><dd>{{.ReturnReason}}</dd></div>{{end}}</dl>
+{{if and $.LedgerAdmin .CanPost}}
+<details class="buku-detail"{{if and $row (eq $.OpenForm "jurnal")}} open{{end}}><summary>Catat jurnal</summary>
+<p>Periksa dokumen asli dan pastikan transaksi belum dicatat. Jika jumlah jurnal berbeda dari nominal tertera, jelaskan selisihnya.</p>
+<form method="post" action="/staf/buku/bukti/jurnal">
+{{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
+<div class="buku-entry">
+<label>Tanggal jurnal (WIB)<input type="date" name="day" min="{{.Day}}" max="{{$.Today}}" value="{{if and $row (eq $.OpenForm "jurnal")}}{{$.Values.Get "day"}}{{else if eq .Status "Dibalik · periksa ulang"}}{{$.Today}}{{else}}{{.Day}}{{end}}" required></label>
+<label>Hasil pemeriksaan dokumen<input name="note" maxlength="240" value="{{if and $row (eq $.OpenForm "jurnal")}}{{$.Values.Get "note"}}{{end}}" required></label>
+</div>
+{{range $.LineNumbers}}
+{{$account := printf "account%d" .}}{{$side := printf "side%d" .}}{{$amount := printf "amount%d" .}}
+{{$fields := and $row (eq $.OpenForm "jurnal")}}
+<fieldset class="buku-entry buku-journal-line"><legend>Baris {{.}}{{if gt . 2}} (opsional){{end}}</legend>
+<label>Akun<select name="{{$account}}"{{if le . 2}} required{{end}}><option value="">Pilih akun</option>{{range $.Accounts}}
+<option value="{{.Value}}"{{if and $fields (eq ($.Values.Get $account) .Value)}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label>Sisi<select name="{{$side}}"{{if le . 2}} required{{end}}><option value="">Pilih sisi</option>
+<option value="D"{{if and $fields (eq ($.Values.Get $side) "D")}} selected{{end}}>Debit</option>
+<option value="K"{{if and $fields (eq ($.Values.Get $side) "K")}} selected{{end}}>Kredit</option></select></label>
+<label>Nominal (Rp)<input name="{{$amount}}" type="number" min="1" max="10000000000" step="1" value="{{if $fields}}{{$.Values.Get $amount}}{{end}}"{{if le . 2}} required{{end}}></label>
+</fieldset>
+{{end}}
+<button>Simpan jurnal</button>
+</form></details>
+<details class="buku-detail"{{if and $row (eq $.OpenForm "kembalikan")}} open{{end}}><summary>Kembalikan bukti</summary>
+<form method="post" class="buku-entry" action="/staf/buku/bukti/kembalikan">
+{{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
+<label>Alasan untuk pengaju<input name="note" maxlength="240" value="{{if and $row (eq $.OpenForm "kembalikan")}}{{$.Values.Get "note"}}{{end}}" required></label>
+<button>Kembalikan bukti</button></form></details>
+{{end}}
+</div></details>
+{{else}}<p>Belum ada pengajuan bukti pada periode ini.</p>{{end}}
+</section>
+{{else if eq .ID "jurnal"}}
+<section class="buku-section"><h3>Saldo per akun</h3>
+{{range .Ledger.Balances}}
+<details class="buku-detail"><summary><span>{{.Account}}</span><strong>{{.CloseLabel}}</strong></summary>
+<div class="buku-evidence"><dl>
+<div><dt>Saldo awal</dt><dd>{{.OpeningLabel}}</dd></div><div><dt>Saldo akhir</dt><dd>{{.CloseLabel}}</dd></div>
+<div><dt>Mutasi debit</dt><dd>{{rupiah .Debit}}</dd></div><div><dt>Mutasi kredit</dt><dd>{{rupiah .Credit}}</dd></div>
+</dl></div></details>
+{{else}}<p>Belum ada saldo jurnal hingga akhir periode ini.</p>{{end}}
+</section>
+<section class="buku-section"><h3>Jurnal dalam periode</h3>
+{{range .Ledger.Journals}}
+{{$id := printf "%d" .ID}}{{$row := eq $id $.FormID}}
+<details class="buku-detail" id="jurnal-{{.ID}}"{{if $row}} open{{end}}>
+<summary><span>#{{.ID}} · {{.Day}} · {{.Reference}}</span><strong>{{if .Reverses}}Pembalik #{{.Reverses}}{{else if .ReversedBy}}Dibalik oleh #{{.ReversedBy}}{{else}}Tercatat{{end}}</strong></summary>
+<div class="buku-evidence">
+{{template "buku-journal-source" .}}
+<dl>{{range .Lines}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+{{if not (or .Reverses .ReversedBy)}}
+<details class="buku-detail"{{if $row}} open{{end}}><summary>Buat jurnal pembalik</summary>
+<form class="buku-entry" method="post" action="/staf/buku/jurnal/balik">
+{{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
+<label>Tanggal pembalik (WIB)<input type="date" name="day" min="{{.Day}}" max="{{$.Today}}" value="{{if $row}}{{$.Values.Get "day"}}{{else}}{{$.Today}}{{end}}" required></label>
+<label>Alasan pembalikan<input name="note" value="{{if $row}}{{$.Values.Get "note"}}{{end}}" maxlength="240" required></label>
+<button>Simpan jurnal pembalik</button></form></details>
+{{end}}
+</div></details>
+{{else}}<p>Belum ada jurnal pada periode ini. <a href="/staf/buku/bukti">Periksa pengajuan bukti</a>.</p>{{end}}
+</section>
+{{else if eq .ID "pajak"}}
+{{template "buku-tax" .}}
+{{end}}
+{{end}}
+
+{{define "buku-journal-source"}}
+<p>{{.Note}} · Akun Narita #{{.Actor}}</p>
+<p><a href="/staf/buku/bukti?dari={{.DocumentDay}}&amp;sampai={{.DocumentDay}}#bukti-{{.DocumentID}}">Bukti #{{.DocumentID}} · {{.Reference}}</a> · {{.Source}}</p>
+{{if .ReversedOn}}<p>Tanggal pembalik (WIB) {{.ReversedOn}}.</p>{{end}}
+{{end}}
+
+{{define "buku-tax"}}
+<section class="buku-section"><h3>Konfigurasi Narita</h3>
+<p class="buku-alert">Bentuk hukum, standar pelaporan (SAK), rezim PPh, tahun pajak, serta status PKP dan tanggal efektifnya belum dikonfirmasi.</p>
+<p>Jumlah di atas merangkum bukti yang ditelaah sesuai tanggal omzet yang dimasukkan. Buku masih parsial. Telusuri tanggal jurnal, tanggal dokumen, dan setiap pembalikan sebelum menetapkan masa pajak.</p>
+<p>Telaah ini belum menghitung PPh umum orang pribadi atau badan, pemotongan dan pemungutan PPh, PPN/PPnBM, maupun ketentuan khusus dan peralihan PPh final untuk Narita.</p>
+<details class="buku-detail"><summary>Rujukan resmi</summary><div class="buku-evidence"><ul>
+<li><a href="https://web.iaiglobal.or.id/SAK-IAI/Tentang%20SAK%20EMKM" rel="noreferrer">IAI · Ruang lingkup SAK EMKM, efektif 1 Januari 2018</a></li>
+<li><a href="https://web.iaiglobal.or.id/SAK-IAI/Tentang%20SAK%20Entitas%20Privat%20%28EP%29" rel="noreferrer">IAI · SAK Entitas Privat Bab 2, efektif 1 Januari 2025</a></li>
+<li><a href="https://www.jdih.kemenkeu.go.id/api/download/FullText/2007/28TAHUN2007UU.htm" rel="noreferrer">JDIH · UU KUP Pasal 28 ayat (7) dan (11)</a></li>
+<li><a href="https://jdih.kemenkeu.go.id/api/download/cab6ec99-3dbc-47c6-adbf-ea5f0f7117d6/55TAHUN2022PP.pdf#page=57" rel="noreferrer">JDIH · PP 55/2022 Pasal 56–63</a></li>
+<li><a href="https://pajak.go.id/id/peraturan/2v3qBj01rD-20-tahun-2026" rel="noreferrer">DJP · PP 20/2026 Pasal I angka 3–6 dan Pasal II</a></li>
+<li><a href="https://jdih.kemenkeu.go.id/dok/pmk-164-tahun-2023" rel="noreferrer">JDIH · PMK 164/2023, Bab VIII Pasal 17–20 tentang PKP</a></li>
+<li><a href="https://jdih.kemenkeu.go.id/dok/pmk-131-tahun-2024" rel="noreferrer">JDIH · PMK 131/2024 Pasal 2–5 tentang PPN</a></li>
+</ul></div></details>
+</section>
+<section class="buku-section"><h3>Bukti untuk ditelaah</h3>
+{{range .Ledger.Journals}}
+{{$id := printf "%d" .ID}}{{$row := eq $id $.FormID}}
+<details class="buku-detail"{{if $row}} open{{end}}>
+<summary><span>#{{.ID}} · {{.Day}} · {{.Reference}}</span><strong>{{if or .Reverses .ReversedBy}}Periksa pembalikan{{else if .Tax}}{{(index .Tax 0).Label}}{{else}}Belum ditelaah{{end}}</strong></summary>
+<div class="buku-evidence">
+{{template "buku-journal-source" .}}
+{{if .Tax}}<details class="buku-detail"><summary>Riwayat telaah</summary><div class="buku-evidence">
+<ul>{{range .Tax}}<li>{{.Recorded}} WIB · Akun Narita #{{.Actor}} · {{.Label}}{{if .Gross.Valid}} · {{.Day}} · {{rupiah .Gross.Int64}}{{end}} · {{.Note}}</li>{{end}}</ul>
+</div></details>{{end}}
+{{if or .Reverses .ReversedBy}}
+<p>{{if .Reverses}}Pembalik jurnal #{{.Reverses}}.{{else}}Dibalik oleh jurnal #{{.ReversedBy}}.{{end}} Periksa dampaknya pada masa asal dan masa pembalik. Baris ini dikeluarkan dari jumlah omzet ditelaah.</p>
+{{else}}
+<form class="buku-entry" method="post" action="/staf/buku/pajak/tinjau">
+{{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
+<input type="hidden" name="version" value="{{.TaxVersion}}">
+<label>Klasifikasi bukti<select name="category" required>
+<option value="">Pilih</option>
+<option value="gross"{{if and $row (eq ($.Values.Get "category") "gross")}} selected{{end}}>Omzet usaha</option>
+<option value="outside"{{if and $row (eq ($.Values.Get "category") "outside")}} selected{{end}}>Di luar omzet usaha</option>
+<option value="pending"{{if and $row (eq ($.Values.Get "category") "pending")}} selected{{end}}>Perlu telaah</option>
+</select></label>
+<label>Tanggal omzet (jika omzet usaha)<input type="date" name="fiscal_day" min="2000-01-01" max="{{$.Today}}" value="{{if $row}}{{$.Values.Get "fiscal_day"}}{{end}}"></label>
+<label>Omzet sebelum potongan (Rp, jika omzet usaha)<input name="gross" type="number" min="0" max="10000000000" step="1" value="{{if $row}}{{$.Values.Get "gross"}}{{end}}"></label>
+<label>Dasar telaah atau bukti yang kurang<input name="note" maxlength="240" value="{{if $row}}{{$.Values.Get "note"}}{{end}}" required></label>
+<button>Simpan telaah</button></form>
+{{end}}
+</div></details>
+{{else}}<p>Belum ada jurnal atau telaah omzet pada periode ini. <a href="/staf/buku/bukti">Periksa bukti akuntansi</a>.</p>{{end}}
+</section>
+<section class="buku-section" id="simulasi"><h3>Simulasi PPh final orang pribadi</h3>
+<p>Gunakan angka fiktif untuk wajib pajak orang pribadi dalam negeri yang memenuhi syarat, bertahun pajak kalender dan hanya mempunyai omzet usaha yang memenuhi syarat dalam contoh. Hasil ilustrasi tidak disimpan dan tidak menentukan pajak Narita.</p>
+<form class="buku-entry" method="get" action="/staf/buku/pajak#simulasi">
+{{template "buku-ledger-period" .}}
+<input type="hidden" name="simulasi" value="1">
+<label>Bulan contoh <span class="buku-note">Januari 2023–Desember 2026</span><input type="month" name="bulan" min="2023-01" max="2026-12" value="{{.Values.Get "bulan"}}" required></label>
+<label>Omzet agregat tahun lalu (Rp)<input name="tahun_lalu" type="number" min="0" max="10000000000" step="1" value="{{.Values.Get "tahun_lalu"}}" required></label>
+<label>Omzet usaha tahun berjalan sebelum bulan ini (Rp)<input name="sebelum" type="number" min="0" max="10000000000" step="1" value="{{.Values.Get "sebelum"}}" required></label>
+<label>Omzet usaha bulan ini sebelum potongan (Rp)<input name="bulan_ini" type="number" min="0" max="10000000000" step="1" value="{{.Values.Get "bulan_ini"}}" required></label>
+<label class="buku-choice"><input type="checkbox" name="asumsi" value="ya"{{if eq (.Values.Get "asumsi") "ya"}} checked{{end}} required>Saya mengasumsikan syarat lain, termasuk ketentuan peralihan, terpenuhi dalam contoh.</label>
+<button>Hitung ilustrasi</button>
+</form>
+{{with .Ledger.TaxExample}}
+<div class="buku-status" role="status">
+<p>{{.Month}} · {{.Rule}}</p>
+{{if .Ineligible}}<p>Omzet agregat tahun lalu melampaui Rp 4.800.000.000. Contoh PPh final tidak berlaku.</p>
+{{else}}<dl><div><dt>Dasar ilustrasi setelah bagian bebas PPh Rp 500 juta</dt><dd>{{.Basis}}</dd></div><div><dt>Ilustrasi 0,5% tanpa pembulatan setor</dt><dd>{{.Amount}}</dd></div></dl>
+{{if .CrossedLimit}}<p>Omzet usaha tahun berjalan melampaui Rp 4.800.000.000. Pasal 61 mempertahankan tarif final sampai akhir tahun bagi wajib pajak yang memenuhi syarat pada tahun tersebut dan mengalihkan tahun berikutnya ke ketentuan umum.</p>{{end}}{{end}}
+</div>
+{{end}}
+</section>
+{{end}}

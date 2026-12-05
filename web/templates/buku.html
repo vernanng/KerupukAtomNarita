@@ -18,9 +18,10 @@
 <label>Sampai tanggal <input type="date" name="sampai" min="2000-01-01" max="{{.Today}}" value="{{.Through}}" required></label>
 <button>Tampilkan</button>
 </form>
-{{if .Error}}<p class="buku-alert" role="alert">{{.Error}}</p>{{end}}
-{{if .Message}}<p class="buku-status" role="status">{{.Message}}</p>{{end}}
+{{if .Error}}<p id="hasil-buku" class="buku-alert" role="alert">{{.Error}}</p>{{end}}
+{{if .Message}}<p id="hasil-buku" class="buku-status" role="status">{{.Message}}</p>{{end}}
 {{if .Totals}}<dl class="buku-totals">{{range .Totals}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>{{end}}
+{{if .Ledger}}{{template "buku-ledger" .}}{{end}}
 {{range .Sections}}<section class="buku-section">
 <h3>{{.Title}}</h3>
 {{range .Rows}}<details class="buku-detail"><summary><span>{{.Label}}</span><strong>{{.Value}}</strong></summary>
