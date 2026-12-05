@@ -44,6 +44,7 @@ func ledgerFormToken(session string) string {
 
 var ledgerActions = map[string]string{
 	"bukti": "bukti", "jurnal": "bukti", "kembalikan": "bukti", "balik": "jurnal", "tinjau": "pajak",
+	buku.TaxProfileAction: "pajak",
 }
 
 func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, views *template.Template, actor int64, role, id, title string) {
@@ -134,6 +135,7 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 		data.Message = map[string]string{
 			"bukti": "Bukti diajukan.", "jurnal": "Jurnal disimpan.", "kembalikan": "Bukti dikembalikan.",
 			"balik": "Jurnal pembalik disimpan.", "tinjau": "Telaah pajak disimpan.",
+			buku.TaxProfileAction: "Profil pajak disimpan.",
 		}[query.Get("tersimpan")]
 	}
 	result, err := buku.ReadLedger(r.Context(), store.DB, id, actor, admin, period)

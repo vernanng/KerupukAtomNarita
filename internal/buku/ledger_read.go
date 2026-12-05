@@ -69,6 +69,7 @@ type LedgerPage struct {
 	Balances                      []AccountBalance
 	Totals                        []Fact
 	TaxExample                    *FinalTaxExample
+	TaxProfile                    TaxProfileReview
 	WaitingEvidence, Returned     int64
 	Unclassified, Reversals       int64
 	GrossRecords, DocumentedGross int64
@@ -109,9 +110,15 @@ func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin
 			result.Journals, err = ledgerJournals(ctx, tx, p, false)
 		}
 	case "pajak":
+		if !admin {
+			return result, ErrLedgerAccess
+		}
 		result.Journals, err = ledgerJournals(ctx, tx, p, true)
 		if err == nil {
 			err = result.taxSummary(ctx, tx, p)
+		}
+		if err == nil {
+			result.TaxProfile, err = readTaxProfileReview(ctx, tx, p)
 		}
 	default:
 		return result, fmt.Errorf("halaman Buku tidak dikenal: %q", page)
