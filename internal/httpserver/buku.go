@@ -28,6 +28,7 @@ type bukuPage struct {
 	Values      url.Values
 	Ledger      *buku.LedgerPage
 	LedgerAdmin bool
+	DokuSandbox bool
 	FormToken   string
 	FormID      string
 	LineNumbers []int
@@ -55,7 +56,7 @@ func bukuURL(report string, p buku.Period) string {
 	return bukuPath + "/" + report + "?" + url.Values{"dari": {p.From()}, "sampai": {p.Through()}}.Encode()
 }
 
-func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		actor, role, ok := currentAccount(store, r)
@@ -76,7 +77,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			id = "bon"
 		}
 		if title := ledgerTitle(id); title != "" {
-			serveLedger(w, r, store, views, actor, role, id, title)
+			serveLedger(w, r, store, views, actor, role, id, title, sandbox)
 			return
 		}
 		if buku.Title(id) == "" {
@@ -84,7 +85,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			return
 		}
 		now := time.Now()
-		data := bukuPage{ID: id, Today: now.In(buku.WIB).Format(buku.Date), Forms: buku.Forms(id)}
+		data := bukuPage{ID: id, DokuSandbox: sandbox, Today: now.In(buku.WIB).Format(buku.Date), Forms: buku.Forms(id)}
 		query := r.URL.Query()
 		data.From, data.Through = query.Get("dari"), query.Get("sampai")
 		if r.Method == http.MethodPost {

@@ -15,10 +15,14 @@ import (
 
 func rupiah(amount int64) string {
 	digits := strconv.FormatInt(amount, 10)
+	sign := ""
+	if strings.HasPrefix(digits, "-") {
+		sign, digits = "-", digits[1:]
+	}
 	for i := len(digits) - 3; i > 0; i -= 3 {
 		digits = digits[:i] + "." + digits[i:]
 	}
-	return "Rp " + digits
+	return "Rp " + sign + digits
 }
 
 type navigationView struct {
@@ -55,8 +59,22 @@ func New(store *sqlite.Store) (http.Handler, error) {
 }
 
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
+	sandbox, err := configuredDoku(store)
+	if err != nil {
+		return nil, err
+	}
+	return serverWithDoku(store, provider, ownerEmail, sandbox)
+}
+
+func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{
-		"rupiah":      rupiah,
+		"rupiah":         rupiah,
+		"wibPaymentTime": wibPaymentTime,
+		"dokuOutcome":    dokuOutcome,
+		"knownRupiah":    knownRupiah,
+		"dokuEvidenceForm": func(token, reference string) map[string]string {
+			return map[string]string{"Token": token, "Reference": reference}
+		},
 		"productName": productName,
 		"navigation": func(signedIn bool, section string) navigationView {
 			return navigationView{SignedIn: signedIn, Section: section}
@@ -64,13 +82,13 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	registerBlog(mux, store, views)
-	registerBon(mux, store, views)
-	registerBuku(mux, store, views)
-	payments := paymentRoutes(mux, store, views)
+	registerBon(mux, store, views, sandbox)
+	registerBuku(mux, store, views, sandbox != nil)
+	payments := paymentRoutes(mux, store, views, sandbox)
 
 	registerAuth(mux, store, views, provider, ownerEmail)
 	registerStock(mux, store, views)
-	registerOrderHistory(mux, store, views)
+	registerOrderHistory(mux, store, views, sandbox != nil)
 	registerLoyalty(mux, store, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.FileServerFS(web.Files)))
 	// Shared links to these former JPEGs still load the corresponding WebP.
@@ -82,8 +100,13 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 		})
 	}
 	registerStorefront(mux, store, views)
-	registerCheckout(mux, store, views, payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true")
-	registerStaffOrders(mux, store, views)
+	paymentLabel := "Xendit"
+	ready := payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true"
+	if sandbox != nil {
+		paymentLabel, ready = "DOKU Sandbox", sandbox.ready
+	}
+	registerCheckout(mux, store, views, ready, paymentLabel)
+	registerStaffOrders(mux, store, views, sandbox != nil)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.
 		if handler, pattern := mux.Handler(r); pattern == "" {

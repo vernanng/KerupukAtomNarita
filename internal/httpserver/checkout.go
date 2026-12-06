@@ -78,6 +78,7 @@ type checkoutPage struct {
 	Delivery           deliveryOptions
 	Step, Title, Error string
 	Ready, SignedIn    bool
+	PaymentLabel       string
 }
 
 func (p checkoutPage) PickerURL() string { return p.Cart.link("/pesan") }
@@ -95,9 +96,10 @@ func (p checkoutPage) LoginURL() string {
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
-	store *sqlite.Store
-	views *template.Template
-	ready bool
+	store        *sqlite.Store
+	views        *template.Template
+	ready        bool
+	paymentLabel string
 }
 
 func checkoutKey() (string, error) {
@@ -106,8 +108,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool) {
-	c := shopperCheckout{store: store, views: views, ready: ready}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, paymentLabel string) {
+	c := shopperCheckout{store: store, views: views, ready: ready, paymentLabel: paymentLabel}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
@@ -117,7 +119,7 @@ func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.T
 }
 
 func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPage) {
-	p.Ready = c.ready
+	p.Ready, p.PaymentLabel = c.ready, c.paymentLabel
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if status >= 400 {

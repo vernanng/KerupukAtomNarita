@@ -18,6 +18,8 @@ type prepOrder struct {
 	ID, Total, AccountID                                              int64
 	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
 	Lines                                                             []prepLine
+	Payment                                                           paymentDetails
+	Sandbox                                                           bool
 }
 
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) bool {
@@ -30,7 +32,7 @@ func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Stor
 	return true
 }
 
-func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
 	mux.HandleFunc("POST /staff/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
 		if !staffOrderAccess(w, r, store) {
 			return
@@ -74,7 +76,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
    FROM orders o JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
-   WHERE o.status IN ('paid','late_paid') ORDER BY o.id DESC,l.variant`)
+   WHERE o.status IN ('paid','late_paid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, sandbox)
 		if err != nil {
 			http.Error(w, "Daftar pesanan belum tersedia.", 500)
 			return
@@ -82,7 +84,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		defer rows.Close()
 		orders := []prepOrder{}
 		for rows.Next() {
-			var o prepOrder
+			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
 			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Pesanan gagal dibaca.", 500)
@@ -97,6 +99,14 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		if err := rows.Err(); err != nil {
 			http.Error(w, "Pesanan gagal dibaca.", 500)
 			return
+		}
+		rows.Close()
+		for i := range orders {
+			orders[i].Payment, err = orderPaymentDetails(r.Context(), store, orders[i].ID)
+			if err != nil {
+				http.Error(w, "Rincian pembayaran belum tersedia.", 500)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "staff-orders", orders)

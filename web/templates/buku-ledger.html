@@ -42,6 +42,7 @@
 {{if .Replaces}}<div><dt>Menggantikan bukti</dt><dd>#{{.Replaces}}</dd></div>{{end}}
 {{if .OriginRef}}<div><dt>Sumber Buku</dt><dd>{{.OriginRef}} · {{.OriginDoc}} · <a href="{{.OriginURL}}">Buka laporan sumber</a></dd></div>{{end}}
 {{if .ReturnReason}}<div><dt>Alasan dikembalikan</dt><dd>{{.ReturnReason}}</dd></div>{{end}}</dl>
+{{if and $.DokuSandbox .DokuURL}}<p><a href="{{.DokuURL}}">Buka bukti rekonsiliasi DOKU</a></p>{{end}}
 {{if and $.LedgerAdmin .CanPost}}
 <details class="buku-detail"{{if and $row (eq $.OpenForm "jurnal")}} open{{end}}><summary>Catat jurnal</summary>
 <p>Periksa dokumen asli dan pastikan transaksi belum dicatat. Jika jumlah jurnal berbeda dari nominal tertera, jelaskan selisihnya.</p>
@@ -111,6 +112,7 @@
 {{define "buku-journal-source"}}
 <p>{{.Note}} · Akun Narita #{{.Actor}}</p>
 <p><a href="/staf/buku/bukti?dari={{.DocumentDay}}&amp;sampai={{.DocumentDay}}#bukti-{{.DocumentID}}">Bukti #{{.DocumentID}} · {{.Reference}}</a> · {{.Source}}</p>
+{{if .DokuURL}}<p><a href="{{.DokuURL}}">Buka bukti rekonsiliasi DOKU</a></p>{{end}}
 {{if .ReversedOn}}<p>Tanggal pembalik (WIB) {{.ReversedOn}}.</p>{{end}}
 {{end}}
 

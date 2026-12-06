@@ -2,44 +2,30 @@ package bon
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	_ "github.com/ncruces/go-sqlite3/driver"
-	_ "github.com/ncruces/go-sqlite3/embed"
+	"example.com/go-web-app/internal/sqlite"
 )
 
 var ctx = context.Background()
 
 func testStore(t *testing.T) Store {
 	t.Helper()
-	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "test.sqlite"))
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "test.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	migration, err := os.ReadFile("../../db/migrations/011_bon.sql")
+	t.Cleanup(func() { store.Close() })
+	_, err = store.Exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62001','owner'),(2,'62002','staff'),(3,'62003','customer'),(4,'62004','customer');
+	UPDATE online_stock SET kg=CASE variant WHEN 'bulat' THEN 100 WHEN 'panjang' THEN 4 ELSE 0 END;`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`CREATE TABLE accounts(id INTEGER PRIMARY KEY,phone TEXT,role TEXT);
-	CREATE VIEW account_access_roles AS SELECT id,phone,role FROM accounts;
-	INSERT INTO accounts VALUES(1,'62001','owner'),(2,'62002','staff'),(3,'62003','customer'),(4,'62004','customer');
-	CREATE TABLE moro_paid_weights(order_id INTEGER PRIMARY KEY,account_id INTEGER,kg INTEGER);
-    CREATE TABLE moro_delivery_eligibility(account_id INTEGER PRIMARY KEY);
-    CREATE TRIGGER moro_unlock AFTER INSERT ON moro_paid_weights BEGIN SELECT 1; END;
-    CREATE TABLE online_stock(variant TEXT PRIMARY KEY,kg INTEGER);
-	INSERT INTO online_stock VALUES('bulat',100),('panjang',4),('warna-warni-panjang',0);` + string(migration))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Store{DB: db}
+	return Store{DB: store.DB}
 }
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -194,7 +180,10 @@ func TestMixedPaidWeightsUnlockOnlyOnSettlement(t *testing.T) {
 		id := order(t, s, 2, account, "counter", "pickup", 4)
 		must(t, s.Handover(ctx, 2, id, 319999, "cash"))
 		prepaid := func() {
-			_, err := s.DB.Exec("INSERT INTO moro_paid_weights VALUES(?,?,6)", account, account)
+			_, err := s.DB.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+				VALUES(?,?,'pickup','',480000,0,480000,6,1,2,'paid-fixture')`, account, account)
+			must(t, err)
+			_, err = s.DB.Exec("INSERT INTO moro_paid_weights VALUES(?,?,6)", account, account)
 			must(t, err)
 		}
 		unlock := func(want int) {

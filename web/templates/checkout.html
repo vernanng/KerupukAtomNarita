@@ -70,7 +70,7 @@
 <h2>{{.Quote.MethodLabel}}</h2>
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
-{{if .Ready}}<p>Setelah pesanan dibuat, stok disisihkan selama 15 menit. Bayar melalui Xendit dari halaman pesanan.</p>
+{{if .Ready}}<p>Setelah pesanan dibuat, stok disisihkan selama 15 menit. Bayar melalui {{.PaymentLabel}} dari halaman pesanan.</p>
 <form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button" type="submit">Buat pesanan</button></form>
 {{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>

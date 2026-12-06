@@ -23,13 +23,18 @@ import (
 
 type payments struct {
 	store                   *sqlite.Store
+	sandbox                 *dokuPayments
 	client                  xendit.Client
 	token, business, origin string
 }
 
-func paymentRoutes(mux *http.ServeMux, store *sqlite.Store, views *template.Template) *payments {
-	p := payments{store: store, client: xendit.Client{Key: os.Getenv("XENDIT_SECRET_KEY")}, token: os.Getenv("XENDIT_WEBHOOK_TOKEN"), business: os.Getenv("XENDIT_BUSINESS_ID"), origin: strings.TrimRight(os.Getenv("NARITA_PUBLIC_URL"), "/")}
+func paymentRoutes(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox *dokuPayments) *payments {
+	p := payments{store: store, sandbox: sandbox, client: xendit.Client{Key: os.Getenv("XENDIT_SECRET_KEY")}, token: os.Getenv("XENDIT_WEBHOOK_TOKEN"), business: os.Getenv("XENDIT_BUSINESS_ID"), origin: strings.TrimRight(os.Getenv("NARITA_PUBLIC_URL"), "/")}
 	p.resolutionRoutes(mux, views)
+	if sandbox != nil {
+		sandbox.register(mux, views)
+		return &p
+	}
 	mux.HandleFunc("POST /orders/{id}/pay", p.pay)
 	mux.HandleFunc("POST /webhooks/xendit", p.webhook)
 	mux.HandleFunc("POST /bon/{id}/bayar", p.payBon)

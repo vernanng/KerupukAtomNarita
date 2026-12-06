@@ -84,6 +84,61 @@ sudo systemctl start go-web-deploy.service
 
 Check the deployment log and reload the bookmarked page on your phone.
 
+## DOKU Sandbox preview
+
+The Indonesian storefront server has an opt-in DOKU Sandbox mode. Run it on loopback with a disposable SQLite file. Use synthetic accounts and stock. Start from a clean environment independently of the GTA service and the English checkout preview. In sandbox mode, the storefront server skips the outgoing order-alert worker. Keep any test sign-in or callback proxy credentials in private configuration.
+
+```sh
+preview=$(mktemp -d)
+go build -o "$preview/narita" ./cmd/server
+env -i PATH="$PATH" NARITA_DOKU_MODE=sandbox "$preview/narita" -addr 127.0.0.1:18088 -db "$preview/disposable.sqlite"
+```
+
+Open `http://127.0.0.1:18088/pesan` for the storefront. With credentials absent, new online reservations and hosted payments are unavailable. Existing order, Bon and Buku views can still be exercised with disposable records. The example below uses an in-process provider fixture and does not require network access, an export or credentials.
+
+```sh
+go test ./internal/httpserver -run '^TestDoku' -v
+go test ./...
+```
+
+For an authenticated rehearsal, supply these variables through a private environment file or secret manager with the official Sandbox merchant credentials. Keep the file outside the checkout. Set the callback-ready flag only after the sandbox ingress is configured.
+
+| Variable | Value |
+| --- | --- |
+| `NARITA_DOKU_MODE` | `sandbox` |
+| `DOKU_SANDBOX_CLIENT_ID` | Sandbox merchant Client ID |
+| `DOKU_SANDBOX_SECRET_KEY` | Sandbox secret key |
+| `DOKU_SANDBOX_RETURN_ORIGIN` | HTTPS origin of the private shopper preview, without a path |
+| `DOKU_SANDBOX_CALLBACK_READY` | `true` after the sandbox notification path is configured |
+| `DOKU_API_BASE_URL` | Optional assertion. If set, it must equal `https://api-sandbox.doku.com`. |
+
+The sandbox uses [DOKU Checkout](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/backend-integration) and [Non-SNAP Check Status](https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap). Set the merchant's [notification URL](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url) to an HTTPS ingress that forwards **only** `POST /webhooks/doku` to the loopback preview. Preserve the path exactly for [signature verification](https://developers.doku.com/get-started-with-doku-api/notification/best-practice). Keep the shopper, staff and owner preview pages private. Without a reachable notification URL, DOKU cannot send the live callback. Keep the preview database disposable through callback retries, including rechecks after uncertain link creation. After the first 60 seconds, use **Periksa ulang di DOKU** on a saved reference to query the provider.
+
+Try a sandbox prepaid order and a Bon installment with the [payment simulator](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/simulate-payment-and-notification). Confirm the signed notifications and status responses match the merchant, order invoice, original request reference, IDR, and saved total or installment. Non-SNAP channels can omit currency on notifications. Narita uses the saved IDR requested on Checkout in that case and rejects a conflicting explicit currency. Check that a browser return before confirmation leaves the order pending. Replay the notification and check the saved receipt and allocations. For an out-of-stock late payment, exercise the existing wait or full-refund choice. Submit an eligible sandbox refund through the [DOKU refund workflow](https://docs.doku.com/get-started/manage-business/manage-finances/refund) and retain the refund activity reference. Narita applies a signed confirmation that identifies a full refund for the matching late order and amount. If the notification omits the refund type, use Check Status to obtain the full-refund evidence. Channel eligibility and the payload returned by the merchant's sandbox remain live checks.
+
+### Settlement and journals
+
+In **Buku keuangan → DOKU Sandbox**, a verified owner imports one normalized JSON object per payout. Include every payment and refund from the batch. Use the DOKU-confirmed original request reference shown in Buku for `provider_reference`, and the invoice from Checkout for `invoice`. Use whole positive rupiah for `amount`. The `kind` field determines whether it adds to gross or counts as a refund. Use `null` for a missing fee and zero for a documented zero. Import the same activity list with the newly documented fee to supplement it. Record the source location and keep original statements in the merchant's records.
+
+```json
+{
+  "reference": "FIXTURE-PAYOUT",
+  "day": "2025-08-19",
+  "source": "Simulated settlement evidence",
+  "evidence_kind": "fixture",
+  "items": [
+    {"provider_reference":"FIXTURE-ORDER-REQUEST","invoice":"FIXTURE-ORDER","kind":"payment","amount":80000,"fee":3000},
+    {"provider_reference":"FIXTURE-BON-REQUEST","invoice":"FIXTURE-BON","kind":"payment","amount":100000,"fee":0}
+  ]
+}
+```
+
+The references in this illustration are synthetic. The automated worked example first creates matching transactions. Use `sandbox_export` for evidence transcribed from a redacted Sandbox export and `fixture` for simulations. No merchant-specific settlement export format or bank-feed integration is assumed. Enter **Catat kredit bank** as a separate bank statement row for Rp 177,000 on 2025-08-20, with its own reference and a simulated source. Compare the gross, refunds, documented fees, expected net, actual credit and variance. An unresolved conflict, incomplete evidence or a variance prevents payout and fee journals. An owner can record why conflicting imported evidence was rejected. Activity details must still match verified payment or refund records.
+
+Review and post the individual journals from the DOKU report. Prepaid receipts debit clearing and credit sales. Bon installments debit clearing and credit the existing receivable. Fees debit expense and credit clearing. Bank credit debits bank and credits clearing, dated from the bank evidence. A verified full refund debits sales and credits clearing in its own journal. The journal links through Buku to the activity or payout and its evidence. Reverse an erroneous post in **Jurnal dan saldo** using a verified owner session and a reason. The original and the reversal remain visible.
+
+To rehearse the upgrade, stop a previous build running against a synthetic database, copy it using SQLite backup, and point the preview at that disposable copy. Check `PRAGMA foreign_key_check` and compare Xendit order, refund and Bon receipt references and balances before and after migration. Restart the previous build against the upgraded copy and exercise the legacy order, Bon and Buku pages. Use the DOKU build to inspect DOKU-specific activity and settlements. Stop preview processes before removing their temporary copies.
+
 ## Xendit order payments
 
 Set `XENDIT_SECRET_KEY`, `XENDIT_WEBHOOK_TOKEN`, `XENDIT_BUSINESS_ID` and the canonical HTTPS origin `NARITA_PUBLIC_URL` in the service environment and restart. Use credentials from the same Xendit environment. Configure the Payment Session webhook URL as `<NARITA_PUBLIC_URL>/webhooks/xendit`. Xendit must be able to reach that callback over public HTTPS. The private Tailscale Serve address in this guide is reachable only from the tailnet. Configure a publicly reachable callback ingress before enabling production payments. Begin in test mode. In a disposable database with an existing pending order fixture, pay using the hosted simulator, then open the order and verify its total and Lunas status. Resending the same completed event should leave stock and status unchanged. On a temporary callback failure, use Xendit's webhook delivery dashboard to retry.

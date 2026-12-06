@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -23,27 +24,31 @@ type bonQuantity struct {
 }
 
 type bonPage struct {
-	Staff, Owner    bool
-	Key, Phone      string
-	AccountID, Next int64
-	Limit           bon.Limit
-	Quantities      []bonQuantity
-	Pickups         []bon.Pickup
-	Pickup          bon.Pickup
-	Receipts        []bon.Receipt
-	Attempt         bon.Attempt
+	Staff, Owner       bool
+	Key, Phone         string
+	AccountID, Next    int64
+	Limit              bon.Limit
+	Quantities         []bonQuantity
+	Pickups            []bon.Pickup
+	Pickup             bon.Pickup
+	Receipts           []bon.Receipt
+	Attempt            bon.Attempt
+	Sandbox, DokuReady bool
+	Doku               []paymentDetails
+	PendingDoku        paymentDetails
 }
 
 type bonHTTP struct {
-	db     *sqlite.Store
-	ledger bon.Store
-	views  *template.Template
+	db      *sqlite.Store
+	ledger  bon.Store
+	views   *template.Template
+	sandbox *dokuPayments
 }
 
 type bonHandler func(http.ResponseWriter, *http.Request, int64, string) error
 
-func registerBon(mux *http.ServeMux, db *sqlite.Store, views *template.Template) {
-	b := bonHTTP{db, bon.Store{DB: db.DB}, views}
+func registerBon(mux *http.ServeMux, db *sqlite.Store, views *template.Template, sandbox *dokuPayments) {
+	b := bonHTTP{db, bon.Store{DB: db.DB}, views, sandbox}
 	b.route(mux, "GET /bon", false, b.customer)
 	b.route(mux, "GET /bon/{id}", false, b.detail)
 	b.route(mux, "GET /staf/bon", true, b.staff)
@@ -146,6 +151,8 @@ func (b bonHTTP) render(w http.ResponseWriter, name string, data bonPage) error 
 		return err
 	}
 	data.Key = key
+	data.Sandbox = b.sandbox != nil
+	data.DokuReady = data.Sandbox && b.sandbox.ready
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	return b.views.ExecuteTemplate(w, name, data)
 }
@@ -277,6 +284,16 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, rol
 	data.Attempt, err = b.ledger.ActiveAttempt(r.Context(), id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	data.Doku, data.PendingDoku, err = bonDokuDetails(r.Context(), b.db, id)
+	if err != nil {
+		return err
+	}
+	if len(data.Doku) != 0 {
+		data.Receipts = slices.DeleteFunc(data.Receipts, func(receipt bon.Receipt) bool { return receipt.Channel == "doku" })
+	}
+	if b.sandbox != nil && data.Attempt.State == "creating" && data.Attempt.CreatedAt <= time.Now().Add(-time.Minute).Unix() {
+		data.Attempt = bon.Attempt{}
 	}
 	return b.render(w, "bon-detail", data)
 }

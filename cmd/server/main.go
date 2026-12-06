@@ -7,7 +7,9 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 	"flag"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -15,6 +17,16 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 	path := flag.String("db", "notes.db", "SQLite file")
 	flag.Parse()
+	if err := httpserver.ValidateDokuConfiguration(); err != nil {
+		log.Fatal(err)
+	}
+	sandbox := os.Getenv("NARITA_DOKU_MODE") == "sandbox"
+	if sandbox {
+		host, _, err := net.SplitHostPort(*addr)
+		if err != nil || !net.ParseIP(host).IsLoopback() || *path == "notes.db" {
+			log.Fatal("DOKU sandbox requires a loopback address and an explicit disposable SQLite file")
+		}
+	}
 	store, err := sqlite.Open(*path)
 	if err != nil {
 		log.Fatal(err)
@@ -24,7 +36,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go orderalerts.Run(context.Background(), store)
+	if !sandbox {
+		go orderalerts.Run(context.Background(), store)
+	}
 	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	if err := store.ExpireOrders(context.Background(), time.Now().Unix()); err != nil {
 		log.Fatal(err)
