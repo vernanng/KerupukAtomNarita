@@ -11,9 +11,8 @@ var (
 	ErrLinkSession         = errors.New("linking session is no longer active")
 )
 
-// FinishGoogleLogin finds or creates an account by subject. Ordinary sign-in
-// uses verified email only to detect a local credential that needs explicit
-// linking. The separately selected managed sign-in also checks access grants.
+// FinishGoogleLogin finds or creates an account by subject. The main sign-in
+// also checks managed access grants against an authoritative Google mailbox.
 func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, authoritativeEmail, ownerEmail string, managedSignIn bool, sessionHash []byte, now, expires int64) error {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
@@ -30,11 +29,12 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, a
 	}
 	var managed bool
 	if managedSignIn {
-		account, managed, err = finishAccessGoogle(ctx, tx, account, subject, authoritativeEmail, ownerEmail, now)
+		account, managed, err = s.finishAccessGoogle(ctx, tx, account, subject, authoritativeEmail, ownerEmail, now)
 		if err != nil {
 			return err
 		}
-	} else if account == 0 && verifiedEmail != "" {
+	}
+	if account == 0 && verifiedEmail != "" {
 		var exists bool
 		if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM email_credentials WHERE email=?)", verifiedEmail).Scan(&exists); err != nil {
 			return err

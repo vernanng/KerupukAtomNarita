@@ -26,7 +26,7 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 	mux.HandleFunc("/staff/delivery", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		actor, role, ok := currentAccount(store, r)
-		owner := role == "owner"
+		canDelegate := role == "owner" && store.AdminEmail() == ""
 		allowed, err := canManageDelivery(r.Context(), store, actor, role)
 		if err != nil {
 			http.Error(w, "Izin belum tersedia.", 500)
@@ -38,7 +38,7 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			views.ExecuteTemplate(w, "staff-delivery", struct{ Owner, Saved bool }{owner, r.URL.Query().Get("saved") == "1"})
+			views.ExecuteTemplate(w, "staff-delivery", struct{ CanDelegate, Saved bool }{canDelegate, r.URL.Query().Get("saved") == "1"})
 			return
 		}
 		if r.Method != http.MethodPost {
@@ -54,7 +54,7 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 		action := r.PostForm.Get("action")
 		targetRole := "customer"
 		if action != "approve" {
-			if !owner {
+			if !canDelegate {
 				http.Error(w, "Hanya pemilik yang dapat mengubah izin staf.", 403)
 				return
 			}

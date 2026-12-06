@@ -211,7 +211,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 			p.Quote.Method = "pickup"
 		}
 		if !signedIn && p.Error == "" {
-			p.Google = loginView{Next: p.DeliveryURL(), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath}
+			p.Google = loginView{Next: p.DeliveryURL(), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath, GoogleIntent: "register"}
 			if p.Google.GoogleReady {
 				p.Google.FormToken, err = authFormToken(w, r, checkoutGoogleCookie, "/")
 				if err != nil {

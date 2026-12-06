@@ -277,9 +277,6 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .checkout-secondary { border-color: var(--line); }
 .checkout .checkout-secondary:hover { background: var(--soft); }
 .checkout-panel .auth-note { margin-block: .75rem; }
-.auth-staff { margin-block-start: 1rem; border-block-start: 1px solid var(--line); }
-.auth-staff summary { cursor: pointer; padding-block: .75rem; }
-.auth-staff .auth-google button { margin-block-end: .5rem; }
 
 .quantity-stepper { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; max-width: 100%; }
 .quantity-step { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: 600 1.35rem/1 sans-serif; text-decoration: none; }

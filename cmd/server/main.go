@@ -20,6 +20,10 @@ func main() {
 	if err := httpserver.ValidateDokuConfiguration(); err != nil {
 		log.Fatal(err)
 	}
+	adminEmail, err := httpserver.ConfiguredAdminEmail()
+	if err != nil {
+		log.Fatal(err)
+	}
 	sandbox := os.Getenv("NARITA_DOKU_MODE") == "sandbox"
 	if sandbox {
 		host, _, err := net.SplitHostPort(*addr)
@@ -27,7 +31,7 @@ func main() {
 			log.Fatal("DOKU sandbox requires a loopback address and an explicit disposable SQLite file")
 		}
 	}
-	store, err := sqlite.Open(*path)
+	store, err := sqlite.OpenStorefront(*path, adminEmail)
 	if err != nil {
 		log.Fatal(err)
 	}
