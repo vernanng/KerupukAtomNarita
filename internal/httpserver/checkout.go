@@ -431,7 +431,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	missingContact := q.ContactPhone == ""
-	if edit || missingContact {
+	if edit || (c.ready && missingContact) {
 		if c.ready {
 			p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
 			if err == nil {
