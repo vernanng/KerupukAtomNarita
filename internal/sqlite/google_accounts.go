@@ -19,11 +19,18 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, a
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
+	if err = s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, "", managedSignIn, sessionHash, now, expires); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) finishGoogleLogin(ctx context.Context, tx *sql.Tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, name string, managedSignIn bool, sessionHash []byte, now, expires int64) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
 		return err
 	}
 	var account int64
-	err = tx.QueryRowContext(ctx, "SELECT account_id FROM google_identities WHERE subject=?", subject).Scan(&account)
+	err := tx.QueryRowContext(ctx, "SELECT account_id FROM google_identities WHERE subject=?", subject).Scan(&account)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -51,7 +58,10 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, a
 		if pending {
 			return ErrAccountRecoveryDenied
 		}
-		newAccount, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+		if name == "" {
+			return ErrCustomerNameRequired
+		}
+		newAccount, err := tx.ExecContext(ctx, "INSERT INTO accounts(customer_name) VALUES(?)", name)
 		if err != nil {
 			return err
 		}
@@ -71,7 +81,43 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, a
 			return err
 		}
 	}
+	return nil
+}
+
+func (s *Store) StartGoogleRegistration(ctx context.Context, ticket []byte, subject, verifiedEmail, next string, now, expires int64) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM google_customer_registrations WHERE expires_at<=?", now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO google_customer_registrations VALUES(?,?,?,?,?)", ticket, subject, verifiedEmail, next, expires); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+func (s *Store) CompleteGoogleRegistration(ctx context.Context, ticket, session []byte, name string, now, expires int64) (string, error) {
+	if name = CustomerName(name); name == "" {
+		return "", ErrCustomerNameRequired
+	}
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var subject, verifiedEmail, next string
+	err = tx.QueryRowContext(ctx, `DELETE FROM google_customer_registrations WHERE token_hash=? AND expires_at>?
+		RETURNING subject,verified_email,next_url`, ticket, now).Scan(&subject, &verifiedEmail, &next)
+	if err != nil {
+		return "", err
+	}
+	if err := s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, "", "", name, false, session, now, expires); err != nil {
+		return next, err
+	}
+	return next, tx.Commit()
 }
 
 func (s *Store) LinkGoogleAccount(ctx context.Context, subject string, sessionHash []byte, now int64) error {

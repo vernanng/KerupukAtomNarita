@@ -84,7 +84,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 		409, "Permintaan belum dapat diselesaikan")
 
 	// A signed token without verified email can create only an ordinary account.
-	expectRedirect(t, accessGoogle(unverified, g, "register", "owner-sub", fixtureOwner, "", false), "/masuk")
+	finishGoogleCustomer(t, unverified, accessGoogle(unverified, g, "register", "owner-sub", fixtureOwner, "", false), "/masuk")
 	id := wantRole(t, unverified, store, "customer")
 	accessCode(t, unverified.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
 	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/masuk")
@@ -204,7 +204,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 
 	// Verified third-party email and an unrelated hosted domain both fail to
 	// prove this mailbox. They can still sign in to their ordinary account.
-	expectRedirect(t, accessGoogle(staff, g, "register", "staff-sub", fixtureStaff, "", true), "/masuk")
+	finishGoogleCustomer(t, staff, accessGoogle(staff, g, "register", "staff-sub", fixtureStaff, "", true), "/masuk")
 	staffID := wantRole(t, staff, store, "customer")
 	stale, wrong := browser(), browser()
 	stale.cookies[sessionCookie] = staff.cookies[sessionCookie]

@@ -30,6 +30,9 @@ func TestBonInstallmentSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err = s.Approve(ctx, 2, id, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err = s.Handover(ctx, 2, id, 1000000, "cash"); err != nil {
 		t.Fatal(err)
 	}

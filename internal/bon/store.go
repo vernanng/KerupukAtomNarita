@@ -29,7 +29,7 @@ type Line struct {
 
 type Pickup struct {
 	ID, AccountID, Kg, Total, Paid, Due int64
-	Phone, Source, State                string
+	Phone, CustomerName, Source, State  string
 	Lines                               []Line
 }
 
@@ -196,24 +196,12 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 				return err
 			}
 		}
-		available := max(int64(0), limit.LimitKg-limit.UsedKg)
-		if kg <= available {
-			return reserve(ctx, c, id, source, lines, nil)
-		}
-		if limit.OnceKg > 0 && kg <= available+limit.OnceKg {
-			var owner int64
-			if err := c.QueryRowContext(ctx, "UPDATE bon_limits SET once_kg=0 WHERE account_id=? RETURNING approved_by", account).Scan(&owner); err != nil {
-				return err
-			}
-			return reserve(ctx, c, id, source, lines, owner)
-		}
-		// Do not reserve stock or charge the customer while waiting for approval.
 		return nil
 	})
 	return id, err
 }
 
-func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []Line, owner any) error {
+func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []Line, owner int64) error {
 	if source == "online" {
 		for _, l := range lines {
 			res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", l.Kg, l.Variant, l.Kg)
@@ -228,6 +216,9 @@ func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []
 				return fmt.Errorf("%w: %s", ErrStock, l.Variant)
 			}
 		}
+	}
+	if _, err := c.ExecContext(ctx, "INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(?,?)", id, owner); err != nil {
+		return err
 	}
 	_, err := c.ExecContext(ctx, "UPDATE bon_pickups SET state='reserved',approved_by=? WHERE id=?", owner, id)
 	return err
@@ -254,12 +245,12 @@ func getLines(ctx context.Context, db queryer, id int64) ([]Line, error) {
 	return lines, rows.Err()
 }
 
-const pickupQuery = `SELECT b.id,b.account_id,COALESCE(a.phone,''),b.source,b.state,b.kg,b.total,b.paid,b.due FROM bon_balances b JOIN accounts a ON a.id=b.account_id`
+const pickupQuery = `SELECT b.id,b.account_id,COALESCE(a.phone,''),a.customer_name,b.source,b.state,b.kg,b.total,b.paid,b.due FROM bon_balances b JOIN accounts a ON a.id=b.account_id`
 
 type scanner interface{ Scan(...any) error }
 
 func scanPickup(row scanner) (p Pickup, err error) {
-	err = row.Scan(&p.ID, &p.AccountID, &p.Phone, &p.Source, &p.State, &p.Kg, &p.Total, &p.Paid, &p.Due)
+	err = row.Scan(&p.ID, &p.AccountID, &p.Phone, &p.CustomerName, &p.Source, &p.State, &p.Kg, &p.Total, &p.Paid, &p.Due)
 	return
 }
 func (s Store) Pickup(ctx context.Context, id int64) (Pickup, error) {
@@ -312,6 +303,17 @@ func (s Store) Approve(ctx context.Context, owner, id int64, newLimit *int64) er
 			}
 			if p.Kg > limit.LimitKg-limit.UsedKg {
 				return ErrCapacity
+			}
+		} else {
+			limit, err := getLimit(ctx, c, p.AccountID)
+			if err != nil {
+				return err
+			}
+			available := max(int64(0), limit.LimitKg-limit.UsedKg)
+			if p.Kg > available && p.Kg <= available+limit.OnceKg {
+				if _, err := c.ExecContext(ctx, "UPDATE bon_limits SET once_kg=0 WHERE account_id=?", p.AccountID); err != nil {
+					return err
+				}
 			}
 		}
 		lines, err := getLines(ctx, c, id)

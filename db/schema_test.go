@@ -51,8 +51,10 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 		UPDATE orders SET status='paid' WHERE id=25;
 		INSERT INTO bon_limits VALUES(20,4,0,14);
 		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,approved_by)
-			VALUES(33,20,'older-bon','counter','collected',2,160000,14);
-		INSERT INTO bon_lines VALUES(33,'longjong',2,80000);
+			VALUES(33,20,'older-bon','counter','collected',2,160000,14),
+			      (34,20,'older-held','online','reserved',1,80000,NULL),
+			      (35,20,'older-request','counter','requested',1,80000,NULL);
+		INSERT INTO bon_lines VALUES(33,'longjong',2,80000),(34,'bulat',1,80000),(35,'bulat',1,80000);
 		INSERT INTO bon_receipts(id,pickup_id,amount,channel,reference,staff_id)
 			VALUES(39,33,80000,'cash','partial-payment',14);
 		UPDATE online_stock SET kg=CASE variant WHEN 'bulat' THEN 9 WHEN 'lonjong' THEN 4 ELSE 2 END`)
@@ -126,5 +128,23 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 	var count int
 	if err := conn.QueryRow("SELECT count(*) FROM accounts WHERE phone IS NULL AND role='customer'").Scan(&count); err != nil || count != 2 {
 		t.Fatal("migration did not support multiple accounts without a legacy phone")
+	}
+	var name string
+	if err := conn.QueryRow("SELECT customer_name FROM accounts WHERE id=20").Scan(&name); err != nil || name != "" {
+		t.Fatalf("migration changed legacy customer name to %q: %v", name, err)
+	}
+	for _, bypass := range []string{
+		`INSERT INTO bon_pickups(account_id,request_key,source,state,kg,total) VALUES(20,'bad','online','reserved',1,80000)`,
+		`UPDATE bon_pickups SET state='reserved',approved_by=14 WHERE id=35`,
+		`UPDATE bon_pickups SET state='collected' WHERE id=35`,
+		`INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(35,20)`,
+	} {
+		if _, err := conn.Exec(bypass); err == nil {
+			t.Fatalf("migration accepted %s", bypass)
+		}
+	}
+	exec("UPDATE bon_pickups SET state='collected' WHERE id=34")
+	if err := conn.QueryRow("SELECT due FROM bon_balances WHERE id=34 AND state='collected' AND approved_by IS NULL").Scan(&total); err != nil || total != 80000 {
+		t.Fatalf("legacy reservation did not retain handover: %d (%v)", total, err)
 	}
 }

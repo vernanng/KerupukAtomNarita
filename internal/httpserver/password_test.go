@@ -23,6 +23,7 @@ func emailForm(mode, email, password string) url.Values {
 func registrationForm(email, password string) url.Values {
 	form := emailForm("register", email, password)
 	form.Set("registration_phone", "08123456789")
+	form.Set("customer_name", "Pelanggan Narita")
 	return form
 }
 
@@ -281,7 +282,7 @@ func TestEmailLinkAndRecoveryNeverMergeMatchingGoogleEmail(t *testing.T) {
 		t.Fatal("matching email bypassed explicit linking")
 	}
 	q = g.start(google, "signin", testNext, "other-subject")
-	expectRedirect(t, google.request("GET", callbackPath(q), nil), testNext)
+	completeNewGoogleCustomer(t, google, q, testNext)
 	if got, role := google.account(store); got <= 31 || role != "customer" {
 		t.Fatal("Google email assertion claimed an owner's account")
 	}

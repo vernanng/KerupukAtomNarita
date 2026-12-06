@@ -1,12 +1,14 @@
 {{define "login"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
-<title>{{if .SignedIn}}Akun{{else if eq .Mode "register"}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
+<title>{{if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
 <body>{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account")}}
 {{if .SignedIn}}
 <main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
 <h1>Akun Narita</h1>
 <p>Nomor akun Narita: {{.AccountID}}</p>
+{{if .CustomerName}}<p>Nama pelanggan: {{.CustomerName}}</p>{{end}}
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+{{if .NeedsName}}<form class="auth-email" method="post" action="/masuk/nama">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button type="submit">Simpan nama</button></form>{{end}}
 <div class="account-links">{{if .AccessAdmin}}<p><a href="/staf/akses">{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Pengiriman di Moro</a></p>{{end}}</div>
 {{if and (not .Managed) (not .EmailLinked)}}
 {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
@@ -19,6 +21,11 @@
 <a class="button" href="{{.Next}}">Lanjutkan</a>
 <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
 </section></main>
+{{else if eq .Mode "google-name"}}
+<main id="konten-utama" class="auth" tabindex="-1">
+<div class="auth-intro"><h1>Lengkapi pendaftaran Google</h1><p>Masukkan nama yang akan digunakan pada akun dan pesanan Anda.</p></div>
+<div class="auth-methods"><form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form></div>
+</main>
 {{else}}
 <main id="konten-utama" class="auth" tabindex="-1">
 <div class="auth-intro">
@@ -57,12 +64,19 @@
 <input type="hidden" name="next" value="{{.Next}}">
 {{end}}
 
+{{define "customer-name-field"}}
+<label for="customer-name">Nama pelanggan (wajib)</label>
+<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100"{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
+{{if .CustomerNameInvalid}}<small id="customer-name-error" class="auth-field-error" role="alert">Masukkan nama yang valid dengan maksimal 100 karakter.</small>{{end}}
+{{end}}
+
 {{define "email-auth-form"}}
 <form class="auth-email" method="post" action="/masuk/email">{{template "auth-fields" .}}
 <input type="hidden" name="mode" value="{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}{{.Mode}}{{else}}signin{{end}}">
 <label for="email">Email</label>
 <input type="email" id="email" name="email" value="{{.Email}}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
 {{if eq .Mode "register"}}
+{{template "customer-name-field" .}}
 <label for="registration-phone">Nomor WhatsApp (wajib)</label>
 <input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" autocomplete="tel" required aria-describedby="registration-phone-hint{{if .RegistrationPhoneError}} registration-phone-error{{end}}"{{if .RegistrationPhoneError}} aria-invalid="true"{{end}}>
 <small id="registration-phone-hint">Nomor HP Indonesia, misalnya 81234567890.</small>

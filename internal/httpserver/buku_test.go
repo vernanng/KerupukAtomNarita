@@ -83,7 +83,9 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 	start := midnight.Unix()
 	end := start + 86400
 	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at)
-		VALUES(1,2,'first','counter','reserved',1,80000,?),(2,2,'second','counter','reserved',1,100000,?)`, start-2000, start-600)
+		VALUES(1,2,'first','counter','requested',1,80000,?),(2,2,'second','counter','requested',1,100000,?)`, start-2000, start-600)
+	exec(`INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,3),(2,3);
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id IN (1,2)`)
 	ledger := "UPDATE bon_pickups SET state='collected' WHERE id IN (1,2)"
 	exec(ledger)
 	exec("UPDATE buku_bon_handover SET happened_at=?,known_by=? WHERE pickup_id=1", start-1000, start-1000)
@@ -98,8 +100,11 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		"<dt>Sisa tagihan di Bon saya saat ini</dt><dd>Rp 98.000</dd>", "Akun Narita #2")
 	verifyResponse(customer.request("GET", "/bon", nil), 200, "<dd>Rp 98.000</dd>")
 	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at)
-		VALUES(3,4,'legacy','counter','collected',1,40000,?),(4,4,'reserved','online','reserved',1,90000,?)`, start-2, start)
-	exec("INSERT INTO buku_bon_handover VALUES(3,NULL,?)", end+5)
+		VALUES(3,4,'legacy','counter','requested',1,40000,?),(4,4,'reserved','online','requested',1,90000,?)`, start-2, start)
+	exec(`INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(3,3),(4,3);
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id IN (3,4);
+		UPDATE bon_pickups SET state='collected' WHERE id=3`)
+	exec("UPDATE buku_bon_handover SET happened_at=NULL,known_by=? WHERE pickup_id=3", end+5)
 	verifyResponse(staff.request("GET", bukuPath+"/bon"+span, nil), 200,
 		"<dt>Saldo akhir</dt><dd>Belum diketahui</dd>", "Tanggal serah terima lama tidak tercatat",
 		"<dt>Sisa tagihan di Bon saya saat ini</dt><dd>Rp 138.000</dd>")

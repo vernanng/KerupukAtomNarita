@@ -148,9 +148,11 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
 
 	store, browser := authFixture(t, nil)
-	guest, customer, stranger := browser(), browser(), browser()
+	guest, customer, stranger, owner, staff := browser(), browser(), browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
 	legacySession(t, store, stranger, 2, "customer")
+	legacySession(t, store, owner, 3, "owner")
+	legacySession(t, store, staff, 4, "staff")
 	exec := func(q string) {
 		t.Helper()
 		if _, err := store.Exec(q); err != nil {
@@ -187,6 +189,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	exec("UPDATE online_stock SET kg=30 WHERE variant='bulat'")
 	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")
 	exec("INSERT INTO moro_delivery_eligibility VALUES (1)")
+	exec("UPDATE accounts SET customer_name='Agus Prabayar' WHERE id=1")
 	assertPage(guest.request("GET", "/checkout", nil), 200, "Pesan Kerupuk Atom", "Stok online 30 kg",
 		"Stok online 5 kg", `name="panjang"`)
 	const selection = "?bulat=19&panjang=1"
@@ -309,6 +312,8 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("issued %d provider calls, expected one failed and one successful", calls)
 	}
+	fulfillment := url.Values{"action": {"dispatched"}}
+	assertPage(staff.request("POST", "/staff/orders/1/fulfill", fulfillment), 409)
 	receipt.Status, receipt.PaymentID = "COMPLETED", "pay-order-1"
 	body, _ := json.Marshal(map[string]any{"event": "payment_session.completed", "business_id": p.business, "data": receipt})
 	for i := 0; i < 2; i++ {
@@ -319,6 +324,13 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 		assertPage(w, http.StatusOK)
 	}
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Lunas")
+	assertPage(owner.request("GET", "/staff/orders", nil), 200, "Akun Narita #1 · Agus Prabayar")
+	if strings.Contains(staff.request("GET", "/staff/orders", nil).Body.String(), "Agus Prabayar") {
+		t.Fatal("staff saw the owner-only registered name")
+	}
+	expectRedirect(t, staff.request("POST", "/staff/orders/1/fulfill", fulfillment), "/staff/orders#pesanan-1")
+	checkNumber("SELECT count(*) FROM order_alerts WHERE order_id=1 AND kind='dispatched'", 1)
+	checkNumber("SELECT count(*) FROM bon_pickup_approvals", 0)
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)
 	checkNumber("SELECT SUM(o.total) FROM buku_order_events e JOIN orders o ON o.id=e.order_id WHERE e.order_id=1 AND e.kind='payment'", 20*80000+40000)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 11)

@@ -65,6 +65,11 @@ func TestPickupPaymentsAndCapacity(t *testing.T) {
 	if other := order(t, s, 3, 3, "online", "checkout", 30); other != id {
 		t.Fatal("double submit")
 	}
+	check(t, s, id, 40, 0, 100, "requested")
+	rejects(t, s.Handover(ctx, 2, id, 1000000, "cash"), ErrState)
+	rejects(t, s.Approve(ctx, 2, id, nil), ErrPermission)
+	must(t, s.Approve(ctx, 1, id, nil))
+	must(t, s.Approve(ctx, 1, id, nil))
 	check(t, s, id, 10, 0, 70, "reserved")
 	must(t, s.Handover(ctx, 2, id, 1000000, "cash"))
 	must(t, s.Handover(ctx, 2, id, 1000000, "cash"))
@@ -95,6 +100,7 @@ func TestLimitsAndCounterApprovals(t *testing.T) {
 	must(t, s.SetLimit(ctx, 1, 3, 40))
 	must(t, s.SetLimit(ctx, 1, 4, 15))
 	prior := order(t, s, 3, 3, "online", "pending", 30)
+	must(t, s.Approve(ctx, 1, prior, nil))
 	counter := order(t, s, 2, 3, "counter", "counter", 15)
 	check(t, s, counter, 10, 0, 70, "requested")
 	rejects(t, s.Approve(ctx, 2, counter, nil), ErrPermission)
@@ -123,8 +129,15 @@ func TestLimitsAndCounterApprovals(t *testing.T) {
 func TestStockRollbackAndConcurrentCredit(t *testing.T) {
 	s := testStore(t)
 	must(t, s.SetLimit(ctx, 1, 3, 40))
-	_, err := s.Create(ctx, 3, 3, "online", "short", []Line{{"bulat", 2, 80000}, {"panjang", 5, 80000}})
-	rejects(t, err, ErrStock)
+	short, err := s.Create(ctx, 3, 3, "online", "short", []Line{{"bulat", 2, 80000}, {"panjang", 5, 80000}})
+	must(t, err)
+	rejects(t, s.Approve(ctx, 1, short, nil), ErrStock)
+	check(t, s, short, 40, 0, 100, "requested")
+	var proof int
+	must(t, s.DB.QueryRow("SELECT count(*) FROM bon_pickup_approvals WHERE pickup_id=?", short).Scan(&proof))
+	if proof != 0 {
+		t.Fatal("failed stock allocation left an approval")
+	}
 	var wg sync.WaitGroup
 	type result struct {
 		id  int64
@@ -135,22 +148,37 @@ func TestStockRollbackAndConcurrentCredit(t *testing.T) {
 		wg.Add(1)
 		go func(k string) {
 			defer wg.Done()
-			id, err := s.Create(ctx, 3, 3, "online", k, []Line{{"bulat", 30, 80000}})
+			id, err := s.Create(ctx, 3, 3, "online", k, []Line{{"bulat", 60, 80000}})
 			ch <- result{id, err}
 		}(key)
 	}
 	wg.Wait()
 	close(ch)
-	states := map[string]int{}
+	ids := make([]int64, 0, 2)
 	for r := range ch {
 		must(t, r.err)
-		p, err := s.Pickup(ctx, r.id)
-		must(t, err)
-		states[p.State]++
-		check(t, s, r.id, 10, 0, 70, p.State)
+		check(t, s, r.id, 40, 0, 100, "requested")
+		ids = append(ids, r.id)
 	}
-	if states["reserved"] != 1 || states["requested"] != 1 {
-		t.Fatal(states)
+	approvals := make(chan error, 2)
+	for _, id := range ids {
+		go func() { approvals <- s.Approve(ctx, 1, id, nil) }()
+	}
+	var successes int
+	for range ids {
+		if err := <-approvals; err == nil {
+			successes++
+		} else {
+			rejects(t, err, ErrStock)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("%d approvals succeeded with stock for one", successes)
+	}
+	for _, id := range ids {
+		p, err := s.Pickup(ctx, id)
+		must(t, err)
+		check(t, s, id, -20, 0, 40, p.State)
 	}
 }
 
@@ -160,6 +188,13 @@ func TestOneTimeAccountAllowance(t *testing.T) {
 	rejects(t, err, ErrPermission)
 	must(t, s.AllowOnce(ctx, 1, 3, 5))
 	first := order(t, s, 3, 3, "online", "granted", 5)
+	check(t, s, first, 0, 0, 100, "requested")
+	limit, err := s.Limit(ctx, 3)
+	must(t, err)
+	if limit.OnceKg != 5 {
+		t.Fatal("submitting a request used the allowance")
+	}
+	must(t, s.Approve(ctx, 1, first, nil))
 	check(t, s, first, -5, 0, 95, "reserved")
 	must(t, s.Cancel(ctx, 2, first))
 	check(t, s, first, 0, 0, 100, "cancelled")
@@ -167,9 +202,12 @@ func TestOneTimeAccountAllowance(t *testing.T) {
 	rejects(t, err, ErrPermission)
 	must(t, s.AllowOnce(ctx, 1, 3, 5))
 	second := order(t, s, 3, 3, "online", "second", 5)
+	must(t, s.Approve(ctx, 1, second, nil))
 	must(t, s.Handover(ctx, 2, second, 0, "cash"))
 	must(t, s.AllowOnce(ctx, 1, 3, 2))
 	third := order(t, s, 3, 3, "online", "third", 2)
+	check(t, s, third, -5, 0, 95, "requested")
+	must(t, s.Approve(ctx, 1, third, nil))
 	check(t, s, third, -7, 0, 93, "reserved")
 }
 
@@ -178,6 +216,7 @@ func TestMixedPaidWeightsUnlockOnlyOnSettlement(t *testing.T) {
 	for _, account := range []int64{3, 4} {
 		must(t, s.SetLimit(ctx, 1, account, 10))
 		id := order(t, s, 2, account, "counter", "pickup", 4)
+		must(t, s.Approve(ctx, 1, id, nil))
 		must(t, s.Handover(ctx, 2, id, 319999, "cash"))
 		prepaid := func() {
 			_, err := s.DB.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
@@ -210,6 +249,7 @@ func TestUnclaimedOvernightAndNoDuplicateRelease(t *testing.T) {
 	s := testStore(t)
 	must(t, s.SetLimit(ctx, 1, 3, 40))
 	id := order(t, s, 3, 3, "online", "overnight", 30)
+	must(t, s.Approve(ctx, 1, id, nil))
 	_, err := s.DB.Exec("UPDATE bon_pickups SET created_at=unixepoch()-86400 WHERE id=?", id)
 	must(t, err)
 	check(t, s, id, 10, 0, 70, "reserved")

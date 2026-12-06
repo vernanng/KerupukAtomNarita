@@ -38,7 +38,7 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 	q := start(guest, "new-checkout-customer")
 	g.claims["email"] = fixtureOwner
 	g.claims["email_verified"] = true
-	expectRedirect(t, guest.request("GET", callbackPath(q), nil), cart)
+	completeNewGoogleCustomer(t, guest, q, cart)
 	id := wantRole(t, guest, store, "customer")
 	second := browser()
 	q = start(second, "new-checkout-customer")
@@ -51,7 +51,7 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 	other := browser()
 	q = start(other, "invited-mailbox-at-checkout")
 	g.claims["email"], g.claims["hd"] = fixtureStaff, "workspace.example"
-	expectRedirect(t, other.request("GET", callbackPath(q), nil), cart)
+	completeNewGoogleCustomer(t, other, q, cart)
 	wantRole(t, other, store, "customer")
 	var privileges int
 	err := store.QueryRow(`SELECT (SELECT COUNT(*) FROM owner_access)+(SELECT COUNT(*) FROM staff_access WHERE account_id IS NOT NULL)

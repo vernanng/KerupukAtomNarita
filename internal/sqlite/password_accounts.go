@@ -37,7 +37,7 @@ func (s *Store) LimitEmailAttempt(ctx context.Context, source, email []byte, now
 	return tx.Commit()
 }
 
-func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, activeSession, newSession []byte, registrationPhone string, now, expires int64) error {
+func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, activeSession, newSession []byte, registrationPhone, name string, now, expires int64) error {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -54,7 +54,10 @@ func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, ac
 			return err
 		}
 	} else {
-		result, err := tx.ExecContext(ctx, "INSERT INTO accounts DEFAULT VALUES")
+		if name = CustomerName(name); name == "" {
+			return ErrCustomerNameRequired
+		}
+		result, err := tx.ExecContext(ctx, "INSERT INTO accounts(customer_name) VALUES(?)", name)
 		if err != nil {
 			return err
 		}

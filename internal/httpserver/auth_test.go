@@ -199,10 +199,23 @@ func callbackPath(q url.Values) string {
 	return googleCallback + "?" + url.Values{"state": {q.Get("state")}, "code": {"fixture-code"}, "next": {"//foreign.invalid"}}.Encode()
 }
 
+func completeNewGoogleCustomer(t *testing.T, b *authBrowser, q url.Values, next string) {
+	t.Helper()
+	finishGoogleCustomer(t, b, b.request(http.MethodGet, callbackPath(q), nil), next)
+}
+
+func finishGoogleCustomer(t *testing.T, b *authBrowser, callback *httptest.ResponseRecorder, next string) {
+	t.Helper()
+	const path = "/masuk/google/nama"
+	expectRedirect(t, callback, path)
+	accessCode(t, b.request(http.MethodGet, path, nil), 200, "Lengkapi pendaftaran Google")
+	expectRedirect(t, b.form(path, url.Values{"customer_name": {"Nia Google"}}), next)
+}
+
 func expectRedirect(t *testing.T, rec *httptest.ResponseRecorder, want string) {
 	t.Helper()
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
-		t.Fatal("unexpected navigation", rec.Code, want)
+		t.Fatalf("unexpected navigation HTTP %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
 	}
 }
 
@@ -315,7 +328,7 @@ func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 	if _, err := store.Exec("UPDATE google_login_flows SET next_url=? WHERE state_hash=?", "/?lang=en#produk", hash(q.Get("state"))); err != nil {
 		t.Fatal(err)
 	}
-	expectRedirect(t, b.request("GET", callbackPath(q), nil), testNext)
+	completeNewGoogleCustomer(t, b, q, testNext)
 	id, role := b.account(store)
 	if id <= 0 || role != "customer" {
 		t.Fatal("new Google account lacks customer session")
@@ -351,7 +364,7 @@ func TestGoogleLegacyRegistrationFlowStillCompletes(t *testing.T) {
 	b := browser()
 	b.loginPage(testNext)
 	q := g.start(b, "register", testNext, "first-subject")
-	expectRedirect(t, b.request("GET", callbackPath(q), nil), testNext)
+	completeNewGoogleCustomer(t, b, q, testNext)
 	if id, role := b.account(store); id == 0 || role != "customer" {
 		t.Fatal("legacy registration did not establish a customer session")
 	}
@@ -416,7 +429,7 @@ func TestGoogleCallbackFailureAndRetry(t *testing.T) {
 		t.Fatal("failed callback created an account", accounts, err)
 	}
 	q = g.start(b, "signin", "/%2fevil.invalid", "first-subject")
-	expectRedirect(t, b.request("GET", callbackPath(q), nil), "/")
+	completeNewGoogleCustomer(t, b, q, "/")
 }
 
 func TestGoogleLinkAndOperatorRecovery(t *testing.T) {
