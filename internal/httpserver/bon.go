@@ -107,7 +107,10 @@ func bonNumber(raw string) (int64, error) {
 	return i, nil
 }
 
-func readBonQuantities(values url.Values) ([]bonQuantity, error) {
+func readBonQuantities(values url.Values, controls ...string) ([]bonQuantity, error) {
+	if !validQuantityFields(values, controls...) {
+		return nil, bon.ErrInvalid
+	}
 	quantities := make([]bonQuantity, 0, len(products))
 	for _, product := range products {
 		quantity := bonQuantity{Key: product.Key, Name: product.Name}
@@ -164,7 +167,11 @@ func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff
 	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id}
 	var err error
 	if staff {
-		data.Quantities, err = readBonQuantities(r.URL.Query())
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return bon.ErrInvalid
+		}
+		data.Quantities, err = readBonQuantities(query, "pelanggan", "sebelum", "lang")
 		if err != nil {
 			return err
 		}
@@ -226,11 +233,14 @@ func (b bonHTTP) authorization(w http.ResponseWriter, r *http.Request, actor int
 	return nil
 }
 func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
+	if r.URL.RawQuery != "" {
+		return bon.ErrInvalid
+	}
 	customer, err := bonNumber(r.PostForm.Get("customer"))
 	if err != nil {
 		return err
 	}
-	quantities, err := readBonQuantities(r.PostForm)
+	quantities, err := readBonQuantities(r.PostForm, "customer", "key")
 	if err != nil {
 		return err
 	}

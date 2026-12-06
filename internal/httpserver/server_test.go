@@ -33,14 +33,15 @@ func TestStorefrontImages(t *testing.T) {
 				len(body) < 12 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WEBP" {
 				t.Fatalf("%s.webp: expected WebP, got %d %v", path, image.Code, image.Header())
 			}
-			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
-				return
-			}
 			if name == "sample-panjang" {
 				const original = "dd479ac03381f26eabdbf00547681a3a99d95c1e24115cd4fe7aeeb296103c6c"
-				if sum := fmt.Sprintf("%x", sha256.Sum256(body)); sum != original {
-					t.Fatalf("Panjang photo changed: got SHA-256 %s, want %s", sum, original)
+				if got := fmt.Sprintf("%x", sha256.Sum256(body)); got != original {
+					t.Fatalf("%s: changed image bytes, SHA-256 %s", path, got)
 				}
+				return
+			}
+			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
+				return
 			}
 			alias := httptest.NewRecorder()
 			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
@@ -51,7 +52,7 @@ func TestStorefrontImages(t *testing.T) {
 		})
 	}
 	for _, path := range []string{
-		"/static/missing.jpg", "/static/missing.webp",
+		"/static/missing.jpg", "/static/missing.webp", "/static/sample-panjang.jpg",
 		"/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
 		"/static/sample-longjong.jpg", "/static/sample-longjong.webp",
 	} {

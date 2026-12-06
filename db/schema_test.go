@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
@@ -109,6 +110,10 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 		if err := conn.QueryRow("SELECT kg FROM online_stock WHERE variant=?", variant).Scan(&kg); err != nil || kg != want {
 			t.Fatalf("upgraded stock for %s = %d, want %d: %v", variant, kg, want, err)
 		}
+	}
+	_, err = conn.Exec("INSERT INTO schema_migrations(name) VALUES (?) ON CONFLICT DO NOTHING", "002_shop.sql")
+	if err == nil || !strings.Contains(err.Error(), "Start a release with migration 021") {
+		t.Fatalf("previous migrator write should fail, got %v", err)
 	}
 	exec("UPDATE online_stock SET kg=7 WHERE variant='warna-warna-bulat'")
 	if err := Migrate(conn); err != nil {

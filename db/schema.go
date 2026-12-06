@@ -53,7 +53,10 @@ func Migrate(db *sql.DB) (err error) {
 		if name == "001_notes.sql" {
 			continue
 		} // The retired notes app used a separate schema.
-		res, err := tx.Exec("INSERT INTO schema_migrations(name) VALUES (?) ON CONFLICT DO NOTHING", name)
+		// Skip applied rows before attempting the insert. The startup guard
+		// in migration 021 rejects the write attempted by earlier binaries.
+		res, err := tx.Exec(`INSERT INTO schema_migrations(name)
+			SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM schema_migrations WHERE name=?1)`, name)
 		if err != nil {
 			return err
 		}

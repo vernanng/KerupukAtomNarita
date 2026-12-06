@@ -234,8 +234,10 @@ func TestPanjangBonKeepsOneStockAllocation(t *testing.T) {
 	must(t, s.SetLimit(ctx, 1, 3, 1))
 	id, err := s.Create(ctx, 3, 3, "online", "panjang", []Line{{"panjang", 2, 80000}})
 	must(t, err)
-	for _, slug := range []string{"lonjong", "longjong"} {
-		_, err = s.Create(ctx, 3, 3, "online", "removed-key", []Line{{slug, 1, 80000}})
+	_, err = s.Create(ctx, 3, 3, "online", "duplicates", []Line{{"panjang", 1, 80000}, {"panjang", 1, 80000}})
+	rejects(t, err, ErrInvalid)
+	for _, retired := range []string{"lonjong", "longjong"} {
+		_, err = s.Create(ctx, 3, 3, "online", "retired", []Line{{"bulat", 1, 80000}, {retired, 1, 80000}})
 		rejects(t, err, ErrInvalid)
 	}
 

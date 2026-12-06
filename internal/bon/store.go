@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"example.com/go-web-app/internal/catalog"
 )
 
 var (
@@ -129,9 +131,7 @@ func totals(lines []Line) (int64, int64, error) {
 	seen := map[string]bool{}
 	var kg, total int64
 	for _, l := range lines {
-		switch l.Variant {
-		case "bulat", "panjang", "warna-warni-panjang", "warna-warna-bulat":
-		default:
+		if !catalog.ValidVariant(l.Variant) {
 			return 0, 0, ErrInvalid
 		}
 		if seen[l.Variant] || l.Kg < 1 || l.Kg > math.MaxUint32 || l.UnitPrice < 1 || l.UnitPrice > (math.MaxInt64-total)/l.Kg {

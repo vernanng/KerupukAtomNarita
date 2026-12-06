@@ -4,8 +4,10 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -44,11 +46,17 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			query, err := url.ParseQuery(r.URL.RawQuery)
+			if err != nil || !hasOnlyFields(query, "lang") {
+				render(w, r, http.StatusBadRequest, invalidVariant)
+				return
+			}
 			render(w, r, 200, "")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if err := r.ParseForm(); err != nil || len(r.PostForm["variant"]) != 1 || len(r.PostForm["kg"]) != 1 || len(r.PostForm["previous"]) != 1 {
+		if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" || len(r.PostForm) != 3 ||
+			len(r.PostForm["variant"]) != 1 || len(r.PostForm["kg"]) != 1 || len(r.PostForm["previous"]) != 1 {
 			render(w, r, 400, "Data perubahan stok tidak lengkap.")
 			return
 		}
@@ -59,6 +67,10 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			return
 		}
 		variant := r.PostForm.Get("variant")
+		if !catalog.ValidVariant(variant) {
+			render(w, r, http.StatusBadRequest, invalidVariant)
+			return
+		}
 		res, err := store.ExecContext(r.Context(), "UPDATE online_stock SET kg=? WHERE variant=? AND kg=?", kg, variant, previous)
 		if err != nil {
 			http.Error(w, "Stok tidak dapat disimpan.", 500)

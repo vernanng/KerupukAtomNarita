@@ -3,7 +3,10 @@ package httpserver
 import (
 	"html/template"
 	"net/http"
+	"net/url"
+	"slices"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -13,10 +16,28 @@ type product struct {
 }
 
 var products = []product{
-	{Key: "bulat", Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: "panjang", Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
-	{Key: "warna-warni-panjang", Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
-	{Key: "warna-warna-bulat", Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+	{Key: catalog.Bulat, Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.Panjang, Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
+	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.WarnaWarnaBulat, Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+}
+
+func validQuantityFields(values url.Values, controls ...string) bool {
+	for key := range values {
+		if !catalog.ValidVariant(key) && !slices.Contains(controls, key) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasOnlyFields(values url.Values, controls ...string) bool {
+	for key := range values {
+		if !slices.Contains(controls, key) {
+			return false
+		}
+	}
+	return true
 }
 
 func productName(key string) string {

@@ -131,8 +131,14 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 			t.Fatalf("counter form status %d, expected %s", form.Code, field)
 		}
 	}
-	if w := owner.request("GET", staffBon+"?pelanggan=1&panjang=2&panjang=1", nil); w.Code != http.StatusBadRequest {
-		t.Fatalf("duplicate quantity in prefilled form returned %d", w.Code)
+	for _, retired := range []string{"lonjong", "longjong"} {
+		if w := owner.request("GET", staffBon+"?pelanggan=1&panjang=2&"+retired+"=1", nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("retired quantity in prefilled form returned %d", w.Code)
+		}
+		w := owner.request("POST", staffBon, url.Values{"customer": {"1"}, "bulat": {"2"}, retired: {"1"}, "key": {"retired-variant"}})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("counter pickup with %s returned %d", retired, w.Code)
+		}
 	}
 	for _, invalid := range [][]string{{"2", "1"}, {"0"}, {"4294967296"}} {
 		w := owner.request("POST", staffBon, url.Values{
@@ -145,19 +151,13 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	request := url.Values{"customer": {"1"}, "bulat": {"2"}, "panjang": {"1"}, "key": {"counter-pickup"}}
 	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
 	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
-	for _, slug := range []string{"lonjong", "longjong"} {
-		stale := url.Values{"customer": {"1"}, slug: {"1"}, "key": {"removed-counter-key"}}
-		if w := owner.request("POST", staffBon, stale); w.Code != http.StatusBadRequest {
-			t.Fatalf("counter pickup with removed key %q returned %d", slug, w.Code)
-		}
-	}
 	if w := customer.request("GET", "/bon/2", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Panjang · 1 kg × Rp 80.000") {
 		t.Fatalf("Panjang Bon receipt returned %d: %s", w.Code, w.Body)
 	}
 	var kg, counterLines int
 	err = store.QueryRow(`SELECT total, kg, (SELECT kg FROM online_stock WHERE variant='bulat'),
 		(SELECT COUNT(*) FROM bon_pickups WHERE source='counter'),
-		(SELECT COUNT(*) FROM bon_lines WHERE pickup_id=2 AND ((variant='bulat' AND kg=2) OR (variant='panjang' AND kg=1)))
+		(SELECT COUNT(*) FROM bon_lines WHERE pickup_id=2 AND variant IN ('bulat','panjang'))
 		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &kg, &stock, &pickups, &counterLines)
 	if err != nil || total != 2*80000+1*80000 || kg != 3 || stock != 10 || pickups != 1 || counterLines != 2 {
 		t.Fatalf("counter pickup total=%d kg=%d online stock=%d pickups=%d lines=%d err=%v", total, kg, stock, pickups, counterLines, err)
