@@ -25,7 +25,12 @@ func sharedGoogle(t *testing.T, b *authBrowser, g *mockGoogle, subject, email, d
 	if page.Code != http.StatusOK || len(buttons) != 1 || strings.Contains(body, "Akses staf dan pemilik") {
 		t.Fatal("expected one Google button and no staff disclosure")
 	}
-	expectRedirect(t, accessGoogle(b, g, buttons[0][1], subject, email, domain, verified), "/masuk")
+	callback := accessGoogle(b, g, buttons[0][1], subject, email, domain, verified)
+	if callback.Header().Get("Location") == "/masuk/google/nama" {
+		finishGoogleCustomer(t, b, callback, "/masuk")
+		return
+	}
+	expectRedirect(t, callback, "/masuk")
 }
 
 func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {

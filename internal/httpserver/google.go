@@ -23,6 +23,7 @@ const googleFlowLifetime = 10 * time.Minute
 const checkoutGooglePath = "/masuk/google/checkout"
 const checkoutGoogleCookie = "narita_checkout_google_form"
 const googleCartCookie = "narita_google_cart"
+const googleRegistrationCookie = "narita_google_registration"
 
 type googleProvider struct {
 	config   oauth2.Config
@@ -205,6 +206,7 @@ func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAuthCookie(w, r, googleFlowCookie, browser, int(googleFlowLifetime.Seconds()))
+	writeAuthCookie(w, r, googleRegistrationCookie, "", -1)
 	if cart := googleCheckoutDestination(next); cart != "" {
 		writeAuthCookie(w, r, googleCartCookie, cart, int(recoveryLifetime.Seconds()))
 	} else {
@@ -288,6 +290,14 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 			writeAuthCookie(w, r, googleCartCookie, "", -1)
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
+		}
+		if errors.Is(err, sqlite.ErrCustomerNameRequired) {
+			if err = a.store.StartGoogleRegistration(ctx, hash(session), identity.subject, identity.verifiedEmail, next,
+				now.Unix(), now.Add(googleFlowLifetime).Unix()); err == nil {
+				writeAuthCookie(w, r, googleRegistrationCookie, session, int(googleFlowLifetime.Seconds()))
+				http.Redirect(w, r, "/masuk/google/nama", http.StatusSeeOther)
+				return
+			}
 		}
 	}
 	switch {

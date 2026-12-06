@@ -60,6 +60,7 @@
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <dl class="checkout-costs"><div><dt>Berat</dt><dd data-weight>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd data-subtotal>{{rupiah .Cart.Total}}</dd></div><div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div></dl>
 {{if and .Ready (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit" name="lanjut" value="1">Lanjut ke pengiriman</button>{{end}}
+{{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>
 {{else}}<p>Keranjang masih kosong.</p><a class="button" href="{{.PickerURL}}">Pilih produk</a>{{end}}

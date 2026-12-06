@@ -118,6 +118,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	view := loginView{Next: next, Mode: mode, Email: email}
 	if mode == "register" {
 		view.RegistrationPhone = r.PostForm.Get("registration_phone")
+		view.CustomerName = r.PostForm.Get("customer_name")
 	}
 	fail := func(status int, message string) {
 		view.Message = message
@@ -133,6 +134,11 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	}
 	var contact string
 	if mode == "register" {
+		if sqlite.CustomerName(view.CustomerName) == "" {
+			view.CustomerNameInvalid = true
+			fail(http.StatusBadRequest, "")
+			return
+		}
 		contact = normalizedRegistrationPhone(view.RegistrationPhone)
 		if contact == "" {
 			view.RegistrationPhoneError = "Masukkan nomor HP Indonesia dengan 11–15 digit termasuk kode negara 62."
@@ -190,7 +196,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		a.passwordSession(w, r, view, digest, contact, now)
 		return
 	case "link":
-		err = a.store.AddEmailCredential(ctx, email, digest, hash(readCookieToken(r, sessionCookie)), nil, "", now.Unix(), 0)
+		err = a.store.AddEmailCredential(ctx, email, digest, hash(readCookieToken(r, sessionCookie)), nil, "", "", now.Unix(), 0)
 	case "recover":
 		err = a.requestRecovery(w, r, "email", email, digest, now)
 	}
@@ -225,7 +231,7 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view 
 	}
 	expires := now.Add(sessionLifetime).Unix()
 	if view.Mode == "register" {
-		err = a.store.AddEmailCredential(r.Context(), view.Email, digest, nil, hash(session), contact, now.Unix(), expires)
+		err = a.store.AddEmailCredential(r.Context(), view.Email, digest, nil, hash(session), contact, view.CustomerName, now.Unix(), expires)
 	} else {
 		err = a.store.StartEmailSession(r.Context(), view.Email, digest, hash(session), now.Unix(), expires)
 	}

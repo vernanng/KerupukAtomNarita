@@ -25,18 +25,18 @@ type bonQuantity struct {
 }
 
 type bonPage struct {
-	Staff, Owner       bool
-	Key, Phone         string
-	AccountID, Next    int64
-	Limit              bon.Limit
-	Quantities         []bonQuantity
-	Pickups            []bon.Pickup
-	Pickup             bon.Pickup
-	Receipts           []bon.Receipt
-	Attempt            bon.Attempt
-	Sandbox, DokuReady bool
-	Doku               []paymentDetails
-	PendingDoku        paymentDetails
+	Staff, Owner             bool
+	Key, Phone, CustomerName string
+	AccountID, Next          int64
+	Limit                    bon.Limit
+	Quantities               []bonQuantity
+	Pickups                  []bon.Pickup
+	Pickup                   bon.Pickup
+	Receipts                 []bon.Receipt
+	Attempt                  bon.Attempt
+	Sandbox, DokuReady       bool
+	Doku                     []paymentDetails
+	PendingDoku              paymentDetails
 }
 
 type bonHTTP struct {
@@ -51,6 +51,7 @@ type bonHandler func(http.ResponseWriter, *http.Request, int64, string) error
 func registerBon(mux *http.ServeMux, db *sqlite.Store, views *template.Template, sandbox *dokuPayments) {
 	b := bonHTTP{db, bon.Store{DB: db.DB}, views, sandbox}
 	b.route(mux, "GET /bon", false, b.customer)
+	b.route(mux, "POST /bon", false, b.online)
 	b.route(mux, "GET /bon/{id}", false, b.detail)
 	b.route(mux, "GET /staf/bon", true, b.staff)
 	b.route(mux, "POST /staf/bon/pelanggan", true, b.findCustomer)
@@ -174,7 +175,7 @@ func (b bonHTTP) staff(w http.ResponseWriter, r *http.Request, actor int64, role
 func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff bool, role string) error {
 	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id}
 	var err error
-	if staff {
+	if staff || id > 0 {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return bon.ErrInvalid
@@ -189,7 +190,7 @@ func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff
 		if err != nil {
 			return err
 		}
-		if err = b.db.QueryRowContext(r.Context(), "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", id).Scan(&data.Phone); err != nil {
+		if err = b.db.QueryRowContext(r.Context(), "SELECT COALESCE(phone,''),customer_name FROM accounts WHERE id=?", id).Scan(&data.Phone, &data.CustomerName); err != nil {
 			return err
 		}
 	}
@@ -241,24 +242,32 @@ func (b bonHTTP) authorization(w http.ResponseWriter, r *http.Request, actor int
 	return nil
 }
 func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
-	if r.URL.RawQuery != "" {
-		return bon.ErrInvalid
-	}
 	customer, err := bonNumber(r.PostForm.Get("customer"))
 	if err != nil {
 		return err
 	}
-	quantities, err := readBonQuantities(r.PostForm, "customer", "key")
+	return b.request(w, r, actor, customer, "counter", bonPricePerKg, "customer")
+}
+
+func (b bonHTTP) online(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
+	return b.request(w, r, actor, actor, "online", pricePerKg)
+}
+
+func (b bonHTTP) request(w http.ResponseWriter, r *http.Request, actor, customer int64, source string, unitPrice int64, controls ...string) error {
+	if r.URL.RawQuery != "" {
+		return bon.ErrInvalid
+	}
+	quantities, err := readBonQuantities(r.PostForm, append(controls, "key")...)
 	if err != nil {
 		return err
 	}
 	var lines []bon.Line
 	for _, quantity := range quantities {
 		if quantity.Kg > 0 {
-			lines = append(lines, bon.Line{Variant: catalog.StorageKey(quantity.Key), Kg: quantity.Kg, UnitPrice: bonPricePerKg})
+			lines = append(lines, bon.Line{Variant: catalog.StorageKey(quantity.Key), Kg: quantity.Kg, UnitPrice: unitPrice})
 		}
 	}
-	id, err := b.ledger.Create(r.Context(), actor, customer, "counter", r.PostForm.Get("key"), lines)
+	id, err := b.ledger.Create(r.Context(), actor, customer, source, r.PostForm.Get("key"), lines)
 	if err == nil {
 		bonRedirect(w, r, id)
 	}
@@ -298,7 +307,10 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, rol
 	}
 	return b.render(w, "bon-detail", data)
 }
-func (b bonHTTP) approve(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
+func (b bonHTTP) approve(w http.ResponseWriter, r *http.Request, actor int64, role string) error {
+	if role != "owner" {
+		return bon.ErrPermission
+	}
 	id, err := bonID(r)
 	if err != nil {
 		return err

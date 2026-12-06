@@ -95,7 +95,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		}{
 			{"/checkout/quotes", checkoutUnavailable, http.StatusServiceUnavailable},
 			{"/checkout/quotes/stale/reserve", checkoutUnavailable, http.StatusServiceUnavailable},
-			{"/bon", "Pemesanan bon online ditutup.", http.StatusGone},
+			{"/bon", "data bon tidak valid", http.StatusBadRequest},
 		} {
 			req := httptest.NewRequest(http.MethodPost, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -132,7 +132,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
-		{customer, "/bon?bulat=2", `href="/bon/1"`, `action="/bon"`},
+		{customer, "/bon?bulat=2", `action="/bon"`, `action="/staf/bon"`},
 		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
 		{owner, "/staf/bon?pelanggan=1", `action="/staf/bon"`, `action="/bon"`},
 	} {

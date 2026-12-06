@@ -69,8 +69,10 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 	submit(staff, "bukti/bukti", "day=2025-01-15&reference=DOC-1&amount=100000&origin=document", staffToken, 400, "lokasi dokumen")
 
 	accessExec(t, store, "INSERT INTO buku_cash_movements(reference,day,kind,amount,source,staff_id) VALUES('KAS-71','2025-01-15','sale',100000,'Arsip kas 71',101)")
-	accessExec(t, store, "INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at) VALUES(7,103,'old','counter','collected',1,100000,1)")
-	accessExec(t, store, "INSERT INTO buku_bon_handover VALUES(7,NULL,2)")
+	accessExec(t, store, "INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at) VALUES(7,103,'old','counter','requested',1,100000,1)")
+	accessExec(t, store, "INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(7,?)", ownerID)
+	accessExec(t, store, "UPDATE bon_pickups SET state='reserved',approved_by=? WHERE id=7", ownerID)
+	accessExec(t, store, "UPDATE bon_pickups SET state='collected' WHERE id=7; UPDATE buku_bon_handover SET happened_at=NULL,known_by=2 WHERE pickup_id=7")
 	submit(staff, "bukti/bukti", "day=2025-01-15&reference=BON-7&amount=100000&origin=bon&origin_reference=7&source=arsip", staffToken, 400, "tanggal sumber belum terbukti")
 	cashDoc := "day=2025-01-15&reference=DOC-1&amount=100000&origin=cash&origin_reference=KAS-71&source=Arsip+Narita+71"
 	submit(staff, "bukti/bukti", strings.Replace(cashDoc, "100000", "99999", 1), staffToken, 400, "harus sama")

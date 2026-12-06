@@ -86,8 +86,4 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		views.ExecuteTemplate(w, "home-page", storefrontPage{Shop: shop, SignedIn: signedIn, Products: products})
 	}
 	mux.HandleFunc("GET /{$}", showcase)
-	mux.HandleFunc("POST /bon", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		http.Error(w, "Pemesanan bon online ditutup.", http.StatusGone)
-	})
 }

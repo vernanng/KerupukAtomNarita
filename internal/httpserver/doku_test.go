@@ -55,7 +55,10 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	example := time.Date(2025, 8, 18, 10, 0, 0, 0, buku.WIB)
 	exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62811111111','customer'),(2,'62822222222','staff'),(3,'62833333333','customer');
 		INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','fixture-owner',3);
-		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'pickup','counter','collected',3,300000);
+		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'pickup','counter','requested',3,300000);
+		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,3);
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=1;
+		UPDATE bon_pickups SET state='collected' WHERE id=1;
 		INSERT INTO bon_lines VALUES(1,'bulat',3,100000);
 		UPDATE online_stock SET kg=10 WHERE variant='bulat';
 		UPDATE online_stock SET kg=0 WHERE variant='panjang';`)
@@ -63,7 +66,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		(1,1,'pickup','',80000,0,80000,1,?,?,'main'),
 		(2,1,'pickup','',80000,0,80000,1,?,?,'late')`, unix, unix+600, unix, unix+600)
 	exec("INSERT INTO order_lines VALUES(1,'bulat',1,80000),(2,'panjang',1,80000)")
-	exec("INSERT INTO buku_bon_handover VALUES(1,?,?)", example.Add(-24*time.Hour).Unix(), example.Add(-24*time.Hour).Unix())
+	exec("UPDATE buku_bon_handover SET happened_at=?,known_by=? WHERE pickup_id=1", example.Add(-24*time.Hour).Unix(), example.Add(-24*time.Hour).Unix())
 	secret, err := doku.NewReference()
 	if err != nil {
 		t.Fatal(err)
@@ -519,7 +522,10 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	number(1, "SELECT COUNT(*) FROM buku_journals WHERE reverses=9")
 	number(11, "SELECT COUNT(*) FROM buku_journals")
 
-	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(2,1,'staff-methods','counter','collected',1,80000)`)
+	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(2,1,'staff-methods','counter','requested',1,80000);
+		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(2,3);
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=2;
+		UPDATE bon_pickups SET state='collected' WHERE id=2`)
 	check(staff, "POST", "/staf/bon/2/cicilan", url.Values{"channel": {"cash"}, "amount": {"20000"}, "key": {"fixture-cash"}}, 303, "")
 	check(staff, "POST", "/staf/bon/2/cicilan", url.Values{"channel": {"transfer"}, "amount": {"30000"}, "key": {"fixture-transfer"}}, 303, "")
 	number(30000, "SELECT due FROM bon_balances WHERE id=2")

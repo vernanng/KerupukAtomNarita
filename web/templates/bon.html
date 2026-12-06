@@ -8,28 +8,30 @@
 <h1>{{if .Staff}}Bon toko{{else}}Bon saya{{end}}</h1>
 {{if .Staff}}<form action="/staf/bon/pelanggan" method="post"><label>Nomor WhatsApp lama pelanggan <input type="tel" name="phone" autocomplete="off"></label> <label>atau nomor akun Narita <input name="account_id" inputmode="numeric" pattern="[0-9]+"></label> <button type="submit">Cari pelanggan</button></form>{{end}}
 {{if .AccountID}}
-<h2>Pelanggan +{{.Phone}}</h2>
+<h2>Akun Narita #{{.AccountID}}{{if and .Owner .CustomerName}} · {{.CustomerName}}{{end}}</h2>
+{{if .Phone}}<p>WhatsApp: +{{.Phone}}</p>{{end}}
 <dl><dt>Batas tetap</dt><dd>{{.Limit.LimitKg}} kg</dd><dt>Terpakai, termasuk pesanan yang belum diambil</dt><dd>{{.Limit.UsedKg}} kg</dd>
-{{if .Limit.OnceKg}}<dt>Tambahan sekali untuk pengambilan berikutnya</dt><dd>{{.Limit.OnceKg}} kg</dd>{{end}}
+{{if .Limit.OnceKg}}<dt>Tambahan satu kali</dt><dd>{{.Limit.OnceKg}} kg</dd>{{end}}
 <dt>Sisa tagihan</dt><dd>{{rupiah .Limit.Balance}}</dd></dl>
 {{if and .Staff .Owner}}<form method="post" action="/staf/bon/izin"><fieldset><legend>Izin pemilik</legend><input type="hidden" name="customer" value="{{.AccountID}}">
 <label>Jenis izin <select name="mode"><option value="standing">Ubah batas tetap</option><option value="once">Tambahan satu kali</option></select></label>
 <label>Berat (kg) <input type="number" min="0" max="4294967295" name="kg" required></label> <button>Simpan izin</button></fieldset></form>{{end}}
-{{if .Staff}}
-<form method="post" action="/staf/bon"><fieldset><legend>Pengambilan langsung di toko</legend>
-<input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="customer" value="{{.AccountID}}">
+{{if or .Staff .Limit.LimitKg .Limit.OnceKg}}
+<form method="post" action="{{if .Staff}}/staf/bon{{else}}/bon{{end}}"><fieldset><legend>{{if .Staff}}Pengambilan langsung di toko{{else}}Ajukan Bon untuk diambil di toko{{end}}</legend>
+<p>Rp 80.000 per kg. Setiap permintaan memerlukan persetujuan pemilik sebelum barang disisihkan atau diserahkan.</p>
+<input type="hidden" name="key" value="{{.Key}}">{{if .Staff}}<input type="hidden" name="customer" value="{{.AccountID}}">{{end}}
 {{range .Quantities}}<div class="cart-row"><label for="bon-{{.Key}}">{{.Name}} (kg)</label><input id="bon-{{.Key}}" type="number" min="0" step="1" max="4294967295" name="{{.Key}}" value="{{.Kg}}" required></div>{{end}}
 <button class="button" type="submit">Catat permintaan pengambilan</button></fieldset></form>
 {{end}}{{end}}
 <h2>Daftar pengambilan</h2>
-{{if .Pickups}}<ul class="ledger">{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · +{{.Phone}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
-{{if .Next}}<a href="?pelanggan={{.AccountID}}&amp;sebelum={{.Next}}">Pengambilan sebelumnya</a>{{end}}
+{{if .Pickups}}<ul class="ledger">{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{template "bon-state" .}}{{if $.Staff}} · Akun Narita #{{.AccountID}}{{if and $.Owner .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</li>{{end}}</ul>{{else}}<p>Belum ada bon.</p>{{end}}
+{{if .Next}}<a href="?{{if and .Staff .AccountID}}pelanggan={{.AccountID}}&amp;{{end}}sebelum={{.Next}}">Pengambilan sebelumnya</a>{{end}}
 </main>{{template "page-end"}}</body></html>{{end}}
 
 {{define "bon-detail"}}{{template "bon-start" .}}
 <h1>Bon #{{.Pickup.ID}}</h1>
 <p><strong class="badge">{{template "bon-state" .Pickup}}</strong> · {{if eq .Pickup.Source "online"}}Pesanan online{{else}}Langsung di toko{{end}}</p>
-{{if .Staff}}<p><a href="/staf/bon?pelanggan={{.AccountID}}">Pelanggan +{{.Pickup.Phone}}</a></p>{{end}}
+{{if .Staff}}<p><a href="/staf/bon?pelanggan={{.AccountID}}">Akun Narita #{{.AccountID}}{{if and .Owner .Pickup.CustomerName}} · {{.Pickup.CustomerName}}{{end}}</a>{{if .Pickup.Phone}} · WhatsApp: +{{.Pickup.Phone}}{{end}}</p>{{end}}
 <div class="order-layout"><ul class="ledger">{{range .Pickup.Lines}}<li>{{productName .Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
 <dl><dt>Total pengambilan</dt><dd>{{rupiah .Pickup.Total}}</dd><dt>Sudah dibayar</dt><dd>{{rupiah .Pickup.Paid}}</dd><dt>Sisa tagihan</dt><dd>{{rupiah .Pickup.Due}}</dd></dl></div>
 {{if eq .Pickup.State "requested"}}<p>Barang belum disisihkan. Pesanan ini memerlukan izin pemilik.</p>

@@ -32,6 +32,8 @@ type loginView struct {
 	Email, GoogleLoginURL                  string
 	RegistrationPhone                      string
 	RegistrationPhoneError                 string
+	CustomerName                           string
+	CustomerNameInvalid, NeedsName         bool
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
 	AccessAdmin, Managed, Exclusive        bool
@@ -60,6 +62,9 @@ func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 	mux.HandleFunc("POST /masuk/google", authHeaders(a.startGoogle))
 	mux.HandleFunc("POST "+checkoutGooglePath, authHeaders(a.startGoogle))
 	mux.HandleFunc("GET "+googleCallback, authHeaders(a.callbackGoogle))
+	mux.HandleFunc("GET /masuk/google/nama", authHeaders(a.googleRegistration))
+	mux.HandleFunc("POST /masuk/google/nama", authHeaders(a.googleRegistration))
+	mux.HandleFunc("POST /masuk/nama", authHeaders(a.completeCustomerName))
 	a.registerAccess(mux)
 	registerLogout(mux, store)
 	return a
@@ -88,6 +93,9 @@ func loginRedirect(w http.ResponseWriter, r *http.Request, next, notice string) 
 func (a *authHTTP) loginPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	data := loginView{Next: localNext(query.Get("next")), Mode: query.Get("mode"), Message: loginMessages[query.Get("notice")]}
+	if data.Mode != "register" && data.Mode != "recover" && data.Mode != "link" {
+		data.Mode = ""
+	}
 	if receipt := readCookieToken(r, recoveryCookie); receipt != "" {
 		err := a.store.QueryRowContext(r.Context(), `SELECT id FROM account_recovery_requests
 			WHERE receipt_hash=? AND expires_at>?`, hash(receipt), time.Now().Unix()).Scan(&data.Recovery)
@@ -125,8 +133,8 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			err = a.store.QueryRowContext(r.Context(), `SELECT
 				EXISTS(SELECT 1 FROM google_identities WHERE account_id=?),
 				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?),
-				managed FROM account_access_roles WHERE id=?`, account, account, account).
-				Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed)
+				r.managed,a.customer_name FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account).
+				Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
 		}
 		if err == nil && data.Managed && role == "owner" {
 			now := time.Now()
@@ -136,6 +144,7 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			authUnavailable(w)
 			return
 		}
+		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
 	}
 	data.FormToken, err = authFormToken(w, r, formCookie, "/masuk")
 	if err != nil {
