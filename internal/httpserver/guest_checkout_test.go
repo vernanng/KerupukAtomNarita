@@ -130,6 +130,9 @@ func TestGuestCheckout(t *testing.T) {
 		if strings.Contains(review.Body.String(), "Buat pesanan</button>") {
 			t.Fatal("an unreserved Moro quote offers order creation")
 		}
+		if strings.Contains(review.Body.String(), "<h2>Pembayaran</h2>") {
+			t.Fatal("a stale Moro quote shows payment instructions")
+		}
 		expectRedirect(t, b.request("POST", staleQuote+"/reserve", nil), staleQuote)
 		edit := check(b, "GET", staleQuote+"?ubah=1", nil, 200, moroDeliveryError)
 		noMoroChoice(edit)
@@ -162,13 +165,15 @@ func TestGuestCheckout(t *testing.T) {
 	quote := "/checkout/quotes/" + form.Get("key")
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
-	check(guest, "GET", quote, nil, 200, "Rp 480.000")
+	review := check(guest, "GET", quote, nil, 200, "Rp 480.000")
+	accessCode(t, review, 200, "<h2>Pembayaran</h2><p>Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>")
 	check(other, "GET", quote, nil, 404, "")
 	check(other, "POST", quote+"/reserve", nil, 404, "")
 	for range 2 {
 		expectRedirect(t, guest.request("POST", quote+"/reserve", nil), order)
 	}
-	check(guest, "GET", order+"?status=SUCCESS", nil, 200, "Menunggu pembayaran")
+	orderPage := check(guest, "GET", order+"?status=SUCCESS", nil, 200, "Menunggu pembayaran")
+	accessCode(t, orderPage, 200, "Bayar dengan DOKU Sandbox</button>")
 	for _, b := range []*authBrowser{other, customer} {
 		check(b, "GET", order, nil, 404, "")
 		check(b, "POST", order+"/pay", nil, 404, "")

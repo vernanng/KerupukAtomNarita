@@ -10,11 +10,11 @@ import (
 )
 
 type deliveryOptions struct {
-	NeedsContact bool
 	BatamFee     int64
 	AccountPhone string
 }
 
+const checkoutPhoneError = "Masukkan nomor WhatsApp yang valid, misalnya 081234567890."
 const moroDeliveryError = "Pengantaran di Kecamatan Moro sudah dihentikan. Pilih ambil di toko atau pengiriman ke Batam jika tersedia."
 const batamDeliveryBlockKg = 20
 const batamDeliveryBlockFee = 40_000
@@ -28,10 +28,10 @@ func batamShippingFee(kg int64) int64 {
 }
 
 func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
-	o := deliveryOptions{BatamFee: batamShippingFee(kg), NeedsContact: true}
+	o := deliveryOptions{BatamFee: batamShippingFee(kg)}
 	if account > 0 {
 		err := store.QueryRowContext(ctx, "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.AccountPhone)
-		o.NeedsContact = o.AccountPhone == ""
+		o.AccountPhone = normalizedPhone(o.AccountPhone)
 		return o, err
 	}
 	return o, nil

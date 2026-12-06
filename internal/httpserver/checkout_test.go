@@ -89,7 +89,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 		t.Fatal("delivery form is missing its quote key")
 	}
 	quote := "/checkout/quotes/" + key[1]
-	form := url.Values{"key": {key[1]}, "bulat": {"2"}, variant: {"1"}, "method": {"pickup"}, "total": {"1"}}
+	form := url.Values{"key": {key[1]}, "bulat": {"2"}, variant: {"1"}, "method": {"pickup"}, "total": {"1"}, "contact_phone": {"6281122201"}}
 	form.Set(legacy, "1")
 	checkPage(customer.request("POST", "/checkout/quotes", form), 400, "Periksa kembali jumlah pesanan.")
 	form.Del(legacy)
@@ -206,7 +206,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	assertPage(guest.request("GET", "/pesan/keranjang?bulat=19&panjang=1&panjang=1", nil), 400, "Masukkan jumlah kilogram bulat", "Rp 1.520.000")
 	payment := customer.request("GET", "/pesan/checkout"+selection, nil)
 	assertPage(payment, 200, "Antar ke alamat di Batam", "Rp 40.000", `name="panjang" value="1"`)
-	payload := url.Values{"key": {formKey(payment)}, "bulat": {"19"}, "panjang": {"1"}, "method": {"batam"}, "total": {"1"}}
+	payload := url.Values{"key": {formKey(payment)}, "bulat": {"19"}, "panjang": {"1"}, "method": {"batam"}, "total": {"1"}, "contact_phone": {"6281122201"}}
 	endpoint := "/checkout/quotes/" + payload.Get("key")
 	invalid := customer.request("POST", "/checkout/quotes", payload)
 	assertPage(invalid, 400, "Isi alamat pengiriman", `aria-describedby="batam-delivery-rule" checked`)

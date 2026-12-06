@@ -107,11 +107,10 @@
 {{template "delivery-field-error" (and (eq .ErrorField "guest-name") .)}}
 <input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{.Quote.GuestName}}"{{if eq .ErrorField "guest-name"}} aria-invalid="true" aria-describedby="guest-name-error"{{end}}>
 {{end}}
-{{if .Delivery.NeedsContact}}<label for="contact-phone">Nomor WhatsApp{{if .SignedIn}} (opsional){{end}}</label>
-<p id="contact-phone-hint">Untuk pemberitahuan pesanan. Contoh 081234567890.</p>
+<label for="contact-phone">Nomor WhatsApp (wajib)</label>
+<p id="contact-phone-hint">Untuk keperluan pesanan ini. Contoh 081234567890.</p>
 {{template "delivery-field-error" (and (eq .ErrorField "contact-phone") .)}}
-<input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" value="{{.Quote.ContactPhone}}"{{if not .SignedIn}} required{{end}} aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
-{{else}}<p>WhatsApp akun · {{.Delivery.AccountPhone}}</p>{{end}}
+<input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
 </fieldset>
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
