@@ -51,12 +51,27 @@ func New(store *sqlite.Store) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw := os.Getenv("NARITA_OWNER_EMAIL")
-	ownerEmail := normalizedEmail(raw)
-	if raw != "" && ownerEmail == "" {
-		return nil, errors.New("NARITA_OWNER_EMAIL is invalid")
+	ownerEmail := store.AdminEmail()
+	if ownerEmail == "" {
+		ownerEmail, err = configuredMailbox("NARITA_OWNER_EMAIL")
+		if err != nil {
+			return nil, err
+		}
 	}
 	return newServer(store, provider, ownerEmail)
+}
+
+func ConfiguredAdminEmail() (string, error) {
+	return configuredMailbox("NARITA_ADMIN_EMAIL")
+}
+
+func configuredMailbox(key string) (string, error) {
+	raw := os.Getenv(key)
+	email := normalizedEmail(raw)
+	if raw != "" && email == "" {
+		return "", errors.New(key + " is invalid")
+	}
+	return email, nil
 }
 
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {

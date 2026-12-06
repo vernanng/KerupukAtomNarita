@@ -13,10 +13,16 @@ var (
 
 // finishAccessGoogle runs inside the sign-in transaction. A fresh authoritative
 // assertion can claim a pending role. A linked subject remains the account key.
-func finishAccessGoogle(ctx context.Context, tx *sql.Tx, account int64, subject, verifiedEmail, ownerEmail string, now int64) (int64, bool, error) {
+func (s *Store) finishAccessGoogle(ctx context.Context, tx *sql.Tx, account int64, subject, verifiedEmail, ownerEmail string, now int64) (int64, bool, error) {
 	var ownerAccount, staffAccount, inviteID int64
 	var pinnedEmail, pinnedSubject, staffEmail, staffSubject string
-	err := tx.QueryRowContext(ctx, "SELECT account_id,email,subject FROM owner_access WHERE id=1").
+	if s.adminEmail != "" {
+		if verifiedEmail != s.adminEmail {
+			return account, false, nil
+		}
+		ownerEmail = s.adminEmail
+	}
+	err := tx.QueryRowContext(ctx, "SELECT account_id,email,subject FROM effective_owner_access").
 		Scan(&ownerAccount, &pinnedEmail, &pinnedSubject)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, false, err
@@ -29,12 +35,14 @@ func finishAccessGoogle(ctx context.Context, tx *sql.Tx, account int64, subject,
 		return ordinaryAccess(account)
 	}
 
-	err = tx.QueryRowContext(ctx, `SELECT id,email,COALESCE(subject,''),COALESCE(account_id,0) FROM staff_access
-		WHERE email=NULLIF(?,'') OR account_id=NULLIF(?,0)
-		ORDER BY (account_id IS NOT NULL) DESC LIMIT 1`, verifiedEmail, account).
-		Scan(&inviteID, &staffEmail, &staffSubject, &staffAccount)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, false, err
+	if s.adminEmail == "" {
+		err = tx.QueryRowContext(ctx, `SELECT id,email,COALESCE(subject,''),COALESCE(account_id,0) FROM staff_access
+			WHERE email=NULLIF(?,'') OR account_id=NULLIF(?,0)
+			ORDER BY (account_id IS NOT NULL) DESC LIMIT 1`, verifiedEmail, account).
+			Scan(&inviteID, &staffEmail, &staffSubject, &staffAccount)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, false, err
+		}
 	}
 	if staffAccount != 0 {
 		if !wantOwner && staffAccount == account && staffEmail == verifiedEmail && staffSubject == subject {
@@ -73,7 +81,9 @@ func finishAccessGoogle(ctx context.Context, tx *sql.Tx, account int64, subject,
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=?", account); err != nil {
 		return 0, false, err
 	}
-	if wantOwner {
+	if wantOwner && s.adminEmail != "" {
+		_, err = tx.ExecContext(ctx, "INSERT INTO exclusive_admin_access(email,subject,account_id) VALUES(?,?,?)", verifiedEmail, subject, account)
+	} else if wantOwner {
 		_, err = tx.ExecContext(ctx, "INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,?,?,?)", verifiedEmail, subject, account)
 	} else {
 		// A newly verified grant starts with the ordinary staff permissions.
@@ -113,11 +123,11 @@ func (s *Store) SetOwnerPassword(ctx context.Context, session, digest []byte, no
 	defer tx.Rollback()
 	var account int64
 	var email string
-	var enrolled bool
-	err = tx.QueryRowContext(ctx, `UPDATE owner_access SET password_enrolled=password_enrolled
+	var enrolled, exclusive bool
+	err = tx.QueryRowContext(ctx, `SELECT account_id,email,password_enrolled,exclusive FROM effective_owner_access
 		WHERE account_id=(SELECT account_id FROM managed_owner_sessions
-			WHERE token_hash=? AND expires_at>? AND google_verified_at>=?)
-		RETURNING account_id,email,password_enrolled`, session, now, verifiedSince).Scan(&account, &email, &enrolled)
+		WHERE token_hash=? AND expires_at>? AND google_verified_at>=?)`,
+		session, now, verifiedSince).Scan(&account, &email, &enrolled, &exclusive)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrAccessDenied
 	}
@@ -140,7 +150,11 @@ func (s *Store) SetOwnerPassword(ctx context.Context, session, digest []byte, no
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE owner_access SET password_enrolled=1 WHERE account_id=?", account); err != nil {
+	query := "UPDATE owner_access SET password_enrolled=1 WHERE account_id=?"
+	if exclusive {
+		query = "UPDATE exclusive_admin_access SET password_enrolled=1 WHERE account_id=?"
+	}
+	if _, err := tx.ExecContext(ctx, query, account); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM account_recovery_requests WHERE method='email' AND identifier=?", email); err != nil {

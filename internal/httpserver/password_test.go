@@ -150,6 +150,11 @@ func TestEmailLinkAndRecoveryNeverMergeMatchingGoogleEmail(t *testing.T) {
 	google.loginPage(testNext)
 	q := g.start(google, "signin", testNext, "other-subject")
 	g.claims["email"] = "same@gmail.com"
+	expectNotice(t, google.request("GET", callbackPath(q), nil), "email-linked")
+	if got, _ := google.account(store); got != 0 {
+		t.Fatal("matching email bypassed explicit linking")
+	}
+	q = g.start(google, "signin", testNext, "other-subject")
 	expectRedirect(t, google.request("GET", callbackPath(q), nil), testNext)
 	if got, role := google.account(store); got <= 31 || role != "customer" {
 		t.Fatal("Google email assertion claimed an owner's account")

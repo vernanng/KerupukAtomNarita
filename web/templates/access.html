@@ -1,17 +1,17 @@
 {{define "staff-access"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}
-<title>Kelola akses staf · Narita</title></head>
+<title>{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}} · Narita</title></head>
 <body>{{template "private-page-start"}}{{template "masthead" true}}
 <main id="konten-utama" class="sheet access-sheet" tabindex="-1">
   <nav class="local-nav" aria-label="Akun"><a href="/masuk">Kembali ke Akun</a></nav>
-  <h1>Kelola akses staf</h1>
+  <h1>{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</h1>
   {{if .Message}}<p id="hasil-akses" tabindex="-1" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 
   <div class="access-columns">
     <div>
-      <section aria-labelledby="tambah-staf">
+      {{if not .Exclusive}}<section aria-labelledby="tambah-staf">
         <h2 id="tambah-staf">Tambah staf</h2>
-        <p id="petunjuk-staf">Gunakan alamat Gmail atau Google Workspace. Minta staf memilih <strong>Masuk dengan Google</strong> dengan alamat tersebut. Akses aktif setelah Google memverifikasi emailnya.</p>
+        <p id="petunjuk-staf">Gunakan alamat Gmail atau Google Workspace. Minta staf memilih <strong>Lanjutkan dengan Google</strong> dengan alamat tersebut. Akses aktif setelah Google memverifikasi emailnya.</p>
         <form method="post" action="/staf/akses/tambah" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
           <label for="email-staf">Email staf</label>
@@ -47,6 +47,8 @@
         </ul>
         {{else}}<p>Belum ada akses staf.</p>{{end}}
       </section>
+
+      {{end}}
 
       <section class="access-password" aria-labelledby="kata-sandi-pemilik">
         <h2 id="kata-sandi-pemilik">Kata sandi pemilik</h2>

@@ -28,11 +28,11 @@ type authHTTP struct {
 
 type loginView struct {
 	Next, Mode, Message, FormToken         string
-	GoogleAction                           string
+	GoogleAction, GoogleIntent             string
 	Email, GoogleLoginURL                  string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
-	AccessAdmin, Managed                   bool
+	AccessAdmin, Managed, Exclusive        bool
 	Invalid                                bool
 	PasswordMinimum                        int
 	Recovery, AccountID                    int64
@@ -103,10 +103,15 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 		data.Mode = ""
 	}
 	data.SignedIn = ok
+	data.Exclusive = a.store.AdminEmail() != ""
 	data.PasswordMinimum = emailPasswordMinimum(data.Mode)
 	data.AccountID = account
 	data.GoogleReady = a.googleAvailable(r)
 	data.GoogleAction = "/masuk/google"
+	data.GoogleIntent = "signin"
+	if data.Mode == "register" {
+		data.GoogleIntent = "register"
+	}
 	if !ok && !data.GoogleReady {
 		data.GoogleLoginURL = a.alternateGoogleLogin(data.Next, data.Mode)
 	}

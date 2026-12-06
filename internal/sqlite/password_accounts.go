@@ -78,8 +78,9 @@ func insertEmailCredential(ctx context.Context, tx *sql.Tx, email string, digest
 	res, err := tx.ExecContext(ctx, `INSERT INTO email_credentials(email,account_id,password_hash,recovery_request_id)
 		SELECT ?,?,?,? WHERE ? OR (
 			NOT EXISTS(SELECT 1 FROM owner_access WHERE email=? OR account_id=?)
+			AND NOT EXISTS(SELECT 1 FROM exclusive_admin_access WHERE email=? OR account_id=?)
 			AND NOT EXISTS(SELECT 1 FROM staff_access WHERE account_id=?)
-		) ON CONFLICT DO NOTHING`, email, account, digest, request, ownerEnrollment, email, account, account)
+		) ON CONFLICT DO NOTHING`, email, account, digest, request, ownerEnrollment, email, account, email, account, account)
 	if err != nil {
 		return err
 	}
@@ -112,7 +113,7 @@ func (s *Store) StartEmailSession(ctx context.Context, email string, digest, ses
 		return sql.ErrNoRows
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO managed_access_sessions(token_hash)
-		SELECT s.token_hash FROM sessions s JOIN owner_access o ON o.account_id=s.account_id
+		SELECT s.token_hash FROM sessions s JOIN effective_owner_access o ON o.account_id=s.account_id
 		WHERE s.token_hash=? AND o.email=? AND o.password_enrolled=1`, session, email); err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@
 <h1>Akun Narita</h1>
 <p>Nomor akun Narita: {{.AccountID}}</p>
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-<div class="account-links">{{if .AccessAdmin}}<p><a href="/staf/akses">Kelola akses staf</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div>
+<div class="account-links">{{if .AccessAdmin}}<p><a href="/staf/akses">{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Antar gratis Moro</a></p>{{end}}</div>
 {{if and (not .Managed) (not .EmailLinked)}}
 {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
 {{template "email-auth-form" .}}
@@ -31,12 +31,6 @@
 {{template "email-auth-form" .}}
 {{if .GoogleReady}}<div class="auth-divider">atau</div>{{end}}
 {{template "customer-google-entry" .}}
-{{if and .GoogleReady (ne .Mode "recover") (ne .Mode "register")}}
-<details class="auth-staff"><summary>Akses staf dan pemilik</summary>
-<form class="auth-google" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}
-<button name="intent" value="signin">Masuk dengan Google untuk staf dan pemilik</button></form>
-</details>
-{{end}}
 </div>
 {{template "auth-account-switch" .}}
 </main>
@@ -82,8 +76,8 @@
 {{define "customer-google-entry"}}
 {{if .GoogleReady}}
 <form class="auth-google" method="post" action="{{.GoogleAction}}" hx-boost="false">{{template "auth-fields" .}}
-{{if eq .Mode "recover"}}<button name="intent" value="recover">Pulihkan dengan Google</button>
-{{else}}<button name="intent" value="register">Lanjutkan dengan Google</button>{{end}}
+{{if eq .Mode "recover"}}<button type="submit" name="intent" value="recover">Pulihkan dengan Google</button>
+{{else}}<button type="submit" name="intent" value="{{.GoogleIntent}}">Lanjutkan dengan Google</button>{{end}}
 </form>
 {{else if .GoogleLoginURL}}
 <p class="auth-note">Untuk menggunakan Google, <a hx-boost="false" href="{{.GoogleLoginURL}}">buka halaman masuk utama Narita</a>.</p>

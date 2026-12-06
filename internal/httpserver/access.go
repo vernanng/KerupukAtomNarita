@@ -19,6 +19,7 @@ type accessPage struct {
 	Entries                   []sqlite.StaffAccess
 	FormToken, Message, Email string
 	RecentGoogle, Invalid     bool
+	Exclusive                 bool
 }
 
 var accessNotices = map[string]string{
@@ -77,17 +78,22 @@ func (a *authHTTP) accessPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *authHTTP) renderAccess(w http.ResponseWriter, r *http.Request, session string, recent bool, status int, message, email string) {
-	entries, err := a.store.ListStaffAccess(r.Context(), hash(session), time.Now().Unix())
-	if err != nil {
-		authUnavailable(w)
-		return
+	exclusive := a.store.AdminEmail() != ""
+	var entries []sqlite.StaffAccess
+	if !exclusive {
+		var err error
+		entries, err = a.store.ListStaffAccess(r.Context(), hash(session), time.Now().Unix())
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
 	}
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = a.views.ExecuteTemplate(w, "staff-access", accessPage{
 		Entries: entries, FormToken: accessFormToken(session), RecentGoogle: recent,
-		Invalid: status >= 400, Message: message, Email: email,
+		Invalid: status >= 400, Message: message, Email: email, Exclusive: exclusive,
 	})
 }
 
@@ -96,6 +102,10 @@ func accessRedirect(w http.ResponseWriter, r *http.Request, status string) {
 }
 
 func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
+	if a.store.AdminEmail() != "" {
+		http.Error(w, "Akses staf tidak tersedia.", http.StatusForbidden)
+		return
+	}
 	session, recent, ok := a.requireOwnerAccess(w, r)
 	if !ok {
 		return
@@ -117,6 +127,10 @@ func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *authHTTP) revokeStaff(w http.ResponseWriter, r *http.Request) {
+	if a.store.AdminEmail() != "" {
+		http.Error(w, "Akses staf tidak tersedia.", http.StatusForbidden)
+		return
+	}
 	session, recent, ok := a.requireOwnerAccess(w, r)
 	if !ok {
 		return
