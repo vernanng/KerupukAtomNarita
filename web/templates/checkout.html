@@ -29,6 +29,7 @@
 <div class="checkout-product">
 <img src="/static/{{.Image}}" width="256" height="256" alt="{{.Alt}}">
 <div>
+{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
 {{if .Illustration}}<p>Ilustrasi produk</p>{{end}}
 {{if $.Ready}}<p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>{{end}}
@@ -48,7 +49,7 @@
 {{range .Cart.Lines}}{{if .Entered}}
 <div class="checkout-item" data-item id="product-{{.Key}}">
 <img src="/static/{{.Image}}" width="256" height="256" alt="">
-<div><h3>{{.Name}}</h3>{{template "product-stepper" ($.QuantityControl .)}}
+<div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "product-stepper" ($.QuantityControl .)}}
 {{if $.Ready}}<p>Stok online {{.Available}} kg</p>{{end}}
 </div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><a data-remove href="{{$.PickerStepURL .Key 0}}" hx-boost="false" aria-label="Hapus {{.Name}}">Hapus</a></div>
 </div>

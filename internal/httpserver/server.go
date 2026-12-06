@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"example.com/go-web-app/internal/buku"
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 )
@@ -132,6 +133,12 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	} {
 		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, web.Files, "static/"+name+".webp")
+		})
+	}
+	for _, prefix := range []string{"sample-", "varian-"} {
+		// Preserve shared WebP URLs after correcting the variant's public slug.
+		mux.HandleFunc("GET /static/"+prefix+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, web.Files, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
 		})
 	}
 	registerStorefront(mux, store, views)

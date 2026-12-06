@@ -20,7 +20,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		lines := []stockLine{}
 		for _, variant := range products {
 			line := stockLine{Key: variant.Key, Name: variant.Name}
-			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", line.Key).Scan(&line.Available); err != nil {
+			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", catalog.StorageKey(line.Key)).Scan(&line.Available); err != nil {
 				http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
 				return
 			}
@@ -66,8 +66,8 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			render(w, r, 400, "Masukkan kilogram bulat, minimal 0.")
 			return
 		}
-		variant := r.PostForm.Get("variant")
-		if !catalog.ValidVariant(variant) {
+		variant := catalog.StorageKey(r.PostForm.Get("variant"))
+		if !catalog.ValidStorageKey(variant) {
 			render(w, r, http.StatusBadRequest, invalidVariant)
 			return
 		}
