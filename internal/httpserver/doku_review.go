@@ -18,13 +18,13 @@ import (
 const dokuReviewPath = "/staf/buku/doku"
 
 type dokuReviewPage struct {
-	Reference, Filter, Batch, Token, Message string
-	Admin                                    bool
-	Payments                                 []dokuReviewPayment
-	Events                                   []dokuReviewEvent
-	Evidence                                 []dokuEvidenceNote
-	Payouts                                  []buku.DokuPayout
-	Conflicts                                []buku.DokuConflict
+	Reference, Filter, Batch, Token, Message  string
+	Admin                                     bool
+	Payments                                  []dokuReviewPayment
+	Events                                    []dokuReviewEvent
+	Evidence                                  []dokuEvidenceNote
+	Exceptions, PendingPayouts, PayoutHistory []buku.DokuPayout
+	Conflicts, ReviewedConflicts              []buku.DokuConflict
 }
 
 type dokuReviewPayment struct {
@@ -80,10 +80,14 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 			switch {
 			case err == nil:
 				query := url.Values{"saved": {action}}
+				anchor := ""
 				if action == "recheck" || action == "evidence" {
 					query.Set("ref", r.PostForm.Get("reference"))
 				}
-				http.Redirect(w, r, dokuReviewPath+"?"+query.Encode(), 303)
+				if action == "bank" || action == "bank-correction" || action == "import" || action == "conflict" {
+					anchor = "#pencairan"
+				}
+				http.Redirect(w, r, dokuReviewPath+"?"+query.Encode()+anchor, 303)
 			case errors.Is(err, buku.ErrLedgerAccess):
 				http.Error(w, err.Error(), 403)
 			case errors.Is(err, buku.ErrInvalid), errors.Is(err, bon.ErrInvalid):
@@ -102,9 +106,10 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 		}
 		data.Message = map[string]string{
 			"recheck": "Hasil pemeriksaan DOKU diperbarui.", "evidence": "Bukti diajukan ke pemilik.",
-			"review": "Telaah bukti disimpan.", "import": "Impor diproses. Periksa hasil dan konflik pencairan.",
-			"bank": "Bukti bank diproses. Periksa hasil pencocokan.", "post": "Jurnal ditinjau dan diposkan.",
-			"conflict": "Telaah konflik disimpan.",
+			"review": "Telaah bukti disimpan.", "import": "Impor diproses. Pencairan yang cocok dijurnal otomatis.",
+			"bank": "Bukti bank diproses. Pencairan yang cocok dijurnal otomatis.", "post": "Jurnal ditinjau dan diposkan.",
+			"bank-correction": "Koreksi bukti bank disimpan dalam riwayat.",
+			"conflict":        "Telaah konflik disimpan.",
 		}[r.URL.Query().Get("saved")]
 		if err := p.readReview(r, &data); err != nil {
 			http.Error(w, "Laporan DOKU belum dapat dibuka.", 500)
@@ -114,7 +119,7 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 		views.ExecuteTemplate(w, "buku-doku", data)
 	}
 	mux.HandleFunc("GET "+dokuReviewPath, handler)
-	for _, action := range []string{"recheck", "evidence", "review", "import", "bank", "post", "conflict"} {
+	for _, action := range []string{"recheck", "evidence", "review", "import", "bank", "bank-correction", "post", "conflict"} {
 		// Exact paths take precedence over the existing generic Buku route.
 		mux.HandleFunc("POST "+dokuReviewPath+"/"+action, func(w http.ResponseWriter, r *http.Request) {
 			r.SetPathValue("form", action)
@@ -197,8 +202,28 @@ func (p *dokuPayments) readReview(r *http.Request, page *dokuReviewPage) error {
 	if err != nil || !page.Admin {
 		return err
 	}
-	page.Payouts, page.Conflicts, err = buku.ReadDokuPayouts(ctx, p.store.DB, page.Batch)
-	return err
+	payouts, conflicts, err := buku.ReadDokuPayouts(ctx, p.store.DB, page.Batch)
+	if err != nil {
+		return err
+	}
+	for _, payout := range payouts {
+		switch payout.Status {
+		case "exception":
+			page.Exceptions = append(page.Exceptions, payout)
+		case "pending":
+			page.PendingPayouts = append(page.PendingPayouts, payout)
+		case "history":
+			page.PayoutHistory = append(page.PayoutHistory, payout)
+		}
+	}
+	for _, conflict := range conflicts {
+		if conflict.Review == "" {
+			page.Conflicts = append(page.Conflicts, conflict)
+		} else {
+			page.ReviewedConflicts = append(page.ReviewedConflicts, conflict)
+		}
+	}
+	return nil
 }
 
 func (p dokuReviewPayment) Entity() string { return dokuEntity(p.Order, p.Pickup) }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 )
@@ -94,6 +95,16 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		"knownRupiah":    knownRupiah,
 		"dokuEvidenceForm": func(token, reference string) map[string]string {
 			return map[string]string{"Token": token, "Reference": reference}
+		},
+		"dokuPayoutView": func(token, batch string, payout buku.DokuPayout) any {
+			return struct {
+				Token  string
+				Open   bool
+				Payout buku.DokuPayout
+			}{token, batch != "", payout}
+		},
+		"dokuPayoutPost": func(token, reference, kind string) map[string]string {
+			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
 		"productName": productName,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {

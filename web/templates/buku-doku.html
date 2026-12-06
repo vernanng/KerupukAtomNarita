@@ -9,6 +9,7 @@
 <article class="buku-sheet">
 <h2>Pembayaran DOKU Sandbox</h2>
 {{if .Message}}<p class="buku-status" role="status">{{.Message}}</p>{{end}}
+{{if .Admin}}{{template "doku-payouts" .}}<h3>Pembayaran dan bukti transaksi</h3>{{end}}
 <form method="get" action="/staf/buku/doku" class="buku-entry">
 <label>Referensi pembayaran <input name="ref" maxlength="128" value="{{.Reference}}"></label>
 <label>Status <select name="status"><option value="">Semua</option><option value="pending"{{if eq .Filter "pending"}} selected{{end}}>Menunggu verifikasi</option><option value="unmatched"{{if eq .Filter "unmatched"}} selected{{end}}>Belum cocok</option><option value="amount_mismatch"{{if eq .Filter "amount_mismatch"}} selected{{end}}>Nominal berbeda</option></select></label><button>Cari pembayaran</button>
@@ -41,25 +42,28 @@
 <form class="buku-entry" method="post" action="/staf/buku/doku/review"><input type="hidden" name="form_token" value="{{$.Token}}"><input type="hidden" name="id" value="{{.ID}}"><label>Hasil telaah <input name="note" maxlength="240" required></label><button>Simpan telaah</button></form>{{end}}
 </div></details>{{else}}<p>Belum ada bukti diajukan.</p>{{end}}
 </section>
-{{if .Admin}}<section class="buku-section" id="pencairan"><h3>Rekonsiliasi pencairan</h3>
-<form class="buku-entry" method="get" action="/staf/buku/doku"><label>Referensi pencairan <input name="batch" value="{{.Batch}}" maxlength="128"></label><button>Cari pencairan</button></form>
-{{range .Payouts}}<details class="buku-detail"{{if $.Batch}} open{{end}}><summary><span>{{.Reference}} · {{.Day}}</span><strong>{{if .Ready}}Cocok{{else}}Perlu diperiksa{{end}}</strong></summary><div class="buku-evidence">
-<p>{{.Source}} · {{if eq .EvidenceKind "fixture"}}Bukti pencairan simulasi{{else}}Ekspor Sandbox yang disunting{{end}}</p>
-<dl><div><dt>Bruto</dt><dd>{{rupiah .Gross}}</dd></div><div><dt>Pengembalian</dt><dd>{{rupiah .Refunds}}</dd></div>
-<div><dt>Biaya terdokumentasi</dt><dd>{{knownRupiah .Fees}}</dd></div><div><dt>Netto diharapkan</dt><dd>{{knownRupiah .Expected}}</dd></div>
-<div><dt>Kredit bank aktual</dt><dd>{{knownRupiah .Actual}}</dd></div><div><dt>Selisih</dt><dd>{{knownRupiah .Variance}}</dd></div></dl>
-<ul>{{range .Items}}<li><a href="/staf/buku/doku?ref={{.Reference}}">{{.Reference}}</a> · {{.ProviderReference}} · {{if eq .Kind "refund"}}Pengembalian{{else}}Pembayaran{{end}} · {{rupiah .Amount}} · {{.Match}}{{if .FeeSource}} · Bukti biaya {{.FeeSource}}{{end}}</li>{{end}}</ul>
-{{range .Bank}}<p>{{.Reference}} · {{.Day}} · {{rupiah .Amount}} · {{.Source}} · {{if eq .EvidenceKind "fixture"}}Bukti bank simulasi{{else}}Bukti bank yang disunting{{end}}</p>{{end}}
-{{if .FeeJournal.ID}}<p><a href="{{.FeeJournal.URL}}">Jurnal biaya #{{.FeeJournal.ID}}</a></p>{{else if and .Ready (gt .Fees.Int64 0)}}
-<form class="buku-entry" method="post" action="/staf/buku/doku/post"><input type="hidden" name="form_token" value="{{$.Token}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="kind" value="fee"><p>Debit Beban · Kredit Dana dalam penyelesaian · {{knownRupiah .Fees}}</p><label>Catatan biaya <input name="note" maxlength="240" required></label><label>Tanggal jurnal (opsional) <input name="day" type="date"></label><button>Poskan jurnal biaya</button></form>{{end}}
-{{if .PayoutJournal.ID}}<p><a href="{{.PayoutJournal.URL}}">Jurnal pencairan #{{.PayoutJournal.ID}}</a></p>{{else if .Ready}}
-<form class="buku-entry" method="post" action="/staf/buku/doku/post"><input type="hidden" name="form_token" value="{{$.Token}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="kind" value="payout"><p>Debit Bank · Kredit Dana dalam penyelesaian · {{knownRupiah .Actual}}</p><label>Catatan pencairan <input name="note" maxlength="240" required></label><label>Tanggal jurnal (opsional) <input name="day" type="date"></label><button>Poskan jurnal pencairan</button></form>{{end}}
-</div></details>{{else}}<p>Belum ada bukti pencairan.</p>{{end}}
-{{range .Conflicts}}<details class="buku-detail"><summary><span>{{.Reference}} · {{.Payout}}{{if .RelatedPayout}} / {{.RelatedPayout}}{{end}}</span><strong>{{.Reason}}</strong></summary><div class="buku-evidence">
-{{if .Review}}<p>{{.Review}}</p>{{else}}<form class="buku-entry" method="post" action="/staf/buku/doku/conflict">
+</article></div></main>{{template "page-end"}}</body></html>{{end}}
+
+{{define "doku-evidence-form"}}
+<form class="buku-entry" method="post" action="/staf/buku/doku/evidence"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="reference" value="{{.Reference}}">
+<label>Rujukan bukti untuk pemilik <input name="note" maxlength="240" required></label><button>Ajukan bukti</button></form>
+{{end}}
+{{define "doku-payouts"}}<section class="buku-section" id="pencairan"><h3>Rekonsiliasi pencairan</h3>
+<form class="buku-entry" method="get" action="/staf/buku/doku#pencairan"><label>Referensi pencairan <input name="batch" value="{{.Batch}}" maxlength="128"></label><button>Cari pencairan</button>{{if .Batch}}<a href="/staf/buku/doku#pencairan">Semua pencairan</a>{{end}}</form>
+<h4>Perlu ditinjau</h4>
+{{range .Exceptions}}{{template "doku-payout" (dokuPayoutView $.Token $.Batch .)}}{{end}}
+{{range .Conflicts}}<details class="buku-detail"><summary><span>{{.Reference}} · {{.Payout}}{{if and .RelatedPayout (ne .RelatedPayout .Payout)}} / {{.RelatedPayout}}{{end}}</span><strong>{{.Summary}}</strong></summary><div class="buku-evidence">
+<form class="buku-entry" method="post" action="/staf/buku/doku/conflict">
 <input type="hidden" name="form_token" value="{{$.Token}}"><input type="hidden" name="payout" value="{{.Payout}}"><input type="hidden" name="related" value="{{.RelatedPayout}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="reason" value="{{.Reason}}">
-<label>Alasan menolak bukti yang berkonflik <input name="note" maxlength="240" required></label><button>Tinjau konflik</button></form>{{end}}
+<label>Alasan menolak bukti yang berkonflik <input name="note" maxlength="240" required></label><button>Tinjau konflik</button></form>
 </div></details>{{end}}
+{{if and (not .Exceptions) (not .Conflicts)}}<p>Belum ada pengecualian pada pencarian ini.</p>{{end}}
+<h4>Dalam proses</h4>
+{{range .PendingPayouts}}{{template "doku-payout" (dokuPayoutView $.Token $.Batch .)}}{{else}}<p>Belum ada pencairan dalam proses pada pencarian ini.</p>{{end}}
+<h4>Riwayat rekonsiliasi</h4>
+{{range .PayoutHistory}}{{template "doku-payout" (dokuPayoutView $.Token $.Batch .)}}{{else}}<p>Belum ada pencairan terekonsiliasi pada pencarian ini.</p>{{end}}
+{{range .ReviewedConflicts}}<details class="buku-detail"><summary><span>{{.Reference}} · {{.Payout}}</span><strong>Konflik ditinjau</strong></summary><div class="buku-evidence">
+<p>{{.Summary}}</p><p>{{.Review}}</p></div></details>{{end}}
 <details class="buku-detail"><summary>Impor bukti pencairan</summary><div class="buku-evidence">
 <form class="buku-entry" method="post" action="/staf/buku/doku/import"><input type="hidden" name="form_token" value="{{.Token}}"><label>Bukti pencairan dalam JSON Narita <textarea name="evidence" rows="8" required></textarea></label><button>Impor pencairan</button></form></div></details>
 <details class="buku-detail"><summary>Catat kredit bank</summary><div class="buku-evidence">
@@ -70,9 +74,36 @@
 <label>Lokasi bukti bank yang disunting <input name="source" maxlength="240" required></label><button>Simpan kredit bank</button>
 </form></div></details>
 </section>{{end}}
-</article></div></main>{{template "page-end"}}</body></html>{{end}}
 
-{{define "doku-evidence-form"}}
-<form class="buku-entry" method="post" action="/staf/buku/doku/evidence"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="reference" value="{{.Reference}}">
-<label>Rujukan bukti untuk pemilik <input name="note" maxlength="240" required></label><button>Ajukan bukti</button></form>
+
+{{define "doku-payout"}}{{$token := .Token}}{{$open := .Open}}{{with .Payout}}
+<details class="buku-detail"{{if $open}} open{{end}}><summary><span>{{.Reference}} · {{.Day}}</span><strong>{{.StatusLabel}}{{if eq .StatusLabel "Selisih pencairan"}} · {{knownRupiah .Variance}}{{end}}</strong></summary><div class="buku-evidence">
+<p>{{.Source}} · {{if eq .EvidenceKind "fixture"}}Bukti pencairan simulasi{{else}}Ekspor Sandbox yang disunting{{end}}</p>
+<dl><div><dt>Bruto</dt><dd>{{rupiah .Gross}}</dd></div><div><dt>Pengembalian</dt><dd>{{rupiah .Refunds}}</dd></div>
+<div><dt>Biaya terdokumentasi</dt><dd>{{knownRupiah .Fees}}</dd></div><div><dt>Netto diharapkan</dt><dd>{{knownRupiah .Expected}}</dd></div>
+<div><dt>Kredit bank aktual</dt><dd>{{knownRupiah .Actual}}</dd></div><div><dt>Selisih (aktual dikurangi netto)</dt><dd>{{knownRupiah .Variance}}</dd></div></dl>
+{{if .Problems}}<ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<ul>{{range .Items}}<li><a href="/staf/buku/doku?ref={{.Reference}}">{{.Reference}}</a> · {{.ProviderReference}} · {{if eq .Kind "refund"}}Pengembalian{{else}}Pembayaran{{end}} · {{rupiah .Amount}} · {{.Match}}{{if .FeeSource}} · Biaya {{rupiah .Fee}} · {{.FeeSource}}{{end}}</li>{{end}}</ul>
+{{range .Bank}}<p>{{.Reference}} · {{.Day}} · {{rupiah .Amount}} · {{.Source}} · {{if eq .EvidenceKind "fixture"}}Bukti bank simulasi{{else}}Bukti bank yang disunting{{end}}</p>{{end}}
+{{if .BankHistory}}<h5>Riwayat koreksi kredit bank</h5><ul>{{range .BankHistory}}<li>{{.Reference}} · {{.Day}} · {{rupiah .Amount}} · {{.Source}} · {{.Reason}} · Akun #{{.Actor}} · {{wibPaymentTime .At}}</li>{{end}}</ul>{{end}}
+{{if and (eq .Status "exception") (not (or .FeeJournal.ID .PayoutJournal.ID .FeeJournal.ReversedID .PayoutJournal.ReversedID))}}
+{{$revision := len .BankHistory}}{{range .Bank}}
+<details><summary>Koreksi bukti kredit bank</summary>
+<form class="buku-entry" method="post" action="/staf/buku/doku/bank-correction">
+<input type="hidden" name="form_token" value="{{$token}}"><input type="hidden" name="payout" value="{{.Payout}}"><input type="hidden" name="revision" value="{{$revision}}"><input type="hidden" name="evidence_kind" value="{{.EvidenceKind}}">
+<label>Referensi bank <input name="reference" maxlength="128" value="{{.Reference}}" required></label><label>Tanggal kredit (WIB) <input name="day" type="date" value="{{.Day}}" required></label>
+<label>Nominal pada mutasi bank (Rp) <input name="amount" type="number" min="1" value="{{.Amount}}" required></label><label>Lokasi bukti bank yang disunting <input name="source" maxlength="240" value="{{.Source}}" required></label>
+<label>Alasan koreksi <input name="note" maxlength="240" required></label><button>Simpan koreksi</button></form>
+</details>{{end}}{{end}}
+{{if .FeeJournal.ID}}<p><a href="{{.FeeJournal.URL}}">Jurnal biaya #{{.FeeJournal.ID}}</a></p>{{else if .FeeJournal.ReversedID}}<p><a href="{{.FeeJournal.URL}}">Jurnal pembalik biaya #{{.FeeJournal.ReversedID}}</a></p>{{end}}
+{{if .PayoutJournal.ID}}<p><a href="{{.PayoutJournal.URL}}">Jurnal pencairan #{{.PayoutJournal.ID}}</a></p>{{else if .PayoutJournal.ReversedID}}<p><a href="{{.PayoutJournal.URL}}">Jurnal pembalik pencairan #{{.PayoutJournal.ReversedID}}</a></p>{{end}}
+{{if and .Ready (eq .Status "exception")}}
+{{if and (not .FeeJournal.ID) (gt .Fees.Int64 0)}}{{template "doku-post-payout" (dokuPayoutPost $token .Reference "fee")}}{{end}}
+{{if not .PayoutJournal.ID}}{{template "doku-post-payout" (dokuPayoutPost $token .Reference "payout")}}{{end}}
+{{end}}
+</div></details>{{end}}{{end}}
+
+{{define "doku-post-payout"}}
+<form class="buku-entry" method="post" action="/staf/buku/doku/post"><input type="hidden" name="form_token" value="{{.Token}}"><input type="hidden" name="reference" value="{{.Reference}}"><input type="hidden" name="kind" value="{{.Kind}}">
+<label>Catatan pemeriksaan <input name="note" maxlength="240" required></label><label>Tanggal jurnal (opsional) <input name="day" type="date"></label><button>Poskan jurnal {{if eq .Kind "fee"}}biaya{{else}}pencairan{{end}}</button></form>
 {{end}}
