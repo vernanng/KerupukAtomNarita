@@ -88,7 +88,7 @@
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
-{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>{{.PaymentLabel}} · Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>{{end}}
+{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>{{if ne .PaymentLabel "DOKU Sandbox"}}{{.PaymentLabel}} · {{end}}Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>{{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>
 {{end}}
 </section>
