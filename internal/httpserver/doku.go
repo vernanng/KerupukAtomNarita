@@ -101,8 +101,8 @@ func scanDokuAttempt(row *sql.Row) (a dokuAttempt, err error) {
 
 func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	account, _, ok := currentAccount(p.store, r)
-	if !ok {
+	b, _ := requestBuyer(p.store, r)
+	if !b.valid() || installment && b.account <= 0 {
 		http.Error(w, "Masuk untuk membayar.", 401)
 		return
 	}
@@ -128,7 +128,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 			return
 		}
 	}
-	a, err := p.claim(r.Context(), account, id, amount, installment)
+	a, err := p.claim(r.Context(), b, id, amount, installment)
 	if err != nil {
 		if !installment && errors.Is(err, bon.ErrState) {
 			http.Redirect(w, r, fmt.Sprintf("/orders/%d", id), 303)
@@ -163,7 +163,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 	http.Redirect(w, r, a.URL, 303)
 }
 
-func (p *dokuPayments) claim(ctx context.Context, account, id, amount int64, installment bool) (dokuAttempt, error) {
+func (p *dokuPayments) claim(ctx context.Context, b checkoutBuyer, id, amount int64, installment bool) (dokuAttempt, error) {
 	var a dokuAttempt
 	tx, err := p.store.BeginTx(ctx, nil)
 	if err != nil {
@@ -179,7 +179,7 @@ func (p *dokuPayments) claim(ctx context.Context, account, id, amount int64, ins
 		var due int64
 		err = tx.QueryRowContext(ctx, `SELECT b.due, EXISTS(SELECT 1 FROM bon_payment_attempts x
 			WHERE x.pickup_id=b.id AND (x.state='open' OR (x.state='creating' AND x.created_at>?)))
-			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, now-60, id, account).Scan(&due, &priorXendit)
+			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, now-60, id, b.accountValue()).Scan(&due, &priorXendit)
 		if err != nil {
 			return a, err
 		}
@@ -192,7 +192,7 @@ func (p *dokuPayments) claim(ctx context.Context, account, id, amount int64, ins
 		var status string
 		var expires int64
 		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts x WHERE x.order_id=o.id AND x.session_id IS NOT NULL)
-			FROM orders o WHERE id=? AND account_id=?`, id, account).Scan(&amount, &status, &expires, &priorXendit)
+			FROM orders o WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, id, b.accountValue(), b.guest).Scan(&amount, &status, &expires, &priorXendit)
 		if err != nil {
 			return a, err
 		}

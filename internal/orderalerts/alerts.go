@@ -46,7 +46,7 @@ func deliver(ctx context.Context, store *sqlite.Store, send sender) (bool, error
 	var id int64
 	var kind, phone string
 	err := store.QueryRowContext(ctx, `SELECT q.order_id,q.kind,COALESCE(o.contact_phone,a.phone,'') FROM order_alerts q
- JOIN orders o ON o.id=q.order_id JOIN accounts a ON a.id=o.account_id
+ JOIN orders o ON o.id=q.order_id LEFT JOIN accounts a ON a.id=o.account_id
  WHERE q.state='pending' AND ((q.kind='paid' AND ?) OR
  ((q.kind='pickup_ready' AND ? OR q.kind='dispatched' AND ?)
   AND COALESCE(o.contact_phone,a.phone,'')<>''))

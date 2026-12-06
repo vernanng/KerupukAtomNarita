@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -81,6 +82,7 @@ type checkoutPage struct {
 	Quote              deliveryQuote
 	Delivery           deliveryOptions
 	Step, Title, Error string
+	ErrorField         string
 	Ready, SignedIn    bool
 	PaymentLabel       string
 	Google             loginView
@@ -197,7 +199,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if p.Cart.Weight == 0 && p.Error == "" {
 			status, p.Error = http.StatusBadRequest, "Pilih minimal 1 kg untuk melanjutkan."
 		}
-		if c.ready && p.Error == "" && signedIn {
+		if c.ready && p.Error == "" {
 			p.Delivery, err = optionsFor(r.Context(), c.store, account, p.Cart.Weight)
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -209,17 +211,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p.Quote.Method = "pickup"
-		}
-		if !signedIn && p.Error == "" {
-			p.Google = loginView{Next: p.DeliveryURL(), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath, GoogleIntent: "register"}
-			if p.Google.GoogleReady {
-				p.Google.FormToken, err = authFormToken(w, r, checkoutGoogleCookie, "/")
-				if err != nil {
-					authUnavailable(w)
-					return
-				}
-			} else {
-				p.Google.GoogleLoginURL = c.auth.alternateGoogleLogin(p.Google.Next, "")
+			if !signedIn && guestCheckoutSession(w, r) != nil {
+				authUnavailable(w)
+				return
 			}
 		}
 	case r.URL.Path == "/pesan/keranjang":
@@ -236,6 +230,27 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 			return
+		}
+	}
+	if p.Step == "delivery" && !p.SignedIn && p.Error == "" {
+		c.renderDelivery(w, r, status, p)
+	} else {
+		c.render(w, status, p)
+	}
+}
+
+func (c shopperCheckout) renderDelivery(w http.ResponseWriter, r *http.Request, status int, p checkoutPage) {
+	if !p.SignedIn && p.Cart.Weight > 0 && p.Cart.Error == "" {
+		p.Google = loginView{Next: p.Cart.link("/pesan/checkout"), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath, GoogleIntent: "register"}
+		if p.Google.GoogleReady {
+			var err error
+			p.Google.FormToken, err = authFormToken(w, r, checkoutGoogleCookie, "/")
+			if err != nil {
+				authUnavailable(w)
+				return
+			}
+		} else {
+			p.Google.GoogleLoginURL = c.auth.alternateGoogleLogin(p.Google.Next, "")
 		}
 	}
 	c.render(w, status, p)
@@ -268,10 +283,14 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, checkoutUnavailable, http.StatusServiceUnavailable)
 		return
 	}
-	account, _, signedIn := currentAccount(c.store, r)
-	if !signedIn {
-		http.Error(w, "Masuk sebelum memesan.", http.StatusUnauthorized)
+	b, _ := requestBuyer(c.store, r)
+	signedIn := b.account > 0
+	if !b.valid() {
+		http.Error(w, "Buka kembali checkout sebelum memesan.", http.StatusUnauthorized)
 		return
+	}
+	if signedIn {
+		b.guest = nil
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" {
@@ -279,8 +298,8 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The server calculates totals even if a client supplies one.
-	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "total")
-	options, err := optionsFor(r.Context(), c.store, account, basket.Weight)
+	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "guest_name", "total")
+	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 		return
@@ -294,29 +313,42 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	rawPhone := strings.TrimSpace(r.PostForm.Get("contact_phone"))
 	q, err := newQuote(basket, options, method, address)
 	q.ID = key
-	if err == nil && options.NeedsContact && rawPhone != "" {
-		q.ContactPhone = normalizedPhone(rawPhone)
-		if q.ContactPhone == "" {
-			err = errors.New("Masukkan nomor WhatsApp yang benar untuk pemberitahuan pesanan.")
+	if !signedIn {
+		q.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
+		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
+			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
 		}
 	}
+	if err == nil && options.NeedsContact && (!signedIn || rawPhone != "") {
+		q.ContactPhone = normalizedPhone(rawPhone)
+		if q.ContactPhone == "" {
+			err = &deliveryError{"contact-phone", "Masukkan nomor WhatsApp yang benar untuk pemberitahuan pesanan."}
+		}
+	}
+	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
+		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
 	if err != nil {
-		q.Address, q.ContactPhone = address, rawPhone
-		c.render(w, http.StatusBadRequest, checkoutPage{Cart: basket, SignedIn: true, Delivery: options,
-			Quote: q, Step: "delivery", Title: "Cara menerima pesanan", Error: err.Error()})
+		p.Quote.Address, p.Quote.ContactPhone = address, rawPhone
+		p.Error = err.Error()
+		var fieldErr *deliveryError
+		if errors.As(err, &fieldErr) {
+			p.ErrorField = fieldErr.field
+		}
+		c.renderDelivery(w, r, http.StatusBadRequest, p)
 		return
 	}
 	// Each rendered delivery form can create only one quote, even across retries.
 	now := time.Now()
 	result, err := c.store.ExecContext(r.Context(), `INSERT INTO delivery_quotes
-		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone)
-		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''))
+		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name)
+	VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''))
 		ON CONFLICT(id) DO UPDATE SET id=excluded.id
-		WHERE delivery_quotes.account_id=excluded.account_id AND delivery_quotes.cart=excluded.cart
+		WHERE delivery_quotes.account_id IS excluded.account_id AND delivery_quotes.guest_browser_hash IS excluded.guest_browser_hash
+		  AND delivery_quotes.guest_name IS excluded.guest_name AND delivery_quotes.cart=excluded.cart
 		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
 		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.created_at>=?`,
-		q.ID, account, basket.Query, q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
-		now.Unix(), q.ContactPhone, now.Add(-quoteLifetime).Unix())
+		q.ID, b.accountValue(), basket.Query, q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
+		now.Unix(), q.ContactPhone, b.guest, q.GuestName, now.Add(-quoteLifetime).Unix())
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
 		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
@@ -328,14 +360,13 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if accepted == 0 {
-		q.ID, err = checkoutKey()
+		p.Quote.ID, err = checkoutKey()
 		if err != nil {
 			http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
 			return
 		}
-		c.render(w, http.StatusConflict, checkoutPage{Cart: basket, SignedIn: true, Delivery: options,
-			Quote: q, Step: "delivery", Title: "Cara menerima pesanan",
-			Error: "Formulir lama sudah digunakan. Periksa perubahan lalu pilih Tinjau pesanan lagi."})
+		p.Error = "Formulir lama sudah digunakan. Periksa perubahan lalu pilih Tinjau pesanan lagi."
+		c.renderDelivery(w, r, http.StatusConflict, p)
 		return
 	}
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
@@ -348,17 +379,18 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
-	account, _, signedIn := currentAccount(c.store, r)
-	if !signedIn {
+	b, _ := requestBuyer(c.store, r)
+	if !b.valid() {
 		loginRedirect(w, r, r.URL.RequestURI(), "")
 		return
 	}
 	var q deliveryQuote
 	var query string
 	var subtotal int64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),'')
-		FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone)
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,
+		COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),''),COALESCE(guest_name,'')
+		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone, &q.GuestName)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -374,30 +406,36 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Total = subtotal + q.ShippingFee
+	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	if queryValues.Get("ubah") == "1" {
-		var options deliveryOptions
 		if c.ready {
-			options, err = optionsFor(r.Context(), c.store, account, basket.Weight)
+			p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
 			if err == nil {
-				q.ID, err = checkoutKey()
+				p.Quote.ID, err = checkoutKey()
 			}
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 				return
 			}
+			if p.Quote.Method == "moro" && !p.Delivery.Moro {
+				p.Quote.Method = "pickup"
+			}
 		}
-		c.render(w, http.StatusOK, checkoutPage{Cart: basket, Quote: q, Delivery: options, SignedIn: true,
-			Step: "delivery", Title: "Cara menerima pesanan"})
+		p.Step, p.Title = "delivery", "Cara menerima pesanan"
+		c.renderDelivery(w, r, http.StatusOK, p)
 		return
 	}
-	c.render(w, http.StatusOK, checkoutPage{Cart: basket, Quote: q, SignedIn: true, Step: "quote", Title: "Periksa pesanan"})
+	if q.Method == "moro" && basket.Weight <= moroDeliveryMinimum {
+		p.Error = moroDeliveryError
+	}
+	c.render(w, http.StatusOK, p)
 }
 
 func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	account, _, signedIn := currentAccount(c.store, r)
-	if !signedIn {
-		http.Error(w, "Masuk sebelum memesan.", http.StatusUnauthorized)
+	b, _ := requestBuyer(c.store, r)
+	if !b.valid() {
+		http.Error(w, "Buka kembali checkout sebelum memesan.", http.StatusUnauthorized)
 		return
 	}
 	if !c.ready {
@@ -409,17 +447,19 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
-	id, err := reserveQuote(r.Context(), c.store, account, r.PathValue("key"), time.Now().Unix())
+	id, err := reserveQuote(r.Context(), c.store, b, r.PathValue("key"), time.Now().Unix())
 	var shortage *shortStock
 	switch {
 	case errors.As(err, &shortage):
-		p := checkoutPage{Cart: shortage.Cart, SignedIn: true, Step: "cart", Title: "Keranjang",
+		p := checkoutPage{Cart: shortage.Cart, SignedIn: b.account > 0, Step: "cart", Title: "Keranjang",
 			Error: "Stok tidak cukup untuk " + strings.Join(shortage.Names, ", ") + ". Ubah jumlah dan coba lagi."}
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 			return
 		}
 		c.render(w, http.StatusConflict, p)
+	case errors.Is(err, errMoroQuote):
+		redirectPage(w, r, "/checkout/quotes/"+r.PathValue("key"))
 	case errors.Is(err, sql.ErrNoRows):
 		pageNotFound(w)
 	case err != nil:

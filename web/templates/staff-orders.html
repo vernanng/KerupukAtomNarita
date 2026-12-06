@@ -7,7 +7,7 @@
 {{else}}<p><span class="badge">{{template "payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
 <p>{{if eq .Method "pickup"}}Ambil di toko{{else if eq .Method "moro"}}Antar di Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
-<p>Akun Narita #{{.AccountID}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
+<p>{{if .GuestName}}Tamu · {{.GuestName}}{{else}}Akun Narita #{{.AccountID}}{{end}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
 {{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
 {{if eq .Status "paid"}}
 {{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}

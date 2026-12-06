@@ -143,7 +143,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	const selection = "?bulat=20&panjang=1"
 	assertPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Rp 1.680.000", "Lanjut ke pengiriman", `name="panjang"`)
 	expectRedirect(t, guest.request("GET", "/pesan/keranjang"+selection+"&lanjut=1", nil), "/pesan/checkout"+selection)
-	assertPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, "Masuk untuk memesan", "bulat%3D20%26panjang%3D1")
+	assertPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, "Pesan sebagai tamu", "bulat%3D20%26panjang%3D1")
 	for _, retired := range []string{"lonjong", "longjong"} {
 		for _, path := range []string{"/checkout", "/pesan", "/pesan/keranjang", "/pesan/checkout"} {
 			assertPage(guest.request("GET", path+"?bulat=20&"+retired+"=1&lanjut=1", nil), 400, invalidVariant)

@@ -48,8 +48,9 @@ func (p *payments) configured() bool {
 }
 
 func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
-	account, _, ok := currentAccount(p.store, r)
-	if !ok {
+	w.Header().Set("Cache-Control", "no-store")
+	b, _ := requestBuyer(p.store, r)
+	if !b.valid() {
 		http.Error(w, "Masuk untuk membayar.", http.StatusUnauthorized)
 		return
 	}
@@ -60,7 +61,7 @@ func (p *payments) pay(w http.ResponseWriter, r *http.Request) {
 	}
 	var total, expires int64
 	var status string
-	err = p.store.QueryRowContext(r.Context(), "SELECT total,expires_at,status FROM orders WHERE id=? AND account_id=?", id, account).Scan(&total, &expires, &status)
+	err = p.store.QueryRowContext(r.Context(), "SELECT total,expires_at,status FROM orders WHERE id=? AND (account_id=? OR guest_browser_hash=?)", id, b.accountValue(), b.guest).Scan(&total, &expires, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return

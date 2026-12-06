@@ -2,13 +2,14 @@
 
 {{define "order-status"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" true}}
+<body>{{template "private-page-start"}}{{template "masthead" .SignedIn}}
 <main id="konten-utama" class="checkout" tabindex="-1">
 <header class="checkout-heading">
-<p><a href="/orders">Semua pesanan saya</a></p>
+{{if .Guest}}<p>Pesanan tamu</p>{{else}}<p><a href="/orders">Semua pesanan saya</a></p>{{end}}
 <h1>Pesanan #{{.ID}}</h1>
 <span class="badge">{{template "payment-status" .Status}}</span>
 </header>
+{{if .Guest}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
 <p class="step-direction"><strong>5 dari 5 · Pembayaran</strong>
 {{if eq .Status "pending"}}{{if and .Sandbox (eq .Payment.Provider "Xendit")}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{end}}
 {{else if eq .Status "paid"}}Pembayaran sudah terverifikasi. Lihat status penyiapan atau pengiriman di bawah.

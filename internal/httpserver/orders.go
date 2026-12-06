@@ -18,6 +18,7 @@ type orderSummary struct {
 	Lines                   []orderItem
 	Notice                  string
 	Sandbox                 bool
+	SignedIn, Guest         bool
 	Payment                 paymentDetails
 }
 
@@ -34,20 +35,17 @@ var indonesianMonths = [...]string{
 func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		account, _, ok := currentAccount(store, r)
-		if !ok {
+		b, _ := requestBuyer(store, r)
+		if !b.valid() {
 			http.Error(w, "Masuk untuk melihat pesanan.", 401)
 			return
 		}
-		if err := store.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
-			http.Error(w, "Status belum tersedia.", 500)
-			return
-		}
-		o := orderSummary{Sandbox: sandbox}
+		o := orderSummary{Sandbox: sandbox, SignedIn: b.account > 0}
 		var deadline int64
-		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
-			WHERE o.id=? AND o.account_id=?`, r.PathValue("id"), account).Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee)
+			WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`, r.PathValue("id"), b.accountValue(), b.guest).
+			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
@@ -55,6 +53,16 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		if err != nil {
 			http.Error(w, "Status belum tersedia.", 500)
 			return
+		}
+		if now := time.Now().Unix(); o.Status == "pending" && deadline <= now {
+			err = store.ExpireOrders(r.Context(), now)
+			if err == nil {
+				err = store.QueryRowContext(r.Context(), "SELECT status FROM orders WHERE id=?", o.ID).Scan(&o.Status)
+			}
+			if err != nil {
+				http.Error(w, "Status belum tersedia.", 500)
+				return
+			}
 		}
 		localDeadline := time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60))
 		o.Deadline = localDeadline.Format("02 ") + indonesianMonths[localDeadline.Month()-1] + localDeadline.Format(" 2006 15:04:05 MST")
