@@ -22,7 +22,7 @@ func staffFixture(t *testing.T) (*sqlite.Store, http.Handler) {
  (41,102,'pickup','',160000,0,160000,2,1000,1900,'a'),
  (42,102,'moro','Moro',240000,0,240000,3,1000,1900,'b'),
  (43,102,'batam','Batam',1680000,50000,1730000,21,1000,1900,'c');
- INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(41,'bulat',2,80000),(42,'lonjong',3,80000),(43,'bulat',21,80000);
+ INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(41,'bulat',2,80000),(42,'panjang',3,80000),(43,'bulat',21,80000);
  UPDATE orders SET status='paid' WHERE id IN(41,42,43);`)
 	if err != nil {
 		t.Fatal(err)

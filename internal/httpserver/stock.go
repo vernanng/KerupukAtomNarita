@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"example.com/go-web-app/internal/catalog"
@@ -19,7 +20,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		lines := []stockLine{}
 		for _, variant := range products {
 			line := stockLine{Key: variant.Key, Name: variant.Name}
-			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", catalog.StorageKey(line.Key)).Scan(&line.Available); err != nil {
+			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", line.Key).Scan(&line.Available); err != nil {
 				http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
 				return
 			}
@@ -45,11 +46,17 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			query, err := url.ParseQuery(r.URL.RawQuery)
+			if err != nil || !hasOnlyFields(query, "lang") {
+				render(w, r, http.StatusBadRequest, invalidVariant)
+				return
+			}
 			render(w, r, 200, "")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if err := r.ParseForm(); err != nil || len(r.PostForm["variant"]) != 1 || len(r.PostForm["kg"]) != 1 || len(r.PostForm["previous"]) != 1 {
+		if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" || len(r.PostForm) != 3 ||
+			len(r.PostForm["variant"]) != 1 || len(r.PostForm["kg"]) != 1 || len(r.PostForm["previous"]) != 1 {
 			render(w, r, 400, "Data perubahan stok tidak lengkap.")
 			return
 		}
@@ -59,7 +66,11 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			render(w, r, 400, "Masukkan kilogram bulat, minimal 0.")
 			return
 		}
-		variant := catalog.StorageKey(r.PostForm.Get("variant"))
+		variant := r.PostForm.Get("variant")
+		if !catalog.ValidVariant(variant) {
+			render(w, r, http.StatusBadRequest, invalidVariant)
+			return
+		}
 		res, err := store.ExecContext(r.Context(), "UPDATE online_stock SET kg=? WHERE variant=? AND kg=?", kg, variant, previous)
 		if err != nil {
 			http.Error(w, "Stok tidak dapat disimpan.", 500)

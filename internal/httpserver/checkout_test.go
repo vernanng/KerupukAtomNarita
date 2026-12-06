@@ -136,23 +136,27 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	}
 
 	exec("UPDATE online_stock SET kg=30 WHERE variant='bulat'")
-	exec("UPDATE online_stock SET kg=5 WHERE variant='lonjong'")
+	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")
 	exec("INSERT INTO moro_delivery_eligibility VALUES (1)")
 	assertPage(guest.request("GET", "/checkout", nil), 200, "Pesan Kerupuk Atom", "Stok online 30 kg",
 		"Stok online 5 kg", `name="panjang"`)
-	for _, slug := range []string{"panjang", "lonjong", "longjong"} {
-		selection := "?bulat=20&" + slug + "=1"
-		assertPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Rp 1.680.000", "Lanjut ke pengiriman", `name="panjang"`)
-		expectRedirect(t, guest.request("GET", "/pesan/keranjang"+selection+"&lanjut=1", nil), "/pesan/checkout?bulat=20&panjang=1")
-		assertPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, "Masuk untuk memesan", "bulat%3D20%26panjang%3D1")
+	const selection = "?bulat=20&panjang=1"
+	assertPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Rp 1.680.000", "Lanjut ke pengiriman", `name="panjang"`)
+	expectRedirect(t, guest.request("GET", "/pesan/keranjang"+selection+"&lanjut=1", nil), "/pesan/checkout"+selection)
+	assertPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, "Masuk untuk memesan", "bulat%3D20%26panjang%3D1")
+	for _, retired := range []string{"lonjong", "longjong"} {
+		for _, path := range []string{"/checkout", "/pesan", "/pesan/keranjang", "/pesan/checkout"} {
+			assertPage(guest.request("GET", path+"?bulat=20&"+retired+"=1&lanjut=1", nil), 400, invalidVariant)
+		}
+		assertPage(guest.request("GET", "/pesan/keranjang"+selection+"&"+retired+"=1", nil), 400, invalidVariant, "Rp 1.680.000")
 	}
-	assertPage(guest.request("GET", "/pesan/keranjang?bulat=20&panjang=1&lonjong=1", nil), 400, "Masukkan jumlah kilogram bulat", "Rp 1.600.000")
+	assertPage(guest.request("GET", "/pesan/keranjang?bulat=20&panjang=1&panjang=1", nil), 400, "Masukkan jumlah kilogram bulat", "Rp 1.600.000")
 	atThreshold := customer.request("GET", "/pesan/checkout?bulat=20", nil)
 	assertPage(atThreshold, 200, "Antar di Kecamatan Moro", "Ambil di toko Narita")
 	if strings.Contains(atThreshold.Body.String(), `value="batam"`) {
 		t.Fatal("Batam offered at 20 kg")
 	}
-	payment := customer.request("GET", "/pesan/checkout?bulat=20&lonjong=1", nil)
+	payment := customer.request("GET", "/pesan/checkout"+selection, nil)
 	assertPage(payment, 200, "Antar ke alamat di Batam", "Rp 50.000", `name="panjang" value="1"`)
 	payload := url.Values{"key": {formKey(payment)}, "bulat": {"20"}, "panjang": {"1"}, "method": {"batam"}, "total": {"1"}}
 	endpoint := "/checkout/quotes/" + payload.Get("key")
@@ -163,15 +167,15 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	}
 	checkNumber("SELECT count(*) FROM delivery_quotes", 0)
 	payload.Set("address", "Batam Kota")
-	payload.Set("longjong", "1")
-	assertPage(customer.request("POST", "/checkout/quotes", payload), 400, "Periksa kembali jumlah pesanan.")
-	checkNumber("SELECT count(*) FROM delivery_quotes", 0)
-	payload.Del("longjong")
+	for _, retired := range []string{"lonjong", "longjong"} {
+		payload.Set(retired, "1")
+		assertPage(customer.request("POST", "/checkout/quotes", payload), 400, "Periksa kembali jumlah pesanan.")
+		checkNumber("SELECT count(*) FROM delivery_quotes", 0)
+		payload.Del(retired)
+	}
 	expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
-	payload.Del("panjang")
-	payload.Set("lonjong", "1")
 	expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
-	checkNumber("SELECT count(*) FROM delivery_quotes WHERE cart='bulat=20&lonjong=1'", 1)
+	checkNumber("SELECT count(*) FROM delivery_quotes WHERE cart='bulat=20&panjang=1'", 1)
 	checkNumber("SELECT count(*) FROM delivery_quotes", 1)
 	assertPage(customer.request("GET", endpoint, nil), 200, "Batam Kota", "Rp 1.730.000", "Buat pesanan")
 	edit := customer.request("GET", endpoint+"?ubah=1", nil)
@@ -185,12 +189,19 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM delivery_quotes", 1)
 	assertPage(stranger.request("GET", endpoint, nil), 404)
 	assertPage(stranger.request("POST", endpoint+"/reserve", nil), 404)
+	for _, retired := range []string{"lonjong", "longjong"} {
+		assertPage(customer.request("GET", endpoint+"?"+retired+"=1", nil), 400, invalidVariant)
+		assertPage(customer.request("POST", endpoint+"/reserve", url.Values{retired: {"1"}}), 400, invalidVariant)
+		assertPage(customer.request("POST", endpoint+"/reserve?"+retired+"=1", nil), 400, invalidVariant)
+	}
+	checkNumber("SELECT kg FROM online_stock WHERE variant='panjang'", 5)
+	checkNumber("SELECT count(*) FROM orders", 0)
 
-	exec("UPDATE online_stock SET kg=0 WHERE variant='lonjong'")
+	exec("UPDATE online_stock SET kg=0 WHERE variant='panjang'")
 	assertPage(customer.request("POST", endpoint+"/reserve", nil), 409, "Stok tidak cukup untuk Panjang", "Perbarui jumlah")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 30)
 	checkNumber("SELECT count(*) FROM orders", 0)
-	exec("UPDATE online_stock SET kg=5 WHERE variant='lonjong'")
+	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")
 	type reserveResult struct {
 		status   int
 		location string
@@ -212,7 +223,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT sum(kg*unit_price) FROM order_lines", 21*80000)
 	checkNumber("SELECT expires_at-created_at FROM orders", 15*60)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 30-20)
-	checkNumber("SELECT kg FROM online_stock WHERE variant='lonjong'", 5-1)
+	checkNumber("SELECT kg FROM online_stock WHERE variant='panjang'", 5-1)
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Menunggu pembayaran", "Bulat · 20 kg", "Panjang · 1 kg", "Rp 1.730.000")
 	assertPage(stranger.request("GET", "/orders/1", nil), 404)
 
@@ -267,5 +278,5 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)
 	checkNumber("SELECT SUM(o.total) FROM buku_order_events e JOIN orders o ON o.id=e.order_id WHERE e.order_id=1 AND e.kind='payment'", 21*80000+50000)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 10)
-	checkNumber("SELECT kg FROM online_stock WHERE variant='lonjong'", 4)
+	checkNumber("SELECT kg FROM online_stock WHERE variant='panjang'", 4)
 }

@@ -16,22 +16,31 @@ type product struct {
 }
 
 var products = []product{
-	{Key: "bulat", Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.Bulat, Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
 	{Key: catalog.Panjang, Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
-	{Key: "warna-warni-panjang", Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
-	{Key: "warna-warna-bulat", Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.WarnaWarnaBulat, Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
 }
 
-// productQuantities keeps duplicates visible to the existing quantity validation.
-func productQuantities(values url.Values, slug string) []string {
-	if slug == catalog.Panjang {
-		return slices.Concat(values[slug], values[catalog.LegacyPanjang], values[catalog.MisspelledPanjang])
+func validQuantityFields(values url.Values, controls ...string) bool {
+	for key := range values {
+		if !catalog.ValidVariant(key) && !slices.Contains(controls, key) {
+			return false
+		}
 	}
-	return values[slug]
+	return true
+}
+
+func hasOnlyFields(values url.Values, controls ...string) bool {
+	for key := range values {
+		if !slices.Contains(controls, key) {
+			return false
+		}
+	}
+	return true
 }
 
 func productName(key string) string {
-	key = catalog.Slug(key)
 	for _, p := range products {
 		if p.Key == key {
 			return p.Name

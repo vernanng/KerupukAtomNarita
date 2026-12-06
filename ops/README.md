@@ -50,11 +50,13 @@ For changes to the hero link, open `/` at 554 × 756 CSS pixels and activate **J
 
 For an order release, open **Pesan**, then load `/pesan/keranjang?bulat=2&panjang=1` and verify the Rp 240.000 subtotal. Visit `/pesan/checkout?bulat=2&panjang=1` while signed out. Expect **Masuk untuk memesan** when payments are ready, or **Pemesanan online sementara tidak tersedia** when setup is incomplete. Check stock conflicts, expired quotes, repeat submissions, provider failures and successful payments in a disposable database. `POST /bon` still returns HTTP 410. Use `go test ./internal/httpserver -run 'Test(ShopperCheckoutAndPayment|UnavailableCheckout)'` for a simulated provider and persisted total and stock checks.
 
-For the Panjang slug release, repeat the cart and signed-out checkout checks with `lonjong` and `longjong`. Expect the same quantities and new forms using `panjang`. Check that `/static/sample-panjang.webp` and both old Panjang image URLs return the same WebP. With an existing staff session, read **Stok online** and verify the Panjang field. The rename needs no schema migration. SQLite keeps the existing `lonjong` identity in stock, orders, quotes and Bon, so the previous binary can use the same database. During a binary rollback, use the previous picker's generated links or `lonjong` in bookmarked carts until the rename is active again.
+For the Panjang release, use the canonical cart and signed-out checkout checks above. Repeat with a retired quantity field and expect HTTP 400, even when the request also has a valid Bulat quantity. Check `/static/sample-panjang.webp` for HTTP 200, `Content-Type: image/webp` and the original photo bytes. Retired Panjang image paths return HTTP 404. With an existing staff session, open **Stok online** and a saved Bon with Panjang. Verify stock edits, pending quotes, order expiry and Bon cancellation on a disposable upgraded database.
+
+Migration `020_panjang.sql` converts the stock key, order and Bon lines, and saved quote quantities in one transaction at startup. A failure before commit leaves the existing database available to the previous release. After commit, releases before migration 020 fail at startup, including when the activation wrapper tries the previous release. For an activation failure after commit, keep the database and recover forward to a known-good release that includes migration 020. A backup taken before deployment can be used to rehearse recovery on a copy. Replacing the live database with that backup would lose any later orders, payments, stock changes or Bon updates.
 
 For the Warna Warna Bulat release, open the new image under **Produk** and find the same variant in `/checkout`. Load `/pesan/keranjang?bulat=2&warna-warna-bulat=1` and verify the Rp 240.000 subtotal. Check the signed-out delivery step against the current payment readiness message. Migration 019 adds one zero-quantity row to `online_stock` and preserves existing quantities. Verify stock edits, reservations and counter Bon on a disposable database. Keep the added row if activation rolls back to the previous binary.
 
-For an image or Blog release, verify the showcase photos, Blog index and six article images on the private HTTPS URL. The poster uses `/static/halal-mark.webp` with the certification number rendered as text. The five original `/static/*.jpg` photo URLs serve the same bytes as their `.webp` counterparts with `Content-Type: image/webp`. A missing image or article returns 404.
+For an image or Blog release, verify the showcase photos, Blog index and six article images on the private HTTPS URL. The poster uses `/static/halal-mark.webp` with the certification number rendered as text. The remaining JPEG aliases serve the same bytes as their `.webp` counterparts with `Content-Type: image/webp`. A missing image or article returns 404.
 
 ## Release the private English checkout preview
 
@@ -66,7 +68,7 @@ For a read-only smoke, confirm `systemctl is-active narita-checkout-preview.serv
 
 ## Retry a rejected release
 
-If the health check fails, activation restores the previous release when available and records the rejected SHA in `/opt/go-web-app/releases/failed`. Read the deployment logs above and the app logs before retrying:
+If the health check fails, activation tries the previous release when available. It records the rejected SHA in `/opt/go-web-app/releases/failed` after a successful rollback or when there is no previous release. When migration 020 has committed and the previous binary predates it, the app log reports the database compatibility error and activation may exit before recording a marker. Read the deployment logs above and the app logs before retrying:
 
 ```sh
 journalctl -u narita-local.service -n 50 --no-pager

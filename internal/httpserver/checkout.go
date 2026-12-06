@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
 const pricePerKg int64 = 80000
 const quoteLifetime = 24 * time.Hour
 const checkoutUnavailable = "Pemesanan online sementara tidak tersedia. Kunjungi toko Narita di Moro."
+const invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar produk."
 
 type cartLine struct {
 	product
@@ -33,12 +33,12 @@ type cart struct {
 	Query, Error  string
 }
 
-func readCart(values url.Values) cart {
+func readCart(values url.Values, controls ...string) cart {
 	var c cart
 	selected := make(url.Values)
 	for _, p := range products {
 		line := cartLine{product: p}
-		if entries := productQuantities(values, p.Key); len(entries) != 0 {
+		if entries := values[p.Key]; len(entries) != 0 {
 			if len(entries) != 1 {
 				c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
 			} else if entries[0] != "" {
@@ -59,17 +59,10 @@ func readCart(values url.Values) cart {
 		c.Lines = append(c.Lines, line)
 	}
 	c.Query = selected.Encode()
-	return c
-}
-
-func (c cart) storageQuery() string {
-	selected := make(url.Values)
-	for _, line := range c.Lines {
-		if line.Kg > 0 {
-			selected.Set(catalog.StorageKey(line.Key), strconv.FormatInt(line.Kg, 10))
-		}
+	if !validQuantityFields(values, controls...) {
+		c.Error = invalidVariant
 	}
-	return selected.Encode()
+	return c
 }
 
 func (c cart) link(path string) string {
@@ -139,7 +132,7 @@ func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPag
 func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	account, _, signedIn := currentAccount(c.store, r)
-	p := checkoutPage{Cart: readCart(query), SignedIn: signedIn}
+	p := checkoutPage{Cart: readCart(query, "lang", "lanjut"), SignedIn: signedIn}
 	if err != nil {
 		p.Cart.Error = "Jumlah produk tidak valid."
 	}
@@ -202,7 +195,7 @@ func (c shopperCheckout) readStock(r *http.Request, basket *cart) error {
 		available[key] = kg
 	}
 	for i := range basket.Lines {
-		basket.Lines[i].Available = available[catalog.StorageKey(basket.Lines[i].Key)]
+		basket.Lines[i].Available = available[basket.Lines[i].Key]
 	}
 	return rows.Err()
 }
@@ -219,11 +212,12 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
-	if err := r.ParseForm(); err != nil {
+	if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" {
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	basket := readCart(r.PostForm)
+	// The server calculates totals even if a client supplies one.
+	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "total")
 	options, err := optionsFor(r.Context(), c.store, account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -259,7 +253,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		WHERE delivery_quotes.account_id=excluded.account_id AND delivery_quotes.cart=excluded.cart
 		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
 		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.created_at>=?`,
-		q.ID, account, basket.storageQuery(), q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
+		q.ID, account, basket.Query, q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
 		now.Unix(), q.ContactPhone, now.Add(-quoteLifetime).Unix())
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
@@ -292,10 +286,15 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		loginRedirect(w, r, r.URL.Path, "")
 		return
 	}
+	queryValues, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || !hasOnlyFields(queryValues, "ubah", "lang") {
+		http.Error(w, invalidVariant, http.StatusBadRequest)
+		return
+	}
 	var q deliveryQuote
 	var query string
 	var subtotal int64
-	err := c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,'')
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,'')
 		FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account,
 		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -313,7 +312,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Total = subtotal + q.ShippingFee
-	if r.URL.Query().Get("ubah") == "1" {
+	if queryValues.Get("ubah") == "1" {
 		var options deliveryOptions
 		if c.ready {
 			options, err = optionsFor(r.Context(), c.store, account, basket.Weight)
@@ -341,6 +340,11 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.ready {
 		http.Error(w, checkoutUnavailable, http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if err := r.ParseForm(); err != nil || len(r.Form) != 0 {
+		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
 	id, err := reserveQuote(r.Context(), c.store, account, r.PathValue("key"), time.Now().Unix())

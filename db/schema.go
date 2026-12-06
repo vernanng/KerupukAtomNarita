@@ -53,7 +53,10 @@ func Migrate(db *sql.DB) (err error) {
 		if name == "001_notes.sql" {
 			continue
 		} // The retired notes app used a separate schema.
-		res, err := tx.Exec("INSERT INTO schema_migrations(name) VALUES (?) ON CONFLICT DO NOTHING", name)
+		// Skip applied rows before attempting the insert. Migration 020 uses
+		// this distinction to stop servers that expect the retired stock key.
+		res, err := tx.Exec(`INSERT INTO schema_migrations(name)
+			SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM schema_migrations WHERE name=?1)`, name)
 		if err != nil {
 			return err
 		}
@@ -71,7 +74,7 @@ func Migrate(db *sql.DB) (err error) {
 		if _, err := tx.Exec(string(script)); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
-		if name == "012_account_sign_in.sql" {
+		if name == "012_account_sign_in.sql" || name == "020_panjang.sql" {
 			var table string
 			err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
 			switch {

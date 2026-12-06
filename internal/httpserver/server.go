@@ -75,19 +75,11 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 	mux.Handle("GET /static/", localizeHTTPError(http.FileServerFS(web.Files)))
 	// Shared links to these former JPEGs still load the corresponding WebP.
 	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang",
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-warna-warni-panjang",
 	} {
 		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, web.Files, "static/"+name+".webp")
 		})
-	}
-	// The previous Panjang image URLs still serve the original bytes.
-	for _, name := range []string{"sample-lonjong", "sample-longjong"} {
-		for _, ext := range []string{".jpg", ".webp"} {
-			mux.HandleFunc("GET /static/"+name+ext, func(w http.ResponseWriter, r *http.Request) {
-				http.ServeFileFS(w, r, web.Files, "static/sample-panjang.webp")
-			})
-		}
 	}
 	registerStorefront(mux, store, views)
 	registerCheckout(mux, store, views, payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true")

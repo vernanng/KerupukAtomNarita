@@ -2,7 +2,9 @@ package httpserver
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"example.com/go-web-app/internal/sqlite"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -31,25 +33,29 @@ func TestStorefrontImages(t *testing.T) {
 				len(body) < 12 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WEBP" {
 				t.Fatalf("%s.webp: expected WebP, got %d %v", path, image.Code, image.Header())
 			}
+			if name == "sample-panjang" {
+				const original = "dd479ac03381f26eabdbf00547681a3a99d95c1e24115cd4fe7aeeb296103c6c"
+				if got := fmt.Sprintf("%x", sha256.Sum256(body)); got != original {
+					t.Fatalf("%s: changed image bytes, SHA-256 %s", path, got)
+				}
+				return
+			}
 			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
 				return
 			}
-			aliases := []string{path + ".jpg"}
-			if name == "sample-panjang" {
-				aliases = append(aliases, "/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
-					"/static/sample-longjong.jpg", "/static/sample-longjong.webp")
-			}
-			for _, aliasPath := range aliases {
-				alias := httptest.NewRecorder()
-				handler.ServeHTTP(alias, httptest.NewRequest("GET", aliasPath, nil))
-				if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
-					!bytes.Equal(body, alias.Body.Bytes()) {
-					t.Fatalf("%s: expected the same WebP, got %d %v", aliasPath, alias.Code, alias.Header())
-				}
+			alias := httptest.NewRecorder()
+			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
+			if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
+				!bytes.Equal(body, alias.Body.Bytes()) {
+				t.Fatalf("%s.jpg: expected the same WebP, got %d %v", path, alias.Code, alias.Header())
 			}
 		})
 	}
-	for _, path := range []string{"/static/missing.jpg", "/static/missing.webp"} {
+	for _, path := range []string{
+		"/static/missing.jpg", "/static/missing.webp", "/static/sample-panjang.jpg",
+		"/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
+		"/static/sample-longjong.jpg", "/static/sample-longjong.webp",
+	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 404 {
