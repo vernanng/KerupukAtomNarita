@@ -28,4 +28,4 @@ function enableLocationCopy() {
 }
 
 enableLocationCopy();
-document.addEventListener('htmx:afterSwap', enableLocationCopy);
+document.addEventListener('htmx:after:swap', enableLocationCopy);

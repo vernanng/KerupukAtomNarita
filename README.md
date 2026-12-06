@@ -22,13 +22,15 @@ The showcase and Blog serve WebP images and reserve space for photos while they 
 
 Use **Produk**, **Pesan**, **Blog**, and **Masuk** or **Akun** in the same header on the showcase, Blog, customer pages, staff pages, and Buku. Open **Menu** when the links need more room. With a keyboard, press Tab to reach **Lewati ke konten utama** first. The navigation indicates the current page or section.
 
-Go renders the same markup for direct visits and HTMX. The address bar and page title follow the server’s destination. Back and Forward fetch fresh HTML, and private pages and sign-in forms use `Cache-Control: no-store` with HTMX history snapshots disabled.
+Go renders the same markup for direct visits and htmx. The address bar and page title follow the server’s destination. Back and Forward reload the page through the browser. Private pages and sign-in forms use `Cache-Control: no-store`.
 
 Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk** to return to the Indonesian product gallery. Open **Masuk**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. While HTMX loads or submits, the page shows a status message. A new link can replace a pending link request. A form already submitting ignores repeated submissions. Successful writes redirect to a GET so refreshing shows the result without submitting again.
 
-With JavaScript disabled, the header links wrap as needed and links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and Xendit checkout also use native browser navigation. The login page offers email when Google is unavailable.
+With JavaScript disabled, the header links wrap as needed and links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and hosted payment forms also use native browser navigation. The login page offers email when Google is unavailable.
 
-The app embeds HTMX 2.0.11 and its license. [Upstream release](https://github.com/bigskysoftware/htmx/releases/tag/v2.0.11) · [Vendored license](web/static/htmx.LICENSE)
+The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and forms through explicit attribute inheritance. An invalid form keeps its editable fields. Plain-text errors appear as Indonesian alerts on the current page. A successful action with a section link returns focus to that section. The English preview’s **Show location code** link updates the location section with JavaScript and works as a regular link with JavaScript off. [htmx release](https://github.com/bigskysoftware/htmx/releases/tag/v4.0.2) · [Progressive enhancement](https://four.htmx.org/docs/#boosting-progressive-enhancement) · [Vendored license](web/static/htmx.LICENSE)
+
+Go 1.27.4 is pinned in `go.mod`. Both servers use SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
 
 ## Read Blog Narita
 

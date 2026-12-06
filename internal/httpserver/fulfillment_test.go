@@ -36,7 +36,7 @@ func TestFulfillmentTransitions(t *testing.T) {
 		res := staffRequest(boosted, "POST", path, "a", form)
 		var destination map[string]string
 		if err := json.Unmarshal([]byte(res.Header().Get("HX-Location")), &destination); res.Code != http.StatusNoContent ||
-			err != nil || destination["path"] != anchor || destination["select"] != "#narita-page" {
+			err != nil || destination["path"] != anchor || destination["push"] != anchor || destination["select"] != "#narita-page" {
 			t.Fatalf("boosted redirect: HTTP %d, destination %v, error %v", res.Code, destination, err)
 		}
 		label := "Dikirim"
