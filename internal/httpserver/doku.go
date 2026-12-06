@@ -49,11 +49,15 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 		return nil, errors.New("NARITA_DOKU_MODE only accepts sandbox")
 	}
 	origin := strings.TrimRight(os.Getenv("DOKU_SANDBOX_RETURN_ORIGIN"), "/")
+	localReturn := false
 	if origin != "" {
 		u, err := url.Parse(origin)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		if err == nil {
+			localReturn = u.Hostname() == "127.0.0.1" || u.Hostname() == "::1" || u.Hostname() == "localhost"
+		}
+		if err != nil || (u.Scheme != "https" && !(localReturn && u.Scheme == "http")) || u.Hostname() == "" || u.User != nil ||
 			u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-			return nil, errors.New("DOKU_SANDBOX_RETURN_ORIGIN must be an HTTPS origin")
+			return nil, errors.New("DOKU_SANDBOX_RETURN_ORIGIN must be HTTPS or a loopback HTTP origin")
 		}
 	}
 	c := doku.Client{Merchant: os.Getenv("DOKU_SANDBOX_CLIENT_ID"), Secret: os.Getenv("DOKU_SANDBOX_SECRET_KEY")}
@@ -61,7 +65,7 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 		return nil, errors.New("DOKU sandbox credential configuration is incomplete or invalid")
 	}
 	return &dokuPayments{store: store, client: c, origin: origin,
-		ready: c.Configured() && origin != "" && os.Getenv("DOKU_SANDBOX_CALLBACK_READY") == "true"}, nil
+		ready: c.Configured() && origin != "" && (localReturn || os.Getenv("DOKU_SANDBOX_CALLBACK_READY") == "true")}, nil
 }
 
 func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
@@ -294,9 +298,13 @@ func (p *dokuPayments) applyEvent(ctx context.Context, tx *sql.Tx, event doku.Ev
 		return "", err
 	}
 	currency := event.Order.Currency
-	// When the notification omits currency, a signed Check Status response
-	// for this invoice can confirm it. A saved Checkout URL does not prove
-	// the currency of a subsequent payment or refund.
+	// The Indonesian DOKU VA status omits currency. Its signed invoice status
+	// identifies the original Checkout whose signed response confirmed IDR.
+	if currency == "" && source == "status" && event.Transaction.Status == "SUCCESS" &&
+		event.Service.ID == "VIRTUAL_ACCOUNT" && event.Channel.ID == "VIRTUAL_ACCOUNT_DOKU" &&
+		a.Currency == "IDR" && doku.CheckoutURL(a.URL) {
+		currency = a.Currency
+	}
 	if currency == "" {
 		return "currency_unconfirmed", nil
 	}

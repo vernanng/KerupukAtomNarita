@@ -214,7 +214,7 @@ Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pic
 
 ## DOKU Sandbox preview
 
-Use the [private DOKU Sandbox setup](ops/README.md#doku-sandbox-preview) with a disposable SQLite database.
+Use the [private DOKU Sandbox setup](ops/README.md#doku-sandbox-preview) with a disposable SQLite database. In an entirely private loopback preview, complete the simulated DOKU VA payment and have staff recheck its signed status.
 
 1. As a customer, choose **Bayar dengan DOKU Sandbox** on a prepaid order. Checkout uses the saved product and delivery total. For a collected Bon, enter the agreed installment under **Bon saya**. A pending link reserves that installment amount against the Bon. The return page shows the saved status. Verified DOKU evidence applies the payment once. Cash and direct transfers remain available on Bon for the amount outside an active installment.
 2. As staff, open **Pesanan toko**, the relevant Bon, or **Buku keuangan → DOKU Sandbox**. Find pending payments, unmatched references and amount mismatches. Use **Periksa ulang di DOKU** for a saved reference or submit a redacted evidence location for the owner. The payment and Bon views show the invoice, method, amount, verification status and WIB time. Bon also shows the remaining balance. A late payment releases the original hold and uses available stock if possible. Otherwise, choose replacement stock or request a full refund from the order resolution page.

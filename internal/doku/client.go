@@ -92,6 +92,9 @@ type Event struct {
 		OriginalRequest string `json:"original_request_id"`
 		Date            string `json:"date"`
 	} `json:"transaction"`
+	Service struct {
+		ID string `json:"id"`
+	} `json:"service"`
 	Channel struct {
 		ID string `json:"id"`
 	} `json:"channel"`

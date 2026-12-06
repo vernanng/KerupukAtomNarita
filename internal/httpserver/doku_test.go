@@ -123,7 +123,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			if wrongStatusInvoice {
 				receipt = attempts[p.origin+"/orders/2"]
 			}
-			raw = dokuTestEvent(receipt.Reference, receipt.id, "SUCCESS", "", int64(receipt.Amount), "IDR", "VIRTUAL_ACCOUNT_DOKU", example)
+			raw = dokuTestEvent(receipt.Reference, receipt.id, "SUCCESS", "", int64(receipt.Amount), "", "VIRTUAL_ACCOUNT_DOKU", example)
 		default:
 			t.Fatal(r.Method)
 		}
@@ -473,7 +473,7 @@ func dokuTestEvent(invoice, original, status, typ string, amount int64, currency
 	if currency != "" {
 		order["currency"] = currency
 	}
-	raw, _ := json.Marshal(map[string]any{"order": order, "channel": map[string]string{"id": channel},
+	raw, _ := json.Marshal(map[string]any{"order": order, "service": map[string]string{"id": "VIRTUAL_ACCOUNT"}, "channel": map[string]string{"id": channel},
 		"transaction": map[string]string{"original_request_id": original, "status": status, "type": typ, "date": when.UTC().Format(time.RFC3339)}})
 	return raw
 }
@@ -501,5 +501,22 @@ func TestDokuRejectsProductionConfiguration(t *testing.T) {
 	p, err := configuredDoku(nil)
 	if err != nil || p.ready || p.client.Configured() {
 		t.Fatalf("preview without credentials did not fail closed: %v", err)
+	}
+}
+
+func TestPrivateSandboxStatusOnly(t *testing.T) {
+	t.Setenv("NARITA_DOKU_MODE", "sandbox")
+	t.Setenv("DOKU_API_BASE_URL", "")
+	t.Setenv("DOKU_SANDBOX_CALLBACK_READY", "")
+	t.Setenv("DOKU_SANDBOX_CLIENT_ID", "fixture")
+	t.Setenv("DOKU_SANDBOX_SECRET_KEY", "fixture")
+	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://127.0.0.1:18088")
+	p, err := configuredDoku(nil)
+	if err != nil || !p.ready {
+		t.Fatal("loopback status-only rehearsal unavailable", err)
+	}
+	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://merchant.example.test")
+	if _, err := configuredDoku(nil); err == nil {
+		t.Fatal("accepted insecure external return origin")
 	}
 }
