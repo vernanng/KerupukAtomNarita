@@ -33,7 +33,7 @@ type bonPage struct {
 	Pickups                  []bon.Pickup
 	Pickup                   bon.Pickup
 	Receipts                 []bon.Receipt
-	Attempt                  bon.Attempt
+	PaymentHeld              bool
 	Sandbox, DokuReady       bool
 	Doku                     []paymentDetails
 	PendingDoku              paymentDetails
@@ -291,8 +291,8 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, rol
 	if err != nil {
 		return err
 	}
-	data.Attempt, err = b.ledger.ActiveAttempt(r.Context(), id)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	data.PaymentHeld, err = b.ledger.HistoricalPaymentPending(r.Context(), id)
+	if err != nil {
 		return err
 	}
 	data.Doku, data.PendingDoku, err = bonDokuDetails(r.Context(), b.db, id)
@@ -301,9 +301,6 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, rol
 	}
 	if len(data.Doku) != 0 {
 		data.Receipts = slices.DeleteFunc(data.Receipts, func(receipt bon.Receipt) bool { return receipt.Channel == "doku" })
-	}
-	if b.sandbox != nil && data.Attempt.State == "creating" && data.Attempt.CreatedAt <= time.Now().Add(-time.Minute).Unix() {
-		data.Attempt = bon.Attempt{}
 	}
 	return b.render(w, "bon-detail", data)
 }

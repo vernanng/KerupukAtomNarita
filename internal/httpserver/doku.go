@@ -149,7 +149,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		}
 		if err != nil {
 			if !installment {
-				paymentProblem(w, r, id, "gagal", 502)
+				dokuLinkUnavailable(w, r, id)
 			} else {
 				http.Error(w, "Tautan belum tersedia. Periksa status sebelum mencoba lagi.", 502)
 			}
@@ -172,14 +172,15 @@ func (p *dokuPayments) claim(ctx context.Context, b checkoutBuyer, id, amount in
 	defer tx.Rollback()
 	now := time.Now().Unix()
 	minutes := 60
-	var priorXendit bool
+	// An unresolved historical claim could still have collected funds.
+	var priorPayment bool
 	var orderID, pickupID any
 	if installment {
 		pickupID = id
 		var due int64
 		err = tx.QueryRowContext(ctx, `SELECT b.due, EXISTS(SELECT 1 FROM bon_payment_attempts x
-			WHERE x.pickup_id=b.id AND (x.state='open' OR (x.state='creating' AND x.created_at>?)))
-			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, now-60, id, b.accountValue()).Scan(&due, &priorXendit)
+			WHERE x.pickup_id=b.id AND x.state IN ('creating','open'))
+			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, id, b.accountValue()).Scan(&due, &priorPayment)
 		if err != nil {
 			return a, err
 		}
@@ -191,8 +192,8 @@ func (p *dokuPayments) claim(ctx context.Context, b checkoutBuyer, id, amount in
 		orderID = id
 		var status string
 		var expires int64
-		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts x WHERE x.order_id=o.id AND x.session_id IS NOT NULL)
-			FROM orders o WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, id, b.accountValue(), b.guest).Scan(&amount, &status, &expires, &priorXendit)
+		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts x WHERE x.order_id=o.id AND x.payment_id IS NULL)
+			FROM orders o WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, id, b.accountValue(), b.guest).Scan(&amount, &status, &expires, &priorPayment)
 		if err != nil {
 			return a, err
 		}
@@ -202,7 +203,7 @@ func (p *dokuPayments) claim(ctx context.Context, b checkoutBuyer, id, amount in
 		minutes = int((expires - now + 59) / 60)
 		a, err = scanDokuAttempt(tx.QueryRowContext(ctx, `SELECT `+dokuAttemptFields+` FROM doku_attempts WHERE order_id=?`, id))
 	}
-	if priorXendit {
+	if priorPayment {
 		return a, bon.ErrPending
 	}
 	if errors.Is(err, sql.ErrNoRows) {

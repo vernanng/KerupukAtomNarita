@@ -24,6 +24,18 @@ import (
 
 // This fixture computes signatures independently using the published Non-SNAP
 // request-target and digest format. Its merchant and key are disposable.
+type dokuFixtureTransport func(*http.Request) (*http.Response, error)
+
+func (f dokuFixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func configureDokuCheckoutFixture(t *testing.T) {
+	t.Helper()
+	t.Setenv("NARITA_DOKU_MODE", "sandbox")
+	t.Setenv("DOKU_SANDBOX_CLIENT_ID", "fixture-merchant")
+	t.Setenv("DOKU_SANDBOX_SECRET_KEY", "fixture-secret")
+	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://127.0.0.1:8080")
+}
+
 func fixtureDokuSign(secret, merchant, id, clock, target string, raw []byte, response bool) string {
 	direction := "Request-Timestamp"
 	if response {
@@ -81,7 +93,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	attempts := map[string]attempt{}
 	var wrongStatusInvoice bool
 	p := &dokuPayments{store: s, origin: "https://fixture.example.test", ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
-	p.client.Transport = xenditTransport(func(r *http.Request) (*http.Response, error) {
+	p.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "api-sandbox.doku.com" || r.URL.Scheme != "https" {
 			t.Fatal("checkout attempted a non-sandbox endpoint")
 		}

@@ -59,6 +59,15 @@ func bukuURL(report string, p buku.Period) string {
 func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		id := r.PathValue("report")
+		if id == "" {
+			id = "bon"
+		}
+		title, ledger := buku.Title(id), ledgerTitle(id)
+		if title == "" && ledger == "" {
+			pageNotFound(w)
+			return
+		}
 		actor, role, ok := currentAccount(store, r)
 		if !ok {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -72,16 +81,8 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			http.Error(w, "Akses staf diperlukan.", http.StatusForbidden)
 			return
 		}
-		id := r.PathValue("report")
-		if id == "" {
-			id = "bon"
-		}
-		if title := ledgerTitle(id); title != "" {
-			serveLedger(w, r, store, views, actor, role, id, title, sandbox)
-			return
-		}
-		if buku.Title(id) == "" {
-			pageNotFound(w)
+		if ledger != "" {
+			serveLedger(w, r, store, views, actor, role, id, ledger, sandbox)
 			return
 		}
 		now := time.Now()
@@ -105,7 +106,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			// Keep the submitted dates visible so staff can correct the range.
 			period, _ = buku.ParsePeriod("", "", now)
 			data.Forms = nil
-			data.Title = buku.Title(id)
+			data.Title = title
 		} else {
 			data.From, data.Through = period.From(), period.Through()
 			if r.Method == http.MethodPost {
@@ -143,7 +144,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 
 func bukuLinks(current string, p buku.Period, admin bool) []bukuLink {
 	var links []bukuLink
-	for _, id := range []string{"bon", "kas", "xendit", "hpp", "bukti", "jurnal", "pajak"} {
+	for _, id := range []string{"bon", "kas", "hpp", "bukti", "jurnal", "pajak"} {
 		if (id == "jurnal" || id == "pajak") && !admin {
 			continue
 		}

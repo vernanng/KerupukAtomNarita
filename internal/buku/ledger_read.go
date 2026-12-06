@@ -22,7 +22,7 @@ func (d LedgerDocument) CanPost() bool {
 func (d LedgerDocument) OriginURL() string {
 	report := d.Origin
 	switch report {
-	case "bon", "xendit":
+	case "bon":
 	case "cash":
 		report = "kas"
 	case "batch":

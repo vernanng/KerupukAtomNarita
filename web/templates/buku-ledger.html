@@ -24,7 +24,6 @@
 <option value="cash"{{if eq (.Values.Get "origin") "cash"}} selected{{end}}>Mutasi tunai</option>
 <option value="batch"{{if eq (.Values.Get "origin") "batch"}} selected{{end}}>Penjualan batch</option>
 <option value="bon"{{if eq (.Values.Get "origin") "bon"}} selected{{end}}>Serah terima bon</option>
-<option value="xendit"{{if eq (.Values.Get "origin") "xendit"}} selected{{end}}>Aktivitas Xendit</option>
 </select></label>
 <label>Referensi Buku (nomor bon atau ID sumber)<input name="origin_reference" value="{{.Values.Get "origin_reference"}}" maxlength="128"></label>
 <label>No. bukti dikembalikan (jika mengganti)<input type="number" name="replaces" min="1" step="1" value="{{.Values.Get "replaces"}}"></label>
@@ -40,7 +39,7 @@
 <dl><div><dt>Nominal tertera</dt><dd>{{rupiah .Amount}}</dd></div><div><dt>Lokasi dokumen</dt><dd>{{.Source}}</dd></div>
 {{if $.LedgerAdmin}}<div><dt>Pengaju</dt><dd>Akun Narita #{{.Actor}}</dd></div>{{end}}
 {{if .Replaces}}<div><dt>Menggantikan bukti</dt><dd>#{{.Replaces}}</dd></div>{{end}}
-{{if .OriginRef}}<div><dt>Sumber Buku</dt><dd>{{.OriginRef}} · {{.OriginDoc}} · <a href="{{.OriginURL}}">Buka laporan sumber</a></dd></div>{{end}}
+{{if .OriginRef}}<div><dt>Sumber Buku</dt><dd>{{.OriginRef}} · {{.OriginDoc}}{{with .OriginURL}} · <a href="{{.}}">Buka laporan sumber</a>{{end}}</dd></div>{{end}}
 {{if .ReturnReason}}<div><dt>Alasan dikembalikan</dt><dd>{{.ReturnReason}}</dd></div>{{end}}</dl>
 {{if and $.DokuSandbox .DokuURL}}<p><a href="{{.DokuURL}}">Buka bukti rekonsiliasi DOKU</a></p>{{end}}
 {{if and $.LedgerAdmin .CanPost}}

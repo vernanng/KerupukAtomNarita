@@ -40,7 +40,7 @@
 <form class="buku-entry" method="post" action="/staf/buku/{{$.ID}}/{{.ID}}">
 <input type="hidden" name="dari" value="{{$.From}}"><input type="hidden" name="sampai" value="{{$.Through}}">
 {{range .Fields}}{{$val := ""}}{{if $keep}}{{$val = $.Values.Get .Name}}{{else if eq .Type "date"}}{{$val = $.Through}}{{end}}
-<label>{{.Label}}{{if and .Optional (ne .Name "payment")}} (opsional){{end}}
+<label>{{.Label}}{{if .Optional}} (opsional){{end}}
 {{if eq .Type "select"}}<select name="{{.Name}}" required><option value="">Pilih</option>{{range .Options}}
 <option value="{{.Value}}"{{if eq .Value $val}} selected{{end}}>{{.Label}}</option>
 {{end}}</select>

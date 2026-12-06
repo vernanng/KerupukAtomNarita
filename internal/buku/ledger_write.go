@@ -129,7 +129,7 @@ func submitLedgerDocument(ctx context.Context, tx *sql.Tx, actor int64, fields u
 		if fields.Get("origin_reference") != "" {
 			return ledgerInvalid("Pilih jenis sumber Buku untuk menautkan referensinya.")
 		}
-	case "cash", "batch", "bon", "xendit":
+	case "cash", "batch", "bon":
 		if originRef == "" {
 			return ledgerInvalid("Isi referensi sumber dari laporan Buku.")
 		}
@@ -173,8 +173,6 @@ func findLedgerOrigin(ctx context.Context, tx *sql.Tx, origin, ref string) (day 
 		err = tx.QueryRowContext(ctx, `SELECT day,amount,source FROM buku_cash_movements WHERE reference=?`, ref).Scan(&day, &amount, &source)
 	case "batch":
 		err = tx.QueryRowContext(ctx, `SELECT day,revenue,source FROM buku_batch_sales WHERE reference=?`, ref).Scan(&day, &amount, &source)
-	case "xendit":
-		err = tx.QueryRowContext(ctx, `SELECT day,gross,source FROM buku_xendit_events WHERE reference=?`, ref).Scan(&day, &amount, &source)
 	case "bon":
 		id, parseErr := strconv.ParseInt(ref, 10, 64)
 		if parseErr != nil || id <= 0 || strconv.FormatInt(id, 10) != ref {

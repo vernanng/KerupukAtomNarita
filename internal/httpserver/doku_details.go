@@ -19,9 +19,7 @@ func orderPaymentDetails(ctx context.Context, store *sqlite.Store, id int64) (pa
 	var p paymentDetails
 	err := store.QueryRowContext(ctx, `SELECT `+dokuDetailFields+` FROM doku_attempts a
 		LEFT JOIN doku_activity d ON d.reference=a.reference AND d.kind=CASE WHEN a.state='refunded' THEN 'refund' ELSE 'payment' END
-		WHERE a.order_id=?
-		UNION ALL SELECT 'Xendit',x.reference,CASE WHEN o.status='refunded' THEN 'refunded' WHEN x.payment_id IS NOT NULL THEN 'paid' ELSE 'pending' END,
-		'',o.total,0 FROM xendit_attempts x JOIN orders o ON o.id=x.order_id WHERE x.order_id=? AND (x.session_id IS NOT NULL OR x.payment_id IS NOT NULL) LIMIT 1`, id, id).
+		WHERE a.order_id=?`, id).
 		Scan(&p.Provider, &p.Reference, &p.Status, &p.Channel, &p.Amount, &p.Time)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil

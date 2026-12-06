@@ -10,11 +10,7 @@ import (
 )
 
 func TestBatamCheckout(t *testing.T) {
-	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
-	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")
-	t.Setenv("XENDIT_BUSINESS_ID", "fixture-merchant")
-	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example")
-	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
+	configureDokuCheckoutFixture(t)
 	store, browser := authFixture(t, nil)
 	guest, customer := browser(), browser()
 	legacySession(t, store, customer, 1, "customer")

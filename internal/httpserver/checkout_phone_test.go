@@ -10,12 +10,7 @@ import (
 )
 
 func TestCheckoutRequiresWhatsApp(t *testing.T) {
-	t.Setenv("NARITA_DOKU_MODE", "")
-	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
-	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")
-	t.Setenv("XENDIT_BUSINESS_ID", "fixture-merchant")
-	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example")
-	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
+	configureDokuCheckoutFixture(t)
 
 	const contact = "6281234567890"
 	const savedPhone = "6281122201"

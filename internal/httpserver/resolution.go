@@ -1,30 +1,30 @@
 package httpserver
 
 import (
-	"context"
-	"crypto/subtle"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
 	"time"
 
 	"example.com/go-web-app/internal/sqlite"
-	"example.com/go-web-app/internal/xendit"
 )
 
 type resolution struct {
-	ID, AccountID, Total                                                  int64
-	Status, OfferedDate, Choice, RefundState, PaymentID, Reference, Today string
-	Staff, SignedIn                                                       bool
-	Provider                                                              string
-	Sandbox                                                               bool
+	ID, Total                                                  int64
+	Status, OfferedDate, Choice, RefundState, Reference, Today string
+	Staff, SignedIn                                            bool
+	Sandbox                                                    bool
 }
 
-func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template) {
+type orderResolution struct {
+	store   *sqlite.Store
+	sandbox *dokuPayments
+}
+
+func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox *dokuPayments) {
+	p := orderResolution{store: store, sandbox: sandbox}
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		b, role := requestBuyer(p.store, r)
@@ -38,13 +38,12 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 			return
 		}
 		v := resolution{Sandbox: p.sandbox != nil, Staff: role == "staff" || role == "owner", SignedIn: b.account > 0}
-		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,COALESCE(o.account_id,0),o.status,o.total,COALESCE(d.provider_reference,x.payment_id),COALESCE(d.reference,'refund-'||x.reference),
- COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,''),CASE WHEN d.id IS NOT NULL THEN 'DOKU' ELSE 'Xendit' END FROM orders o
- LEFT JOIN xendit_attempts x ON x.order_id=o.id
+		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.status,o.total,COALESCE(d.reference,''),
+ COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,'') FROM orders o
  LEFT JOIN doku_attempts a ON a.order_id=o.id LEFT JOIN doku_activity d ON d.reference=a.reference AND d.kind='payment'
  LEFT JOIN payment_resolutions s ON s.order_id=o.id WHERE o.id=? AND (o.status='late_paid' OR s.order_id IS NOT NULL)
- AND (d.id IS NOT NULL OR x.payment_id IS NOT NULL) AND (? OR o.account_id=? OR o.guest_browser_hash=?)`, id, v.Staff, b.accountValue(), b.guest).
-			Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState, &v.Provider)
+ AND (? OR o.account_id=? OR o.guest_browser_hash=?)`, id, v.Staff, b.accountValue(), b.guest).
+			Scan(&v.ID, &v.Status, &v.Total, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
@@ -61,15 +60,15 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 			}
 			return
 		}
+		if v.Reference == "" {
+			http.Error(w, "Hubungi toko untuk menindaklanjuti pesanan ini.", http.StatusConflict)
+			return
+		}
 		if v.Status != "late_paid" {
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
 		}
 		if err = p.applyResolution(r, v); err != nil {
-			if errors.Is(err, errXenditRefundCheckRetired) {
-				http.Error(w, "Pemeriksaan pengembalian dana Xendit dari alat toko sudah dihentikan.", http.StatusGone)
-				return
-			}
 			if errors.Is(err, errResolutionConflict) {
 				http.Error(w, "Periksa kembali pilihan, tanggal, dan ketersediaan stok.", 409)
 				return
@@ -81,15 +80,11 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 	}
 	mux.HandleFunc("GET /orders/{id}/resolution", page)
 	mux.HandleFunc("POST /orders/{id}/resolution", page)
-	if p.sandbox == nil {
-		mux.HandleFunc("POST /webhooks/xendit/refund", p.refundWebhook)
-	}
 }
 
 var errResolutionConflict = errors.New("unavailable resolution")
-var errXenditRefundCheckRetired = errors.New("Xendit staff refund check retired")
 
-func (p *payments) applyResolution(r *http.Request, v resolution) error {
+func (p orderResolution) applyResolution(r *http.Request, v resolution) error {
 	ctx := r.Context()
 	switch action := r.PostFormValue("action"); action {
 	case "offer", "wait":
@@ -131,10 +126,10 @@ func (p *payments) applyResolution(r *http.Request, v resolution) error {
 		}
 		return tx.Commit()
 	case "refund":
-		if v.Staff || (v.Sandbox && v.Provider == "Xendit") {
+		if v.Staff {
 			return errResolutionConflict
 		}
-		// Record the choice before network I/O. Only the winner initiates the full refund.
+		// Record the customer’s choice once. Staff check the completed refund with DOKU.
 		res, err := p.store.ExecContext(ctx, `INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(?,'refund','REQUESTED') ON CONFLICT(order_id) DO UPDATE SET choice='refund',refund_state='REQUESTED' WHERE choice=''`, v.ID)
 		if err = resolutionChanged(res, err); err != nil {
 			if v.Choice == "refund" && errors.Is(err, errResolutionConflict) {
@@ -142,18 +137,9 @@ func (p *payments) applyResolution(r *http.Request, v resolution) error {
 			}
 			return err
 		}
-		if v.Provider == "DOKU" {
-			return nil
-		}
-		return p.submitRefund(ctx, v)
+		return nil
 	case "reconcile":
-		if !v.Staff {
-			return errResolutionConflict
-		}
-		if v.Provider == "Xendit" {
-			return errXenditRefundCheckRetired
-		}
-		if v.Choice != "refund" || v.Provider != "DOKU" || p.sandbox == nil {
+		if !v.Staff || v.Choice != "refund" || p.sandbox == nil {
 			return errResolutionConflict
 		}
 		return p.sandbox.recheck(ctx, v.Reference)
@@ -173,92 +159,4 @@ func resolutionChanged(result sql.Result, err error) error {
 		return errResolutionConflict
 	}
 	return nil
-}
-
-func (p *payments) submitRefund(ctx context.Context, v resolution) error {
-	now := time.Now().Unix()
-	res, err := p.store.ExecContext(ctx, "UPDATE payment_resolutions SET submitted_at=? WHERE order_id=? AND choice='refund' AND refund_id IS NULL AND (submitted_at IS NULL OR submitted_at < ?)", now, v.ID, now-60)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil || n == 0 {
-		return err
-	}
-	refund, err := p.client.FullRefund(ctx, v.Reference, v.PaymentID, v.Total)
-	if err != nil {
-		return err
-	}
-	if refund.Reference != v.Reference || refund.PaymentID != v.PaymentID {
-		return errPaymentMismatch
-	}
-	return p.recordRefund(ctx, refund)
-}
-
-func (p *payments) recordRefund(ctx context.Context, refund xendit.Refund) error {
-	if refund.Reference == "" || refund.ID == "" || p.business == "" || refund.BusinessID != p.business || refund.Currency != "IDR" || refund.Amount <= 0 {
-		return errPaymentMismatch
-	}
-	switch refund.Status {
-	case "PENDING", "SUCCEEDED", "FAILED":
-	default:
-		return errPaymentMismatch
-	}
-	tx, err := p.store.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var id int64
-	err = tx.QueryRowContext(ctx, `UPDATE payment_resolutions SET refund_id=?,provider_reference=?,refund_state=CASE WHEN refund_state='SUCCEEDED' THEN refund_state WHEN refund_state='FAILED' AND ?='PENDING' THEN refund_state ELSE ? END
- WHERE choice='refund' AND (refund_id IS NULL OR refund_id=? OR (refund_state='FAILED' AND ?='SUCCEEDED')) AND order_id=(SELECT o.id FROM orders o JOIN xendit_attempts a ON a.order_id=o.id WHERE o.total=? AND a.payment_id=? AND 'refund-'||a.reference=? AND o.status IN ('late_paid','refunded')) RETURNING order_id`,
-		refund.ID, refund.Reference, refund.Status, refund.Status, refund.ID, refund.Status, refund.Amount, refund.PaymentID, refund.Reference).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errPaymentMismatch
-	}
-	if err != nil {
-		return err
-	}
-	if refund.Status == "SUCCEEDED" {
-		if _, err = tx.ExecContext(ctx, "UPDATE orders SET status='refunded' WHERE id=? AND status='late_paid'", id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-func (p *payments) refundWebhook(w http.ResponseWriter, r *http.Request) {
-	if p.token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("x-callback-token")), []byte(p.token)) != 1 {
-		http.Error(w, "Unauthorized", 401)
-		return
-	}
-	var ev struct {
-		Event    string        `json:"event"`
-		Business string        `json:"business_id"`
-		Data     xendit.Refund `json:"data"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&ev); err != nil {
-		http.Error(w, "Invalid payload", 400)
-		return
-	}
-	if ev.Business != p.business || ev.Data.BusinessID != p.business {
-		http.Error(w, "Unauthorized", 401)
-		return
-	}
-	if ev.Event != "refund.succeeded" && ev.Event != "refund.failed" {
-		w.WriteHeader(200)
-		return
-	}
-	if ev.Event == "refund.succeeded" && ev.Data.Status != "SUCCEEDED" || ev.Event == "refund.failed" && ev.Data.Status != "FAILED" {
-		http.Error(w, "Invalid refund", 422)
-		return
-	}
-	if err := p.recordRefund(r.Context(), ev.Data); err != nil {
-		if errors.Is(err, errPaymentMismatch) {
-			http.Error(w, "Refund mismatch", 422)
-		} else {
-			http.Error(w, "Retry later", 503)
-		}
-		return
-	}
-	fmt.Fprintln(w, "OK")
 }
