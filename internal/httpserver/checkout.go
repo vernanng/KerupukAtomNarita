@@ -276,24 +276,14 @@ func (c shopperCheckout) renderDelivery(w http.ResponseWriter, r *http.Request, 
 }
 
 func (c shopperCheckout) readStock(r *http.Request, basket *cart) error {
-	rows, err := c.store.QueryContext(r.Context(), "SELECT variant,kg FROM online_stock")
+	available, err := c.store.OnlineStock(r.Context())
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	available := make(map[string]int64)
-	for rows.Next() {
-		var key string
-		var kg int64
-		if err := rows.Scan(&key, &kg); err != nil {
-			return err
-		}
-		available[key] = kg
 	}
 	for i := range basket.Lines {
 		basket.Lines[i].Available = available[catalog.StorageKey(basket.Lines[i].Key)]
 	}
-	return rows.Err()
+	return nil
 }
 
 func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {

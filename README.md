@@ -210,7 +210,7 @@ Existing Moro delivery orders keep their recorded address, fulfillment method, s
 
 ### Online stock
 
-After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms. A fresh database starts Warna Warni Bulat at 0 kg. Existing stock balances carry through the spelling correction. The picker shows **Stok online habis** for that variant when checkout is ready, and an order containing it can reserve stock after staff allocate enough kilograms. If another update changed a quantity, the page displays the latest value and asks you to review it before saving.
+After signing in to a staff or owner account, open **Akun → Kelola stok online**. Enter the unreserved whole kilograms available for new online orders. Edit any of the four quantities, then choose **Simpan** below the fields or press Enter from a quantity field. The page confirms the save, and the form works with JavaScript disabled. All edited amounts are saved together, while quantities you left untouched keep their latest values. If another save or an order reservation changes one of the quantities you edited, the submission saves nothing and shows the latest amounts. Review those amounts and re-enter your edits before saving again. If the form flags an invalid quantity, correct the marked field and resubmit. Reopen the page before using a form left open from an older release.
 
 ### Bon pickup and installments
 

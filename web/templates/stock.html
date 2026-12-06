@@ -2,12 +2,17 @@
 <html lang="id"><head>{{template "page-head"}}
 <title>Stok online · Narita</title></head>
 <body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
-<h1>Stok online</h1><p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
-{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
-<div class="stock-list">{{range .Lines}}<form class="cart-row" method="post" action="/staf/stok">
-<input type="hidden" name="variant" value="{{.Key}}"><input type="hidden" name="previous" value="{{.Available}}">
+<h1 id="stock-title">Stok online</h1>
+<p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
+{{if .Saved}}<p role="status">Stok online tersimpan.</p>{{end}}
+{{if .Error}}<p role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+<form class="stock-form" method="post" action="/staf/stok" aria-labelledby="stock-title">
+{{range .Lines}}<div class="stock-field">
 <label for="stock-{{.Key}}">{{.Name}} (kg)</label>
-<input id="stock-{{.Key}}" name="kg" type="number" min="0" max="4294967295" step="1" inputmode="numeric" required value="{{.Available}}">
-<button type="submit" aria-label="Simpan stok {{.Name}}">Simpan</button>
-</form>{{end}}</div>
+<input type="hidden" name="previous-{{.Key}}" value="{{.Previous}}">
+<input id="stock-{{.Key}}" name="{{.Key}}" type="number" min="0" max="{{.Max}}" step="1" inputmode="numeric" required value="{{.Value}}"{{if .Error}} aria-invalid="true" aria-describedby="stock-error-{{.Key}}"{{end}}>
+{{if .Error}}<p id="stock-error-{{.Key}}">{{.Error}}</p>{{end}}
+</div>{{end}}
+<button type="submit">Simpan</button>
+</form>
 </section></main>{{template "page-end"}}</body></html>{{end}}

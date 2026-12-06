@@ -1,6 +1,8 @@
 package httpserver
 
 import (
+	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -11,20 +13,76 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
-	type stockLine struct {
-		Key, Name string
-		Available int64
+const (
+	stockPath         = "/staf/stok"
+	stockSavedPath    = stockPath + "?simpan=1"
+	invalidStockForm  = "Formulir stok tidak lengkap. Isi ulang jumlah dan coba lagi."
+	conflictStockForm = "Stok berubah sejak formulir dibuka. Perubahan Anda belum disimpan. Periksa jumlah terbaru di bawah sebelum mengisi dan menyimpan kembali."
+)
+
+type stockLine struct {
+	Key, Name, Value, Error string
+	Previous, Max           int64
+}
+
+func newStockLine(variant product, previous int64, value string) stockLine {
+	// An expired reservation can return enough stock to exceed the usual
+	// entry limit. Staff can keep or reduce that existing quantity.
+	return stockLine{
+		Key: variant.Key, Name: variant.Name, Previous: previous, Value: value,
+		Max: max(previous, sqlite.MaxStockKg),
 	}
-	render := func(w http.ResponseWriter, r *http.Request, status int, message string) {
-		lines := []stockLine{}
-		for _, variant := range products {
-			line := stockLine{Key: variant.Key, Name: variant.Name}
-			if err := store.QueryRowContext(r.Context(), "SELECT kg FROM online_stock WHERE variant=?", catalog.StorageKey(line.Key)).Scan(&line.Available); err != nil {
+}
+
+func parseStockForm(form url.Values) ([]stockLine, []sqlite.StockEdit, string) {
+	if len(form) != 2*len(products) {
+		return nil, nil, invalidStockForm
+	}
+	lines := make([]stockLine, 0, len(products))
+	var edits []sqlite.StockEdit
+	var message string
+	for _, variant := range products {
+		desired, baseline := form[variant.Key], form["previous-"+variant.Key]
+		if len(desired) != 1 || len(baseline) != 1 {
+			return nil, nil, invalidStockForm
+		}
+		previous, err := strconv.ParseUint(baseline[0], 10, 63)
+		if err != nil {
+			return nil, nil, invalidStockForm
+		}
+		line := newStockLine(variant, int64(previous), desired[0])
+		kg, err := strconv.ParseUint(line.Value, 10, 63)
+		if err != nil || int64(kg) > line.Max {
+			line.Error = fmt.Sprintf("Masukkan kilogram bulat antara 0 dan %d.", line.Max)
+			message = "Periksa jumlah yang ditandai. Perubahan Anda belum disimpan."
+		} else if kg != previous {
+			edits = append(edits, sqlite.StockEdit{
+				Variant: catalog.StorageKey(variant.Key), Previous: int64(previous), Desired: int64(kg),
+			})
+		}
+		lines = append(lines, line)
+	}
+	return lines, edits, message
+}
+
+func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+	render := func(w http.ResponseWriter, r *http.Request, status int, lines []stockLine, message string, saved bool) {
+		if lines == nil {
+			available, err := store.OnlineStock(r.Context())
+			if err != nil {
+				log.Printf("read online stock: %v", err)
 				http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
 				return
 			}
-			lines = append(lines, line)
+			for _, variant := range products {
+				kg, ok := available[catalog.StorageKey(variant.Key)]
+				if !ok {
+					log.Printf("missing online stock for %s", variant.Key)
+					http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
+					return
+				}
+				lines = append(lines, newStockLine(variant, kg, strconv.FormatInt(kg, 10)))
+			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if status >= 400 {
@@ -34,7 +92,8 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		if err := views.ExecuteTemplate(w, "stock", struct {
 			Lines []stockLine
 			Error string
-		}{lines, message}); err != nil {
+			Saved bool
+		}{lines, message, saved}); err != nil {
 			log.Printf("stock template: %v", err)
 		}
 	}
@@ -47,46 +106,36 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			query, err := url.ParseQuery(r.URL.RawQuery)
-			if err != nil || !hasOnlyFields(query, "lang") {
-				render(w, r, http.StatusBadRequest, invalidVariant)
+			saved := query.Has("simpan")
+			if err != nil || !hasOnlyFields(query, "lang", "simpan") ||
+				(saved && (len(query["simpan"]) != 1 || query.Get("simpan") != "1")) {
+				render(w, r, http.StatusBadRequest, nil, invalidVariant, false)
 				return
 			}
-			render(w, r, 200, "")
+			render(w, r, http.StatusOK, nil, "", saved)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" || len(r.PostForm) != 3 ||
-			len(r.PostForm["variant"]) != 1 || len(r.PostForm["kg"]) != 1 || len(r.PostForm["previous"]) != 1 {
-			render(w, r, 400, "Data perubahan stok tidak lengkap.")
+		if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" {
+			render(w, r, http.StatusBadRequest, nil, invalidStockForm, false)
 			return
 		}
-		kg, err := strconv.ParseUint(r.PostForm.Get("kg"), 10, 32)
-		previous, e := strconv.ParseUint(r.PostForm.Get("previous"), 10, 63)
-		if err != nil || e != nil {
-			render(w, r, 400, "Masukkan kilogram bulat, minimal 0.")
+		lines, edits, message := parseStockForm(r.PostForm)
+		if message != "" {
+			render(w, r, http.StatusBadRequest, lines, message, false)
 			return
 		}
-		variant := catalog.StorageKey(r.PostForm.Get("variant"))
-		if !catalog.ValidStorageKey(variant) {
-			render(w, r, http.StatusBadRequest, invalidVariant)
+		if err := store.SaveStock(r.Context(), edits); err != nil {
+			if errors.Is(err, sqlite.ErrStockChanged) {
+				render(w, r, http.StatusConflict, nil, conflictStockForm, false)
+				return
+			}
+			log.Printf("save online stock: %v", err)
+			http.Error(w, "Stok belum bisa disimpan. Periksa jumlah terbaru sebelum mencoba lagi.", http.StatusInternalServerError)
 			return
 		}
-		res, err := store.ExecContext(r.Context(), "UPDATE online_stock SET kg=? WHERE variant=? AND kg=?", kg, variant, previous)
-		if err != nil {
-			http.Error(w, "Stok tidak dapat disimpan.", 500)
-			return
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			http.Error(w, "Stok tidak dapat diperiksa.", 500)
-			return
-		}
-		if n != 1 {
-			render(w, r, http.StatusConflict, "Stok berubah atau varian tidak ditemukan. Periksa jumlah terbaru.")
-			return
-		}
-		http.Redirect(w, r, "/staf/stok", http.StatusSeeOther)
+		http.Redirect(w, r, stockSavedPath, http.StatusSeeOther)
 	}
-	mux.HandleFunc("GET /staf/stok", handle)
-	mux.HandleFunc("POST /staf/stok", handle)
+	mux.HandleFunc("GET "+stockPath, handle)
+	mux.HandleFunc("POST "+stockPath, handle)
 }
