@@ -6,6 +6,8 @@ You can also reach the variants from **Produk** in the header. Tap or click a pr
 
 **Varian kerupuk** shows the photos for **Bulat**, **Panjang**, **Warna Warni Panjang** and **Warna Warni Bulat** in that order. Open **Pesan** to see the same photos in the picker and add a variant to see its photo in **Keranjang**. Blog articles use their own images.
 
+In **Pesan** and the shared picker at `/checkout`, each rectangular image frame shows the whole photo at its original proportions. The frame keeps the same shape when a longer name wraps or the **Ilustrasi produk** label makes a card taller.
+
 The storefront, Blog, account and staff pages use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
 The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
