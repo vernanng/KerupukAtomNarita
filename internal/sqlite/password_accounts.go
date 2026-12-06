@@ -37,7 +37,7 @@ func (s *Store) LimitEmailAttempt(ctx context.Context, source, email []byte, now
 	return tx.Commit()
 }
 
-func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, activeSession, newSession []byte, now, expires int64) error {
+func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, activeSession, newSession []byte, registrationPhone string, now, expires int64) error {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -60,6 +60,9 @@ func (s *Store) AddEmailCredential(ctx context.Context, email string, digest, ac
 		}
 		account, err = result.LastInsertId()
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO registration_contacts(account_id,whatsapp) VALUES(?,?)", account, registrationPhone); err != nil {
 			return err
 		}
 	}

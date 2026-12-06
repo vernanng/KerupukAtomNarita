@@ -98,8 +98,9 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 }
 .auth-methods input { width: 100%; }
 .auth-methods input:not([type=hidden]) { border-radius: 8px; }
-.auth-methods input + label { margin-top: 1rem; }
+.auth-methods input + label, .auth-methods small + label { margin-top: 1rem; }
 .auth-methods small { display: block; margin-top: .45rem; color: var(--gray-5); }
+.auth-methods .auth-field-error { color: var(--accent); }
 .auth-methods button { width: 100%; margin: 0; }
 .auth-methods .auth-email button { margin-top: 1.25rem; }
 .auth-divider {

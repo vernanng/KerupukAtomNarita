@@ -30,6 +30,8 @@ type loginView struct {
 	Next, Mode, Message, FormToken         string
 	GoogleAction, GoogleIntent             string
 	Email, GoogleLoginURL                  string
+	RegistrationPhone                      string
+	RegistrationPhoneError                 string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
 	AccessAdmin, Managed, Exclusive        bool

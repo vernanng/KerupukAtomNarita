@@ -164,7 +164,9 @@ Press Tab on the storefront to reveal **Lewati ke konten utama**. Press Enter to
 
 ## Sign in to Narita
 
-Open **Masuk** at `/masuk`. To create a customer account with email, select **Daftar**, enter a password of at least 8 characters, then choose **Daftar dengan email**. Narita rejects shorter passwords. Come back to **Masuk dengan email** to sign in with the same credentials. Email is a sign-in identifier. Narita does not verify mailboxes or send email reset links.
+Open **Masuk** at `/masuk`. To create a customer account with email, select **Daftar**, enter your email, Indonesian WhatsApp number and a password of at least 8 characters, then choose **Daftar dengan email**. For the WhatsApp number, you can enter `81234567890`, `081234567890` or `+6281234567890`. Narita saves the number with one `+62` prefix and requires 11–15 digits including the country code. If the form returns a validation error, the WhatsApp number stays in the field so you can correct it.
+
+The WhatsApp number is an unverified registration contact. Shared numbers are allowed. Sign in with **Masuk dengan email** and the same email and password. For legacy account recovery, follow **Pulihkan akun lama**. Checkout asks for the order’s WhatsApp contact as before. Narita does not verify mailboxes or send email reset links.
 
 Select **Lanjutkan dengan Google** on the main Narita address to sign in or create a customer account. Checkout, login and registration use the same dark button with Google’s multicolor G. If the verified email already has a Narita password account, sign in first and choose **Hubungkan akun Google** from **Akun**. A canceled or invalid callback returns to **Masuk** with the checkout destination. On alternate addresses such as GTA’s `:8443` link, follow **buka halaman masuk utama Narita**. Email remains available on both addresses and when Google is unavailable. See the [Google sign-in setup](ops/README.md#google-sign-in-activation).
 

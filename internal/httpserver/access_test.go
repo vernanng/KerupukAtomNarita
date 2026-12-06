@@ -80,9 +80,8 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	guest, unverified, owner := browser(), browser(), browser()
 	accessCode(t, guest.request(http.MethodGet, accessPath, nil), 303, "")
 	guest.loginPage("/")
-	accessCode(t, guest.form("/masuk/email", url.Values{
-		"mode": {"register"}, "email": {fixtureOwner}, "password": {fixtureOldPassword},
-	}), 409, "Permintaan belum dapat diselesaikan")
+	accessCode(t, guest.form("/masuk/email", registrationForm(fixtureOwner, fixtureOldPassword)),
+		409, "Permintaan belum dapat diselesaikan")
 
 	// A signed token without verified email can create only an ordinary account.
 	expectRedirect(t, accessGoogle(unverified, g, "register", "owner-sub", fixtureOwner, "", false), "/masuk")
