@@ -24,7 +24,9 @@ Choose **Bayar dengan Xendit** or **Bayar dengan DOKU Sandbox**, according to th
 
 If payment setup is incomplete, the storefront shows **Pemesanan online sementara tidak tersedia** before checkout can create an order or reserve stock. The product picker and cart remain available for browsing. `GET /checkout` still serves HTTP 200 for bookmarks and health checks. Existing Bon records and staff tools remain available from **Akun**.
 
-The showcase, **Pesan** and Blog serve WebP images and reserve space for photos while they load. The original Panjang photo used by the Blog is served at `/static/sample-panjang.webp`. Retired Panjang image URLs return HTTP 404. Other existing photo aliases continue to serve their WebP originals.
+Open **Produk** to see all four variants on matching warm off-white backgrounds with their natural shadows. Select an image to reveal the variant name. **Pesan** and its cart use the same WebP images. The image URLs carry a version so browsers fetch the new artwork even if they cached the previous images.
+
+The showcase, **Pesan** and Blog reserve space for photos while they load. The original Panjang photo used by the Blog is served at `/static/sample-panjang.webp`. Retired Panjang image URLs return HTTP 404. Other existing photo aliases continue to serve their WebP originals.
 
 ## Navigation and forms
 

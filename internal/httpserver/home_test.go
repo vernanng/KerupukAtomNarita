@@ -39,10 +39,10 @@ func TestStorefrontShowcase(t *testing.T) {
 			}
 			rest := body
 			for _, card := range []string{
-				`aria-label="Bulat"><img src="/static/varian-bulat.webp"`,
-				`aria-label="Panjang"><img src="/static/varian-panjang.webp"`,
-				`aria-label="Warna Warni Panjang"><img src="/static/varian-warna-warni-panjang.webp"`,
-				`aria-label="Warna Warna Bulat"><img src="/static/varian-warna-warna-bulat.webp"`,
+				`aria-label="Bulat"><img src="/static/varian-bulat.webp?v=2"`,
+				`aria-label="Panjang"><img src="/static/varian-panjang.webp?v=2"`,
+				`aria-label="Warna Warni Panjang"><img src="/static/varian-warna-warni-panjang.webp?v=2"`,
+				`aria-label="Warna Warna Bulat"><img src="/static/varian-warna-warna-bulat.webp?v=2"`,
 			} {
 				_, after, found := strings.Cut(rest, card)
 				if !found {

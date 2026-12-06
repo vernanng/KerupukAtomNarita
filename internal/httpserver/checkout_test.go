@@ -18,9 +18,9 @@ import (
 func TestCheckoutVariantPhotos(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
-	image := regexp.MustCompile(`<img src="/static/((?:sample|varian)-[^"/]+\.webp)"`)
+	image := regexp.MustCompile(`<img src="/static/((?:sample|varian)-[^"/]+\.webp[^"/]*)"`)
 	want := []string{
-		"varian-bulat.webp", "varian-panjang.webp", "varian-warna-warni-panjang.webp", "varian-warna-warna-bulat.webp",
+		"varian-bulat.webp?v=2", "varian-panjang.webp?v=2", "varian-warna-warni-panjang.webp?v=2", "varian-warna-warna-bulat.webp?v=2",
 	}
 	for _, path := range []string{"/pesan", "/checkout", "/pesan/keranjang?bulat=1&panjang=1&warna-warni-panjang=1&warna-warna-bulat=1"} {
 		t.Run(path, func(t *testing.T) {
