@@ -386,11 +386,11 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	var q deliveryQuote
 	var query string
-	var subtotal int64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,
+	var subtotal, kg int64
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,
 		COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),''),COALESCE(guest_name,'')
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone, &q.GuestName)
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.ContactPhone, &q.GuestName)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -401,7 +401,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := url.ParseQuery(query)
 	basket := readCart(values)
-	if err != nil || basket.Error != "" || basket.Total != subtotal {
+	if err != nil || basket.Error != "" || basket.Total != subtotal || basket.Weight != kg {
 		http.Error(w, "Rincian tidak valid. Buka kembali keranjang.", http.StatusConflict)
 		return
 	}
@@ -417,7 +417,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 				return
 			}
-			if p.Quote.Method == "moro" && !p.Delivery.Moro {
+			if (q.Method == "moro" && !p.Delivery.Moro) || (q.Method == "batam" && p.Delivery.BatamFee == 0) {
 				p.Quote.Method = "pickup"
 			}
 		}
@@ -425,9 +425,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusOK, p)
 		return
 	}
-	if q.Method == "moro" && basket.Weight <= moroDeliveryMinimum {
-		p.Error = moroDeliveryError
-	}
+	p.Error = savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
 	c.render(w, http.StatusOK, p)
 }
 
@@ -458,7 +456,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.render(w, http.StatusConflict, p)
-	case errors.Is(err, errMoroQuote):
+	case errors.Is(err, errStaleDeliveryQuote):
 		redirectPage(w, r, "/checkout/quotes/"+r.PathValue("key"))
 	case errors.Is(err, sql.ErrNoRows):
 		pageNotFound(w)

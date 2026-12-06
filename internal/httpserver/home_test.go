@@ -72,6 +72,12 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}
 
 	for _, visitor := range []*authBrowser{customer, owner} {
+		page := visitor.request("GET", "/pesan/checkout?bulat=20", nil)
+		accessCode(t, page, 200, "Pemesanan online sementara tidak tersedia")
+		accessCode(t, page, 200, "Ongkir Batam Rp 40.000 per 20 kg.")
+		if strings.Contains(page.Body.String(), `value="batam"`) {
+			t.Fatal("checkout offered Batam delivery while online orders were unavailable")
+		}
 		for _, tc := range []struct {
 			path, message string
 			status        int

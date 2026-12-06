@@ -14,7 +14,7 @@ type shortStock struct {
 	Cart  cart
 }
 
-var errMoroQuote = errors.New("Moro quote no longer eligible")
+var errStaleDeliveryQuote = errors.New("delivery quote no longer valid")
 
 func (s *shortStock) Error() string { return "stock unavailable" }
 
@@ -55,8 +55,8 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key
 	if c.Error != "" || c.Total != subtotal || c.Weight != kg {
 		return 0, errors.New("quote invalid")
 	}
-	if method == "moro" && kg <= moroDeliveryMinimum {
-		return 0, errMoroQuote
+	if savedDeliveryIssue(method, kg, fee) != "" {
+		return 0, errStaleDeliveryQuote
 	}
 	shortage := shortStock{Cart: c}
 	for _, line := range c.Lines {
