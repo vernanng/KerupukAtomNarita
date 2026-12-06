@@ -23,10 +23,11 @@ import (
 )
 
 type dokuPayments struct {
-	store  *sqlite.Store
-	client doku.Client
-	origin string
-	ready  bool
+	store          *sqlite.Store
+	client         doku.Client
+	origin         string
+	ready          bool
+	privateInquiry bool
 }
 
 // ValidateDokuConfiguration lets server startup reject an invalid provider
@@ -64,15 +65,24 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 	if (c.Merchant != "" || c.Secret != "") && !c.Configured() {
 		return nil, errors.New("DOKU sandbox credential configuration is incomplete or invalid")
 	}
-	return &dokuPayments{store: store, client: c, origin: origin,
-		ready: c.Configured() && origin != "" && (localReturn || os.Getenv("DOKU_SANDBOX_CALLBACK_READY") == "true")}, nil
+	privateInquiry := os.Getenv("DOKU_SANDBOX_PRIVATE_INQUIRY") == "true"
+	callbackReady := os.Getenv("DOKU_SANDBOX_CALLBACK_READY") == "true"
+	if privateInquiry && callbackReady {
+		return nil, errors.New("DOKU sandbox private inquiry and callback readiness cannot both be enabled")
+	}
+	return &dokuPayments{
+		store: store, client: c, origin: origin, privateInquiry: privateInquiry,
+		ready: c.Configured() && origin != "" && (localReturn || privateInquiry || callbackReady),
+	}, nil
 }
 
 func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
 	mux.HandleFunc("POST /orders/{id}/pay", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, false) })
 	mux.HandleFunc("POST /bon/{id}/bayar", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, true) })
 	mux.HandleFunc("POST /bon/{id}/periksa", p.checkBon)
-	mux.HandleFunc("POST /webhooks/doku", p.webhook)
+	if !p.privateInquiry {
+		mux.HandleFunc("POST /webhooks/doku", p.webhook)
+	}
 	p.registerReview(mux, views)
 }
 

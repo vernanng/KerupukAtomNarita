@@ -508,6 +508,7 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 	t.Setenv("NARITA_DOKU_MODE", "sandbox")
 	t.Setenv("DOKU_API_BASE_URL", "")
 	t.Setenv("DOKU_SANDBOX_CALLBACK_READY", "")
+	t.Setenv("DOKU_SANDBOX_PRIVATE_INQUIRY", "")
 	t.Setenv("DOKU_SANDBOX_CLIENT_ID", "fixture")
 	t.Setenv("DOKU_SANDBOX_SECRET_KEY", "fixture")
 	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://127.0.0.1:18088")
@@ -515,6 +516,28 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 	if err != nil || !p.ready {
 		t.Fatal("loopback status-only rehearsal unavailable", err)
 	}
+	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "https://merchant.example.test")
+	p, err = configuredDoku(nil)
+	if err != nil || p.ready {
+		t.Fatal("HTTPS checkout enabled without a payment confirmation path", err)
+	}
+	t.Setenv("DOKU_SANDBOX_PRIVATE_INQUIRY", "true")
+	p, err = configuredDoku(nil)
+	if err != nil || !p.ready {
+		t.Fatal("private HTTPS status-only checkout unavailable", err)
+	}
+	mux := http.NewServeMux()
+	p.register(mux, nil)
+	r := httptest.NewRecorder()
+	mux.ServeHTTP(r, httptest.NewRequest("POST", "/webhooks/doku", nil))
+	if r.Code != http.StatusNotFound {
+		t.Fatalf("private inquiry registered a notification handler: HTTP %d", r.Code)
+	}
+	t.Setenv("DOKU_SANDBOX_CALLBACK_READY", "true")
+	if _, err := configuredDoku(nil); err == nil {
+		t.Fatal("allowed conflicting private inquiry and callback settings")
+	}
+	t.Setenv("DOKU_SANDBOX_CALLBACK_READY", "")
 	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://merchant.example.test")
 	if _, err := configuredDoku(nil); err == nil {
 		t.Fatal("accepted insecure external return origin")
