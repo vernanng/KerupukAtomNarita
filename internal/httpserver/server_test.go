@@ -2,7 +2,9 @@ package httpserver
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"example.com/go-web-app/internal/sqlite"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -34,22 +36,25 @@ func TestStorefrontImages(t *testing.T) {
 			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
 				return
 			}
-			aliases := []string{path + ".jpg"}
 			if name == "sample-panjang" {
-				aliases = append(aliases, "/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
-					"/static/sample-longjong.jpg", "/static/sample-longjong.webp")
-			}
-			for _, aliasPath := range aliases {
-				alias := httptest.NewRecorder()
-				handler.ServeHTTP(alias, httptest.NewRequest("GET", aliasPath, nil))
-				if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
-					!bytes.Equal(body, alias.Body.Bytes()) {
-					t.Fatalf("%s: expected the same WebP, got %d %v", aliasPath, alias.Code, alias.Header())
+				const original = "dd479ac03381f26eabdbf00547681a3a99d95c1e24115cd4fe7aeeb296103c6c"
+				if sum := fmt.Sprintf("%x", sha256.Sum256(body)); sum != original {
+					t.Fatalf("Panjang photo changed: got SHA-256 %s, want %s", sum, original)
 				}
+			}
+			alias := httptest.NewRecorder()
+			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
+			if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
+				!bytes.Equal(body, alias.Body.Bytes()) {
+				t.Fatalf("%s.jpg: expected the same WebP, got %d %v", path, alias.Code, alias.Header())
 			}
 		})
 	}
-	for _, path := range []string{"/static/missing.jpg", "/static/missing.webp"} {
+	for _, path := range []string{
+		"/static/missing.jpg", "/static/missing.webp",
+		"/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
+		"/static/sample-longjong.jpg", "/static/sample-longjong.webp",
+	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 404 {

@@ -10,13 +10,13 @@ The Red poster uses the supplied Halal image and shows certification number **21
 
 Open **Pesan** to choose Bulat, Panjang, Warna Warni Panjang, or Warna Warna Bulat at Rp 80.000 per kg. Enter whole kilograms, open **Lihat keranjang**, and adjust quantities before selecting **Lanjut ke pengiriman**. For example, 2 kg of Bulat and 1 kg of Warna Warna Bulat total Rp 240.000 before shipping. Sign in or create an account when prompted. The checkout link carries your cart through sign-in.
 
-Panjang uses `panjang` in new URLs and forms. Try `/pesan/keranjang?bulat=2&panjang=1` for a Rp 240.000 subtotal. Old cart and checkout links using `lonjong` or `longjong` still load the same quantity, and the next step uses `panjang`. Use one quantity field for Panjang per request. Staff can edit the same Panjang allocation in **Stok online** or enter Panjang on a counter Bon. Both old spellings still work on previously opened forms.
+Use `panjang` in URLs and forms. Try `/pesan/keranjang?bulat=2&panjang=1` for a Rp 240.000 subtotal. If an older bookmark opens without Panjang selected, select it again in **Pesan** and save the updated link. Staff can edit Panjang in **Stok online** or enter it on a counter Bon. Existing orders, Bon and saved checkout quotes keep their quantities and totals after the database upgrade.
 
 Choose free pickup at Narita in Moro, free Moro delivery for eligible accounts, or Batam delivery for orders over 20 kg at Rp 50.000. Enter the delivery address when required. **Tinjau pesanan** shows the items, subtotal, shipping fee and final total. Use **Ubah pilihan pengiriman** to correct your delivery details. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order receipt. If stock has changed, the cart shows which items need adjusting. **Bayar dengan Xendit** opens the hosted payment page for that order. Use **Akun → Pesanan saya** to check payment and fulfillment later.
 
 If payment setup is incomplete, the storefront shows **Pemesanan online sementara tidak tersedia** before checkout can create an order or reserve stock. The product picker and cart remain available for browsing. `GET /checkout` still serves HTTP 200 for bookmarks and health checks. Existing Bon records and staff tools remain available from **Akun**.
 
-The showcase and Blog serve WebP images and reserve space for photos while they load. Previous `/static/*.jpg` photo URLs still serve the WebP originals. Panjang is served at `/static/sample-panjang.webp`. The old Panjang image URLs still return the same photo.
+The showcase and Blog serve WebP images and reserve space for photos while they load. Previous `/static/*.jpg` photo URLs with current product names still serve the WebP originals. The original Panjang photo is at `/static/sample-panjang.webp`.
 
 ## Navigation and forms
 

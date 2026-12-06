@@ -81,14 +81,6 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 			http.ServeFileFS(w, r, web.Files, "static/"+name+".webp")
 		})
 	}
-	// The previous Panjang image URLs still serve the original bytes.
-	for _, name := range []string{"sample-lonjong", "sample-longjong"} {
-		for _, ext := range []string{".jpg", ".webp"} {
-			mux.HandleFunc("GET /static/"+name+ext, func(w http.ResponseWriter, r *http.Request) {
-				http.ServeFileFS(w, r, web.Files, "static/sample-panjang.webp")
-			})
-		}
-	}
 	registerStorefront(mux, store, views)
 	registerCheckout(mux, store, views, payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true")
 	registerStaffOrders(mux, store, views)

@@ -44,7 +44,7 @@ func TestSharedNavigation(t *testing.T) {
 		signedIn, private               bool
 	}{
 		{"/", "Masuk", "Oleh-oleh", `aria-current="page">Narita.</a>`, false, false},
-		{"/?bulat=-1&lonjong=1", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
+		{"/?bulat=-1&panjang=1", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
 		{"/?lang=en", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
 		{"/?lang=en", "Akun", "Varian kerupuk", `aria-current="page">Narita.</a>`, true, false},
 		{"/blog", "Masuk", "Blog Narita", `aria-current="page">Blog</a>`, false, false},
