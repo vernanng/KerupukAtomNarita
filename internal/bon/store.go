@@ -19,7 +19,7 @@ var (
 	ErrStock      = errors.New("stok online tidak mencukupi")
 	ErrAmount     = errors.New("nominal melebihi sisa tagihan yang tersedia")
 	ErrPermission = errors.New("akun tidak memiliki izin")
-	ErrPending    = errors.New("pembayaran Xendit sebelumnya belum selesai")
+	ErrPending    = errors.New("pembayaran sebelumnya belum selesai")
 )
 
 type Line struct {
@@ -406,10 +406,6 @@ func manualReceipt(ctx context.Context, c *sql.Conn, actor, id, amount int64, ch
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	// No URL has been exposed for an abandoned creation claim.
-	if _, err = c.ExecContext(ctx, "UPDATE bon_payment_attempts SET state='failed' WHERE pickup_id=? AND state='creating' AND created_at<=?", id, time.Now().Add(-time.Minute).Unix()); err != nil {
-		return err
-	}
 	var available int64
 	err = c.QueryRowContext(ctx, `SELECT due-COALESCE((SELECT amount FROM bon_payment_attempts WHERE pickup_id=b.id AND state IN ('creating','open')),0)
 		-COALESCE((SELECT amount FROM doku_attempts WHERE pickup_id=b.id AND state='pending'),0)
@@ -433,6 +429,14 @@ func (s Store) RecordPayment(ctx context.Context, actor, id, amount int64, chann
 		}
 		return manualReceipt(ctx, c, actor, id, amount, channel, "manual:"+key)
 	})
+}
+
+// HistoricalPaymentPending reports a preserved claim to prevent collecting the same installment twice.
+func (s Store) HistoricalPaymentPending(ctx context.Context, id int64) (bool, error) {
+	var pending bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM bon_payment_attempts
+		WHERE pickup_id=? AND state IN ('creating','open'))`, id).Scan(&pending)
+	return pending, err
 }
 
 func (s Store) Receipts(ctx context.Context, id int64) ([]Receipt, error) {

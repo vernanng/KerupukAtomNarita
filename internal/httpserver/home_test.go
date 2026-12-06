@@ -60,8 +60,7 @@ func TestStorefrontShowcase(t *testing.T) {
 }
 
 func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
-	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
-	t.Setenv("XENDIT_SECRET_KEY", "")
+	t.Setenv("NARITA_DOKU_MODE", "")
 	store, browser := authFixture(t, nil)
 	customer, owner := browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
@@ -131,7 +130,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		{customer, "/pesan/checkout?warna-warni-bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
-		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
+		{customer, "/orders/1", "Pembayaran online belum tersedia.", `action="/orders/1/pay"`},
 		{customer, "/bon?bulat=2", `action="/bon"`, `action="/staf/bon"`},
 		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
 		{owner, "/staf/bon?pelanggan=1", `action="/staf/bon"`, `action="/bon"`},

@@ -81,8 +81,6 @@ func Title(id string) string {
 		return "Piutang bon"
 	case "kas":
 		return "Tutup kas"
-	case "xendit":
-		return "Rekonsiliasi Xendit"
 	case "hpp":
 		return "HPP produksi"
 	}
@@ -101,8 +99,6 @@ func Read(ctx context.Context, db *sql.DB, id string, period Period) (Report, er
 		report, err = readBon(ctx, tx, period)
 	case "kas":
 		report, err = readTill(ctx, tx, period)
-	case "xendit":
-		report, err = readXendit(ctx, tx, period)
 	case "hpp":
 		report, err = readBatches(ctx, tx, period)
 	default:
@@ -117,9 +113,9 @@ type bankEntry struct {
 	amount                              int64
 }
 
-func bankEntries(ctx context.Context, tx *sql.Tx, kind string) ([]bankEntry, error) {
+func bankEntries(ctx context.Context, tx *sql.Tx) ([]bankEntry, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT reference,day,kind,counterpart,CASE WHEN link_source='' THEN source ELSE source||' · Tautan: '||link_source END,amount
-		FROM buku_bank_entries WHERE kind=? OR (?='kas' AND kind IN ('bon','cash')) ORDER BY day,reference`, kind, kind)
+		FROM buku_bank_entries WHERE kind IN ('bon','cash') ORDER BY day,reference`)
 	if err != nil {
 		return nil, err
 	}

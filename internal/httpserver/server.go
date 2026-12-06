@@ -120,11 +120,14 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	registerBlog(mux, store, views)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
-	payments := paymentRoutes(mux, store, views, sandbox)
+	registerResolution(mux, store, views, sandbox)
+	if sandbox != nil {
+		sandbox.register(mux, views)
+	}
 
 	auth := registerAuth(mux, store, views, provider, ownerEmail)
 	registerStock(mux, store, views)
-	registerOrderHistory(mux, store, views, sandbox != nil)
+	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
 	registerLoyalty(mux, store, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.FileServerFS(web.Files)))
 	// Shared links to these former JPEGs still load the corresponding WebP.
@@ -142,12 +145,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		})
 	}
 	registerStorefront(mux, store, views)
-	paymentLabel := "Xendit"
-	ready := payments.configured() && os.Getenv("NARITA_XENDIT_CALLBACK_READY") == "true"
-	if sandbox != nil {
-		paymentLabel, ready = "DOKU Sandbox", sandbox.ready
-	}
-	registerCheckout(mux, store, views, ready, paymentLabel, auth)
+	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth)
 	registerStaffOrders(mux, store, views, sandbox != nil)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.

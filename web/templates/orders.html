@@ -11,7 +11,7 @@
 </header>
 {{if .Guest}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
 <p class="step-direction"><strong>5 dari 5 · Pembayaran</strong>
-{{if eq .Status "pending"}}{{if and .Sandbox (eq .Payment.Provider "Xendit")}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{end}}
+{{if eq .Status "pending"}}{{if .PaymentHeld}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else if .PaymentReady}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{else}}Pembayaran online belum tersedia.{{end}}
 {{else if eq .Status "paid"}}Pembayaran sudah terverifikasi. Lihat status penyiapan atau pengiriman di bawah.
 {{else if eq .Status "late_paid"}}Pembayaran sudah diterima setelah batas waktu. Periksa pilihan penyelesaian stok di bawah.
 {{else if eq .Status "expired"}}Batas pembayaran pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi toko dengan nomor pesanan ini.
@@ -26,7 +26,7 @@
 {{if eq .Status "pending"}}
 <p>Stok disisihkan sampai {{.Deadline}}.</p>
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
-{{if and .Sandbox (eq .Payment.Provider "Xendit")}}<p>Hubungi toko untuk memeriksa transaksi Xendit sebelumnya.</p>{{else}}{{block "order-payment" .}}{{end}}{{end}}
+{{if and .PaymentReady (not .PaymentHeld)}}{{template "order-payment" .}}{{end}}
 {{end}}
 {{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
 </section>

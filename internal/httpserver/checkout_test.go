@@ -1,9 +1,6 @@
 package httpserver
 
 import (
-	"bytes"
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"example.com/go-web-app/internal/xendit"
 )
 
 func TestCheckoutVariantPhotos(t *testing.T) {
@@ -40,11 +35,7 @@ func TestCheckoutVariantPhotos(t *testing.T) {
 }
 
 func TestWarnaWarniBulatCheckout(t *testing.T) {
-	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
-	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")
-	t.Setenv("XENDIT_BUSINESS_ID", "fixture-merchant")
-	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example")
-	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
+	configureDokuCheckoutFixture(t)
 	store, browser := authFixture(t, nil)
 	guest, customer, staff := browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
@@ -155,13 +146,8 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	checkStock(5, 3, 1)
 }
 
-func TestShopperCheckoutAndPayment(t *testing.T) {
-	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
-	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")
-	t.Setenv("XENDIT_BUSINESS_ID", "fixture-merchant")
-	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example")
-	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
-
+func TestShopperCheckoutAndFulfillment(t *testing.T) {
+	configureDokuCheckoutFixture(t)
 	store, browser := authFixture(t, nil)
 	guest, customer, stranger, owner, staff := browser(), browser(), browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
@@ -289,55 +275,11 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Menunggu pembayaran", "Bulat · 19 kg", "Panjang · 1 kg", "Rp 1.640.000")
 	assertPage(stranger.request("GET", "/orders/1", nil), 404)
 
-	p := payments{store: store, client: xendit.Client{Key: "fixture-only"}, token: "fixture-token", business: "fixture-merchant", origin: "https://shop.example"}
-	var receipt xendit.Session
-	calls := 0
-	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
-		calls++
-		var request struct {
-			Reference string `json:"reference_id"`
-			Amount    int64  `json:"amount"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Amount != 20*80000+40000 {
-			t.Fatalf("provider request %+v: %v", request, err)
-		}
-		if calls == 1 {
-			return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("{}"))}, nil
-		}
-		receipt = xendit.Session{ID: "ps-order-1", Reference: request.Reference, Amount: request.Amount, Type: "PAY",
-			Status: "ACTIVE", URL: "https://dev.xen.to/order-1", BusinessID: p.business, Currency: "IDR"}
-		result, _ := json.Marshal(receipt)
-		return &http.Response{StatusCode: 201, Body: io.NopCloser(bytes.NewReader(result))}, nil
-	})}
-	pay := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/orders/1/pay?amount=1", nil)
-		r.SetPathValue("id", "1")
-		r.Header.Set("Accept", "text/html")
-		r.AddCookie(customer.cookies[sessionCookie])
-		w := httptest.NewRecorder()
-		p.pay(w, r)
-		return w
-	}
-	expectRedirect(t, pay(), "/orders/1?pembayaran=gagal")
-	assertPage(customer.request("GET", "/orders/1?pembayaran=gagal", nil), 200, "Coba lagi dari pesanan ini.")
-	expectRedirect(t, pay(), "/orders/1?pembayaran=sedang-disiapkan")
-	exec("UPDATE xendit_attempts SET created_at=unixepoch()-61")
-	expectRedirect(t, pay(), "https://dev.xen.to/order-1")
-	expectRedirect(t, pay(), "https://dev.xen.to/order-1")
-	if calls != 2 {
-		t.Fatalf("issued %d provider calls, expected one failed and one successful", calls)
-	}
 	fulfillment := url.Values{"action": {"dispatched"}}
 	assertPage(staff.request("POST", "/staff/orders/1/fulfill", fulfillment), 409)
-	receipt.Status, receipt.PaymentID = "COMPLETED", "pay-order-1"
-	body, _ := json.Marshal(map[string]any{"event": "payment_session.completed", "business_id": p.business, "data": receipt})
-	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest("POST", "/webhooks/xendit", bytes.NewReader(body))
-		req.Header.Set("x-callback-token", p.token)
-		w := httptest.NewRecorder()
-		p.webhook(w, req)
-		assertPage(w, http.StatusOK)
-	}
+	// This test starts at cart review and exercises staff fulfillment. The
+	// DOKU callback and idempotency are exercised by their end-to-end fixtures.
+	exec("UPDATE orders SET status='paid' WHERE id=1")
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Lunas")
 	assertPage(owner.request("GET", "/staff/orders", nil), 200, "Akun Narita #1 · Agus Prabayar")
 	if strings.Contains(staff.request("GET", "/staff/orders", nil).Body.String(), "Agus Prabayar") {
@@ -347,7 +289,6 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM order_alerts WHERE order_id=1 AND kind='dispatched'", 1)
 	checkNumber("SELECT count(*) FROM bon_pickup_approvals", 0)
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)
-	checkNumber("SELECT SUM(o.total) FROM buku_order_events e JOIN orders o ON o.id=e.order_id WHERE e.order_id=1 AND e.kind='payment'", 20*80000+40000)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 11)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='panjang'", 4)
 }

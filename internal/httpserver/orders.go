@@ -11,15 +11,15 @@ import (
 )
 
 type orderSummary struct {
-	ID, Total               int64
-	Status, Method, Address string
-	Deadline, Fulfillment   string
-	Subtotal, ShippingFee   int64
-	Lines                   []orderItem
-	Notice                  string
-	Sandbox                 bool
-	SignedIn, Guest         bool
-	Payment                 paymentDetails
+	ID, Total                 int64
+	Status, Method, Address   string
+	Deadline, Fulfillment     string
+	Subtotal, ShippingFee     int64
+	Lines                     []orderItem
+	Notice                    string
+	PaymentReady, PaymentHeld bool
+	SignedIn, Guest           bool
+	Payment                   paymentDetails
 }
 
 type orderItem struct {
@@ -32,7 +32,7 @@ var indonesianMonths = [...]string{
 	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
 }
 
-func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
+func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		b, _ := requestBuyer(store, r)
@@ -40,12 +40,13 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			http.Error(w, "Masuk untuk melihat pesanan.", 401)
 			return
 		}
-		o := orderSummary{Sandbox: sandbox, SignedIn: b.account > 0}
+		o := orderSummary{PaymentReady: paymentReady, SignedIn: b.account > 0}
 		var deadline int64
-		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,
+			EXISTS(SELECT 1 FROM xendit_attempts a WHERE a.order_id=o.id AND a.payment_id IS NULL)
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 			WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`, r.PathValue("id"), b.accountValue(), b.guest).
-			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest)
+			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentHeld)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
@@ -76,8 +77,8 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			http.Error(w, "Rincian pembayaran belum tersedia.", 500)
 			return
 		}
-		if o.Status == "pending" {
-			o.Notice = orderPaymentNotices[r.URL.Query().Get("pembayaran")]
+		if o.Status == "pending" && r.URL.Query().Get("pembayaran") == "gagal" {
+			o.Notice = dokuLinkFailure
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-status", o)

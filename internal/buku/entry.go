@@ -44,7 +44,7 @@ func forms() map[string]EntryForm {
 	source := entryText("source", "Bukti sumber (dokumen atau mutasi)", 240)
 	ref := func(label string) Field { return entryText("reference", label, 128) }
 	bankKind := Field{Name: "kind", Label: "Jenis kredit bank", Type: "select", Options: []Option{
-		{"bon", "Transfer bon"}, {"cash", "Setoran tunai"}, {"xendit", "Pencairan Xendit"},
+		{"bon", "Transfer bon"}, {"cash", "Setoran tunai"},
 	}}
 	return map[string]EntryForm{
 		"count": {"count", "Catat hitung fisik",
@@ -58,26 +58,11 @@ func forms() map[string]EntryForm {
 		"bank": {"bank", "Catat kredit dari mutasi bank",
 			"Salin kredit IDR yang telah diperiksa. Gunakan referensi mutasi unik. Isi pasangan hanya bila ada bukti yang menautkan keduanya.",
 			[]Field{entryDate("Tanggal kredit (WIB)"), ref("Referensi transaksi bank"), bankKind,
-				{Name: "counterpart", Label: "Referensi penerimaan, setoran, atau pencairan", Type: "text", Max: 128, Optional: true},
+				{Name: "counterpart", Label: "Referensi penerimaan atau setoran", Type: "text", Max: 128, Optional: true},
 				entryAmount("amount", "Kredit bank", 1), source}},
 		"bank-link": {"bank-link", "Tautkan kredit bank yang belum berpasangan",
 			"Gunakan referensi pasangan yang ditunjukkan dalam laporan. Periksa bukti sumber sebelum menautkan.",
 			[]Field{ref("Referensi transaksi bank"), entryText("counterpart", "Referensi pasangan", 128), entryText("link_source", "Bukti tautan", 240)}},
-		"event": {"event", "Catat aktivitas dari bukti Xendit",
-			"Satu baris per ID pembayaran atau pengembalian. Salin biaya aktual (boleh negatif jika berupa pengembalian biaya); masukkan 0 hanya jika buktinya menunjukkan bebas biaya.",
-			[]Field{entryDate("Tanggal aktivitas Xendit (WIB)"), ref("ID pembayaran atau pengembalian Xendit"),
-				{Name: "kind", Label: "Jenis aktivitas", Type: "select", Options: []Option{{"payment", "Pembayaran"}, {"refund", "Pengembalian dana"}}},
-				{Name: "payment", Label: "ID pembayaran asal (wajib untuk pengembalian)", Type: "text", Max: 128, Optional: true},
-				entryAmount("amount", "Bruto", 1), entryAmount("fee", "Biaya aktual", -maxRupiah), source}},
-		"payout": {"payout", "Catat pencairan Xendit",
-			"Masukkan pencairan menurut Xendit. Catat kredit bank dari mutasi bank pada formulir terpisah.",
-			[]Field{entryDate("Tanggal pencairan (WIB)"), ref("ID pencairan Xendit"), entryAmount("amount", "Pencairan", 1), source}},
-		"allocate": {"allocate", "Tautkan aktivitas ke pencairan",
-			"Catat aktivitas dan pencairannya dahulu, lalu tautkan setiap ID sesuai rincian pencairan Xendit.",
-			[]Field{ref("ID pembayaran atau pengembalian"), entryText("payout", "ID pencairan", 128)}},
-		"pending": {"pending", "Catat saldo tertunda dari Xendit",
-			"Salin nominal bersih untuk aktivitas ini dari bukti status akhir hari. Penyesuaian atau potongan dapat bernilai negatif.",
-			[]Field{entryDate("Tanggal bukti saldo akhir hari (WIB)"), ref("ID pembayaran atau pengembalian"), {Name: "amount", Label: "Bersih tertunda (Rp)", Type: "number", Min: -2 * maxRupiah, Max: 2 * maxRupiah}, source}},
 		"batch": {"batch", "Catat biaya dan hasil batch",
 			"Masukkan lima biaya aktual. Isi 0 jika bukti produksi menunjukkan biaya kategori tersebut nol.",
 			[]Field{entryDate("Tanggal produksi (WIB)"), ref("Kode batch unik"), entryText("name", "Produk", 120),
@@ -97,24 +82,12 @@ func Forms(report string) []EntryForm {
 	switch report {
 	case "kas":
 		ids = []string{"count", "cash", "bank", "bank-link"}
-	case "xendit":
-		ids = []string{"event", "payout", "allocate", "pending", "bank", "bank-link"}
 	case "hpp":
 		ids = []string{"batch", "sale"}
 	}
 	result := make([]EntryForm, 0, len(ids))
 	for _, id := range ids {
-		form := entryForms[id]
-		if id == "bank" {
-			form.Fields = append([]Field(nil), form.Fields...)
-			field := &form.Fields[2]
-			if report == "xendit" {
-				field.Options = field.Options[2:]
-			} else {
-				field.Options = field.Options[:2]
-			}
-		}
-		result = append(result, form)
+		result = append(result, entryForms[id])
 	}
 	return result
 }
@@ -169,10 +142,6 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 	}
 	ref, day, source, kind := data["reference"], data["day"], data["source"], data["kind"]
 	amount := number["amount"]
-	if id == "event" && (kind == "refund" && (data["payment"] == "" || data["payment"] == ref) ||
-		kind == "payment" && data["payment"] != "") {
-		return fmt.Errorf("%w: isi ID pembayaran asal hanya untuk pengembalian dan gunakan ID berbeda", ErrInvalid)
-	}
 	var query string
 	var args []any
 	conflict := "tanggal atau referensi sudah tercatat"
@@ -188,26 +157,9 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 		args = []any{ref, day, kind, data["counterpart"], amount, source, staff}
 	case "bank-link":
 		query = `UPDATE OR IGNORE buku_bank_entries SET counterpart=?,linked_by=?,linked_at=unixepoch(),link_source=?
-			WHERE reference=? AND counterpart='' AND (kind=? OR (?='kas' AND kind IN ('cash','bon')))`
-		args = []any{data["counterpart"], staff, data["link_source"], ref, report, report}
+			WHERE reference=? AND counterpart='' AND kind IN ('cash','bon')`
+		args = []any{data["counterpart"], staff, data["link_source"], ref}
 		conflict = "kredit tidak ditemukan, sudah berpasangan, atau referensi pasangan sudah dipakai"
-	case "event":
-		query = `INSERT INTO buku_xendit_events(reference,kind,payment_reference,day,gross,fee,source,staff_id) VALUES(?,?,?,?,?,?,?,?)`
-		args = []any{ref, kind, data["payment"], day, amount, number["fee"], source, staff}
-	case "payout":
-		query = `INSERT INTO buku_xendit_payouts(reference,day,amount,source,staff_id) VALUES(?,?,?,?,?)`
-		args = []any{ref, day, amount, source, staff}
-	case "allocate":
-		query = `INSERT INTO buku_xendit_allocations(event_reference,payout_reference,staff_id)
-			SELECT e.reference,p.reference,? FROM buku_xendit_events e JOIN buku_xendit_payouts p
-			ON p.reference=? AND p.day>=e.day WHERE e.reference=?`
-		args = []any{staff, data["payout"], ref}
-		conflict = "aktivitas sudah ditautkan, bukti belum ada, atau tanggal pencairan mendahului aktivitas"
-	case "pending":
-		query = `INSERT INTO buku_xendit_pending(event_reference,day,amount,source,staff_id)
-			SELECT reference,?,?,?,? FROM buku_xendit_events WHERE reference=? AND day<=?`
-		args = []any{day, amount, source, staff, ref, day}
-		conflict = "bukti tertunda sudah tercatat, aktivitas belum ada, atau tanggal mendahului aktivitas"
 	case "batch":
 		query = `INSERT INTO buku_batches(reference,day,name,ingredients,oil,packaging,labour,other,saleable_grams,source,staff_id)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?)`

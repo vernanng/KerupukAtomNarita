@@ -46,12 +46,11 @@
 {{if gt .Pickup.Due 0}}
 {{if .Staff}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/cicilan"><fieldset><legend>Catat uang yang sudah diterima</legend>
 <input type="hidden" name="key" value="{{.Key}}"><label>Nominal (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" required></label> {{template "bon-channel"}} <button>Catat cicilan</button></fieldset></form>{{end}}
-{{if .Attempt.Reference}}<p>Cicilan Xendit sedang diproses: {{rupiah .Attempt.Amount}}.</p>{{end}}
-{{if .Sandbox}}{{if and .DokuReady (not .Staff) (not .Attempt.Reference)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat DOKU Sandbox (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat DOKU Sandbox</button></form>{{end}}
+{{if .PaymentHeld}}<p>Hubungi toko untuk memeriksa cicilan sebelumnya.</p>{{end}}
+{{if and .DokuReady (not .Staff) (not .PaymentHeld)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat DOKU Sandbox (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat DOKU Sandbox</button></form>{{end}}
 {{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa" hx-boost="false"><button>Periksa pembayaran DOKU</button></form>{{end}}
-{{else if not .Staff}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat Xendit (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .Attempt.Reference}}{{.Attempt.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat Xendit</button></form>
-{{if .Attempt.SessionID}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa"><button>Periksa pembayaran Xendit</button></form>{{end}}{{end}}
+
 {{end}}
 {{range .Doku}}{{template "payment-details" .}}{{end}}
-{{if .Receipts}}<h2>Pembayaran diterima</h2><ul class="ledger">{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}Tunai{{else if eq .Channel "transfer"}}Transfer langsung{{else if eq .Channel "doku"}}DOKU · {{.Reference}}{{else}}Xendit{{end}} · {{wibPaymentTime .CreatedAt.Unix}}</li>{{end}}</ul>{{end}}
+{{if .Receipts}}<h2>Pembayaran diterima</h2><ul class="ledger">{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}Tunai{{else if eq .Channel "transfer"}}Transfer langsung{{else if eq .Channel "doku"}}DOKU · {{.Reference}}{{else}}Pembayaran online terdahulu{{end}} · {{wibPaymentTime .CreatedAt.Unix}}</li>{{end}}</ul>{{end}}
 </main>{{template "page-end"}}</body></html>{{end}}

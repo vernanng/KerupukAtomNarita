@@ -59,11 +59,11 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 	if strings.Contains(customer.request("GET", "/masuk", nil).Body.String(), "/staf/buku") {
 		t.Fatal("customer account offered staff accounting")
 	}
-	for _, page := range []string{"", "/bon", "/kas", "/xendit", "/hpp"} {
+	for _, page := range []string{"", "/bon", "/kas", "/hpp"} {
 		verifyResponse(guest.request("GET", bukuPath+page+span, nil), 303)
 		verifyResponse(customer.request("GET", bukuPath+page+span, nil), 403)
 	}
-	for _, write := range []string{"/kas/count", "/kas/bank", "/xendit/event", "/xendit/allocate", "/hpp/batch", "/hpp/sale"} {
+	for _, write := range []string{"/kas/count", "/kas/bank", "/hpp/batch", "/hpp/sale"} {
 		verifyResponse(guest.request("POST", bukuPath+write, nil), 401)
 		verifyResponse(customer.request("POST", bukuPath+write, nil), 403)
 	}
@@ -148,52 +148,6 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 	verifyResponse(staff.request("GET", bukuPath+"/kas?dari=2025-02-15&sampai=2025-02-15", nil), 200,
 		"Hitung fisik belum dicatat", "<dt>Saldo kas menurut catatan</dt><dd>Belum diketahui</dd>", "Rp 7.000")
 
-	exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
-		VALUES(1,2,'pickup','',200000,0,200000,1,?,?,'provider'),
-		(2,2,'pickup','',25000,0,25000,1,?,?,'refund'),
-		(3,2,'pickup','',60000,0,60000,1,?,?,'older')`, start-700, end, start-180000, start-500, start-180000, start-500)
-	exec(`INSERT INTO xendit_attempts(order_id,reference,created_at,payment_id) VALUES
-		(1,'order-1',?,'checkout-paid'),(2,'order-2',?,'checkout-old'),(3,'order-3',?,'checkout-no-date')`, start-700, start-180000, start-180000)
-	exec("INSERT INTO buku_order_events VALUES(1,'payment',?),(2,'payment',?)", start+1, start-90000)
-	exec(`INSERT INTO payment_resolutions(order_id,choice,refund_state,refund_id) VALUES(2,'refund','SUCCEEDED','checkout-refund')`)
-	exec("UPDATE orders SET status='refunded' WHERE id=2")
-	exec("UPDATE buku_order_events SET happened_at=? WHERE order_id=2 AND kind='refund'", start+500)
-	verifyResponse(staff.request("GET", bukuPath+"/xendit"+span, nil), 200,
-		"checkout-no-date", "<dt>Biaya dengan bukti Xendit</dt><dd>Belum diketahui</dd>")
-	for _, values := range []string{
-		"reference=checkout-paid&kind=payment&amount=200000&fee=5000",
-		"reference=bon-payment&kind=payment&amount=15000&fee=500",
-		"reference=checkout-refund&kind=refund&payment=checkout-old&amount=25000&fee=-500",
-		"reference=provider-only&kind=payment&amount=30000&fee=1000",
-		"reference=checkout-no-date&kind=payment&amount=61000&fee=1000&day=2025-02-13",
-	} {
-		post(staff, "/xendit/event", values, 303)
-	}
-	post(staff, "/xendit/event", "reference=unverified&kind=payment&amount=30000", 400, "isi Biaya aktual")
-	post(staff, "/xendit/payout", "reference=po-matched&amount=170500", 303)
-	post(staff, "/xendit/payout", "reference=po-exception&amount=29001", 303)
-	post(staff, "/xendit/payout", "reference=po-no-bank&amount=10000", 303)
-	for _, ref := range []string{"checkout-paid", "checkout-refund"} {
-		post(staff, "/xendit/allocate", "reference="+ref+"&payout=po-matched", 303)
-	}
-	post(staff, "/xendit/allocate", "reference=provider-only&payout=po-exception", 303)
-	post(staff, "/xendit/allocate", "reference=provider-only&payout=po-matched", 409)
-	post(staff, "/xendit/pending", "reference=bon-payment&amount=14500", 303)
-	post(staff, "/xendit/pending", "reference=checkout-no-date&amount=59999", 303)
-	post(staff, "/xendit/bank", "reference=bank-payout&kind=xendit&counterpart=po-matched&amount=170500", 303)
-	post(staff, "/xendit/bank", "reference=bank-wrong&kind=xendit&counterpart=po-exception&amount=28000", 303)
-	post(staff, "/xendit/bank", "reference=bank-unpaired&kind=xendit&amount=3000", 303)
-	verifyResponse(staff.request("GET", bukuPath+"/xendit"+span, nil), 200,
-		"<dt>Pembayaran bruto tercatat</dt><dd>Rp 245.000</dd>",
-		"<dt>Pengembalian dana tercatat</dt><dd>Rp 25.000</dd>",
-		"<dt>Biaya dengan bukti Xendit</dt><dd>Rp 6.000</dd>",
-		"<dt>Saldo bersih tertunda dengan bukti per 2025-02-14</dt><dd>Rp 14.500</dd>",
-		"<dt>Pencairan menurut Xendit</dt><dd>Rp 209.501</dd>",
-		"<dt>Kredit bank tercatat</dt><dd>Rp 201.500</dd>",
-		"<dt>Kredit bank cocok dengan rincian pencairan</dt><dd>Rp 170.500</dd>",
-		"Rincian tidak cocok dengan pencairan", "Selisih bank − pencairan", "Tidak ditemukan di Narita",
-		"Bukti berbeda dari catatan Narita", "berbeda dari bersih Rp 60.000", "Bukti pencairan belum ada", "Rincian pencairan belum ditautkan")
-
 	costs := "&ingredients=30000&oil=10000&packaging=5000&labour=20000&other=5000"
 	post(staff, "/hpp/batch", "reference=batch-1&name=Bulat&grams=3500"+costs, 303)
 	post(staff, "/hpp/batch", "reference=unsold&name=Titip&grams=2000"+costs, 303)
@@ -216,7 +170,6 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		{"SELECT opening+counted FROM buku_cash_closes WHERE staff_id=3", 145000},
 		{"SELECT COUNT(*) FROM buku_bank_entries WHERE kind='bon'", 2},
 		{"SELECT linked_by FROM buku_bank_entries WHERE reference='bank-cash'", 1},
-		{"SELECT SUM(gross) FROM buku_xendit_events WHERE day='2025-02-14' AND kind='payment'", 245000},
 		{"SELECT SUM(grams) FROM buku_batch_sales WHERE batch_reference='batch-1'", 2100},
 		{"SELECT SUM(amount) FROM bon_receipts", 82000},
 	} {

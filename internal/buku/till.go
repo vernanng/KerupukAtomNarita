@@ -142,7 +142,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		}
 		till.Rows = append(till.Rows, row)
 	}
-	entries, err := bankEntries(ctx, tx, "kas")
+	entries, err := bankEntries(ctx, tx)
 	if err != nil {
 		return Report{}, err
 	}

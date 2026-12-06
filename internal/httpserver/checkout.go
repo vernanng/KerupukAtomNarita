@@ -97,7 +97,6 @@ type checkoutPage struct {
 	ErrorField         string
 	Ready, SignedIn    bool
 	BonAvailable       bool
-	PaymentLabel       string
 	Google             loginView
 }
 
@@ -158,11 +157,10 @@ func (p checkoutPage) RegisterURL() string {
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
-	store        *sqlite.Store
-	views        *template.Template
-	ready        bool
-	paymentLabel string
-	auth         *authHTTP
+	store *sqlite.Store
+	views *template.Template
+	ready bool
+	auth  *authHTTP
 }
 
 func checkoutKey() (string, error) {
@@ -171,8 +169,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, paymentLabel string, auth *authHTTP) {
-	c := shopperCheckout{store: store, views: views, ready: ready, paymentLabel: paymentLabel, auth: auth}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP) {
+	c := shopperCheckout{store: store, views: views, ready: ready, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
@@ -182,7 +180,7 @@ func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.T
 }
 
 func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPage) {
-	p.Ready, p.PaymentLabel = c.ready, c.paymentLabel
+	p.Ready = c.ready
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if status >= 400 {
