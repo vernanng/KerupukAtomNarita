@@ -252,16 +252,20 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .checkout-total { font-weight: 700; }
 .checkout-costs .checkout-total { margin-top: .5rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .checkout-costs dd { margin: 0; }
-.checkout-delivery fieldset { border-color: var(--line); border-radius: .5rem; }
+.checkout-delivery fieldset { border-color: var(--line); border-radius: .5rem; margin-block: 0 1rem; }
 .checkout-delivery legend { font: 650 1rem/1.35 Inter, sans-serif; }
-.checkout-delivery fieldset label { display: flex; align-items: baseline; gap: .5rem; padding-block: .4rem; }
-.checkout-delivery fieldset input { flex: none; }
-.checkout-delivery textarea, .checkout-delivery input[type="tel"] {
+.checkout-delivery fieldset label { display: block; padding-block: .4rem; }
+.checkout-delivery fieldset p { margin: .2rem 0 .6rem; }
+.checkout-delivery .delivery-methods label { display: flex; align-items: center; gap: .45rem; min-block-size: 44px; }
+.checkout-delivery .delivery-methods input { flex: none; }
+.checkout-delivery textarea, #guest-name, #contact-phone {
   display: block;
   width: 100%;
   margin: .25rem 0 1rem;
 }
 .checkout-delivery textarea { min-height: 5rem; resize: vertical; }
+.checkout-sign-in { border-block: 1px solid var(--line); margin-block: 1.25rem; padding-block: 1rem; }
+.delivery-field-error { font-weight: 650; }
 @media (min-width: 45rem) {
   .checkout-layout { grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); }
 }

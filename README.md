@@ -12,7 +12,11 @@ Open **Pesan** to choose Bulat, Panjang, Warna Warni Panjang, or Warna Warna Bul
 
 Panjang uses `panjang` in URLs, forms and saved records. Try `/pesan/keranjang?bulat=2&panjang=1` for a Rp 240.000 subtotal. If a saved link or previously opened form uses a retired variant field, reopen **Pesan** or the staff page and enter the quantities again. An invalid request returns HTTP 400 before it can create a quote, order or counter Bon, or change stock. Staff can edit Panjang in **Stok online** or enter it on a counter Bon. Saved quotes and existing orders and Bon continue to show their original quantities and amounts.
 
-Review or change the quantities in **Keranjang** before continuing. Checkout offers **Masuk dengan email**, **Daftar dengan email** and, when configured, **Lanjutkan dengan Google**. Each returns to the same cart and local checkout step. Checkout requires an account. Choose free pickup at Narita in Moro, free Moro delivery for eligible accounts, or Batam delivery for orders over 20 kg at Rp 50.000. Review the saved WhatsApp number or add an optional contact when the account has none. Enter the delivery address when required. **Tinjau pesanan** shows the delivery choice, payment method, items, subtotal, shipping fee and final rupiah total. The summary is alongside the delivery details on desktop and above **Buat pesanan** on phones. Use **Ubah pilihan pengiriman** to make corrections. **Buat pesanan** reserves the whole cart for 15 minutes and opens the saved order with payment and fulfillment status. If stock has changed, the cart shows which items need adjusting. **Bayar dengan Xendit** opens the hosted payment page for that order. Use **Akun → Pesanan saya** to check payment and fulfillment later.
+Review the quantities in **Keranjang** and select **Lanjut ke pengiriman**. To **Pesan sebagai tamu**, enter the recipient's name and WhatsApp number. **Masuk dengan email**, **Daftar dengan email** and, when configured, **Lanjutkan dengan Google** are optional and return to the same cart. Buyers who sign in can use their saved WhatsApp number or enter an optional contact if the account has none.
+
+Pickup at Narita in Moro is free. Free delivery within Kecamatan Moro is available to every buyer when the current cart weighs **more than 5 kg**. For 5 kg or less, Moro orders are pickup. Batam delivery costs Rp 50.000 and is available above 20 kg. Enter the full address for delivery. **Tinjau pesanan** shows the contact, delivery choice, payment method, items, shipping fee and total. Use **Ubah pilihan pengiriman** to make corrections. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order. If stock changed, the cart identifies the items to adjust.
+
+Choose **Bayar dengan Xendit** or **Bayar dengan DOKU Sandbox**, according to the storefront configuration. Payment status changes after provider verification. For a guest order, bookmark the order page and reopen it in the same browser with its Narita cookie. The cookie lasts 30 days from the last guest checkout visit. The order number alone grants no access. Signing in later keeps the guest order in that browser and outside **Pesanan saya**. Signed-in buyers can use **Akun → Pesanan saya** for account orders. Bon remains available through approved accounts. The checkout, payment button and status links work without JavaScript.
 
 If payment setup is incomplete, the storefront shows **Pemesanan online sementara tidak tersedia** before checkout can create an order or reserve stock. The product picker and cart remain available for browsing. `GET /checkout` still serves HTTP 200 for bookmarks and health checks. Existing Bon records and staff tools remain available from **Akun**.
 
@@ -156,7 +160,7 @@ Sign in with an owner or staff account and open `/staff/orders`. Confirmed order
 
 For a WhatsApp staff alert, configure the WhatsApp Business sender, `NARITA_STAFF_WHATSAPP` (recipient number in international digits), and `WHATSAPP_PAID_TEMPLATE` (approved template with one body parameter for the order number). `WHATSAPP_ORDER_LANGUAGE` defaults to `id`. The server checks pending alerts every 15 seconds. Staff can prepare orders from the website if delivery fails. An unconfirmed send is flagged for staff to check in WhatsApp before contacting the recipient again.
 
-In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message when the order has a contact. Existing orders use their saved WhatsApp contact or the legacy account contact. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification. Customers can also open the order from **Pesanan saya** to see its status.
+In the staff order list, select **Siap diambil** after packing a pickup or **Dikirim** after handing a Moro or Batam delivery to its carrier. The action saves the fulfillment status and queues one WhatsApp Business message when the order has a contact. Guest orders show the recipient and WhatsApp saved at checkout. Account orders use their saved order contact or the account contact. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` as approved templates with the order number as their sole body parameter. Repeating the action leaves a single notification. Buyers can also check their order status from the order page.
 
 ## Keyboard navigation
 
@@ -188,9 +192,9 @@ Jalankan `go test ./internal/httpserver -run 'Test(ExclusiveAdmin|OwnerAccess|St
 
 Signed-in customers can revisit existing orders from **Pesanan saya**. Pending orders show their existing deadline in WIB. An unpaid hold releases its stock when the deadline passes, including after a server restart.
 
-### Free delivery for regular customers in Moro
+### Free delivery in Moro
 
-A confirmed payment credits the customer's purchased kilograms once. At 10 cumulative paid kg the account earns Moro delivery eligibility. Existing orders keep their recorded fulfillment method. Refunds keep the unlocked benefit. At `/staff/delivery` the owner can enter an existing customer's Narita account number or legacy WhatsApp number to approve them earlier, or authorize specific staff accounts to do so. Revoking a staff permission preserves approvals already given.
+The current cart's weight determines checkout eligibility for guests and account buyers. `/staff/delivery` displays the current rule for staff with access. An earlier unreserved Moro quote of 5 kg or less must be edited before the shopper can create an order. Existing orders keep their recorded fulfillment method, shipping fee and total.
 
 ### Online stock
 
@@ -204,7 +208,7 @@ After finding the customer, enter whole kilograms for each variant under **Penga
 
 The owner can set a standing kilogram limit, grant an additional one-time allowance, or approve a specific pickup. Both channels draw on the same account limit. Approved online pickups reserve available online stock until staff confirm handover or cancel after contacting the customer. In-store pickups use the store allocation. An over-limit request waits for an owner decision and reserves nothing. The owner can approve that pickup alone or set a new standing limit.
 
-At handover, enter the amount already received, including zero, and confirm. For example, 30 kg at Rp80,000/kg creates Rp2,400,000 due at unpaid handover. Recording a Rp1,000,000 payment leaves Rp1,400,000. Subsequent payments of Rp400,000 and Rp1,000,000 settle it. The full 30 kg stays against the limit until settlement. Only the owner can grant extra kilograms earlier. Fully settled bon pickups count toward the same lifetime 10 kg threshold for free Moro delivery as confirmed prepaid orders.
+At handover, enter the amount already received, including zero, and confirm. For example, 30 kg at Rp80,000/kg creates Rp2,400,000 due at unpaid handover. Recording a Rp1,000,000 payment leaves Rp1,400,000. Subsequent payments of Rp400,000 and Rp1,000,000 settle it. The full 30 kg stays against the limit until settlement. Only the owner can grant extra kilograms earlier.
 
 Staff record cash and verified direct bank transfers on the pickup. For an online installment, the customer enters the agreed amount and pays through the same Xendit Payment Sessions configuration and webhook as existing prepaid orders. A live payment link reserves that installment amount against the outstanding balance. Use **Periksa pembayaran Xendit** to reconcile a delayed callback or an expired link with Xendit before starting a replacement. If link creation fails, try again after one minute. A successful payment appears once in the customer's receipt history.
 
@@ -216,7 +220,7 @@ When an expired reservation can no longer be filled, open **Lihat pilihan penyel
 
 The account, receipt and staff pages use locally served Patrick Hand and Inter fonts. Use **Produk** in their shared header to return to the showcase.
 
-Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their existing account links for stock, paid orders and Moro delivery approvals. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
+Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their account links for stock, paid orders and the Moro delivery rule. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
 
 ## DOKU Sandbox checkout
 

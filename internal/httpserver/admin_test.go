@@ -122,7 +122,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	accessCode(t, admin.request(http.MethodPost, dokuReviewPath+"/import", url.Values{"form_token": {ledgerToken}}), 400, "belum valid")
 	accessCode(t, accessPost(admin, "tambah", formToken, url.Values{"email": {"extra@gmail.com"}}), 403, "")
 	accessCode(t, accessPost(admin, "cabut", formToken, url.Values{"id": {"1"}, "kind": {"email"}}), 403, "")
-	accessCode(t, admin.request(http.MethodPost, "/staff/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 403, "")
+	accessCode(t, admin.request(http.MethodPost, "/staff/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 410, "")
 	accessCode(t, accessPost(admin, "kata-sandi", formToken, ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 	password := browser()
 	expectRedirect(t, signInPassword(password, fixtureAdmin, fixtureOwnerPassword), accessPath)

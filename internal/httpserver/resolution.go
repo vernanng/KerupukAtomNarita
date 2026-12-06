@@ -19,7 +19,7 @@ import (
 type resolution struct {
 	ID, AccountID, Total                                                  int64
 	Status, OfferedDate, Choice, RefundState, PaymentID, Reference, Today string
-	Staff                                                                 bool
+	Staff, SignedIn                                                       bool
 	Provider                                                              string
 	Sandbox                                                               bool
 }
@@ -27,8 +27,8 @@ type resolution struct {
 func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template) {
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		account, role, ok := currentAccount(p.store, r)
-		if !ok {
+		b, role := requestBuyer(p.store, r)
+		if !b.valid() {
 			http.Error(w, "Masuk untuk melihat pesanan.", 401)
 			return
 		}
@@ -37,15 +37,15 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 			pageNotFound(w)
 			return
 		}
-		v := resolution{Sandbox: p.sandbox != nil}
-		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.account_id,o.status,o.total,COALESCE(d.provider_reference,x.payment_id),COALESCE(d.reference,'refund-'||x.reference),
+		v := resolution{Sandbox: p.sandbox != nil, Staff: role == "staff" || role == "owner", SignedIn: b.account > 0}
+		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,COALESCE(o.account_id,0),o.status,o.total,COALESCE(d.provider_reference,x.payment_id),COALESCE(d.reference,'refund-'||x.reference),
  COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,''),CASE WHEN d.id IS NOT NULL THEN 'DOKU' ELSE 'Xendit' END FROM orders o
  LEFT JOIN xendit_attempts x ON x.order_id=o.id
  LEFT JOIN doku_attempts a ON a.order_id=o.id LEFT JOIN doku_activity d ON d.reference=a.reference AND d.kind='payment'
  LEFT JOIN payment_resolutions s ON s.order_id=o.id WHERE o.id=? AND (o.status='late_paid' OR s.order_id IS NOT NULL)
- AND (d.id IS NOT NULL OR x.payment_id IS NOT NULL)`, id).Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState, &v.Provider)
-		v.Staff = role == "staff" || role == "owner"
-		if errors.Is(err, sql.ErrNoRows) || err == nil && !v.Staff && account != v.AccountID {
+ AND (d.id IS NOT NULL OR x.payment_id IS NOT NULL) AND (? OR o.account_id=? OR o.guest_browser_hash=?)`, id, v.Staff, b.accountValue(), b.guest).
+			Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState, &v.Provider)
+		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
 		}

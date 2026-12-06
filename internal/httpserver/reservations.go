@@ -14,9 +14,11 @@ type shortStock struct {
 	Cart  cart
 }
 
+var errMoroQuote = errors.New("Moro quote no longer eligible")
+
 func (s *shortStock) Error() string { return "stock unavailable" }
 
-func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key string, now int64) (int64, error) {
+func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key string, now int64) (int64, error) {
 	tx, err := store.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -27,7 +29,7 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key s
 		return 0, err
 	}
 	var order int64
-	err = tx.QueryRowContext(ctx, "SELECT id FROM orders WHERE account_id=? AND request_key=?", account, key).Scan(&order)
+	err = tx.QueryRowContext(ctx, "SELECT id FROM orders WHERE request_key=? AND (account_id=? OR guest_browser_hash=?)", key, b.accountValue(), b.guest).Scan(&order)
 	if err == nil {
 		return order, tx.Commit()
 	}
@@ -35,10 +37,13 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key s
 		return 0, err
 	}
 	var qs, method, address string
-	var contact sql.NullString
+	var contact, guestName sql.NullString
+	var account sql.NullInt64
+	var guestHash []byte
 	var subtotal, fee, kg int64
-	err = tx.QueryRowContext(ctx, `SELECT cart,method,address,subtotal,shipping_fee,total_kg,contact_phone
-        FROM delivery_quotes WHERE account_id=? AND id=? AND created_at>=?`, account, key, now-int64(quoteLifetime.Seconds())).Scan(&qs, &method, &address, &subtotal, &fee, &kg, &contact)
+	err = tx.QueryRowContext(ctx, `SELECT account_id,guest_browser_hash,guest_name,cart,method,address,subtotal,shipping_fee,total_kg,contact_phone
+        FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, key, b.accountValue(), b.guest, now-int64(quoteLifetime.Seconds())).
+		Scan(&account, &guestHash, &guestName, &qs, &method, &address, &subtotal, &fee, &kg, &contact)
 	if err != nil {
 		return 0, err
 	}
@@ -49,6 +54,9 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key s
 	c := readCart(values)
 	if c.Error != "" || c.Total != subtotal || c.Weight != kg {
 		return 0, errors.New("quote invalid")
+	}
+	if method == "moro" && kg <= moroDeliveryMinimum {
+		return 0, errMoroQuote
 	}
 	shortage := shortStock{Cart: c}
 	for _, line := range c.Lines {
@@ -70,8 +78,8 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, account int64, key s
 	if len(shortage.Names) > 0 {
 		return 0, &shortage
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)`, account, method, address, subtotal, fee, subtotal+fee, kg, now, now+900, key, contact)
+	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, method, address, subtotal, fee, subtotal+fee, kg, now, now+900, key, contact, guestHash, guestName)
 	if err != nil {
 		return 0, err
 	}

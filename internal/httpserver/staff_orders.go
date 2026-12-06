@@ -16,6 +16,7 @@ type prepLine struct {
 }
 type prepOrder struct {
 	ID, Total, AccountID                                              int64
+	GuestName                                                         string
 	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
 	Lines                                                             []prepLine
 	Payment                                                           paymentDetails
@@ -72,8 +73,8 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		if !staffOrderAccess(w, r, store) {
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,o.account_id,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
-   FROM orders o JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
+		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
+   FROM orders o LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
    WHERE o.status IN ('paid','late_paid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, sandbox)
@@ -86,7 +87,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Pesanan gagal dibaca.", 500)
 				return
 			}

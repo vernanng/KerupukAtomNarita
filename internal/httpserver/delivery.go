@@ -14,10 +14,13 @@ type deliveryOptions struct {
 	AccountPhone              string
 }
 
+const moroDeliveryMinimum = 5
+const moroDeliveryError = "Antar gratis di Moro tersedia untuk pesanan di atas 5 kg. Pilih ambil di toko."
+
 func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
-	o := deliveryOptions{Batam: kg > 20}
+	o := deliveryOptions{Moro: kg > moroDeliveryMinimum, Batam: kg > 20, NeedsContact: true}
 	if account > 0 {
-		err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=accounts.id), COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.Moro, &o.AccountPhone)
+		err := store.QueryRowContext(ctx, "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.AccountPhone)
 		o.NeedsContact = o.AccountPhone == ""
 		return o, err
 	}
@@ -26,8 +29,13 @@ func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int6
 
 type deliveryQuote struct {
 	ID, Method, Address, ContactPhone string
+	GuestName                         string
 	ShippingFee, Total                int64
 }
+
+type deliveryError struct{ field, message string }
+
+func (e *deliveryError) Error() string { return e.message }
 
 func (q deliveryQuote) MethodLabel() string {
 	switch q.Method {
@@ -51,19 +59,19 @@ func newQuote(b cart, o deliveryOptions, method, address string) (deliveryQuote,
 		return q, nil
 	case "moro":
 		if !o.Moro {
-			return q, errors.New("Akun belum memenuhi syarat antar gratis di Moro.")
+			return q, &deliveryError{"delivery-method", moroDeliveryError}
 		}
 	case "batam":
 		if !o.Batam {
-			return q, errors.New("Pengiriman Batam tersedia untuk pesanan di atas 20 kg.")
+			return q, &deliveryError{"delivery-method", "Pengiriman Batam tersedia untuk pesanan di atas 20 kg."}
 		}
 		q.ShippingFee = 50000
 	default:
-		return q, errors.New("Pilih cara menerima pesanan yang tersedia.")
+		return q, &deliveryError{"delivery-method", "Pilih cara menerima pesanan yang tersedia."}
 	}
 	q.Address = strings.TrimSpace(address)
 	if !utf8.ValidString(q.Address) || len([]rune(q.Address)) > 500 || q.Address == "" {
-		return q, errors.New("Isi alamat pengiriman, maksimal 500 karakter.")
+		return q, &deliveryError{"delivery-address", "Isi alamat pengiriman, maksimal 500 karakter."}
 	}
 	q.Total += q.ShippingFee
 	return q, nil
