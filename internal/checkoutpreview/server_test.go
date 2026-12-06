@@ -18,15 +18,20 @@ func TestVisitorLocation(t *testing.T) {
 	defer store.Close()
 	handler := New(store, checkout.Config{})
 	for _, tc := range []struct {
-		path           string
-		hx, full, code bool
+		path, target string
+		full, code   bool
 	}{
-		{"/", false, true, false}, {"/?lokasi=lengkap", false, true, true}, {"/?lokasi=lengkap", true, false, true}, {"/", true, false, false},
+		{"/", "", true, false},
+		{"/?lokasi=lengkap", "", true, true},
+		{"/?lokasi=lengkap", "section#lokasi", false, true},
+		{"/", "section#lokasi", false, false},
+		{"/?lokasi=lengkap", "lokasi", false, true},
+		{"/?lokasi=lengkap", "main#utama", true, true},
 	} {
 		req := httptest.NewRequest("GET", tc.path, nil)
-		if tc.hx {
+		if tc.target != "" {
 			req.Header.Set("HX-Request", "true")
-			req.Header.Set("HX-Target", "lokasi")
+			req.Header.Set("HX-Target", tc.target)
 		}
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)

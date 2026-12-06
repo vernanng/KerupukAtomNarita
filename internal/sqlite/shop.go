@@ -7,7 +7,6 @@ import (
 	"example.com/go-web-app/db"
 	"github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/driver"
-	_ "github.com/ncruces/go-sqlite3/embed"
 )
 
 type Store struct {
@@ -58,6 +57,12 @@ func openExisting(path, adminEmail string) (*Store, error) {
 }
 
 func (s *Store) AdminEmail() string { return s.adminEmail }
+
+func (s *Store) EngineVersion() (string, error) {
+	var version string
+	err := s.QueryRow("SELECT sqlite_version()").Scan(&version)
+	return version, err
+}
 
 // Scope the existing authorization views to this server connection. SQLite
 // resolves TEMP views first, including inside Bon and Buku write transactions.

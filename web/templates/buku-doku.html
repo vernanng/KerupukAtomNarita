@@ -1,8 +1,8 @@
 {{define "buku-doku"}}<!doctype html>
 <html lang="id"><head>{{template "layout-head" "buku"}}<title>DOKU Sandbox · Buku keuangan Narita</title></head>
-<body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="id" hx-history="false">
+<body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="id" data-private-navigation>
 {{template "masthead" true}}
-<main class="buku-main" id="konten-utama" tabindex="-1" hx-boost="false">
+<main class="buku-main" id="konten-utama" tabindex="-1" hx-boost:inherited="false">
 <div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
 <div class="buku-layout">
 <nav class="buku-nav" aria-label="Buku keuangan"><a href="/staf/buku">Laporan Buku</a><a href="/staf/buku/doku" aria-current="page">DOKU Sandbox</a>{{if .Admin}}<a href="/staf/buku/jurnal">Jurnal dan saldo</a>{{end}}</nav>

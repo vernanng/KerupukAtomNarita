@@ -30,7 +30,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`<details name="variety"`, `aria-label="Bulat"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `/static/sample-bulat.webp`,
 				`aria-label="Panjang"`, `/static/sample-panjang.webp`, `aria-label="Warna Warni Panjang"`, `/static/sample-warna-warni-panjang.webp`,
 				`aria-label="Warna Warna Bulat"`, `/static/sample-warna-warna-bulat.webp`, `Warna Warna Bulat<small>Ilustrasi produk</small>`,
-				`src="/static/htmx.min.js"`, `hx-boost="true"`, `hx-select="#narita-page"`,
+				`src="/static/htmx.min.js?v=4.0.2"`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
 			}

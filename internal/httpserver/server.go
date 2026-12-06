@@ -32,16 +32,20 @@ type navigationView struct {
 }
 
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
-	if r.Header.Get("HX-Request") == "true" && strings.Contains(destination, "#") {
-		// XHR follows a 303 but its response URL omits the destination fragment.
-		// Give HTMX the full local destination for the follow-up GET.
-		location, _ := json.Marshal(map[string]string{
-			"path": destination, "target": "#narita-navigation",
-			"select": "#narita-page", "swap": "innerHTML settle:0",
-		})
-		w.Header().Set("HX-Location", string(location))
-		w.WriteHeader(http.StatusNoContent)
-		return
+	if strings.Contains(destination, "#") {
+		w.Header().Add("Vary", "HX-Request")
+		if r.Header.Get("HX-Request") == "true" {
+			// Fetch omits fragments from the final response URL. Keep the
+			// fragment in the history entry so navigation can focus it.
+			location, _ := json.Marshal(map[string]string{
+				"path": destination, "push": destination,
+				"target": "#narita-navigation", "select": "#narita-page",
+				"swap": "innerHTML settle:0",
+			})
+			w.Header().Set("HX-Location", string(location))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
@@ -138,6 +142,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/webhooks/") && !strings.HasPrefix(r.URL.Path, "/static/") {
 			w.Header().Set("Content-Language", "id")
+			w.Header().Set("Content-Security-Policy", "script-src 'self'")
 		}
 		protected.ServeHTTP(w, r)
 	}), nil

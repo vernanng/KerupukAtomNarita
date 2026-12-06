@@ -27,10 +27,13 @@ func New(store *sqlite.Store, payments checkout.Config) http.Handler {
 			Details bool
 		}{shop, payments.Offer(), r.URL.Query().Get("lokasi") == "lengkap"}
 		name := "page"
-		if r.Header.Get("HX-Target") == "lokasi" && r.Header.Get("HX-Request") == "true" {
+		// In an already-open preview tab, htmx 2 sends the ID alone.
+		target := r.Header.Get("HX-Target")
+		if r.Header.Get("HX-Request") == "true" && (target == "section#lokasi" || target == "lokasi") {
 			name = "location"
 		}
 		w.Header().Set("Vary", "HX-Request, HX-Target")
+		w.Header().Set("Content-Security-Policy", "script-src 'self'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, view)
 	})

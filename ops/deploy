@@ -25,7 +25,9 @@ fi
 
 as_builder git -C "$checkout" checkout --quiet --detach --force "$sha"
 as_builder git -C "$checkout" clean -fdxq
-as_builder go -C "$checkout" build -mod=readonly -o "$work/server.next" ./cmd/server
+go_version=$(as_builder awk '$1 == "go" {print $2; exit}' "$checkout/go.mod")
+[[ $go_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+as_builder env GOTOOLCHAIN="go$go_version" go -C "$checkout" build -mod=readonly -o "$work/server.next" ./cmd/server
 # Read the build output as the builder before copying into root-owned storage.
 install -d -m 0755 "$root/$sha"
 as_builder cat "$work/server.next" > "$root/$sha/server.tmp"

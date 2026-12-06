@@ -36,6 +36,12 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
+	version, err := store.EngineVersion()
+	if err != nil {
+		log.Fatalf("read SQLite version: %v", err)
+	}
+	log.Printf("SQLite %s", version)
+
 	handler, err := httpserver.New(store)
 	if err != nil {
 		log.Fatal(err)
