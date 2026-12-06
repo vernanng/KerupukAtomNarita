@@ -105,7 +105,7 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 		}
 	}
 	delivery, err := optionsFor(context.Background(), store, 42, 1)
-	if err != nil || !delivery.NeedsContact || delivery.AccountPhone != "" {
+	if err != nil || delivery.AccountPhone != "" {
 		t.Fatalf("registration unexpectedly changed checkout contacts: %+v, %v", delivery, err)
 	}
 	recovery := browser()

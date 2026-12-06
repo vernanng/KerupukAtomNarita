@@ -224,6 +224,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p.Quote.Method = "pickup"
+			p.Quote.ContactPhone = p.Delivery.AccountPhone
 			if !signedIn && guestCheckoutSession(w, r) != nil {
 				authUnavailable(w)
 				return
@@ -328,10 +329,10 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
 		}
 	}
-	if err == nil && options.NeedsContact && (!signedIn || rawPhone != "") {
+	if err == nil {
 		q.ContactPhone = normalizedPhone(rawPhone)
 		if q.ContactPhone == "" {
-			err = &deliveryError{"contact-phone", "Masukkan nomor WhatsApp yang benar untuk pemberitahuan pesanan."}
+			err = &deliveryError{"contact-phone", checkoutPhoneError}
 		}
 	}
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
@@ -353,7 +354,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	result, err := c.store.ExecContext(r.Context(), `INSERT INTO delivery_quotes
 		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name)
-	VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''))
+	VALUES(?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''))
 		ON CONFLICT(id) DO UPDATE SET id=excluded.id
 		WHERE delivery_quotes.account_id IS excluded.account_id AND delivery_quotes.guest_browser_hash IS excluded.guest_browser_hash
 		  AND delivery_quotes.guest_name IS excluded.guest_name AND delivery_quotes.cart=excluded.cart
@@ -401,8 +402,8 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	var subtotal, kg int64
 	var order sql.NullInt64
 	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,
-		COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),''),COALESCE(guest_name,''),
-		(SELECT o.id FROM orders o WHERE delivery_quotes.method='moro' AND o.request_key=delivery_quotes.id
+		COALESCE(contact_phone,''),COALESCE(guest_name,''),
+		(SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
 		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
 		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.ContactPhone, &q.GuestName, &order)
@@ -421,8 +422,16 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Total = subtotal + q.ShippingFee
+	q.ContactPhone = normalizedPhone(q.ContactPhone)
+	deliveryIssue := savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
-	if queryValues.Get("ubah") == "1" {
+	edit := queryValues.Get("ubah") == "1"
+	if !edit && order.Valid && (q.Method == "moro" || q.ContactPhone == "") {
+		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
+		return
+	}
+	missingContact := q.ContactPhone == ""
+	if edit || (c.ready && missingContact) {
 		if c.ready {
 			p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
 			if err == nil {
@@ -431,6 +440,19 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 				return
+			}
+			if missingContact {
+				p.Quote.ContactPhone = p.Delivery.AccountPhone
+			}
+			if !edit && missingContact {
+				switch {
+				case deliveryIssue != "":
+					p.Error = deliveryIssue
+				case p.Quote.ContactPhone == "":
+					p.Error, p.ErrorField = checkoutPhoneError, "contact-phone"
+				default:
+					p.Error = "Tinjauan lama belum memiliki nomor WhatsApp. Periksa nomor di bawah, lalu pilih Tinjau pesanan."
+				}
 			}
 			switch {
 			case q.Method == "moro":
@@ -445,11 +467,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusOK, p)
 		return
 	}
-	if order.Valid {
-		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
-		return
-	}
-	p.Error = savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
+	p.Error = deliveryIssue
 	c.render(w, http.StatusOK, p)
 }
 

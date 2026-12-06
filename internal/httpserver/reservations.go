@@ -59,6 +59,10 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key
 	if savedDeliveryIssue(method, kg, fee) != "" {
 		return 0, errStaleDeliveryQuote
 	}
+	phone := normalizedPhone(contact.String)
+	if phone == "" {
+		return 0, errStaleDeliveryQuote
+	}
 	shortage := shortStock{Cart: c}
 	for _, line := range c.Lines {
 		if line.Kg == 0 {
@@ -80,7 +84,7 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key
 		return 0, &shortage
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, method, address, subtotal, fee, subtotal+fee, kg, now, now+900, key, contact, guestHash, guestName)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, method, address, subtotal, fee, subtotal+fee, kg, now, now+900, key, phone, guestHash, guestName)
 	if err != nil {
 		return 0, err
 	}
