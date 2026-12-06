@@ -27,7 +27,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Oleh-oleh`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `<figcaption>No. 21410025678310823</figcaption>`,
-				`<details name="variety"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Warna Warna Bulat<small>Ilustrasi produk</small>`,
+				`<details name="variety"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Warna Warni Bulat<small>Ilustrasi produk</small>`,
 				`src="/static/htmx.min.js?v=4.0.2"`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
@@ -42,7 +42,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`aria-label="Bulat"><img src="/static/varian-bulat.webp?v=2"`,
 				`aria-label="Panjang"><img src="/static/varian-panjang.webp?v=2"`,
 				`aria-label="Warna Warni Panjang"><img src="/static/varian-warna-warni-panjang.webp?v=2"`,
-				`aria-label="Warna Warna Bulat"><img src="/static/varian-warna-warna-bulat.webp?v=2"`,
+				`aria-label="Warna Warni Bulat"><img src="/static/varian-warna-warni-bulat.webp?v=2"`,
 			} {
 				_, after, found := strings.Cut(rest, card)
 				if !found {
@@ -127,8 +127,8 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}{
 		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
 		{customer, "/pesan/checkout?bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
-		{customer, "/pesan/keranjang?bulat=2&warna-warna-bulat=1", "Rp 240.000", "Lanjut ke pengiriman</button>"},
-		{customer, "/pesan/checkout?warna-warna-bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
+		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "Rp 240.000", "Lanjut ke pengiriman</button>"},
+		{customer, "/pesan/checkout?warna-warni-bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
@@ -143,7 +143,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}
 	const staffBon = "/staf/bon"
 	form := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&panjang=1&warna-warni-panjang=", nil)
-	for _, field := range []string{`name="bulat" value="2"`, `name="panjang" value="1"`, `name="warna-warni-panjang" value="0"`, `name="warna-warna-bulat" value="0"`, `Warna Warna Bulat (kg)`} {
+	for _, field := range []string{`name="bulat" value="2"`, `name="panjang" value="1"`, `name="warna-warni-panjang" value="0"`, `name="warna-warni-bulat" value="0"`, `Warna Warni Bulat (kg)`} {
 		if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), field) {
 			t.Fatalf("counter form status %d, expected %s", form.Code, field)
 		}
@@ -179,9 +179,18 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	if err != nil || total != 2*80000+1*80000 || kg != 3 || stock != 10 || pickups != 1 || counterLines != 2 {
 		t.Fatalf("counter pickup total=%d kg=%d online stock=%d pickups=%d lines=%d err=%v", total, kg, stock, pickups, counterLines, err)
 	}
-	request = url.Values{"customer": {"1"}, "warna-warna-bulat": {"2"}, "key": {"new-variant-counter-pickup"}}
+	request = url.Values{"customer": {"1"}, "warna-warni-bulat": {"2"}, "key": {"new-variant-counter-pickup"}}
+	const legacy = "warna-warna-bulat"
+	request.Set(legacy, "2")
+	if w := owner.request("POST", staffBon, request); w.Code != http.StatusBadRequest {
+		t.Fatalf("counter pickup with both spellings returned %d", w.Code)
+	}
+	request.Del(legacy)
 	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/3")
-	if w := customer.request("GET", "/bon/3", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Warna Warna Bulat · 2 kg × Rp 80.000") {
+	request.Del("warna-warni-bulat")
+	request.Set(legacy, "2")
+	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/3")
+	if w := customer.request("GET", "/bon/3", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Warna Warni Bulat · 2 kg × Rp 80.000") {
 		t.Fatalf("counter Bon receipt returned %d: %s", w.Code, w.Body)
 	}
 	var unitPrice int

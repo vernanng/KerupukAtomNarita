@@ -91,7 +91,7 @@ func TestBatamCheckout(t *testing.T) {
 	expectRedirect(t, customer.request("POST", formPath+"/old-ordered/reserve", nil), "/orders/1")
 	accessCode(t, customer.request("GET", "/orders/1", nil), 200, "Rp 1.730.000")
 
-	form := makeForm(guest, "bulat=10&panjang=10&warna-warna-bulat=10&warna-warni-panjang=10")
+	form := makeForm(guest, "bulat=10&panjang=10&warna-warni-bulat=10&warna-warni-panjang=10")
 	quote := formPath + "/" + form.Get("key")
 	form.Set("shipping_fee", "1")
 	accessCode(t, guest.request("POST", formPath, form), 400, "Periksa kembali jumlah pesanan.")
