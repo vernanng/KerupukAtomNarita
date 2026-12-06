@@ -2,9 +2,11 @@
 
 Open the storefront (`/`) and select **Jelajahi varian** on the Red poster to scroll smoothly to `#produk`. You can also Tab to the link and press Enter. With reduced motion enabled, the link takes you straight to the variants. The link works with JavaScript disabled, and you can bookmark `/#produk` or use Back and Forward as usual.
 
-You can also reach the variants from **Produk** in the header. Tap or click a product image to show its name, then activate it again to hide the name. On a keyboard, Tab to an image and press Enter or Space. The four variants appear in two columns on narrow screens and one row on wider screens. The **Warna Warni Bulat** thumbnail is labeled **Ilustrasi produk** when opened and on **Pesan**. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
+You can also reach the variants from **Produk** in the header. Under **Varian kerupuk**, the hint reads **Tap untuk melihat nama produk**. Tap or click a product image to show its name, then activate it again to hide the name. On a keyboard, Tab to an image and press Enter or Space. The four variants appear in two columns on narrow screens and one row on wider screens. The **Warna Warni Bulat** thumbnail is labeled **Ilustrasi produk** when opened and on **Pesan**. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
 
 **Varian kerupuk** shows the photos for **Bulat**, **Panjang**, **Warna Warni Panjang** and **Warna Warni Bulat** in that order. Open **Pesan** to see the same photos in the picker and add a variant to see its photo in **Keranjang**. Blog articles use their own images.
+
+In **Pesan** and the shared picker at `/checkout`, each rectangular image frame shows the whole photo at its original proportions. The frame keeps the same shape when a longer name wraps or the **Ilustrasi produk** label makes a card taller.
 
 The storefront, Blog, account and staff pages use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
