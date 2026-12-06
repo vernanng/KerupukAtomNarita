@@ -3,17 +3,136 @@ package httpserver
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"example.com/go-web-app/internal/sqlite"
 )
 
 const samplePassword = "a long mock passphrase"
 
 func emailForm(mode, email, password string) url.Values {
 	return url.Values{"mode": {mode}, "email": {email}, "password": {password}, "next": {testNext}}
+}
+
+func registrationForm(email, password string) url.Values {
+	form := emailForm("register", email, password)
+	form.Set("registration_phone", "08123456789")
+	return form
+}
+
+func TestEmailRegistrationWhatsAppContact(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES(41,'62812345678','owner')"); err != nil {
+		t.Fatal(err)
+	}
+	b := browser()
+	page := b.request(http.MethodGet, "/masuk?mode=register", nil)
+	for _, markup := range []string{`for="registration-phone"`, `type="tel"`, `autocomplete="tel" required`, `aria-describedby="registration-phone-hint"`} {
+		if !strings.Contains(page.Body.String(), markup) {
+			t.Fatalf("registration form is missing %s", markup)
+		}
+	}
+	for _, path := range []string{"/masuk", "/masuk?mode=recover"} {
+		if page := b.request(http.MethodGet, path, nil); strings.Contains(page.Body.String(), `name="registration_phone"`) {
+			t.Fatalf("contact field is present at %s", path)
+		}
+	}
+
+	for i, tc := range []struct{ phone, want string }{
+		{"", ""},
+		{"81234567", ""}, {"081234567", ""}, {"+6281234567", ""},
+		{"81234567890123", ""}, {"081234567890123", ""}, {"+6281234567890123", ""},
+		{"+620812345678", ""}, {"62812345678", ""}, {"+65812345678", ""},
+		{"08123456x", ""}, {"0123456789", ""}, {"+6262812345678", ""},
+		{"812345678", "+62812345678"}, {"0812345678", "+62812345678"}, {"+62812345678", "+62812345678"},
+		{"+62 812-345-678", "+62812345678"},
+		{"8123456789012", "+628123456789012"}, {"08123456789012", "+628123456789012"}, {"+628123456789012", "+628123456789012"},
+	} {
+		t.Run(fmt.Sprintf("input_%d", i), func(t *testing.T) {
+			b := browser()
+			b.loginPage(testNext)
+			form := registrationForm(fmt.Sprintf("customer%d@example.test", i), samplePassword)
+			form.Set("registration_phone", tc.phone)
+			if tc.phone == "" {
+				form.Del("registration_phone")
+			}
+			res := b.form("/masuk/email", form)
+			if tc.want == "" {
+				if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `aria-describedby="registration-phone-hint registration-phone-error" aria-invalid="true"`) ||
+					b.cookies[sessionCookie] != nil {
+					t.Fatalf("invalid number %q produced HTTP %d or a session", tc.phone, res.Code)
+				}
+				return
+			}
+			expectRedirect(t, res, testNext)
+			account, role := b.account(store)
+			if account <= 41 || role != "customer" {
+				t.Fatalf("contact %q established account %d with role %q", tc.phone, account, role)
+			}
+			var got string
+			var legacy sql.NullString
+			err := store.QueryRow(`SELECT c.whatsapp,a.phone FROM registration_contacts c JOIN accounts a ON a.id=c.account_id WHERE a.id=?`, account).Scan(&got, &legacy)
+			if err != nil || got != tc.want || legacy.Valid {
+				t.Fatalf("saved contact = %q, legacy phone = %v, error = %v", got, legacy, err)
+			}
+		})
+	}
+
+	var accounts, contacts, credentials, sessions int
+	err := store.QueryRow(`SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM registration_contacts),
+		(SELECT count(*) FROM email_credentials), (SELECT count(*) FROM sessions)`).Scan(&accounts, &contacts, &credentials, &sessions)
+	if err != nil || accounts != 8 || contacts != 7 || credentials != 7 || sessions != 7 {
+		t.Fatalf("registration counts = %d/%d/%d/%d, error = %v", accounts, contacts, credentials, sessions, err)
+	}
+	for _, tc := range []struct {
+		phone string
+		want  int64
+		err   error
+	}{
+		{"0812345678", 41, nil},
+		{"08123456789012", 0, sql.ErrNoRows},
+	} {
+		got, err := findAccount(context.Background(), store, "", tc.phone, "")
+		if got != tc.want || !errors.Is(err, tc.err) {
+			t.Fatalf("legacy lookup = %d, %v, want %d, %v", got, err, tc.want, tc.err)
+		}
+	}
+	delivery, err := optionsFor(context.Background(), store, 42, 1)
+	if err != nil || !delivery.NeedsContact || delivery.AccountPhone != "" {
+		t.Fatalf("registration unexpectedly changed checkout contacts: %+v, %v", delivery, err)
+	}
+	recovery := browser()
+	recovery.loginPage(testNext)
+	expectRedirect(t, recovery.form("/masuk/email", emailForm("recover", "recovery@example.test", samplePassword)), "/masuk?next="+url.QueryEscape(testNext))
+	if err := store.ApproveAccountRecovery(context.Background(), recoveryReference(t, recovery), 42, time.Now().Unix()); !errors.Is(err, sqlite.ErrAccountRecoveryDenied) {
+		t.Fatalf("registration contact qualified the account for legacy recovery: %v", err)
+	}
+}
+
+func TestEmailRegistrationRollsBackContactWhenSessionFails(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec(`CREATE TRIGGER reject_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'fixture'); END`); err != nil {
+		t.Fatal(err)
+	}
+	b := browser()
+	b.loginPage(testNext)
+	res := b.form("/masuk/email", registrationForm("fixture@example.test", samplePassword))
+	if res.Code != http.StatusServiceUnavailable || b.cookies[sessionCookie] != nil ||
+		!strings.Contains(res.Body.String(), `name="registration_phone" value="08123456789"`) {
+		t.Fatal("registration failure lost the entered phone or established a session")
+	}
+	var count int
+	err := store.QueryRow(`SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM email_credentials) +
+		(SELECT count(*) FROM registration_contacts) + (SELECT count(*) FROM sessions)`).Scan(&count)
+	if err != nil || count != 0 {
+		t.Fatalf("failed registration left %d rows, error = %v", count, err)
+	}
 }
 
 func TestEmailSignupPasswordMinimum(t *testing.T) {
@@ -30,7 +149,7 @@ func TestEmailSignupPasswordMinimum(t *testing.T) {
 				t.Fatal("signup form does not show the password minimum")
 			}
 			const email = "customer@example.test"
-			res := b.form("/masuk/email", emailForm("register", email, tc.short))
+			res := b.form("/masuk/email", registrationForm(email, tc.short))
 			if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "Gunakan kata sandi minimal 8 karakter.") || b.cookies[sessionCookie] != nil {
 				t.Fatal("short signup password did not return the expected error")
 			}
@@ -38,7 +157,7 @@ func TestEmailSignupPasswordMinimum(t *testing.T) {
 			if err := store.QueryRow("SELECT COUNT(*) FROM accounts").Scan(&accounts); err != nil || accounts != 0 {
 				t.Fatal("short signup password created an account", accounts, err)
 			}
-			expectRedirect(t, b.form("/masuk/email", emailForm("register", email, tc.minimum)), testNext)
+			expectRedirect(t, b.form("/masuk/email", registrationForm(email, tc.minimum)), testNext)
 			id, role := b.account(store)
 			if id == 0 || role != "customer" {
 				t.Fatal("eight-character signup did not establish a customer session")
@@ -68,13 +187,13 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 		strings.Contains(page.Body.String(), "Masuk dengan WhatsApp") || strings.Contains(page.Body.String(), "Masuk dengan Google") {
 		t.Fatal("password login is unavailable or a disabled method is exposed")
 	}
-	if res := b.request("POST", "/masuk/email", emailForm("register", "alice@example.test", samplePassword)); res.Code != 403 {
+	if res := b.request("POST", "/masuk/email", registrationForm("alice@example.test", samplePassword)); res.Code != 403 {
 		t.Fatal("password form without browser binding was accepted")
 	}
-	if res := b.form("/masuk/email", emailForm("register", "alice@example.test", "short")); res.Code != 400 {
+	if res := b.form("/masuk/email", registrationForm("alice@example.test", "short")); res.Code != 400 {
 		t.Fatal("short password was accepted")
 	}
-	legacyForm := emailForm("register", "ALICE@example.test", samplePassword)
+	legacyForm := registrationForm("ALICE@example.test", samplePassword)
 	legacyForm.Set("next", "/?review=1&lang=en#produk")
 	expectRedirect(t, b.form("/masuk/email", legacyForm), "/?review=1#produk")
 	id, role := b.account(store)
@@ -96,8 +215,15 @@ func TestEmailPasswordRegistrationLoginAndRateLimit(t *testing.T) {
 		t.Fatal("logout left the browser signed in")
 	}
 	b.loginPage(testNext)
-	if res := b.form("/masuk/email", emailForm("register", "alice@example.test", "a different mock password")); res.Code != 409 {
+	collision := registrationForm("alice@example.test", "a different mock password")
+	collision.Set("registration_phone", "08123456789012")
+	if res := b.form("/masuk/email", collision); res.Code != 409 ||
+		!strings.Contains(res.Body.String(), `name="registration_phone" value="08123456789012"`) {
 		t.Fatal("email collision replaced credentials or created an account")
+	}
+	var contacts int
+	if err := store.QueryRow("SELECT count(*) FROM registration_contacts").Scan(&contacts); err != nil || contacts != 1 {
+		t.Fatal("email collision left a registration contact", contacts, err)
 	}
 	retry := b.form("/masuk/email", emailForm("signin", "alice@example.test", "wrong password"))
 	if retry.Code != 401 || retry.Header().Get("HX-Push-Url") != "false" ||

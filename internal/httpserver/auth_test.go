@@ -289,7 +289,7 @@ func TestLoginKeepsEmailAvailableWithoutGoogle(t *testing.T) {
 				strings.Contains(body, "buka halaman masuk utama Narita") {
 				t.Fatal("missing Google availability notice or email fallback")
 			}
-			expectRedirect(t, b.form("/masuk/email", emailForm("register", "fallback@example.test", samplePassword)), testNext)
+			expectRedirect(t, b.form("/masuk/email", registrationForm("fallback@example.test", samplePassword)), testNext)
 			if id, _ := b.account(store); id == 0 {
 				t.Fatal("email sign-up did not establish a session")
 			}
@@ -321,10 +321,11 @@ func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 		t.Fatal("new Google account lacks customer session")
 	}
 	var phone sql.NullString
-	var hasPassword bool
-	if err := store.QueryRow(`SELECT phone, EXISTS(SELECT 1 FROM email_credentials WHERE account_id=accounts.id)
-		FROM accounts WHERE id=?`, id).Scan(&phone, &hasPassword); err != nil || phone.Valid || hasPassword {
-		t.Fatal("Google sign-in assigned a phone or password", err)
+	var hasPassword, hasContact bool
+	if err := store.QueryRow(`SELECT phone, EXISTS(SELECT 1 FROM email_credentials WHERE account_id=accounts.id),
+		EXISTS(SELECT 1 FROM registration_contacts WHERE account_id=accounts.id)
+		FROM accounts WHERE id=?`, id).Scan(&phone, &hasPassword, &hasContact); err != nil || phone.Valid || hasPassword || hasContact {
+		t.Fatal("Google sign-in assigned a phone, password or registration contact", err)
 	}
 	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
 	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {

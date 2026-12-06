@@ -96,7 +96,7 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 
 	password := browser()
 	password.loginPage(cart)
-	registration := emailForm("register", "shopper@gmail.com", samplePassword)
+	registration := registrationForm("shopper@gmail.com", samplePassword)
 	registration.Set("next", cart)
 	expectRedirect(t, password.form("/masuk/email", registration), cart)
 	original := wantRole(t, password, store, "customer")

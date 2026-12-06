@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,6 +21,21 @@ import (
 const passwordSaltBytes = 16
 const passwordDigestBytes = 32
 const emailAttemptWindow = 15 * time.Minute
+
+var registrationMobile = regexp.MustCompile(`^8[0-9]{8,12}$`)
+
+func normalizedRegistrationPhone(value string) string {
+	national := phoneFormatting.Replace(strings.TrimSpace(value))
+	if digits, ok := strings.CutPrefix(national, "+62"); ok {
+		national = digits
+	} else {
+		national = strings.TrimPrefix(national, "0")
+	}
+	if !registrationMobile.MatchString(national) {
+		return ""
+	}
+	return "+62" + national
+}
 
 func emailPasswordMinimum(mode string) int {
 	switch mode {
@@ -99,8 +115,13 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email, password := normalizedEmail(r.PostForm.Get("email")), r.PostForm.Get("password")
+	view := loginView{Next: next, Mode: mode, Email: email}
+	if mode == "register" {
+		view.RegistrationPhone = r.PostForm.Get("registration_phone")
+	}
 	fail := func(status int, message string) {
-		a.render(w, r, status, loginView{Next: next, Mode: mode, Message: message, Email: email})
+		view.Message = message
+		a.render(w, r, status, view)
 	}
 	if email == "" || !utf8.ValidString(password) || len(password) == 0 || len(password) > 1024 {
 		fail(http.StatusBadRequest, "Periksa email dan kata sandi Anda.")
@@ -109,6 +130,15 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	if minimum := emailPasswordMinimum(mode); minimum > 0 && utf8.RuneCountInString(password) < minimum {
 		fail(http.StatusBadRequest, fmt.Sprintf("Gunakan kata sandi minimal %d karakter.", minimum))
 		return
+	}
+	var contact string
+	if mode == "register" {
+		contact = normalizedRegistrationPhone(view.RegistrationPhone)
+		if contact == "" {
+			view.RegistrationPhoneError = "Masukkan nomor HP Indonesia dengan 11–15 digit termasuk kode negara 62."
+			fail(http.StatusBadRequest, "")
+			return
+		}
 	}
 	if mode != "signin" && email == a.ownerEmail {
 		fail(http.StatusConflict, "Permintaan belum dapat diselesaikan dengan email ini.")
@@ -132,7 +162,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		authUnavailable(w)
+		a.passwordUnavailable(w, r, view)
 		return
 	}
 
@@ -147,20 +177,20 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusUnauthorized, "Email atau kata sandi salah.")
 			return
 		}
-		a.passwordSession(w, r, email, next, digest, false, now)
+		a.passwordSession(w, r, view, digest, "", now)
 		return
 	}
 	digest, err := hashPassword(password)
 	if err != nil {
-		authUnavailable(w)
+		a.passwordUnavailable(w, r, view)
 		return
 	}
 	switch mode {
 	case "register":
-		a.passwordSession(w, r, email, next, digest, true, now)
+		a.passwordSession(w, r, view, digest, contact, now)
 		return
 	case "link":
-		err = a.store.AddEmailCredential(ctx, email, digest, hash(readCookieToken(r, sessionCookie)), nil, now.Unix(), 0)
+		err = a.store.AddEmailCredential(ctx, email, digest, hash(readCookieToken(r, sessionCookie)), nil, "", now.Unix(), 0)
 	case "recover":
 		err = a.requestRecovery(w, r, "email", email, digest, now)
 	}
@@ -178,26 +208,36 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, email, next string, digest []byte, register bool, now time.Time) {
+func (a *authHTTP) passwordUnavailable(w http.ResponseWriter, r *http.Request, view loginView) {
+	if view.Mode == "register" {
+		view.Message = "Pendaftaran sementara tidak tersedia. Silakan coba lagi."
+		a.render(w, r, http.StatusServiceUnavailable, view)
+		return
+	}
+	authUnavailable(w)
+}
+
+func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view loginView, digest []byte, contact string, now time.Time) {
 	session, err := token()
 	if err != nil {
-		authUnavailable(w)
+		a.passwordUnavailable(w, r, view)
 		return
 	}
 	expires := now.Add(sessionLifetime).Unix()
-	if register {
-		err = a.store.AddEmailCredential(r.Context(), email, digest, nil, hash(session), now.Unix(), expires)
+	if view.Mode == "register" {
+		err = a.store.AddEmailCredential(r.Context(), view.Email, digest, nil, hash(session), contact, now.Unix(), expires)
 	} else {
-		err = a.store.StartEmailSession(r.Context(), email, digest, hash(session), now.Unix(), expires)
+		err = a.store.StartEmailSession(r.Context(), view.Email, digest, hash(session), now.Unix(), expires)
 	}
 	if errors.Is(err, sqlite.ErrEmailInUse) {
-		a.render(w, r, http.StatusConflict, loginView{Next: next, Mode: "register", Email: email, Message: "Permintaan belum dapat diselesaikan dengan email ini."})
+		view.Message = "Permintaan belum dapat diselesaikan dengan email ini."
+		a.render(w, r, http.StatusConflict, view)
 		return
 	}
 	if err != nil {
-		authUnavailable(w)
+		a.passwordUnavailable(w, r, view)
 		return
 	}
 	writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
-	redirectPage(w, r, next)
+	redirectPage(w, r, view.Next)
 }
