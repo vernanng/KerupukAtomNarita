@@ -47,7 +47,7 @@
 {{if .Attempt.Reference}}<p>Cicilan Xendit sedang diproses: {{rupiah .Attempt.Amount}}.</p>{{end}}
 {{if .Sandbox}}{{if and .DokuReady (not .Staff) (not .Attempt.Reference)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat DOKU Sandbox (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat DOKU Sandbox</button></form>{{end}}
 {{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa" hx-boost="false"><button>Periksa pembayaran DOKU</button></form>{{end}}
-{{else}}{{if not .Staff}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat Xendit (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .Attempt.Reference}}{{.Attempt.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat Xendit</button></form>{{end}}
+{{else if not .Staff}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat Xendit (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .Attempt.Reference}}{{.Attempt.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat Xendit</button></form>
 {{if .Attempt.SessionID}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa"><button>Periksa pembayaran Xendit</button></form>{{end}}{{end}}
 {{end}}
 {{range .Doku}}{{template "payment-details" .}}{{end}}

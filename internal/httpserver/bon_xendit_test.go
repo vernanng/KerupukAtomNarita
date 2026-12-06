@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"example.com/go-web-app/internal/bon"
-	"example.com/go-web-app/internal/xendit"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"example.com/go-web-app/internal/bon"
+	"example.com/go-web-app/internal/xendit"
 )
 
 func TestBonInstallmentSession(t *testing.T) {
@@ -35,7 +37,7 @@ func TestBonInstallmentSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	var receipt xendit.Session
-	var creates int
+	var creates, checks int
 	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
 		if r.Method == "POST" {
 			creates++
@@ -51,14 +53,17 @@ func TestBonInstallmentSession(t *testing.T) {
 				t.Fatal(body)
 			}
 			receipt = xendit.Session{ID: "ps-installment", Reference: body.Reference, Amount: body.Amount, Status: "ACTIVE", Type: "PAY", Currency: "IDR", URL: "https://dev.xen.to/test", BusinessID: p.business}
-		} else if r.Method != "GET" || r.URL.Path != "/sessions/ps-installment" {
-			t.Fatal(r.Method, r.URL)
+		} else {
+			checks++
+			if r.Method != "GET" || r.URL.Path != "/sessions/ps-installment" {
+				t.Fatal(r.Method, r.URL)
+			}
 		}
 		b, _ := json.Marshal(receipt)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
 	})}
-	request := func(handler http.HandlerFunc) *httptest.ResponseRecorder {
-		req := httptest.NewRequest("POST", "/bon/1/bayar", strings.NewReader("amount=500000"))
+	request := func(handler http.HandlerFunc, path, cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader("amount=500000"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.SetPathValue("id", "1")
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
@@ -67,7 +72,7 @@ func TestBonInstallmentSession(t *testing.T) {
 		return w
 	}
 	for range 2 {
-		if w := request(p.payBon); w.Code != 303 || w.Header().Get("Location") != receipt.URL {
+		if w := request(p.payBon, "/bon/1/bayar", cookie); w.Code != 303 || w.Header().Get("Location") != receipt.URL {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
@@ -75,7 +80,17 @@ func TestBonInstallmentSession(t *testing.T) {
 		t.Fatal("duplicate session")
 	}
 	receipt.Status = "EXPIRED"
-	if w := request(p.checkBon); w.Code != 303 {
+	ownerCookie := strings.Repeat("b", 64)
+	if _, err := p.store.Exec("INSERT INTO sessions VALUES(?,2,?)", hash(ownerCookie), time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(p.checkBon, "/bon/1/periksa", ownerCookie); w.Code != http.StatusGone || checks != 0 {
+		t.Fatalf("staff check: HTTP %d, provider calls %d", w.Code, checks)
+	}
+	if active, err := s.ActiveAttempt(ctx, id); err != nil || active.State != "open" || active.Amount != 500000 {
+		t.Fatalf("staff check changed the attempt: %+v, %v", active, err)
+	}
+	if w := request(p.checkBon, "/bon/1/periksa", cookie); w.Code != 303 || checks != 1 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// A new session can now be created. Its verified callback applies exactly once.
@@ -92,7 +107,7 @@ func TestBonInstallmentSession(t *testing.T) {
 		b, _ := json.Marshal(receipt)
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(bytes.NewReader(b))}, nil
 	})
-	if w := request(p.payBon); w.Code != 303 {
+	if w := request(p.payBon, "/bon/1/bayar", cookie); w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	receipt.Status = "COMPLETED"

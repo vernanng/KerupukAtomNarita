@@ -7,7 +7,8 @@
 {{else if eq .Status "paid"}}<p>Stok pengganti sudah disisihkan untuk pesanan ini.</p>
 {{else if eq .Choice "refund"}}<p>Pelanggan memilih pengembalian dana penuh.</p>
 {{if eq .RefundState "FAILED"}}<p>Pengembalian dana gagal. Toko akan menindaklanjuti pembayaran ini.</p>{{else}}<p>Menunggu konfirmasi pengembalian dana.</p>{{end}}
-{{if .Staff}}{{if eq .Provider "DOKU"}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal DOKU Sandbox yang memenuhi syarat. Simpan referensi bukti di Buku.</p>{{end}}{{if or (not .Sandbox) (eq .Provider "DOKU")}}<form method="post"><button name="action" value="reconcile">Periksa pengembalian dana di {{.Provider}}</button></form>{{end}}{{end}}
+{{if .Staff}}{{if and .Sandbox (eq .Provider "DOKU")}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal DOKU Sandbox yang memenuhi syarat. Simpan referensi bukti di Buku.</p><form method="post"><button name="action" value="reconcile">Periksa pengembalian dana di DOKU</button></form>
+{{else if eq .Provider "Xendit"}}<p>Periksa status transaksi di dasbor Xendit dan simpan bukti yang diperlukan di Buku.</p>{{end}}{{end}}
 {{else if eq .Choice "wait"}}<p>Pelanggan setuju menunggu sampai <time>{{.OfferedDate}}</time>.</p>
 {{if .Staff}}<form method="post"><button name="action" value="allocate">Sisihkan stok pengganti</button></form>{{end}}
 {{else}}

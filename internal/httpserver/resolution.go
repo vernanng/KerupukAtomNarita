@@ -66,6 +66,10 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 			return
 		}
 		if err = p.applyResolution(r, v); err != nil {
+			if errors.Is(err, errXenditRefundCheckRetired) {
+				http.Error(w, "Pemeriksaan pengembalian dana Xendit dari alat toko sudah dihentikan.", http.StatusGone)
+				return
+			}
 			if errors.Is(err, errResolutionConflict) {
 				http.Error(w, "Periksa kembali pilihan, tanggal, dan ketersediaan stok.", 409)
 				return
@@ -83,6 +87,7 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 }
 
 var errResolutionConflict = errors.New("unavailable resolution")
+var errXenditRefundCheckRetired = errors.New("Xendit staff refund check retired")
 
 func (p *payments) applyResolution(r *http.Request, v resolution) error {
 	ctx := r.Context()
@@ -142,39 +147,16 @@ func (p *payments) applyResolution(r *http.Request, v resolution) error {
 		}
 		return p.submitRefund(ctx, v)
 	case "reconcile":
-		if !v.Staff || v.Choice != "refund" {
+		if !v.Staff {
 			return errResolutionConflict
 		}
-		if v.Provider == "DOKU" {
-			if p.sandbox == nil {
-				return errResolutionConflict
-			}
-			return p.sandbox.recheck(ctx, v.Reference)
+		if v.Provider == "Xendit" {
+			return errXenditRefundCheckRetired
 		}
-		if v.Sandbox {
+		if v.Choice != "refund" || v.Provider != "DOKU" || p.sandbox == nil {
 			return errResolutionConflict
 		}
-		refunds, err := p.client.RefundsForPayment(ctx, v.PaymentID)
-		if err != nil {
-			return err
-		}
-		// An operator can complete a failed refund in Xendit. Accept that receipt
-		// only after pulling it for this payment and verifying the full amount.
-		for _, refund := range refunds {
-			if refund.Status == "SUCCEEDED" && refund.PaymentID == v.PaymentID && refund.Amount == v.Total && refund.BusinessID == p.business && refund.Currency == "IDR" {
-				return p.recordRefundReference(ctx, refund, v.Reference)
-			}
-		}
-		for _, refund := range refunds {
-			if refund.Reference == v.Reference {
-				return p.recordRefund(ctx, refund)
-			}
-		}
-		// Same original payment, full amount and stable provider reference across retries.
-		if len(refunds) > 0 {
-			return errResolutionConflict
-		}
-		return p.submitRefund(ctx, v)
+		return p.sandbox.recheck(ctx, v.Reference)
 	default:
 		return errResolutionConflict
 	}
@@ -214,9 +196,6 @@ func (p *payments) submitRefund(ctx context.Context, v resolution) error {
 }
 
 func (p *payments) recordRefund(ctx context.Context, refund xendit.Refund) error {
-	return p.recordRefundReference(ctx, refund, refund.Reference)
-}
-func (p *payments) recordRefundReference(ctx context.Context, refund xendit.Refund, expectedReference string) error {
 	if refund.Reference == "" || refund.ID == "" || p.business == "" || refund.BusinessID != p.business || refund.Currency != "IDR" || refund.Amount <= 0 {
 		return errPaymentMismatch
 	}
@@ -233,7 +212,7 @@ func (p *payments) recordRefundReference(ctx context.Context, refund xendit.Refu
 	var id int64
 	err = tx.QueryRowContext(ctx, `UPDATE payment_resolutions SET refund_id=?,provider_reference=?,refund_state=CASE WHEN refund_state='SUCCEEDED' THEN refund_state WHEN refund_state='FAILED' AND ?='PENDING' THEN refund_state ELSE ? END
  WHERE choice='refund' AND (refund_id IS NULL OR refund_id=? OR (refund_state='FAILED' AND ?='SUCCEEDED')) AND order_id=(SELECT o.id FROM orders o JOIN xendit_attempts a ON a.order_id=o.id WHERE o.total=? AND a.payment_id=? AND 'refund-'||a.reference=? AND o.status IN ('late_paid','refunded')) RETURNING order_id`,
-		refund.ID, refund.Reference, refund.Status, refund.Status, refund.ID, refund.Status, refund.Amount, refund.PaymentID, expectedReference).Scan(&id)
+		refund.ID, refund.Reference, refund.Status, refund.Status, refund.ID, refund.Status, refund.Amount, refund.PaymentID, refund.Reference).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errPaymentMismatch
 	}

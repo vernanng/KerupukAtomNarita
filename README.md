@@ -218,7 +218,7 @@ The owner can set a standing kilogram limit, grant an additional one-time allowa
 
 At handover, enter the amount already received, including zero, and confirm. For example, 30 kg at Rp80,000/kg creates Rp2,400,000 due at unpaid handover. Recording a Rp1,000,000 payment leaves Rp1,400,000. Subsequent payments of Rp400,000 and Rp1,000,000 settle it. The full 30 kg stays against the limit until settlement. Only the owner can grant extra kilograms earlier.
 
-Staff record cash and verified direct bank transfers on the pickup. For an online installment, the customer enters the agreed amount and pays through the same Xendit Payment Sessions configuration and webhook as existing prepaid orders. A live payment link reserves that installment amount against the outstanding balance. Use **Periksa pembayaran Xendit** to reconcile a delayed callback or an expired link with Xendit before starting a replacement. If link creation fails, try again after one minute. A successful payment appears once in the customer's receipt history.
+Staff record cash and verified direct bank transfers on the pickup. For an online installment, the customer enters the agreed amount and pays through the same Xendit Payment Sessions configuration and webhook as existing prepaid orders. A live payment link reserves that installment amount against the outstanding balance. From **Bon saya**, the customer can use **Periksa pembayaran Xendit** to reconcile a delayed callback or an expired link before starting a replacement. If link creation fails, try again after one minute. A successful payment appears once in the customer's receipt history.
 
 ### Paid order with unavailable stock
 
@@ -229,6 +229,12 @@ When an expired reservation can no longer be filled, open **Lihat pilihan penyel
 The account, receipt and staff pages use locally served Patrick Hand and Inter fonts. Use **Produk** in their shared header to return to the showcase.
 
 Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their account links for stock, paid orders and **Pengiriman di Moro**. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
+
+### Riwayat Xendit di alat toko
+
+Pemilik dapat membuka **Akun → Akses pemilik** untuk menemukan **Alat toko**. Pemilik dan staf dapat melihat status pengembalian dana melalui **Siapkan pesanan → Tindak lanjuti pembayaran** untuk pesanan yang masih menunggu penyelesaian. Untuk melihat sisa tagihan dan riwayat cicilan, buka **Kelola bon pelanggan** dan pilih Bon yang terkait. Pemeriksaan dan percobaan ulang pengembalian dana Xendit serta pemeriksaan cicilan Xendit sudah dihentikan di alat toko. Permintaan dari formulir staf lama untuk transaksi yang masih menunggu ditolak dengan HTTP 410.
+
+Periksa status transaksi lama di dasbor Xendit dan catat bukti yang diperlukan di **Buku keuangan → Rekonsiliasi Xendit**. Buku menyimpan bukti secara lokal. Pelanggan tetap dapat memeriksa cicilan sendiri saat Xendit aktif, dan Narita tetap menerima callback Xendit sesuai konfigurasi checkout. Saat DOKU Sandbox aktif, staf tetap dapat memeriksa pengembalian dana dan cicilan DOKU melalui halaman terkait.
 
 ## DOKU Sandbox checkout
 

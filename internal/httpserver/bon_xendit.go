@@ -81,6 +81,10 @@ func (p *payments) checkBon(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Masuk untuk memeriksa cicilan.", 401)
 		return
 	}
+	if role == "owner" || role == "staff" {
+		http.Error(w, "Pemeriksaan cicilan Xendit dari alat toko sudah dihentikan.", http.StatusGone)
+		return
+	}
 	id, err := bonID(r)
 	if err != nil {
 		bonError(w, err)
@@ -92,7 +96,7 @@ func (p *payments) checkBon(w http.ResponseWriter, r *http.Request) {
 		bonError(w, err)
 		return
 	}
-	if pickup.AccountID != account && role != "owner" && role != "staff" {
+	if pickup.AccountID != account {
 		pageNotFound(w)
 		return
 	}

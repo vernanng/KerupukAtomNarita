@@ -70,7 +70,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	}
 	const merchant = "fixture-merchant"
 	const sandboxLink = "https://staging.doku.com/checkout-link-v2/fixture"
-	var creations int
+	var creations, statusChecks int
 	type attempt struct {
 		doku.Order
 		id string
@@ -107,6 +107,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": req.Order.Order, "payment": map[string]string{"url": sandboxLink}}})
 			signed = raw
 		case "GET":
+			statusChecks++
 			if r.Header.Get("Signature") != fixtureDokuSign(secret, merchant, id, stamp, r.URL.Path, nil, false) {
 				t.Fatal("invalid status signature")
 			}
@@ -449,6 +450,13 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
 	status(2, "late_paid")
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
+	check(staff, "GET", "/orders/2/resolution", nil, 200, "Periksa pengembalian dana di DOKU")
+	beforeRefundCheck := statusChecks
+	check(staff, "POST", "/orders/2/resolution", url.Values{"action": {"reconcile"}}, 303, "")
+	if statusChecks != beforeRefundCheck+1 {
+		t.Fatal("DOKU refund check did not query the provider")
+	}
+	status(2, "late_paid")
 	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
 	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
 	status(2, "refunded")
