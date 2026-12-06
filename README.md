@@ -212,7 +212,9 @@ The account, receipt and staff pages use locally served Patrick Hand and Inter f
 
 Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their existing account links for stock, paid orders and Moro delivery approvals. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
 
-## DOKU Sandbox preview
+## DOKU Sandbox checkout
+
+When [DOKU Sandbox is active on GTA](ops/README.md#activate-doku-sandbox-on-gta), open the usual Indonesian storefront on the tailnet. Use synthetic accounts and stock to pay a prepaid order or a Bon installment through hosted Checkout and the DOKU simulator. Staff use **Periksa ulang di DOKU** to confirm the signed payment. The shopper’s return page shows pending until that check confirms it. Repeating the check keeps the same receipt, stock and remaining Bon balance. Sandbox data is stored separately from the original storefront database.
 
 Use the [private DOKU Sandbox setup](ops/README.md#doku-sandbox-preview) with a disposable SQLite database. In an entirely private loopback preview, complete the simulated DOKU VA payment and have staff recheck its signed status.
 

@@ -26,7 +26,7 @@ Use an interactive project chat for [comparing UI previews and giving feedback](
 
 ## Verify a merged release
 
-Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live showcase. That unit runs the current release against the persistent `/var/lib/go-web-app/notes.db`.
+Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live showcase. The unit's regular database is `/var/lib/go-web-app/notes.db`. The [DOKU Sandbox activation](#activate-doku-sandbox-on-gta) uses separate state and persists across release restarts.
 
 Run these read-only checks on GTA after the timer has polled:
 
@@ -84,6 +84,28 @@ sudo systemctl start go-web-deploy.service
 
 Check the deployment log and reload the bookmarked page on your phone.
 
+## Activate DOKU Sandbox on GTA
+
+Wait for the merge's push CI and verify the release on GTA. Confirm both port 8080 storefront routes show **tailnet only** in `tailscale serve status` and that `tailscale funnel status` shows no public storefront route. Keep the canonical shopper return URL on that tailnet. The existing `narita-local.service` continues to serve the normal Indonesian storefront from `releases/current`.
+
+1. Prepare `/etc/narita/doku-sandbox.env` as a root-owned mode 0600 file. Transfer only the existing authorized Sandbox client ID and secret into it. Use the portless tailnet HTTPS origin for `DOKU_SANDBOX_RETURN_ORIGIN`, set `NARITA_DOKU_MODE=sandbox` and `DOKU_SANDBOX_PRIVATE_INQUIRY=true`, and leave `DOKU_SANDBOX_CALLBACK_READY` unset. The private inquiry setting enables hosted Checkout and uses the **Periksa ulang di DOKU** staff action to confirm each payment in the storefront. It disables the inbound DOKU webhook. The existing integration uses only the official Sandbox API host.
+2. Install the drop-in below from the verified release checkout. It replaces the regular environment file and SQLite path for this service. Systemd creates `/var/lib/narita-doku-sandbox` at mode 0700 through the base unit's state directory settings. Use a fresh `storefront.db` for the first activation. The original SQLite directory is inaccessible to the sandbox service. Use synthetic customers, staff, stock and Bon records. The normal release timer only switches the binary and restarts the unit, so the sandbox settings and database persist.
+
+```sh
+sudo install -m 0644 ops/systemd/narita-local-doku-sandbox.conf /etc/systemd/system/narita-local.service.d/zz-doku-sandbox.conf
+sudo systemd-analyze verify narita-local.service
+sudo systemctl daemon-reload
+sudo systemctl restart narita-local.service
+systemctl is-active narita-local.service
+sudo stat -c '%a %U %n' /etc/narita/doku-sandbox.env /var/lib/narita-doku-sandbox /var/lib/narita-doku-sandbox/storefront.db
+```
+
+Open the canonical tailnet storefront, add a stocked synthetic variant and go through the saved order total to hosted DOKU Checkout. For a collected synthetic Bon, pay a partial amount from **Bon saya**. Choose **DOKU Virtual Account** on each hosted page and pay each issued account in the official simulator. A browser return before confirmation shows a pending status. After at least 60 seconds, use **Periksa ulang di DOKU** as staff, then repeat the inquiry. Check the order, stock movement, Bon receipt and remaining balance in the disposable database. Each signed success applies once. For example, a Rp100.000 installment on Rp300.000 leaves Rp200.000, including after replay. After a service restart, verify checkout still offers DOKU Sandbox and retains the same disposable state. See [DOKU’s simulator](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/simulate-payment-and-notification) and [Non-SNAP Check Status](https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap).
+
+Leave the notification readiness setting unset while using private inquiry. A future callback activation requires a merchant-configured notification URL, an ingress limited to the webhook path, and verified signed delivery. Keep the storefront tailnet-only. See [DOKU’s notification setup](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url).
+
+To roll back sandbox activation, move `zz-doku-sandbox.conf` out of the unit's drop-in directory, run `sudo systemctl daemon-reload` and `sudo systemctl restart narita-local.service`, then check `/checkout` over private HTTPS and confirm the effective SQLite path is `/var/lib/go-web-app/notes.db`. Keep the disposable database and protected sandbox environment file for evidence or reactivation.
+
 ## DOKU Sandbox preview
 
 The Indonesian storefront server has an opt-in DOKU Sandbox mode. Run it on loopback with a disposable SQLite file. Use synthetic accounts and stock. Start from a clean environment independently of the GTA service and the English checkout preview. In sandbox mode, the storefront server skips the outgoing order-alert worker. Keep any test sign-in or callback proxy credentials in private configuration.
@@ -109,6 +131,7 @@ For an authenticated rehearsal, supply these variables through a private environ
 | `DOKU_SANDBOX_CLIENT_ID` | Sandbox merchant Client ID |
 | `DOKU_SANDBOX_SECRET_KEY` | Sandbox secret key |
 | `DOKU_SANDBOX_RETURN_ORIGIN` | Private shopper origin without a path, for example `http://127.0.0.1:18088`. HTTPS is required outside loopback. |
+| `DOKU_SANDBOX_PRIVATE_INQUIRY` | `true` for private HTTPS checkout with staff-initiated signed status inquiry and inbound webhook disabled |
 | `DOKU_SANDBOX_CALLBACK_READY` | `true` after the sandbox notification path is configured |
 | `DOKU_API_BASE_URL` | Optional assertion. If set, it must equal `https://api-sandbox.doku.com`. |
 
