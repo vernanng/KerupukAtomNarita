@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -63,7 +64,7 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key
 		if line.Kg == 0 {
 			continue
 		}
-		result, err := tx.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", line.Kg, line.Key, line.Kg)
+		result, err := tx.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", line.Kg, catalog.StorageKey(line.Key), line.Kg)
 		if err != nil {
 			return 0, err
 		}
@@ -89,7 +90,7 @@ func reserveQuote(ctx context.Context, store *sqlite.Store, b checkoutBuyer, key
 	}
 	for _, line := range c.Lines {
 		if line.Kg > 0 {
-			if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(?,?,?,?)", order, line.Key, line.Kg, pricePerKg); err != nil {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(?,?,?,?)", order, catalog.StorageKey(line.Key), line.Kg, pricePerKg); err != nil {
 				return 0, err
 			}
 		}

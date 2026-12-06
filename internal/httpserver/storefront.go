@@ -20,12 +20,28 @@ var products = []product{
 	{Key: catalog.Bulat, Name: "Bulat", Image: "varian-bulat.webp?v=2", Alt: "Kerupuk atom bulat berwarna keemasan"},
 	{Key: catalog.Panjang, Name: "Panjang", Image: "varian-panjang.webp?v=2", Alt: "Kerupuk atom panjang berwarna putih"},
 	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=2", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
-	{Key: catalog.WarnaWarnaBulat, Name: "Warna Warna Bulat", Image: "varian-warna-warna-bulat.webp?v=2", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+	{Key: catalog.WarnaWarniBulat, Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=2", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+}
+
+func (p product) LegacyKey() string {
+	if key := catalog.StorageKey(p.Key); key != p.Key {
+		return key
+	}
+	return ""
+}
+
+func quantityValues(values url.Values, p product) []string {
+	entries := values[p.Key]
+	if key := p.LegacyKey(); key != "" {
+		// Supplying both spellings is the same as supplying a quantity twice.
+		return slices.Concat(entries, values[key])
+	}
+	return entries
 }
 
 func validQuantityFields(values url.Values, controls ...string) bool {
 	for key := range values {
-		if !catalog.ValidVariant(key) && !slices.Contains(controls, key) {
+		if !catalog.ValidStorageKey(catalog.StorageKey(key)) && !slices.Contains(controls, key) {
 			return false
 		}
 	}
@@ -42,8 +58,9 @@ func hasOnlyFields(values url.Values, controls ...string) bool {
 }
 
 func productName(key string) string {
+	slug := catalog.Slug(key)
 	for _, p := range products {
-		if p.Key == key {
+		if p.Key == slug {
 			return p.Name
 		}
 	}

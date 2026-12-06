@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"example.com/go-web-app/internal/bon"
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -119,7 +120,7 @@ func readBonQuantities(values url.Values, controls ...string) ([]bonQuantity, er
 	quantities := make([]bonQuantity, 0, len(products))
 	for _, product := range products {
 		quantity := bonQuantity{Key: product.Key, Name: product.Name}
-		input := values[product.Key]
+		input := quantityValues(values, product)
 		if len(input) > 1 {
 			return nil, bon.ErrInvalid
 		}
@@ -254,7 +255,7 @@ func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ 
 	var lines []bon.Line
 	for _, quantity := range quantities {
 		if quantity.Kg > 0 {
-			lines = append(lines, bon.Line{Variant: quantity.Key, Kg: quantity.Kg, UnitPrice: bonPricePerKg})
+			lines = append(lines, bon.Line{Variant: catalog.StorageKey(quantity.Key), Kg: quantity.Kg, UnitPrice: bonPricePerKg})
 		}
 	}
 	id, err := b.ledger.Create(r.Context(), actor, customer, "counter", r.PostForm.Get("key"), lines)

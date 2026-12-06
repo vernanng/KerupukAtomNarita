@@ -3,12 +3,13 @@ package httpserver
 import (
 	"bytes"
 	"crypto/sha256"
-	"example.com/go-web-app/internal/sqlite"
 	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"example.com/go-web-app/internal/sqlite"
 )
 
 func TestStorefrontImages(t *testing.T) {
@@ -22,8 +23,8 @@ func TestStorefrontImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang", "sample-warna-warna-bulat", "halal-mark", "home-pack-labelled-560",
-		"varian-bulat", "varian-panjang", "varian-warna-warni-panjang", "varian-warna-warna-bulat",
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang", "sample-warna-warni-bulat", "halal-mark", "home-pack-labelled-560",
+		"varian-bulat", "varian-panjang", "varian-warna-warni-panjang", "varian-warna-warni-bulat",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := "/static/" + name
@@ -41,7 +42,17 @@ func TestStorefrontImages(t *testing.T) {
 				}
 				return
 			}
-			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" || strings.HasPrefix(name, "varian-") {
+			if strings.HasSuffix(name, "-warna-warni-bulat") {
+				legacy := strings.Replace(path, "-warna-warni-bulat", "-warna-warna-bulat", 1)
+				alias := httptest.NewRecorder()
+				handler.ServeHTTP(alias, httptest.NewRequest("GET", legacy+".webp?v=2", nil))
+				if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
+					!bytes.Equal(body, alias.Body.Bytes()) {
+					t.Fatalf("%s.webp: expected the same WebP, got %d %v", legacy, alias.Code, alias.Header())
+				}
+				return
+			}
+			if name == "halal-mark" || name == "home-pack-labelled-560" || strings.HasPrefix(name, "varian-") {
 				return
 			}
 			alias := httptest.NewRecorder()
