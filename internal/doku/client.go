@@ -183,7 +183,7 @@ func (c Client) Checkout(ctx context.Context, order Order, id, returnURL string,
 
 func CheckoutURL(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Host == "sandbox.doku.com" && u.User == nil &&
+	return err == nil && u.Scheme == "https" && (u.Host == "sandbox.doku.com" || u.Host == "staging.doku.com") && u.User == nil &&
 		strings.HasPrefix(u.EscapedPath(), "/checkout-link-v2/") && u.Fragment == ""
 }
 

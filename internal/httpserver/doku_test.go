@@ -69,7 +69,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	const merchant = "fixture-merchant"
-	const sandboxLink = "https://sandbox.doku.com/checkout-link-v2/fixture"
+	const sandboxLink = "https://staging.doku.com/checkout-link-v2/fixture"
 	var creations int
 	type attempt struct {
 		doku.Order
