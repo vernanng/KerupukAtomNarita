@@ -130,7 +130,7 @@ func totals(lines []Line) (int64, int64, error) {
 	var kg, total int64
 	for _, l := range lines {
 		switch l.Variant {
-		case "bulat", "lonjong", "warna-warni-panjang":
+		case "bulat", "lonjong", "warna-warni-panjang", "warna-warna-bulat":
 		default:
 			return 0, 0, ErrInvalid
 		}

@@ -114,12 +114,7 @@ func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, er
 		if err := rows.Scan(&item.Name, &item.Kg, &item.Amount); err != nil {
 			return nil, err
 		}
-		for _, p := range products {
-			if p.Key == item.Name {
-				item.Name = p.Name
-				break
-			}
-		}
+		item.Name = productName(item.Name)
 		items = append(items, item)
 	}
 	return items, rows.Err()

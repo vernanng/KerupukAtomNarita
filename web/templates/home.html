@@ -3,7 +3,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Narita · Kerupuk Atom dari Moro</title>
-<meta name="description" content="Kenali tiga varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau.">
+<meta name="description" content="Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau.">
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id">
@@ -15,7 +15,7 @@
 <p class="origin">Moro · Kepulauan Riau</p>
 <h1 id="hero-title">Kerupuk<br><em>Atom.</em></h1>
 <p class="intro">Oleh-oleh renyah dari Moro, dibuat dengan resep keluarga Narita.</p>
-<a class="explore" href="#produk">Jelajahi tiga varian <span aria-hidden="true">↓</span></a>
+<a class="explore" href="#produk">Jelajahi varian <span aria-hidden="true">↓</span></a>
 </div>
 <figure class="cert"><img src="/static/halal-mark.webp" width="263" height="434" fetchpriority="high" alt="Logo Halal"><figcaption>No. 21410025678310823</figcaption></figure>
 </section>
@@ -26,7 +26,7 @@
 {{range .Products}}
 <details name="variety" class="product">
 <summary aria-label="{{.Name}}"><img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{.Alt}}"></summary>
-<strong class="variety-name">{{.Name}}</strong>
+<strong class="variety-name">{{.Name}}{{if .Illustration}}<small>Ilustrasi produk</small>{{end}}</strong>
 </details>
 {{end}}
 </div></section>

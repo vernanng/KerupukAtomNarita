@@ -1,14 +1,14 @@
 # Kerupuk Atom Narita
 
-Open the storefront (`/`) and select **Jelajahi tiga varian** on the Red poster to scroll smoothly to `#produk`. You can also Tab to the link and press Enter. With reduced motion enabled, the link takes you straight to the variants. The link works with JavaScript disabled, and you can bookmark `/#produk` or use Back and Forward as usual.
+Open the storefront (`/`) and select **Jelajahi varian** on the Red poster to scroll smoothly to `#produk`. You can also Tab to the link and press Enter. With reduced motion enabled, the link takes you straight to the variants. The link works with JavaScript disabled, and you can bookmark `/#produk` or use Back and Forward as usual.
 
-You can also reach the variants from **Produk** in the header. Tap or click anywhere on a product photo to show its name over the image. Activate the photo again to hide the name. The photos are badge-free in both states. On a keyboard, Tab to a photo and press Enter or Space. The three products stay in one row on phone and desktop. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
+You can also reach the variants from **Produk** in the header. Tap or click a product image to show its name, then activate it again to hide the name. On a keyboard, Tab to an image and press Enter or Space. The four variants appear in two columns on narrow screens and one row on wider screens. The **Warna Warna Bulat** thumbnail is labeled **Ilustrasi produk** when opened and on **Pesan**. Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
 
 The storefront, Blog, account and staff pages use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
 The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
-Open **Pesan** to choose Bulat, Panjang, or Warna Warni Panjang at Rp 80.000 per kg. Enter whole kilograms, open **Lihat keranjang**, and adjust quantities before selecting **Lanjut ke pengiriman**. Sign in or create an account when prompted. The checkout link carries your cart through sign-in.
+Open **Pesan** to choose Bulat, Panjang, Warna Warni Panjang, or Warna Warna Bulat at Rp 80.000 per kg. Enter whole kilograms, open **Lihat keranjang**, and adjust quantities before selecting **Lanjut ke pengiriman**. For example, 2 kg of Bulat and 1 kg of Warna Warna Bulat total Rp 240.000 before shipping. Sign in or create an account when prompted. The checkout link carries your cart through sign-in.
 
 Choose free pickup at Narita in Moro, free Moro delivery for eligible accounts, or Batam delivery for orders over 20 kg at Rp 50.000. Enter the delivery address when required. **Tinjau pesanan** shows the items, subtotal, shipping fee and final total. Use **Ubah pilihan pengiriman** to correct your delivery details. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order receipt. If stock has changed, the cart shows which items need adjusting. **Bayar dengan Xendit** opens the hosted payment page for that order. Use **Akun → Pesanan saya** to check payment and fulfillment later.
 
@@ -186,13 +186,13 @@ A confirmed payment credits the customer's purchased kilograms once. At 10 cumul
 
 ### Online stock
 
-After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms. The server uses these counts to service existing orders and online Bon requests. Each variant starts at zero. If another update changed that quantity, the page displays the latest value and asks you to review it before saving.
+After signing in to a staff or owner account, open **Akun → Kelola stok online**. Set the available whole kilograms for each variant and choose **Simpan** for that row. Enter only unreserved kilograms. Warna Warna Bulat starts at 0 kg on both new and upgraded databases. The picker shows **Stok online habis** for that variant when checkout is ready, and an order containing it can reserve stock after staff allocate enough kilograms. Existing variant balances are preserved during upgrade. If another update changed a quantity, the page displays the latest value and asks you to review it before saving.
 
 ### Bon pickup and installments
 
 Sign in and open **Akun → Bon saya** to see existing pickups, limits, installment history and outstanding rupiah. Owners and staff use `/staf/bon` to find an account by Narita account number or legacy WhatsApp number, record an in-store pickup, or open an existing online request.
 
-After finding the customer, enter whole kilograms for each variant under **Pengambilan langsung di toko**. Leave unselected variants at zero, then choose **Catat permintaan pengambilan** to open the saved Bon. For example, 2 kg of Bulat and 1 kg of Panjang total Rp240,000 at Rp80,000/kg. An all-zero submission is rejected before any pickup is saved.
+After finding the customer, enter whole kilograms for each variant under **Pengambilan langsung di toko**. Leave unselected variants at zero, then choose **Catat permintaan pengambilan** to open the saved Bon. Warna Warna Bulat uses the same Rp 80.000 per kg counter price as the existing variants. For example, 2 kg of Bulat and 1 kg of Panjang total Rp 240.000. An all-zero submission is rejected before any pickup is saved.
 
 The owner can set a standing kilogram limit, grant an additional one-time allowance, or approve a specific pickup. Both channels draw on the same account limit. Approved online pickups reserve available online stock until staff confirm handover or cancel after contacting the customer. In-store pickups use the store allocation. An over-limit request waits for an owner decision and reserves nothing. The owner can approve that pickup alone or set a new standing limit.
 

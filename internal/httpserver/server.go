@@ -56,7 +56,8 @@ func New(store *sqlite.Store) (http.Handler, error) {
 
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
 	views := template.Must(template.New("").Funcs(template.FuncMap{
-		"rupiah": rupiah,
+		"rupiah":      rupiah,
+		"productName": productName,
 		"navigation": func(signedIn bool, section string) navigationView {
 			return navigationView{SignedIn: signedIn, Section: section}
 		},
