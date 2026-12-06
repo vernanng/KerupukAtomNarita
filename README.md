@@ -16,9 +16,9 @@ Panjang uses `panjang` in URLs, forms and saved records. Try `/pesan/keranjang?b
 
 Review the quantities in **Keranjang** and select **Lanjut ke pengiriman**. To **Pesan sebagai tamu**, enter the recipient's name and WhatsApp number. **Masuk dengan email**, **Daftar dengan email** and, when configured, **Lanjutkan dengan Google** are optional and return to the same cart. Buyers who sign in can use their saved WhatsApp number or enter an optional contact if the account has none.
 
-Pickup at Narita in Moro is free. Free delivery within Kecamatan Moro is available to every buyer when the current cart weighs **more than 5 kg**. For 5 kg or less, Moro orders are pickup. Guests and signed-in buyers can choose **Antar ke alamat di Batam** when all variants in the current cart add up to exactly 20 kg, 40 kg, 60 kg, and so on. Shipping costs Rp 40.000 per 20 kg, so 20 kg costs Rp 40.000 and 40 kg costs Rp 80.000. Checkout explains the rule even when Batam delivery is unavailable. Use **Kembali ke keranjang** to adjust the quantities.
+Choose **Ambil di toko Narita, Moro** for free pickup at any cart weight. Delivery within Kecamatan Moro has ended for new orders. Guests and signed-in buyers can choose **Antar ke alamat di Batam** when all variants in the current cart add up to exactly 20 kg, 40 kg, 60 kg, and so on. Shipping costs Rp 40.000 per 20 kg, so 20 kg costs Rp 40.000 and 40 kg costs Rp 80.000. Checkout explains the rule even when Batam delivery is unavailable. Use **Kembali ke keranjang** to adjust the quantities.
 
-Enter the full address for delivery. **Tinjau pesanan** shows the contact, delivery choice, payment method, items, shipping fee and total. Use **Ubah pilihan pengiriman** to make corrections or refresh an earlier unreserved Batam quote. Existing orders keep their saved shipping fees and totals. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order. If stock changed, the cart identifies the items to adjust.
+Enter the full address for Batam delivery. **Tinjau pesanan** shows the contact, delivery choice, payment method, items, shipping fee and total. An earlier form or unreserved quote for Moro delivery asks you to choose an available method. From a saved quote, select **Ubah pilihan pengiriman** to keep the cart and review a new choice. This also refreshes an outdated Batam quote. **Buat pesanan** reserves the whole cart for 15 minutes and opens the order. If stock changed, the cart identifies the items to adjust.
 
 Choose **Bayar dengan Xendit** or **Bayar dengan DOKU Sandbox**, according to the storefront configuration. Payment status changes after provider verification. For a guest order, bookmark the order page and reopen it in the same browser with its Narita cookie. The cookie lasts 30 days from the last guest checkout visit. The order number alone grants no access. Signing in later keeps the guest order in that browser and outside **Pesanan saya**. Signed-in buyers can use **Akun → Pesanan saya** for account orders. Bon remains available through approved accounts. The checkout, payment button and status links work without JavaScript.
 
@@ -186,7 +186,7 @@ To add a sign-in method to an existing Narita account, open **Akun** in a browse
 
 Buka **Masuk** di alamat utama Narita lalu pilih **Lanjutkan dengan Google**. Saat operator menetapkan `NARITA_ADMIN_EMAIL`, hanya akun Google dengan alamat yang telah diverifikasi oleh Google itu yang dapat membuka alat toko dan **Akun → Akses pemilik**. Semua akun lain dapat masuk sebagai pelanggan dan tetap memiliki nomor akun dan catatan belanja mereka. Undangan staf dan pemberian izin staf tidak tersedia dalam mode ini.
 
-Jika `NARITA_ADMIN_EMAIL` kosong, pemilik yang sudah dikonfigurasi dan staf yang diundang menggunakan tombol yang sama. Pemilik dapat membuka **Akun → Kelola akses staf** dan memilih **Tambah staf** dengan alamat Gmail atau Google Workspace yang tepat. Daftar menampilkan **Menunggu verifikasi** sampai staf masuk dengan alamat tersebut. **Cabut akses** mengakhiri sesi staf. Tautan **Alat toko** membuka pesanan, stok, Bon, buku keuangan dan Antar gratis Moro.
+Jika `NARITA_ADMIN_EMAIL` kosong, pemilik yang sudah dikonfigurasi dan staf yang diundang menggunakan tombol yang sama. Pemilik dapat membuka **Akun → Kelola akses staf** dan memilih **Tambah staf** dengan alamat Gmail atau Google Workspace yang tepat. Daftar menampilkan **Menunggu verifikasi** sampai staf masuk dengan alamat tersebut. **Cabut akses** mengakhiri sesi staf. Tautan **Alat toko** membuka pesanan, stok, Bon, buku keuangan dan **Pengiriman di Moro**.
 
 Dalam sepuluh menit setelah masuk dengan Google, pemilik dapat membuat atau mengganti **Kata sandi pemilik** dengan panjang minimal 15 karakter. Kata sandi tersimpan pada akun pemilik yang sudah terverifikasi, dan penyimpanannya mengakhiri sesi pemilik lain. Jika alamat sudah memiliki akun kata sandi lain, gunakan [panduan pemulihan akses](ops/README.md#managed-owner-and-staff-access).
 
@@ -196,9 +196,9 @@ Jalankan `go test ./internal/httpserver -run 'Test(ExclusiveAdmin|OwnerAccess|St
 
 Signed-in customers can revisit existing orders from **Pesanan saya**. Pending orders show their existing deadline in WIB. An unpaid hold releases its stock when the deadline passes, including after a server restart.
 
-### Free delivery in Moro
+### Existing Moro deliveries
 
-The current cart's weight determines checkout eligibility for guests and account buyers. `/staff/delivery` displays the current rule for staff with access. An earlier unreserved Moro quote of 5 kg or less must be edited before the shopper can create an order. Existing orders keep their recorded fulfillment method, shipping fee and total.
+Existing Moro delivery orders keep their recorded address, fulfillment method, shipping fee and total. A still-valid quote link for an order that was already created opens that order for its buyer. Follow the original shipping details when preparing or dispatching those orders. Staff with access can read the current policy under **Pengiriman di Moro** at `/staff/delivery`.
 
 ### Online stock
 
@@ -224,7 +224,7 @@ When an expired reservation can no longer be filled, open **Lihat pilihan penyel
 
 The account, receipt and staff pages use locally served Patrick Hand and Inter fonts. Use **Produk** in their shared header to return to the showcase.
 
-Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their account links for stock, paid orders and the Moro delivery rule. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
+Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pickup balances and receipts. Staff use their account links for stock, paid orders and **Pengiriman di Moro**. Each staff order groups its items, fulfillment status and available action together. Errors appear beside the relevant form. Ordinary links and form submissions work with JavaScript disabled.
 
 ## DOKU Sandbox checkout
 

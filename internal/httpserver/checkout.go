@@ -328,7 +328,10 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
 		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
 	if err != nil {
-		p.Quote.Address, p.Quote.ContactPhone = address, rawPhone
+		p.Quote.ContactPhone = rawPhone
+		if method != "moro" {
+			p.Quote.Address = address
+		}
 		p.Error = err.Error()
 		var fieldErr *deliveryError
 		if errors.As(err, &fieldErr) {
@@ -387,10 +390,13 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	var q deliveryQuote
 	var query string
 	var subtotal, kg int64
+	var order sql.NullInt64
 	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,
-		COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),''),COALESCE(guest_name,'')
+		COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),''),COALESCE(guest_name,''),
+		(SELECT o.id FROM orders o WHERE delivery_quotes.method='moro' AND o.request_key=delivery_quotes.id
+		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.ContactPhone, &q.GuestName)
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.ContactPhone, &q.GuestName, &order)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -417,12 +423,21 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 				return
 			}
-			if (q.Method == "moro" && !p.Delivery.Moro) || (q.Method == "batam" && p.Delivery.BatamFee == 0) {
+			switch {
+			case q.Method == "moro":
+				p.Error = moroDeliveryError
+				p.Quote.Method = "pickup"
+				p.Quote.Address = ""
+			case q.Method == "batam" && p.Delivery.BatamFee == 0:
 				p.Quote.Method = "pickup"
 			}
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
 		c.renderDelivery(w, r, http.StatusOK, p)
+		return
+	}
+	if order.Valid {
+		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
 		return
 	}
 	p.Error = savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)

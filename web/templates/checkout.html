@@ -86,7 +86,7 @@
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
-{{if .Ready}}<h2>Pembayaran</h2><p>{{.PaymentLabel}} · Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>{{end}}
+{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>{{.PaymentLabel}} · Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>{{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>
 {{end}}
 </section>
@@ -114,13 +114,11 @@
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
 <label><input id="delivery-method" type="radio" name="method" value="pickup" required{{if or (eq .Quote.Method "pickup") (eq .Quote.Method "")}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
-{{if .Delivery.Moro}}<label><input type="radio" name="method" value="moro"{{if eq .Quote.Method "moro"}} checked{{end}}> Antar di Kecamatan Moro · gratis</label>{{end}}
 {{if .Delivery.BatamFee}}<label><input type="radio" name="method" value="batam" aria-describedby="batam-delivery-rule"{{if eq .Quote.Method "batam"}} checked{{end}}> Antar ke alamat di Batam · {{rupiah .Delivery.BatamFee}}</label>
 {{else}}<p>Pengiriman ke Batam belum tersedia untuk keranjang ini.</p>{{end}}
 {{template "batam-delivery-rule"}}
-{{if not .Delivery.Moro}}<p>Antar gratis di Moro untuk pesanan di atas 5 kg.</p>{{end}}
 </fieldset>
-{{if or .Delivery.Moro .Delivery.BatamFee}}<label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label>
+{{if .Delivery.BatamFee}}<label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-address") .)}}
 <textarea id="delivery-address" name="address" autocomplete="shipping street-address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.Address}}</textarea>{{end}}
 <button class="button" type="submit">Tinjau pesanan</button>

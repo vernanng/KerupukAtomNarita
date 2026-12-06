@@ -43,9 +43,11 @@ func TestGuestCheckout(t *testing.T) {
 				INSERT INTO moro_delivery_eligibility VALUES (31);
 				INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 				VALUES(1,31,'batam','Alamat lama',1680000,50000,1730000,21,1000,1900,'history','paid'),
-				      (2,31,'moro','Alamat Moro lama',80000,0,80000,1,1000,1900,'moro-history','paid');
+			      (2,31,'moro','Alamat Moro lama',480000,0,480000,6,1000,1900,'moro-history','paid');
+				INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(2,'bulat',6,80000);
 				INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-				VALUES('prior-moro',31,'bulat=1','moro','Alamat Moro lama',80000,0,1,unixepoch());`)
+				VALUES('prior-moro',31,'bulat=20','moro','Alamat Moro lama',1600000,0,20,unixepoch()),
+				      ('moro-history',31,'bulat=6','moro','Alamat Moro lama',480000,0,6,unixepoch());`)
 
 			const merchant, secret = "fixture-merchant", "fixture-payment-key"
 			const origin, order = "https://shop.example", "/orders/3"
@@ -122,34 +124,86 @@ func TestGuestCheckout(t *testing.T) {
 			if cookie := guest.cookies[guestCheckoutCookie]; cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
 				t.Fatal("missing browser-bound checkout cookie")
 			}
-			for _, b := range []*authBrowser{guest, customer} {
-				five := check(b, "GET", "/pesan/checkout?bulat=5", nil, 200, "Ambil di toko Narita")
-				if strings.Contains(five.Body.String(), `value="moro"`) {
-					t.Fatal("Moro offered at exactly 5 kg")
+			keyPattern := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`)
+			noMoroChoice := func(w *httptest.ResponseRecorder) {
+				t.Helper()
+				for _, obsolete := range []string{`value="moro"`, "Antar di Kecamatan Moro · gratis", "pesanan di atas 5 kg"} {
+					if strings.Contains(w.Body.String(), obsolete) {
+						t.Errorf("checkout offers obsolete delivery: %q", obsolete)
+					}
 				}
-				check(b, "GET", "/pesan/checkout?bulat=6", nil, 200, `value="moro"`)
-				check(b, "GET", "/pesan/checkout?bulat=20", nil, 200, "Batam · Rp 40.000")
 			}
+			makeMoroForm := func(b *authBrowser, path, kg string) url.Values {
+				t.Helper()
+				page := check(b, "GET", path+"?bulat="+kg, nil, 200, "Ambil di toko Narita, Moro · gratis")
+				noMoroChoice(page)
+				if kg == "20" {
+					accessCode(t, page, 200, "Batam · Rp 40.000")
+				} else if strings.Contains(page.Body.String(), `name="address"`) {
+					t.Fatal("a pickup-only cart requests a delivery address")
+				}
+				key := keyPattern.FindStringSubmatch(page.Body.String())
+				if len(key) != 2 {
+					t.Fatal("checkout is missing the quote key")
+				}
+				form := url.Values{"key": {key[1]}, "bulat": {kg}, "method": {"moro"}, "address": {"Alamat tamu privat"}, "guest_name": {"Tamu Contoh"}, "contact_phone": {"081234567890"}, "total": {"1"}}
+				rejected := check(b, "POST", "/checkout/quotes", form, 400, moroDeliveryError)
+				noMoroChoice(rejected)
+				if strings.Contains(rejected.Body.String(), form.Get("address")) {
+					t.Fatal("disabled Moro address carried over to another delivery method")
+				}
+				return form
+			}
+			form := makeMoroForm(guest, "/pesan/checkout", "6")
+			makeMoroForm(customer, "/checkout", "20")
+			check(customer, "GET", "/pesan/checkout?bulat=20&method=moro", nil, 400, invalidVariant)
 			check(other, "GET", "/pesan/checkout?bulat=6", nil, 200, "Pesan sebagai tamu")
-			page := check(guest, "GET", "/pesan/checkout?bulat=6", nil, 200, `value="moro"`)
-			key := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(page.Body.String())
-			if len(key) != 2 {
-				t.Fatal("guest checkout is missing the quote key")
+
+			if _, err := store.Exec(`INSERT INTO delivery_quotes(id,guest_browser_hash,guest_name,contact_phone,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
+				VALUES('guest-moro',?,'Tamu Contoh','6281234567890','bulat=20','moro','Alamat Moro lama',1600000,0,20,unixepoch())`,
+				hash(guest.cookies[guestCheckoutCookie].Value)); err != nil {
+				t.Fatal(err)
 			}
-			form := url.Values{"key": {key[1]}, "bulat": {"5"}, "method": {"moro"}, "address": {"Alamat tamu privat"}, "guest_name": {"Tamu Contoh"}, "contact_phone": {"081234567890"}, "total": {"1"}}
-			check(guest, "POST", "/checkout/quotes", form, 400, moroDeliveryError)
-			form.Set("bulat", "6")
+			for b, staleQuote := range map[*authBrowser]string{guest: "/checkout/quotes/guest-moro", customer: "/checkout/quotes/prior-moro"} {
+				review := check(b, "GET", staleQuote, nil, 200, moroDeliveryError)
+				if strings.Contains(review.Body.String(), "Buat pesanan</button>") {
+					t.Fatal("an unreserved Moro quote offers order creation")
+				}
+				expectRedirect(t, b.request("POST", staleQuote+"/reserve", nil), staleQuote)
+				edit := check(b, "GET", staleQuote+"?ubah=1", nil, 200, moroDeliveryError)
+				noMoroChoice(edit)
+				for _, want := range []string{`value="pickup" required checked`, `name="bulat" value="20"`, "Batam · Rp 40.000"} {
+					accessCode(t, edit, 200, want)
+				}
+				if keyPattern.FindString(edit.Body.String()) == "" || strings.Contains(edit.Body.String(), "Alamat Moro lama") {
+					t.Fatal("editing a stale quote needs a new form without its old delivery address")
+				}
+			}
+			check(other, "GET", "/checkout/quotes/guest-moro", nil, 404, "")
+			check(other, "GET", "/checkout/quotes/moro-history", nil, 404, "")
+			expectRedirect(t, customer.request("GET", "/checkout/quotes/moro-history", nil), "/orders/2")
+			expectRedirect(t, customer.request("POST", "/checkout/quotes/moro-history/reserve", nil), "/orders/2")
+			for query, want := range map[string]int{
+				"SELECT COUNT(*) FROM delivery_quotes":              3,
+				"SELECT COUNT(*) FROM orders":                       2,
+				"SELECT kg FROM online_stock WHERE variant='bulat'": 30,
+			} {
+				var got int
+				if err := store.QueryRow(query).Scan(&got); err != nil || got != want {
+					t.Fatalf("%s = %d, want %d (%v)", query, got, want, err)
+				}
+			}
+
+			form.Set("method", "pickup")
 			form.Set("contact_phone", "invalid")
 			check(guest, "POST", "/checkout/quotes", form, 400, `href="#contact-phone"`)
 			form.Set("contact_phone", "081234567890")
-			quote := "/checkout/quotes/" + key[1]
+			quote := "/checkout/quotes/" + form.Get("key")
 			expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 			expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 			check(guest, "GET", quote, nil, 200, "Rp 480.000")
 			check(other, "GET", quote, nil, 404, "")
 			check(other, "POST", quote+"/reserve", nil, 404, "")
-			check(customer, "GET", "/checkout/quotes/prior-moro", nil, 200, moroDeliveryError)
-			expectRedirect(t, customer.request("POST", "/checkout/quotes/prior-moro/reserve", nil), "/checkout/quotes/prior-moro")
 			for range 2 {
 				expectRedirect(t, guest.request("POST", quote+"/reserve", nil), order)
 			}
@@ -191,20 +245,25 @@ func TestGuestCheckout(t *testing.T) {
 				accessCode(t, rec, 200, "")
 			}
 			check(guest, "GET", order, nil, 200, "Lunas")
-			check(staff, "GET", "/staff/orders", nil, 200, "Tamu · Tamu Contoh")
-			check(staff, "POST", "/staff/orders/3/fulfill", url.Values{"action": {"dispatched"}}, 303, "")
-			check(guest, "GET", order, nil, 200, "Dikirim")
+			queue := check(staff, "GET", "/staff/orders", nil, 200, "Tamu · Tamu Contoh")
+			accessCode(t, queue, 200, "Antar di Moro · Alamat Moro lama")
+			check(staff, "POST", "/staff/orders/3/fulfill", url.Values{"action": {"pickup_ready"}}, 303, "")
+			check(guest, "GET", order, nil, 200, "Siap diambil")
+			check(staff, "POST", "/staff/orders/2/fulfill", url.Values{"action": {"dispatched"}}, 303, "")
 			check(customer, "GET", "/orders/1", nil, 200, "Rp 1.730.000")
-			check(customer, "GET", "/orders/2", nil, 200, "Antar di Kecamatan Moro")
+			history := check(customer, "GET", "/orders/2", nil, 200, "Antar di Kecamatan Moro · Alamat Moro lama")
+			accessCode(t, history, 200, "Rp 480.000")
+			accessCode(t, history, 200, "Dikirim")
 			for _, result := range []struct {
 				query string
 				want  int
 			}{
-				{"SELECT total FROM orders WHERE id=3 AND account_id IS NULL AND shipping_fee=0 AND method='moro'", expected},
+				{"SELECT total FROM orders WHERE id=3 AND account_id IS NULL AND shipping_fee=0 AND method='pickup' AND address=''", expected},
+				{"SELECT total FROM orders WHERE id=2 AND shipping_fee=0 AND method='moro' AND status='paid'", 6 * 80_000},
 				{"SELECT SUM(kg*unit_price) FROM order_lines WHERE order_id=3", expected},
 				{"SELECT kg FROM online_stock WHERE variant='bulat'", 30 - 6},
 				{"SELECT COUNT(*) FROM orders WHERE account_id IS NULL", 1},
-				{"SELECT COUNT(*) FROM delivery_quotes WHERE account_id IS NULL", 1},
+				{"SELECT COUNT(*) FROM delivery_quotes WHERE account_id IS NULL", 2},
 				{"SELECT COUNT(*) FROM moro_paid_weights WHERE order_id=3", 0},
 				{"SELECT COUNT(*) FROM order_alerts WHERE order_id=3 AND kind='paid'", 1},
 			} {
