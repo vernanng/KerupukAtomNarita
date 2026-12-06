@@ -222,6 +222,12 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	exec("UPDATE doku_attempts SET created_at=? WHERE reference=?", unix-61, order.Reference)
 	action(staff, "recheck", url.Values{"reference": {order.Reference}}, 303)
 	status(1, "paid")
+	// A currency-less notification may arrive before the signed Checkout response.
+	exec("UPDATE doku_attempts SET checkout_url='' WHERE reference=?", bon.Reference)
+	notify(bon, "bon-success", merchant, "SUCCESS", "", "", 100000, example, false)
+	number(300000, "SELECT due FROM bon_balances WHERE id=1")
+	number(1, "SELECT COUNT(*) FROM doku_events WHERE outcome='currency_unconfirmed'")
+	exec("UPDATE doku_attempts SET checkout_url=? WHERE reference=?", sandboxLink, bon.Reference)
 	for i := 0; i < 2; i++ {
 		notify(bon, "bon-success", merchant, "SUCCESS", "", "", 100000, example, false)
 		notify(order, "order-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)

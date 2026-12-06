@@ -223,7 +223,7 @@ func (p dokuReviewPayment) Verification() string {
 }
 func dokuOutcome(code string) string {
 	if label := map[string]string{"unmatched": "Referensi belum cocok", "amount_mismatch": "Nominal berbeda",
-		"currency_mismatch": "Mata uang berbeda", "reference_mismatch": "Referensi DOKU berbeda", "request_conflict": "Isi notifikasi berbeda",
+		"currency_unconfirmed": "Mata uang belum terkonfirmasi", "currency_mismatch": "Mata uang berbeda", "reference_mismatch": "Referensi DOKU berbeda", "request_conflict": "Isi notifikasi berbeda",
 		"balance_mismatch": "Sisa Bon tidak mencukupi", "state_mismatch": "Status pesanan berbeda", "refund_unconfirmed": "Pengembalian penuh belum terbukti",
 		"unsupported_activity": "Jenis aktivitas perlu diperiksa", "time_missing": "Waktu DOKU belum diketahui", "channel_missing": "Kanal belum diketahui"}[code]; label != "" {
 		return label
