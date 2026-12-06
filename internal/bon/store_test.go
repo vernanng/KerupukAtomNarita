@@ -35,7 +35,7 @@ func testStore(t *testing.T) Store {
     CREATE TABLE moro_delivery_eligibility(account_id INTEGER PRIMARY KEY);
     CREATE TRIGGER moro_unlock AFTER INSERT ON moro_paid_weights BEGIN SELECT 1; END;
     CREATE TABLE online_stock(variant TEXT PRIMARY KEY,kg INTEGER);
-	INSERT INTO online_stock VALUES('bulat',100),('lonjong',4),('warna-warni-panjang',0);` + string(migration))
+	INSERT INTO online_stock VALUES('bulat',100),('panjang',4),('warna-warni-panjang',0);` + string(migration))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestLimitsAndCounterApprovals(t *testing.T) {
 func TestStockRollbackAndConcurrentCredit(t *testing.T) {
 	s := testStore(t)
 	must(t, s.SetLimit(ctx, 1, 3, 40))
-	_, err := s.Create(ctx, 3, 3, "online", "short", []Line{{"bulat", 2, 80000}, {"lonjong", 5, 80000}})
+	_, err := s.Create(ctx, 3, 3, "online", "short", []Line{{"bulat", 2, 80000}, {"panjang", 5, 80000}})
 	rejects(t, err, ErrStock)
 	var wg sync.WaitGroup
 	type result struct {
@@ -234,13 +234,15 @@ func TestPanjangBonKeepsOneStockAllocation(t *testing.T) {
 	must(t, s.SetLimit(ctx, 1, 3, 1))
 	id, err := s.Create(ctx, 3, 3, "online", "panjang", []Line{{"panjang", 2, 80000}})
 	must(t, err)
-	_, err = s.Create(ctx, 3, 3, "online", "duplicates", []Line{{"panjang", 1, 80000}, {"lonjong", 1, 80000}})
-	rejects(t, err, ErrInvalid)
+	for _, slug := range []string{"lonjong", "longjong"} {
+		_, err = s.Create(ctx, 3, 3, "online", "removed-key", []Line{{slug, 1, 80000}})
+		rejects(t, err, ErrInvalid)
+	}
 
 	newLimit := int64(2)
 	must(t, s.Approve(ctx, 1, id, &newLimit))
 	var stock int64
-	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='lonjong'").Scan(&stock))
+	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='panjang'").Scan(&stock))
 	p, err := s.Pickup(ctx, id)
 	must(t, err)
 	if p.State != "reserved" || p.Total != 2*80000 || stock != 4-2 || len(p.Lines) != 1 || p.Lines[0].Variant != "panjang" {
@@ -248,7 +250,7 @@ func TestPanjangBonKeepsOneStockAllocation(t *testing.T) {
 	}
 	must(t, s.Cancel(ctx, 2, id))
 	must(t, s.Cancel(ctx, 2, id))
-	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='lonjong'").Scan(&stock))
+	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='panjang'").Scan(&stock))
 	if stock != 4 {
 		t.Fatalf("cancelled Panjang pickup left %d kg, want 4", stock)
 	}

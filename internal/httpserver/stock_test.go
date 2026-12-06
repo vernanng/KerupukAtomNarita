@@ -65,14 +65,16 @@ func TestStaffStock(t *testing.T) {
 	if status := edit("owner", "panjang", "0", "2"); status != 303 {
 		t.Fatal(status)
 	}
-	if status := edit("staff", "lonjong", "2", "3"); status != 303 {
-		t.Fatal("old stock form", status)
+	for _, slug := range []string{"lonjong", "longjong"} {
+		if status := edit("staff", slug, "2", "10"); status != 409 {
+			t.Fatal("removed stock key", slug, status)
+		}
 	}
-	if status := edit("staff", "longjong", "2", "10"); status != 409 {
+	if status := edit("staff", "panjang", "2", "4"); status != 303 {
+		t.Fatal("Panjang stock edit", status)
+	}
+	if status := edit("staff", "panjang", "2", "10"); status != 409 {
 		t.Fatal("stale Panjang update", status)
-	}
-	if status := edit("staff", "longjong", "3", "4"); status != 303 {
-		t.Fatal("alternate old spelling", status)
 	}
 	if status := edit("staff", "panjang", "4", "-1"); status != 400 {
 		t.Fatal(status)

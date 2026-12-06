@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -38,7 +37,7 @@ func readCart(values url.Values) cart {
 	selected := make(url.Values)
 	for _, p := range products {
 		line := cartLine{product: p}
-		if entries := productQuantities(values, p.Key); len(entries) != 0 {
+		if entries := values[p.Key]; len(entries) != 0 {
 			if len(entries) != 1 {
 				c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
 			} else if entries[0] != "" {
@@ -60,16 +59,6 @@ func readCart(values url.Values) cart {
 	}
 	c.Query = selected.Encode()
 	return c
-}
-
-func (c cart) storageQuery() string {
-	selected := make(url.Values)
-	for _, line := range c.Lines {
-		if line.Kg > 0 {
-			selected.Set(catalog.StorageKey(line.Key), strconv.FormatInt(line.Kg, 10))
-		}
-	}
-	return selected.Encode()
 }
 
 func (c cart) link(path string) string {
@@ -202,7 +191,7 @@ func (c shopperCheckout) readStock(r *http.Request, basket *cart) error {
 		available[key] = kg
 	}
 	for i := range basket.Lines {
-		basket.Lines[i].Available = available[catalog.StorageKey(basket.Lines[i].Key)]
+		basket.Lines[i].Available = available[basket.Lines[i].Key]
 	}
 	return rows.Err()
 }
@@ -259,7 +248,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		WHERE delivery_quotes.account_id=excluded.account_id AND delivery_quotes.cart=excluded.cart
 		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
 		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.created_at>=?`,
-		q.ID, account, basket.storageQuery(), q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
+		q.ID, account, basket.Query, q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
 		now.Unix(), q.ContactPhone, now.Add(-quoteLifetime).Unix())
 	if err != nil {
 		log.Printf("checkout quote: %v", err)

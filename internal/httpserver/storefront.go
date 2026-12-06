@@ -3,10 +3,7 @@ package httpserver
 import (
 	"html/template"
 	"net/http"
-	"net/url"
-	"slices"
 
-	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -17,21 +14,12 @@ type product struct {
 
 var products = []product{
 	{Key: "bulat", Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: catalog.Panjang, Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
+	{Key: "panjang", Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
 	{Key: "warna-warni-panjang", Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
 	{Key: "warna-warna-bulat", Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
 }
 
-// productQuantities keeps duplicates visible to the existing quantity validation.
-func productQuantities(values url.Values, slug string) []string {
-	if slug == catalog.Panjang {
-		return slices.Concat(values[slug], values[catalog.LegacyPanjang], values[catalog.MisspelledPanjang])
-	}
-	return values[slug]
-}
-
 func productName(key string) string {
-	key = catalog.Slug(key)
 	for _, p := range products {
 		if p.Key == key {
 			return p.Name
