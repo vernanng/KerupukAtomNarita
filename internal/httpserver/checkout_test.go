@@ -63,11 +63,6 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 		}
 		return body
 	}
-	setStock := func(variant, kg string) {
-		t.Helper()
-		form := url.Values{"variant": {variant}, "previous": {"0"}, "kg": {kg}}
-		expectRedirect(t, staff.request("POST", "/staf/stok", form), "/staf/stok")
-	}
 	checkStock := func(bulat, warna, orders int) {
 		t.Helper()
 		var oldStock, newStock, count int
@@ -80,9 +75,11 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 
 	const variant = "warna-warni-bulat"
 	const legacy = "warna-warna-bulat"
-	setStock("bulat", "5")
+	initial := [4]string{"0", "0", "0", "0"}
+	beforeColor := [4]string{"5", "0", "0", "0"}
+	expectRedirect(t, staff.request("POST", stockPath, stockForm(initial, beforeColor)), stockSavedPath)
 	checkStock(5, 0, 0)
-	checkPage(staff.request("GET", "/staf/stok", nil), 200, "Warna Warni Bulat", `name="variant" value="warna-warni-bulat"`)
+	checkPage(staff.request("GET", "/staf/stok", nil), 200, "Warna Warni Bulat", `id="stock-warna-warni-bulat" name="warna-warni-bulat"`)
 	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online habis</p>")
 	for _, invalid := range []string{"-1", "1.5", "1&warna-warni-bulat=2", "4294967296"} {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
@@ -117,13 +114,31 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	checkPage(customer.request("POST", quote+"/reserve", nil), 409, "Stok tidak cukup untuk Warna Warni Bulat.")
 	checkStock(5, 0, 0)
 
-	setStock(variant, "3")
-	expectRedirect(t, staff.request("POST", "/staf/stok", url.Values{"variant": {legacy}, "previous": {"3"}, "kg": {"3"}}), "/staf/stok")
+	beforeReserve := [4]string{"5", "0", "0", "3"}
+	expectRedirect(t, staff.request("POST", stockPath, stockForm(beforeColor, beforeReserve)), stockSavedPath)
 	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online 3 kg</p>")
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	checkPage(customer.request("GET", "/orders/1", nil), 200, "Bulat · 2 kg", "Warna Warni Bulat · 1 kg", "Rp 240.000")
 	checkStock(3, 2, 1)
+
+	// The reservation lowered the last row. A conflict there must roll back
+	// the attempted update to Panjang. A second save can still change Panjang
+	// while leaving both quantities affected by the reservation untouched.
+	var panjang int
+	conflict := checkPage(staff.request("POST", stockPath, stockForm(beforeReserve, [4]string{"5", "7", "0", "4"})), 409,
+		"Perubahan Anda belum disimpan", `name="previous-warna-warni-bulat" value="2"`)
+	if strings.Contains(conflict, `value="7"`) {
+		t.Fatal("recovery page did not show the persisted Panjang quantity")
+	}
+	if err := store.QueryRow("SELECT kg FROM online_stock WHERE variant='panjang'").Scan(&panjang); err != nil || panjang != 0 {
+		t.Fatalf("conflicting save persisted Panjang = %d, err = %v", panjang, err)
+	}
+	expectRedirect(t, staff.request("POST", stockPath, stockForm(beforeReserve, [4]string{"5", "7", "0", "3"})), stockSavedPath)
+	checkStock(3, 2, 1)
+	if err := store.QueryRow("SELECT kg FROM online_stock WHERE variant='panjang'").Scan(&panjang); err != nil || panjang != 7 {
+		t.Fatalf("staff save with stale untouched fields persisted Panjang = %d, err = %v", panjang, err)
+	}
 	var total, oldKg, newKg, newUnit int
 	err := store.QueryRow(`SELECT o.total,b.kg,w.kg,w.unit_price FROM orders o
 		JOIN order_lines b ON b.order_id=o.id AND b.variant='bulat'

@@ -54,7 +54,7 @@ func TestSharedNavigation(t *testing.T) {
 		{legacy, "Akun", "Pesanan saya", `aria-current="page">Akun</a>`, true, true},
 		{"/orders", "Akun", "Pesanan saya", `aria-current="location">Akun</a>`, true, true},
 		{"/staff/orders?lang=en", "Akun", "Pesanan toko", `aria-current="location">Akun</a>`, true, true},
-		{"/staf/stok?lang=en", "Akun", `aria-label="Simpan stok Bulat"`, `aria-current="location">Akun</a>`, true, true},
+		{"/staf/stok?lang=en", "Akun", `<button type="submit">Simpan</button>`, `aria-current="location">Akun</a>`, true, true},
 		{"/staf/buku?lang=en", "Akun", `aria-label="Laporan keuangan"`, `aria-current="location">Akun</a>`, true, true},
 		{"/staf/buku/kas", "Akun", `class="buku-period"`, `aria-current="location">Akun</a>`, true, true},
 	} {
