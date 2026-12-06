@@ -138,18 +138,23 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	exec("UPDATE online_stock SET kg=30 WHERE variant='bulat'")
 	exec("UPDATE online_stock SET kg=5 WHERE variant='lonjong'")
 	exec("INSERT INTO moro_delivery_eligibility VALUES (1)")
-	assertPage(guest.request("GET", "/checkout", nil), 200, "Pesan Kerupuk Atom", "Stok online 30 kg")
-	assertPage(guest.request("GET", "/pesan/keranjang?bulat=20&lonjong=1", nil), 200, "Rp 1.680.000", "Lanjut ke pengiriman")
-	expectRedirect(t, guest.request("GET", "/pesan/keranjang?bulat=20&lonjong=1&lanjut=1", nil), "/pesan/checkout?bulat=20&lonjong=1")
-	assertPage(guest.request("GET", "/pesan/checkout?bulat=20&lonjong=1", nil), 200, "Masuk untuk memesan")
+	assertPage(guest.request("GET", "/checkout", nil), 200, "Pesan Kerupuk Atom", "Stok online 30 kg",
+		"Stok online 5 kg", `name="panjang"`)
+	for _, slug := range []string{"panjang", "lonjong", "longjong"} {
+		selection := "?bulat=20&" + slug + "=1"
+		assertPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Rp 1.680.000", "Lanjut ke pengiriman", `name="panjang"`)
+		expectRedirect(t, guest.request("GET", "/pesan/keranjang"+selection+"&lanjut=1", nil), "/pesan/checkout?bulat=20&panjang=1")
+		assertPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, "Masuk untuk memesan", "bulat%3D20%26panjang%3D1")
+	}
+	assertPage(guest.request("GET", "/pesan/keranjang?bulat=20&panjang=1&lonjong=1", nil), 400, "Masukkan jumlah kilogram bulat", "Rp 1.600.000")
 	atThreshold := customer.request("GET", "/pesan/checkout?bulat=20", nil)
 	assertPage(atThreshold, 200, "Antar di Kecamatan Moro", "Ambil di toko Narita")
 	if strings.Contains(atThreshold.Body.String(), `value="batam"`) {
 		t.Fatal("Batam offered at 20 kg")
 	}
 	payment := customer.request("GET", "/pesan/checkout?bulat=20&lonjong=1", nil)
-	assertPage(payment, 200, "Antar ke alamat di Batam", "Rp 50.000")
-	payload := url.Values{"key": {formKey(payment)}, "bulat": {"20"}, "lonjong": {"1"}, "method": {"batam"}, "total": {"1"}}
+	assertPage(payment, 200, "Antar ke alamat di Batam", "Rp 50.000", `name="panjang" value="1"`)
+	payload := url.Values{"key": {formKey(payment)}, "bulat": {"20"}, "panjang": {"1"}, "method": {"batam"}, "total": {"1"}}
 	endpoint := "/checkout/quotes/" + payload.Get("key")
 	invalid := customer.request("POST", "/checkout/quotes", payload)
 	assertPage(invalid, 400, "Isi alamat pengiriman", `value="batam" checked`)
@@ -158,9 +163,15 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	}
 	checkNumber("SELECT count(*) FROM delivery_quotes", 0)
 	payload.Set("address", "Batam Kota")
-	for i := 0; i < 2; i++ {
-		expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
-	}
+	payload.Set("longjong", "1")
+	assertPage(customer.request("POST", "/checkout/quotes", payload), 400, "Periksa kembali jumlah pesanan.")
+	checkNumber("SELECT count(*) FROM delivery_quotes", 0)
+	payload.Del("longjong")
+	expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
+	payload.Del("panjang")
+	payload.Set("lonjong", "1")
+	expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
+	checkNumber("SELECT count(*) FROM delivery_quotes WHERE cart='bulat=20&lonjong=1'", 1)
 	checkNumber("SELECT count(*) FROM delivery_quotes", 1)
 	assertPage(customer.request("GET", endpoint, nil), 200, "Batam Kota", "Rp 1.730.000", "Buat pesanan")
 	edit := customer.request("GET", endpoint+"?ubah=1", nil)
@@ -202,7 +213,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT expires_at-created_at FROM orders", 15*60)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 30-20)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='lonjong'", 5-1)
-	assertPage(customer.request("GET", "/orders/1", nil), 200, "Menunggu pembayaran", "Bulat · 20 kg", "Rp 1.730.000")
+	assertPage(customer.request("GET", "/orders/1", nil), 200, "Menunggu pembayaran", "Bulat · 20 kg", "Panjang · 1 kg", "Rp 1.730.000")
 	assertPage(stranger.request("GET", "/orders/1", nil), 404)
 
 	p := payments{store: store, client: xendit.Client{Key: "fixture-only"}, token: "fixture-token", business: "fixture-merchant", origin: "https://shop.example"}
@@ -254,6 +265,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	}
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Lunas")
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)
+	checkNumber("SELECT SUM(o.total) FROM buku_order_events e JOIN orders o ON o.id=e.order_id WHERE e.order_id=1 AND e.kind='payment'", 21*80000+50000)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 10)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='lonjong'", 4)
 }

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"example.com/go-web-app/internal/catalog"
 )
 
 var (
@@ -129,15 +131,16 @@ func totals(lines []Line) (int64, int64, error) {
 	seen := map[string]bool{}
 	var kg, total int64
 	for _, l := range lines {
-		switch l.Variant {
-		case "bulat", "lonjong", "warna-warni-panjang", "warna-warna-bulat":
+		slug := catalog.Slug(l.Variant)
+		switch slug {
+		case "bulat", catalog.Panjang, "warna-warni-panjang", "warna-warna-bulat":
 		default:
 			return 0, 0, ErrInvalid
 		}
-		if seen[l.Variant] || l.Kg < 1 || l.Kg > math.MaxUint32 || l.UnitPrice < 1 || l.UnitPrice > (math.MaxInt64-total)/l.Kg {
+		if seen[slug] || l.Kg < 1 || l.Kg > math.MaxUint32 || l.UnitPrice < 1 || l.UnitPrice > (math.MaxInt64-total)/l.Kg {
 			return 0, 0, ErrInvalid
 		}
-		seen[l.Variant] = true
+		seen[slug] = true
 		kg += l.Kg
 		total += l.Kg * l.UnitPrice
 	}
@@ -192,7 +195,7 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 			return err
 		}
 		for _, l := range lines {
-			if _, err = c.ExecContext(ctx, "INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(?,?,?,?)", id, l.Variant, l.Kg, l.UnitPrice); err != nil {
+			if _, err = c.ExecContext(ctx, "INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(?,?,?,?)", id, catalog.StorageKey(l.Variant), l.Kg, l.UnitPrice); err != nil {
 				return err
 			}
 		}
@@ -216,7 +219,7 @@ func (s Store) Create(ctx context.Context, actor, account int64, source, key str
 func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []Line, owner any) error {
 	if source == "online" {
 		for _, l := range lines {
-			res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", l.Kg, l.Variant, l.Kg)
+			res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", l.Kg, catalog.StorageKey(l.Variant), l.Kg)
 			if err != nil {
 				return err
 			}
@@ -225,7 +228,7 @@ func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []
 				return err
 			}
 			if n != 1 {
-				return fmt.Errorf("%w: %s", ErrStock, l.Variant)
+				return fmt.Errorf("%w: %s", ErrStock, catalog.Slug(l.Variant))
 			}
 		}
 	}
@@ -249,6 +252,7 @@ func getLines(ctx context.Context, db queryer, id int64) ([]Line, error) {
 		if err = rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
 			return nil, err
 		}
+		line.Variant = catalog.Slug(line.Variant)
 		lines = append(lines, line)
 	}
 	return lines, rows.Err()
@@ -343,7 +347,7 @@ func (s Store) Cancel(ctx context.Context, actor, id int64) error {
 				return err
 			}
 			for _, l := range lines {
-				res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg+? WHERE variant=?", l.Kg, l.Variant)
+				res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg+? WHERE variant=?", l.Kg, catalog.StorageKey(l.Variant))
 				if err != nil {
 					return err
 				}

@@ -34,7 +34,7 @@ func TestBlogArticles(t *testing.T) {
 	}{
 		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "pesan-pack.webp", "Kemasan bening", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
 		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Jeffry Al Bukhori"},
-		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-lonjong.webp", "Tiga kerupuk atom lonjong", "Faisal Susandi"},
+		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Faisal Susandi"},
 		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "sample-bulat.webp", "Tiga butir kerupuk atom bulat", "Tabel 21"},
 		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "sample-warna-warni-panjang.webp", "Kerupuk atom panjang berwarna", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
 		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},

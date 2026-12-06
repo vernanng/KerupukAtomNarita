@@ -20,7 +20,7 @@ func TestStorefrontImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang", "sample-warna-warna-bulat", "halal-mark", "home-pack-labelled-560",
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang", "sample-warna-warna-bulat", "halal-mark", "home-pack-labelled-560",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := "/static/" + name
@@ -34,11 +34,18 @@ func TestStorefrontImages(t *testing.T) {
 			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
 				return
 			}
-			alias := httptest.NewRecorder()
-			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
-			if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
-				!bytes.Equal(body, alias.Body.Bytes()) {
-				t.Fatalf("%s.jpg: expected the same WebP, got %d %v", path, alias.Code, alias.Header())
+			aliases := []string{path + ".jpg"}
+			if name == "sample-panjang" {
+				aliases = append(aliases, "/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
+					"/static/sample-longjong.jpg", "/static/sample-longjong.webp")
+			}
+			for _, aliasPath := range aliases {
+				alias := httptest.NewRecorder()
+				handler.ServeHTTP(alias, httptest.NewRequest("GET", aliasPath, nil))
+				if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
+					!bytes.Equal(body, alias.Body.Bytes()) {
+					t.Fatalf("%s: expected the same WebP, got %d %v", aliasPath, alias.Code, alias.Header())
+				}
 			}
 		})
 	}

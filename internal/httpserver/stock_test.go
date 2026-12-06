@@ -62,16 +62,25 @@ func TestStaffStock(t *testing.T) {
 	if status := edit("staff", "bulat", "0", "10"); status != 303 {
 		t.Fatal(status)
 	}
-	if status := edit("owner", "lonjong", "0", "4"); status != 303 {
+	if status := edit("owner", "panjang", "0", "2"); status != 303 {
 		t.Fatal(status)
 	}
-	if status := edit("staff", "lonjong", "4", "-1"); status != 400 {
+	if status := edit("staff", "lonjong", "2", "3"); status != 303 {
+		t.Fatal("old stock form", status)
+	}
+	if status := edit("staff", "longjong", "2", "10"); status != 409 {
+		t.Fatal("stale Panjang update", status)
+	}
+	if status := edit("staff", "longjong", "3", "4"); status != 303 {
+		t.Fatal("alternate old spelling", status)
+	}
+	if status := edit("staff", "panjang", "4", "-1"); status != 400 {
 		t.Fatal(status)
 	}
 	if status := edit("staff", "bulat", "0", "8"); status != 409 {
 		t.Fatal("stale update", status)
 	}
-	if status, body := call("owner", "GET", nil); status != 200 || !strings.Contains(body, `value="10"`) || !strings.Contains(body, `value="4"`) {
+	if status, body := call("owner", "GET", nil); status != 200 || !strings.Contains(body, `value="10"`) || !strings.Contains(body, `id="stock-panjang"`) || !strings.Contains(body, `name="variant" value="panjang"`) || !strings.Contains(body, `value="4"`) {
 		t.Fatal(status, body)
 	}
 	reopened, err := sqlite.Open(path)

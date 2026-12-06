@@ -111,7 +111,7 @@ func readBonQuantities(values url.Values) ([]bonQuantity, error) {
 	quantities := make([]bonQuantity, 0, len(products))
 	for _, product := range products {
 		quantity := bonQuantity{Key: product.Key, Name: product.Name}
-		input := values[product.Key]
+		input := productQuantities(values, product.Key)
 		if len(input) > 1 {
 			return nil, bon.ErrInvalid
 		}

@@ -228,3 +228,28 @@ func TestUnclaimedOvernightAndNoDuplicateRelease(t *testing.T) {
 	must(t, s.Cancel(ctx, 2, id))
 	check(t, s, id, 40, 0, 100, "cancelled")
 }
+
+func TestPanjangBonKeepsOneStockAllocation(t *testing.T) {
+	s := testStore(t)
+	must(t, s.SetLimit(ctx, 1, 3, 1))
+	id, err := s.Create(ctx, 3, 3, "online", "panjang", []Line{{"panjang", 2, 80000}})
+	must(t, err)
+	_, err = s.Create(ctx, 3, 3, "online", "duplicates", []Line{{"panjang", 1, 80000}, {"lonjong", 1, 80000}})
+	rejects(t, err, ErrInvalid)
+
+	newLimit := int64(2)
+	must(t, s.Approve(ctx, 1, id, &newLimit))
+	var stock int64
+	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='lonjong'").Scan(&stock))
+	p, err := s.Pickup(ctx, id)
+	must(t, err)
+	if p.State != "reserved" || p.Total != 2*80000 || stock != 4-2 || len(p.Lines) != 1 || p.Lines[0].Variant != "panjang" {
+		t.Fatalf("Panjang pickup %+v with %d kg left", p, stock)
+	}
+	must(t, s.Cancel(ctx, 2, id))
+	must(t, s.Cancel(ctx, 2, id))
+	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='lonjong'").Scan(&stock))
+	if stock != 4 {
+		t.Fatalf("cancelled Panjang pickup left %d kg, want 4", stock)
+	}
+}
