@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"example.com/go-web-app/internal/xendit"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"example.com/go-web-app/internal/xendit"
 )
 
 func lateFixture(t *testing.T) (*payments, resolution) {
@@ -51,7 +52,7 @@ func lateFixture(t *testing.T) (*payments, resolution) {
 	if err := p.store.QueryRow("SELECT status FROM orders WHERE id=1").Scan(&status); err != nil || status != "late_paid" {
 		t.Fatalf("late payment %s %v", status, err)
 	}
-	return p, resolution{ID: 1, AccountID: 1, Total: 1730000, Reference: "refund-order-test", PaymentID: "py-test", Today: "2026-12-04"}
+	return p, resolution{ID: 1, AccountID: 1, Total: 1730000, Reference: "refund-order-test", PaymentID: "py-test", Today: "2026-12-04", Provider: "Xendit"}
 }
 
 func resolutionForm(action, date string) *http.Request {
@@ -106,17 +107,15 @@ func TestFullRefund(t *testing.T) {
 		if r.Header.Get("api-version") != "2024-11-11" {
 			t.Fatal("missing version")
 		}
-		var b []byte
-		if r.Method == "POST" {
-			postCount++
-			var request xendit.Refund
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Amount != 21*80000+50000 || request.Reference != v.Reference || request.PaymentID != v.PaymentID {
-				t.Fatalf("refund request %+v %v", request, err)
-			}
-			b, _ = json.Marshal(refund)
-		} else {
-			b, _ = json.Marshal([]xendit.Refund{refund})
+		if r.Method != http.MethodPost {
+			t.Fatalf("unexpected Xendit request %s %s", r.Method, r.URL.Path)
 		}
+		postCount++
+		var request xendit.Refund
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Amount != 21*80000+50000 || request.Reference != v.Reference || request.PaymentID != v.PaymentID {
+			t.Fatalf("refund request %+v %v", request, err)
+		}
+		b, _ := json.Marshal(refund)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
 	})}
 	if err := p.applyResolution(resolutionForm("refund", ""), v); err != nil {
@@ -127,8 +126,8 @@ func TestFullRefund(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.Staff = true
-	if err := p.applyResolution(resolutionForm("reconcile", ""), v); err != nil {
-		t.Fatal(err)
+	if err := p.applyResolution(resolutionForm("reconcile", ""), v); !errors.Is(err, errXenditRefundCheckRetired) {
+		t.Fatalf("staff refund check: %v", err)
 	}
 	fire := func(data xendit.Refund, token string) int {
 		payload, _ := json.Marshal(map[string]any{"event": "refund.succeeded", "business_id": p.business, "data": data})
@@ -164,26 +163,37 @@ func TestFullRefund(t *testing.T) {
 	}
 }
 
-func TestRefundDashboardRecovery(t *testing.T) {
-	p, v := lateFixture(t)
-	if _, err := p.store.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state,refund_id) VALUES(1,'refund','FAILED','rfd-first')"); err != nil {
+func TestStaffXenditRefundCheckRetired(t *testing.T) {
+	t.Setenv("XENDIT_SECRET_KEY", "")
+	p, _ := lateFixture(t)
+	if _, err := p.store.Exec(`INSERT INTO payment_resolutions(order_id,choice,refund_state,refund_id,provider_reference,submitted_at)
+		VALUES(1,'refund','FAILED','rfd-first','refund-order-test',123);
+		UPDATE accounts SET role='staff' WHERE id=2;`); err != nil {
 		t.Fatal(err)
 	}
-	receipt := xendit.Refund{ID: "rfd-operator", Reference: "dashboard-receipt", BusinessID: p.business, PaymentID: v.PaymentID, Amount: v.Total, Currency: "IDR", Status: "SUCCEEDED"}
-	v.Staff = true
-	v.Choice = "refund"
-	p.client.HTTP = &http.Client{Transport: xenditTransport(func(r *http.Request) (*http.Response, error) {
-		if r.Method != "GET" || r.URL.Query().Get("payment_id") != v.PaymentID {
-			t.Fatal("unexpected request", r.Method, r.URL)
-		}
-		b, _ := json.Marshal([]xendit.Refund{receipt})
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
-	})}
-	if err := p.applyResolution(resolutionForm("reconcile", ""), v); err != nil {
+	cookie := strings.Repeat("b", 64)
+	if _, err := p.store.Exec("INSERT INTO sessions VALUES(?,2,?)", hash(cookie), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	var ref, status string
-	if err := p.store.QueryRow("SELECT provider_reference,(SELECT status FROM orders WHERE id=1) FROM payment_resolutions WHERE order_id=1").Scan(&ref, &status); err != nil || ref != receipt.Reference || status != "refunded" {
-		t.Fatalf("reconciled receipt %s %s %v", ref, status, err)
+	handler, err := serverWithDoku(p.store, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staff := authBrowser{t: t, handler: handler, cookies: map[string]*http.Cookie{sessionCookie: {Name: sessionCookie, Value: cookie}}}
+	const path = "/orders/1/resolution"
+	page := staff.request(http.MethodGet, path, nil)
+	accessCode(t, page, http.StatusOK, "Pengembalian dana gagal.")
+	if strings.Contains(page.Body.String(), `value="reconcile"`) {
+		t.Fatal("staff still see the Xendit refund check")
+	}
+	accessCode(t, staff.request(http.MethodPost, path, url.Values{"action": {"reconcile"}}), http.StatusGone, "sudah dihentikan")
+	var ref, refundID, state, status string
+	var submitted int
+	if err := p.store.QueryRow(`SELECT r.provider_reference,r.refund_id,r.refund_state,r.submitted_at,o.status
+		FROM payment_resolutions r JOIN orders o ON o.id=r.order_id WHERE o.id=1`).Scan(&ref, &refundID, &state, &submitted, &status); err != nil {
+		t.Fatal(err)
+	}
+	if ref != "refund-order-test" || refundID != "rfd-first" || state != "FAILED" || submitted != 123 || status != "late_paid" {
+		t.Fatalf("refund record changed: %s %s %s %d %s", ref, refundID, state, submitted, status)
 	}
 }
