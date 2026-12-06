@@ -69,6 +69,8 @@
 {{if and .Ready .Quote.ID}}
 {{if not .SignedIn}}<h2>Pesan sebagai tamu</h2>{{end}}
 {{template "checkout-delivery" .}}
+{{else}}
+{{template "batam-delivery-rule"}}
 {{end}}
 {{if and (not .SignedIn) .Cart.Weight (not .Cart.Error)}}
 <div class="checkout-sign-in">
@@ -113,15 +115,19 @@
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
 <label><input id="delivery-method" type="radio" name="method" value="pickup" required{{if or (eq .Quote.Method "pickup") (eq .Quote.Method "")}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
 {{if .Delivery.Moro}}<label><input type="radio" name="method" value="moro"{{if eq .Quote.Method "moro"}} checked{{end}}> Antar di Kecamatan Moro · gratis</label>{{end}}
-{{if .Delivery.Batam}}<label><input type="radio" name="method" value="batam"{{if eq .Quote.Method "batam"}} checked{{end}}> Antar ke alamat di Batam · Rp 50.000</label>{{end}}
+{{if .Delivery.BatamFee}}<label><input type="radio" name="method" value="batam" aria-describedby="batam-delivery-rule"{{if eq .Quote.Method "batam"}} checked{{end}}> Antar ke alamat di Batam · {{rupiah .Delivery.BatamFee}}</label>
+{{else}}<p>Pengiriman ke Batam belum tersedia untuk keranjang ini.</p>{{end}}
+{{template "batam-delivery-rule"}}
 {{if not .Delivery.Moro}}<p>Antar gratis di Moro untuk pesanan di atas 5 kg.</p>{{end}}
 </fieldset>
-{{if or .Delivery.Moro .Delivery.Batam}}<label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label>
+{{if or .Delivery.Moro .Delivery.BatamFee}}<label for="delivery-address">Alamat lengkap (wajib untuk pengantaran)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-address") .)}}
 <textarea id="delivery-address" name="address" autocomplete="shipping street-address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.Address}}</textarea>{{end}}
 <button class="button" type="submit">Tinjau pesanan</button>
 </form>
 {{end}}
+
+{{define "batam-delivery-rule"}}<p id="batam-delivery-rule">Ongkir Batam Rp 40.000 per 20 kg. Total berat semua varian di keranjang harus tepat 20 kg, 40 kg, 60 kg, dan seterusnya.</p>{{end}}
 
 {{define "delivery-field-error"}}{{if .}}<p class="delivery-field-error" id="{{.ErrorField}}-error">{{.Error}}</p>{{end}}{{end}}
 

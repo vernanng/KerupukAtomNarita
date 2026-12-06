@@ -128,7 +128,7 @@ func TestGuestCheckout(t *testing.T) {
 					t.Fatal("Moro offered at exactly 5 kg")
 				}
 				check(b, "GET", "/pesan/checkout?bulat=6", nil, 200, `value="moro"`)
-				check(b, "GET", "/pesan/checkout?bulat=21", nil, 200, "Batam · Rp 50.000")
+				check(b, "GET", "/pesan/checkout?bulat=20", nil, 200, "Batam · Rp 40.000")
 			}
 			check(other, "GET", "/pesan/checkout?bulat=6", nil, 200, "Pesan sebagai tamu")
 			page := check(guest, "GET", "/pesan/checkout?bulat=6", nil, 200, `value="moro"`)
