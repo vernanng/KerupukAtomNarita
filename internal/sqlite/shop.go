@@ -6,7 +6,6 @@ import (
 
 	"example.com/go-web-app/db"
 	_ "github.com/ncruces/go-sqlite3/driver"
-	_ "github.com/ncruces/go-sqlite3/embed"
 )
 
 type Store struct{ *sql.DB }
@@ -32,6 +31,12 @@ func OpenExisting(path string) (*Store, error) {
 	}
 	conn.SetMaxOpenConns(1)
 	return &Store{conn}, nil
+}
+
+func (s *Store) EngineVersion() (string, error) {
+	var version string
+	err := s.QueryRow("SELECT sqlite_version()").Scan(&version)
+	return version, err
 }
 
 type Shop struct {

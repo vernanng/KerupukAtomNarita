@@ -67,11 +67,11 @@ func TestSharedNavigation(t *testing.T) {
 				t.Fatalf("missing header or page content at HTTP %d", w.Code)
 			}
 			if strings.Count(body, `<header class="masthead">`) != 1 || strings.Count(body, `id="brand-navigation"`) != 1 ||
-				!strings.Contains(body, `id="narita-navigation" hx-boost="true"`) || !strings.Contains(body, `id="narita-page"`) ||
+				!strings.Contains(body, `id="narita-navigation" hx-boost:inherited="true"`) || !strings.Contains(body, `id="narita-page"`) ||
 				!strings.Contains(body, `href="#konten-utama">Lewati ke konten utama</a>`) || !strings.Contains(body, tc.current) {
 				t.Fatal("missing shared header, skip link or current destination")
 			}
-			if tc.private && (!strings.Contains(body, `hx-history="false"`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
+			if tc.private && (!strings.Contains(body, `data-private-navigation`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
 				t.Fatal("private page can be cached in history")
 			}
 			for _, link := range []string{
@@ -99,8 +99,8 @@ func TestSharedNavigation(t *testing.T) {
 		t.Errorf("guest Buku request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
 	}
 	buku := get("/staf/buku/kas", true).Body.String()
-	if !strings.Contains(buku, `data-layout="buku" lang="id" hx-history="false"`) ||
-		!strings.Contains(buku, `id="konten-utama" tabindex="-1" hx-boost="false"`) ||
+	if !strings.Contains(buku, `data-layout="buku" lang="id" data-private-navigation`) ||
+		!strings.Contains(buku, `id="konten-utama" tabindex="-1" hx-boost:inherited="false"`) ||
 		!strings.Contains(buku, `aria-current="page">Tutup kas</a>`) ||
 		strings.Contains(buku, `>Tinjauan pajak</a>`) {
 		t.Error("Buku lost its private layout, native forms, current report marker or role-specific reports")

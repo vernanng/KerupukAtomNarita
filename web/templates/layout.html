@@ -2,11 +2,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/navigation.css">
-<meta name="htmx-config" content='{"historyCacheSize":0,"historyRestoreAsHxRequest":false,"selfRequestsOnly":true,"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"scrollIntoViewOnBoost":false,"reportValidityOfForms":true,"timeout":30000}'>
-<script defer src="/static/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"></script>
-<script defer src="/static/navigation.js"></script>
+<meta name="htmx-config" content='{"history":"reload","includeIndicatorCSS":false,"defaultTimeout":30000}'>
+<script defer src="/static/htmx.min.js?v=4.0.2" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy"></script>
+<script defer src="/static/navigation.js?v=4.0.2"></script>
 <script defer src="/static/quantity.js"></script>
-<script defer src="/static/home.js"></script>{{end}}
+<script defer src="/static/home.js?v=4.0.2"></script>{{end}}
 
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
@@ -16,8 +16,8 @@
 <link rel="stylesheet" href="/static/buku.css" data-layout-style="buku"{{if ne . "buku"}} media="not all"{{end}}>{{end}}
 
 {{define "navigation-start"}}<p class="navigation-status" role="status"></p>
-<div id="narita-navigation" hx-boost="true" hx-target="#narita-navigation" hx-select="#narita-page" hx-swap="innerHTML settle:0" hx-sync="#narita-navigation:drop" hx-history-elt>{{end}}
-{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" hx-history="false">{{end}}
+<div id="narita-navigation" hx-boost:inherited="true" hx-target:inherited="#narita-navigation" hx-select:inherited="#narita-page" hx-swap:inherited="innerHTML settle:0 show:none" hx-sync:inherited="drop">{{end}}
+{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" data-private-navigation>{{end}}
 {{define "page-end"}}</div></div>{{end}}
 
 {{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}
