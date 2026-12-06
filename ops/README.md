@@ -74,6 +74,8 @@ For the Warna Warna Bulat release, open the new image under **Produk** and find 
 
 For an image or Blog release, verify the showcase photos, Blog index and six article images on the private HTTPS URL. The poster uses `/static/halal-mark.webp` with the certification number rendered as text. The remaining JPEG aliases serve the same bytes as their `.webp` counterparts with `Content-Type: image/webp`. A missing image or article returns 404.
 
+For the variant photos, open `/#produk` on the private HTTPS URL. Confirm the four cards use `varian-bulat.webp`, `varian-panjang.webp`, `varian-warna-warni-panjang.webp` and `varian-warna-warna-bulat.webp`, in that order under `/static/`. Open and close a product label, then check that `/pesan` and `/pesan/keranjang?bulat=1&panjang=1&warna-warni-panjang=1&warna-warna-bulat=1` show those same four images. Fetch each image and expect HTTP 200 with `Content-Type: image/webp`. Compare their hashes with the files in the active revision. Confirm the Blog article `/blog/kulit-dan-tulang-tenggiri-malang-rapat` still uses `sample-panjang.webp`. These checks require only GET requests.
+
 ## Release the private English checkout preview
 
 The showcase timer builds `cmd/server`. Update the preview separately after the **Go CI** push run passes for the chosen main revision. Its installed `narita-checkout-preview.service` uses `/opt/narita-checkout-preview/server`, `/etc/narita/checkout-preview.env` and `/var/lib/narita-checkout-preview/preview.db`. It listens on `127.0.0.1:8081` behind a tailnet-only HTTPS route on port 9443. Keep the existing preview environment, database and ingress when updating the binary.
