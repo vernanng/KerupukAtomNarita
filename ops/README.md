@@ -84,6 +84,8 @@ For the variant photos, open `/#produk` on the private HTTPS URL. Confirm the fo
 
 For a Pesan picker layout release, open **Pesan** from the showcase and load `/checkout` directly on the private HTTPS URL. At 615 CSS pixels, a narrow phone width, and a desktop width, verify that all four photos fit in their rectangular frames with their edges visible, including **Warna Warni Bulat** under **Ilustrasi produk**. Check for horizontal overflow and repeat navigation with JavaScript disabled.
 
+For the cart thumbnails, open `/pesan/keranjang?bulat=2&warna-warni-bulat=1` on the private HTTPS URL. At 615 CSS pixels, check that the two full photos under **Produk dipilih** are 52 CSS pixels wide and the subtotal is Rp 240.000. At 320 CSS pixels, check that the quantity controls, line totals and **Hapus** links fit within the panel. The cart URL can be opened directly with JavaScript disabled. These checks use GET requests.
+
 ## Release the private English checkout preview
 
 The showcase timer builds `cmd/server`. Update the preview separately after the **Go CI** push run passes for the chosen main revision. Its installed `narita-checkout-preview.service` uses `/opt/narita-checkout-preview/server`, `/etc/narita/checkout-preview.env` and `/var/lib/narita-checkout-preview/preview.db`. It listens on `127.0.0.1:8081` behind a tailnet-only HTTPS route on port 9443. Keep the existing preview environment, database and ingress when updating the binary.
