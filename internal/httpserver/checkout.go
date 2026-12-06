@@ -86,6 +86,38 @@ type checkoutPage struct {
 	Google             loginView
 }
 
+// PickerStepURL keeps all other variants when a shopper adjusts a line without JavaScript.
+func (p checkoutPage) PickerStepURL(key string, kg int64) string {
+	values, _ := url.ParseQuery(p.Cart.Query)
+	if kg == 0 {
+		values.Del(key)
+	} else {
+		values.Set(key, strconv.FormatInt(kg, 10))
+	}
+	path := "/pesan"
+	if p.Step == "cart" {
+		path += "/keranjang"
+	}
+	return (&url.URL{Path: path, RawQuery: values.Encode(), Fragment: "product-" + key}).String()
+}
+
+type quantityControl struct {
+	cartLine
+	MinusURL, PlusURL, PlusFiveURL string
+}
+
+func (p checkoutPage) QuantityControl(line cartLine) quantityControl {
+	return quantityControl{
+		cartLine:    line,
+		MinusURL:    p.PickerStepURL(line.Key, line.Less()),
+		PlusURL:     p.PickerStepURL(line.Key, line.More(1)),
+		PlusFiveURL: p.PickerStepURL(line.Key, line.More(5)),
+	}
+}
+
+func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
+func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }
+
 func (p checkoutPage) PickerURL() string { return p.Cart.link("/pesan") }
 func (p checkoutPage) CartURL() string   { return p.Cart.link("/pesan/keranjang") }
 func (p checkoutPage) DeliveryURL() string {
