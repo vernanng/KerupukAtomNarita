@@ -25,7 +25,7 @@
 <div class="product-grid">
 {{range .Products}}
 <details name="variety" class="product">
-<summary aria-label="{{.Name}}"><img src="/static/sample-{{.Key}}.webp" width="256" height="256" loading="lazy" alt="{{.Alt}}"></summary>
+<summary aria-label="{{.Name}}"><img src="/static/{{.Image}}" width="256" height="256" loading="lazy" alt="{{.Alt}}"></summary>
 <strong class="variety-name">{{.Name}}{{if .Illustration}}<small>Ilustrasi produk</small>{{end}}</strong>
 </details>
 {{end}}

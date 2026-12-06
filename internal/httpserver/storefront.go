@@ -11,15 +11,15 @@ import (
 )
 
 type product struct {
-	Key, Name, Alt string
-	Illustration   bool
+	Key, Name, Image, Alt string
+	Illustration          bool
 }
 
 var products = []product{
-	{Key: catalog.Bulat, Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: catalog.Panjang, Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
-	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
-	{Key: catalog.WarnaWarnaBulat, Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+	{Key: catalog.Bulat, Name: "Bulat", Image: "varian-bulat.webp", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.Panjang, Name: "Panjang", Image: "varian-panjang.webp", Alt: "Kerupuk atom panjang berwarna putih"},
+	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.WarnaWarnaBulat, Name: "Warna Warna Bulat", Image: "varian-warna-warna-bulat.webp", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
 }
 
 func validQuantityFields(values url.Values, controls ...string) bool {

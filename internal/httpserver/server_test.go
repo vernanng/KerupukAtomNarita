@@ -23,6 +23,7 @@ func TestStorefrontImages(t *testing.T) {
 	}
 	for _, name := range []string{
 		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang", "sample-warna-warna-bulat", "halal-mark", "home-pack-labelled-560",
+		"varian-bulat", "varian-panjang", "varian-warna-warni-panjang", "varian-warna-warna-bulat",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := "/static/" + name
@@ -40,7 +41,7 @@ func TestStorefrontImages(t *testing.T) {
 				}
 				return
 			}
-			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
+			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" || strings.HasPrefix(name, "varian-") {
 				return
 			}
 			alias := httptest.NewRecorder()

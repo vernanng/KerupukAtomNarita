@@ -8,11 +8,36 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"example.com/go-web-app/internal/xendit"
 )
+
+func TestCheckoutVariantPhotos(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	guest := browser()
+	image := regexp.MustCompile(`<img src="/static/((?:sample|varian)-[^"/]+\.webp)"`)
+	want := []string{
+		"varian-bulat.webp", "varian-panjang.webp", "varian-warna-warni-panjang.webp", "varian-warna-warna-bulat.webp",
+	}
+	for _, path := range []string{"/pesan", "/checkout", "/pesan/keranjang?bulat=1&panjang=1&warna-warni-panjang=1&warna-warna-bulat=1"} {
+		t.Run(path, func(t *testing.T) {
+			w := guest.request("GET", path, nil)
+			if w.Code != http.StatusOK {
+				t.Fatalf("GET %s returned %d", path, w.Code)
+			}
+			var got []string
+			for _, match := range image.FindAllStringSubmatch(w.Body.String(), -1) {
+				got = append(got, match[1])
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("variant photos = %v, want %v", got, want)
+			}
+		})
+	}
+}
 
 func TestWarnaWarnaBulatCheckout(t *testing.T) {
 	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
