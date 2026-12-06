@@ -264,7 +264,7 @@ func (p *dokuPayments) recordEvent(ctx context.Context, event doku.Event, source
 		return err
 	}
 	outcome := "request_conflict"
-	retry := err == nil && priorDigest == digest && (priorOutcome == "refund_unconfirmed" || priorOutcome == "currency_unconfirmed")
+	retry := err == nil && priorDigest == digest && priorOutcome == "refund_unconfirmed"
 	if err == nil && priorDigest == digest && !retry {
 		return nil
 	}
@@ -294,12 +294,11 @@ func (p *dokuPayments) applyEvent(ctx context.Context, tx *sql.Tx, event doku.Ev
 		return "", err
 	}
 	currency := event.Order.Currency
-	// The checkout URL is saved only after DOKU signs the matching order and currency.
+	// When the notification omits currency, a signed Check Status response
+	// for this invoice can confirm it. A saved Checkout URL does not prove
+	// the currency of a subsequent payment or refund.
 	if currency == "" {
-		if a.URL == "" {
-			return "currency_unconfirmed", nil
-		}
-		currency = a.Currency
+		return "currency_unconfirmed", nil
 	}
 	if currency != a.Currency {
 		return "currency_mismatch", nil

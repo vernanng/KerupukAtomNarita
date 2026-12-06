@@ -129,7 +129,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	accessCode(t, signInPassword(browser(), fixtureOwner, fixtureOldPassword), 303, "")
 
 	secondSubject := browser()
-	expectNotice(t, accessGoogle(secondSubject, g, "register", "other-owner-sub", fixtureOwner, "", true), "access-conflict")
+	expectNotice(t, accessGoogle(secondSubject, g, "signin", "other-owner-sub", fixtureOwner, "", true), "access-conflict")
 	wantRole(t, secondSubject, store, "")
 
 	accessExec(t, store, "UPDATE managed_access_sessions SET google_verified_at=? WHERE token_hash=?",

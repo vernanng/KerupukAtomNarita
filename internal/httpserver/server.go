@@ -26,8 +26,9 @@ func rupiah(amount int64) string {
 }
 
 type navigationView struct {
-	SignedIn bool
-	Section  string
+	SignedIn    bool
+	Section     string
+	AccountHref string
 }
 
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
@@ -76,8 +77,12 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			return map[string]string{"Token": token, "Reference": reference}
 		},
 		"productName": productName,
-		"navigation": func(signedIn bool, section string) navigationView {
-			return navigationView{SignedIn: signedIn, Section: section}
+		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
+			account := "/masuk"
+			if len(destinations) != 0 {
+				account = destinations[0]
+			}
+			return navigationView{SignedIn: signedIn, Section: section, AccountHref: account}
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
@@ -86,7 +91,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	registerBuku(mux, store, views, sandbox != nil)
 	payments := paymentRoutes(mux, store, views, sandbox)
 
-	registerAuth(mux, store, views, provider, ownerEmail)
+	auth := registerAuth(mux, store, views, provider, ownerEmail)
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil)
 	registerLoyalty(mux, store, views)
@@ -105,7 +110,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if sandbox != nil {
 		paymentLabel, ready = "DOKU Sandbox", sandbox.ready
 	}
-	registerCheckout(mux, store, views, ready, paymentLabel)
+	registerCheckout(mux, store, views, ready, paymentLabel, auth)
 	registerStaffOrders(mux, store, views, sandbox != nil)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.

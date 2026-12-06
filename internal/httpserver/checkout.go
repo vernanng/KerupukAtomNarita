@@ -25,6 +25,8 @@ const invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar prod
 type cartLine struct {
 	product
 	Kg, Amount, Available int64
+	Quantity              string
+	Entered               bool
 }
 
 type cart struct {
@@ -37,8 +39,10 @@ func readCart(values url.Values, controls ...string) cart {
 	var c cart
 	selected := make(url.Values)
 	for _, p := range products {
-		line := cartLine{product: p}
+		line := cartLine{product: p, Quantity: "0"}
 		if entries := values[p.Key]; len(entries) != 0 {
+			line.Quantity = entries[0]
+			line.Entered = len(entries) > 1 || (line.Quantity != "" && line.Quantity != "0")
 			if len(entries) != 1 {
 				c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
 			} else if entries[0] != "" {
@@ -79,6 +83,7 @@ type checkoutPage struct {
 	Step, Title, Error string
 	Ready, SignedIn    bool
 	PaymentLabel       string
+	Google             loginView
 }
 
 func (p checkoutPage) PickerURL() string { return p.Cart.link("/pesan") }
@@ -90,7 +95,17 @@ func (p checkoutPage) DeliveryURL() string {
 	return p.Cart.link("/pesan/checkout")
 }
 func (p checkoutPage) LoginURL() string {
-	return "/masuk?" + url.Values{"next": {p.DeliveryURL()}}.Encode()
+	if p.Cart.Weight == 0 || p.Cart.Error != "" {
+		return "/masuk"
+	}
+	next := p.Cart.link("/pesan/checkout")
+	if p.Step == "quote" && p.Quote.ID != "" {
+		next = "/checkout/quotes/" + url.PathEscape(p.Quote.ID)
+	}
+	return "/masuk?" + url.Values{"next": {next}}.Encode()
+}
+func (p checkoutPage) RegisterURL() string {
+	return "/masuk?" + url.Values{"mode": {"register"}, "next": {p.Cart.link("/pesan/checkout")}}.Encode()
 }
 
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
@@ -100,6 +115,7 @@ type shopperCheckout struct {
 	views        *template.Template
 	ready        bool
 	paymentLabel string
+	auth         *authHTTP
 }
 
 func checkoutKey() (string, error) {
@@ -108,8 +124,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, paymentLabel string) {
-	c := shopperCheckout{store: store, views: views, ready: ready, paymentLabel: paymentLabel}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, paymentLabel string, auth *authHTTP) {
+	c := shopperCheckout{store: store, views: views, ready: ready, paymentLabel: paymentLabel, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
@@ -161,6 +177,18 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p.Quote.Method = "pickup"
+		}
+		if !signedIn && p.Error == "" {
+			p.Google = loginView{Next: p.DeliveryURL(), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath}
+			if p.Google.GoogleReady {
+				p.Google.FormToken, err = authFormToken(w, r, checkoutGoogleCookie, "/")
+				if err != nil {
+					authUnavailable(w)
+					return
+				}
+			} else {
+				p.Google.GoogleLoginURL = c.auth.alternateGoogleLogin(p.Google.Next, "")
+			}
 		}
 	case r.URL.Path == "/pesan/keranjang":
 		p.Step, p.Title = "cart", "Keranjang"
@@ -283,20 +311,20 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 
 func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	account, _, signedIn := currentAccount(c.store, r)
-	if !signedIn {
-		loginRedirect(w, r, r.URL.Path, "")
-		return
-	}
 	queryValues, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || !hasOnlyFields(queryValues, "ubah", "lang") {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
+	account, _, signedIn := currentAccount(c.store, r)
+	if !signedIn {
+		loginRedirect(w, r, r.URL.RequestURI(), "")
+		return
+	}
 	var q deliveryQuote
 	var query string
 	var subtotal int64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,'')
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,COALESCE(contact_phone,(SELECT phone FROM accounts WHERE id=delivery_quotes.account_id),'')
 		FROM delivery_quotes WHERE id=? AND account_id=? AND created_at>=?`, r.PathValue("key"), account,
 		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &q.ContactPhone)
 	if errors.Is(err, sql.ErrNoRows) {

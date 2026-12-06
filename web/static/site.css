@@ -262,3 +262,13 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   .checkout-item { grid-template-columns: 2.5rem minmax(0, 1fr); }
   .checkout-item > strong { grid-column: 2; }
 }
+
+.checkout-quantity { inline-size: 6.5rem; }
+.checkout-summary form { margin-block: .75rem 0; }
+.checkout-continue { inline-size: 100%; }
+.checkout-secondary { border-color: var(--line); }
+.checkout .checkout-secondary:hover { background: var(--soft); }
+.checkout-panel .auth-note { margin-block: .75rem; }
+.auth-staff { margin-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.auth-staff summary { cursor: pointer; padding-block: .75rem; }
+.auth-staff .auth-google button { margin-block-end: .5rem; }

@@ -20,6 +20,9 @@ import (
 const googleCallback = "/masuk/google/callback"
 const googleFlowCookie = "narita_google_flow"
 const googleFlowLifetime = 10 * time.Minute
+const checkoutGooglePath = "/masuk/google/checkout"
+const checkoutGoogleCookie = "narita_checkout_google_form"
+const googleCartCookie = "narita_google_cart"
 
 type googleProvider struct {
 	config   oauth2.Config
@@ -79,7 +82,7 @@ func newGoogleProvider(origin *url.URL, id, secret string, endpoint oauth2.Endpo
 }
 
 type googleIdentity struct {
-	subject, verifiedEmail string
+	subject, verifiedEmail, authoritativeEmail string
 }
 
 func (p *googleProvider) identity(ctx context.Context, code, verifier, nonce string) (googleIdentity, error) {
@@ -116,32 +119,48 @@ func (p *googleProvider) identity(ctx context.Context, code, verifier, nonce str
 	_, domain, _ := strings.Cut(email, "@")
 	// Google is authoritative for Gmail and for a verified Workspace mailbox
 	// at the hosted domain. A verified third-party address alone is insufficient.
-	if claims.EmailVerified && email != "" && (domain == "gmail.com" || strings.EqualFold(domain, claims.HostedDomain)) {
+	if claims.EmailVerified {
 		identity.verifiedEmail = email
+		if domain == "gmail.com" || strings.EqualFold(domain, claims.HostedDomain) {
+			identity.authoritativeEmail = email
+		}
 	}
 	return identity, nil
 }
 
 func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
-	if !a.googleAvailable(r) {
-		http.Error(w, "Masuk dengan Google belum tersedia.", http.StatusServiceUnavailable)
+	checkout := r.URL.Path == checkoutGooglePath
+	binding := formCookie
+	if checkout {
+		binding = checkoutGoogleCookie
+	}
+	if !readBoundAuthForm(w, r, binding) {
 		return
 	}
-	if !a.readForm(w, r) {
+	next := localNext(r.PostForm.Get("next"))
+	intent := r.PostForm.Get("intent")
+	if checkout {
+		intent = "register"
+		next = googleCheckoutDestination(next)
+		if next == "" {
+			loginRedirect(w, r, "/pesan", "unavailable")
+			return
+		}
+	}
+	if !a.googleAvailable(r) {
+		loginRedirect(w, r, next, "google-unavailable")
 		return
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && origin != a.google.origin.String() {
 		http.Error(w, "Permintaan lintas situs ditolak.", http.StatusForbidden)
 		return
 	}
-	intent := r.PostForm.Get("intent")
 	switch intent {
-	case "signin", "register", "link", "recover": // Keep accepting register from older signup pages.
+	case "signin", "register", "link", "recover":
 	default:
 		http.Error(w, "Pilihan masuk tidak tersedia.", http.StatusBadRequest)
 		return
 	}
-	next := localNext(r.PostForm.Get("next"))
 	_, _, signedIn := currentAccount(a.store, r)
 	if (intent == "link") != signedIn {
 		loginRedirect(w, r, next, "session")
@@ -186,13 +205,18 @@ func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAuthCookie(w, r, googleFlowCookie, browser, int(googleFlowLifetime.Seconds()))
+	if cart := googleCheckoutDestination(next); cart != "" {
+		writeAuthCookie(w, r, googleCartCookie, cart, int(recoveryLifetime.Seconds()))
+	} else {
+		writeAuthCookie(w, r, googleCartCookie, "", -1)
+	}
 	http.Redirect(w, r, a.google.config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce),
 		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusSeeOther)
 }
 
 func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	if !a.googleAvailable(r) {
-		http.Error(w, "Masuk dengan Google belum tersedia.", http.StatusServiceUnavailable)
+		loginRedirect(w, r, a.googleResumeNext(r), "google-unavailable")
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -203,7 +227,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	browser := readCookieToken(r, googleFlowCookie)
 	if err != nil || len(query["state"]) != 1 || len(query.Get("state")) != 64 || browser == "" {
-		loginRedirect(w, r, "/", "expired")
+		loginRedirect(w, r, a.googleResumeNext(r), "expired")
 		return
 	}
 	ctx := r.Context()
@@ -215,7 +239,7 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		RETURNING verifier,nonce,intent,next_url,session_hash`, hash(query.Get("state")), hash(browser), now.Unix()).
 		Scan(&verifier, &nonce, &intent, &next, &linkedSession)
 	if errors.Is(err, sql.ErrNoRows) {
-		loginRedirect(w, r, "/", "expired")
+		loginRedirect(w, r, a.googleResumeNext(r), "expired")
 		return
 	}
 	if err != nil {
@@ -256,16 +280,19 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 		var session string
 		session, err = token()
 		if err == nil {
-			err = a.store.FinishGoogleLogin(ctx, identity.subject, identity.verifiedEmail, a.ownerEmail,
-				hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
+			err = a.store.FinishGoogleLogin(ctx, identity.subject, identity.verifiedEmail, identity.authoritativeEmail, a.ownerEmail,
+				intent == "signin", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
 		}
 		if err == nil {
 			writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
+			writeAuthCookie(w, r, googleCartCookie, "", -1)
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
 	}
 	switch {
+	case errors.Is(err, sqlite.ErrEmailInUse):
+		loginRedirect(w, r, next, "email-linked")
 	case errors.Is(err, sqlite.ErrGoogleAccountLinked):
 		loginRedirect(w, r, next, "conflict")
 	case errors.Is(err, sqlite.ErrAccessConflict):
@@ -285,4 +312,34 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 
 func (a *authHTTP) googleAvailable(r *http.Request) bool {
 	return a.google != nil && r.Host == a.google.origin.Host
+}
+
+// A bad state can recover the browser's local destination without consuming the
+// flow, exchanging a code, or considering an untrusted callback query's next.
+func (a *authHTTP) googleResumeNext(r *http.Request) string {
+	var next string
+	if browser := readCookieToken(r, googleFlowCookie); browser != "" {
+		_ = a.store.QueryRowContext(r.Context(), `SELECT next_url FROM google_login_flows WHERE browser_hash=?`, hash(browser)).Scan(&next)
+	}
+	if next == "" {
+		// The cart carries quantities only. It cannot authorize a callback or
+		// select any destination other than the local checkout.
+		if saved, err := r.Cookie(googleCartCookie); err == nil {
+			next = googleCheckoutDestination(saved.Value)
+		}
+	}
+	return localNext(next)
+}
+
+func googleCheckoutDestination(next string) string {
+	u, err := url.Parse(localNext(next))
+	if err != nil || u.Path != "/pesan/checkout" || u.Fragment != "" {
+		return ""
+	}
+	values, err := url.ParseQuery(u.RawQuery)
+	basket := readCart(values)
+	if err != nil || basket.Error != "" || basket.Weight == 0 {
+		return ""
+	}
+	return basket.link("/pesan/checkout")
 }

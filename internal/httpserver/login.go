@@ -28,6 +28,7 @@ type authHTTP struct {
 
 type loginView struct {
 	Next, Mode, Message, FormToken         string
+	GoogleAction                           string
 	Email, GoogleLoginURL                  string
 	SignedIn, Staff, ManageDelivery        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
@@ -38,24 +39,28 @@ type loginView struct {
 }
 
 var loginMessages = map[string]string{
-	"expired":           "Permintaan masuk kedaluwarsa. Silakan mulai lagi.",
-	"canceled":          "Masuk dengan Google dibatalkan. Anda dapat mencoba lagi.",
-	"unavailable":       "Proses masuk belum berhasil. Silakan coba lagi.",
-	"session":           "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
-	"conflict":          "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
-	"access-conflict":   "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
-	"linked":            "Metode masuk berhasil ditambahkan.",
-	"recovery-conflict": "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
+	"google-unavailable": "Google belum tersedia. Anda tetap bisa menggunakan email.",
+	"expired":            "Permintaan masuk kedaluwarsa. Silakan mulai lagi.",
+	"canceled":           "Masuk dengan Google dibatalkan. Anda dapat mencoba lagi.",
+	"unavailable":        "Proses masuk belum berhasil. Silakan coba lagi.",
+	"session":            "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
+	"conflict":           "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
+	"access-conflict":    "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
+	"email-linked":       "Masuk dengan email dan kata sandi, lalu hubungkan Google dari Akun Narita.",
+	"linked":             "Metode masuk berhasil ditambahkan.",
+	"recovery-conflict":  "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
 }
 
-func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) {
+func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) *authHTTP {
 	a := &authHTTP{store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))
 	mux.HandleFunc("POST /masuk/google", authHeaders(a.startGoogle))
+	mux.HandleFunc("POST "+checkoutGooglePath, authHeaders(a.startGoogle))
 	mux.HandleFunc("GET "+googleCallback, authHeaders(a.callbackGoogle))
 	a.registerAccess(mux)
 	registerLogout(mux, store)
+	return a
 }
 
 func authHeaders(next http.HandlerFunc) http.HandlerFunc {
@@ -101,15 +106,9 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	data.PasswordMinimum = emailPasswordMinimum(data.Mode)
 	data.AccountID = account
 	data.GoogleReady = a.googleAvailable(r)
-	if !ok && !data.GoogleReady && a.google != nil {
-		query := url.Values{"next": {data.Next}}
-		if data.Mode == "register" || data.Mode == "recover" {
-			query.Set("mode", data.Mode)
-		}
-		loginURL := *a.google.origin
-		loginURL.Path = "/masuk"
-		loginURL.RawQuery = query.Encode()
-		data.GoogleLoginURL = loginURL.String()
+	data.GoogleAction = "/masuk/google"
+	if !ok && !data.GoogleReady {
+		data.GoogleLoginURL = a.alternateGoogleLogin(data.Next, data.Mode)
 	}
 	data.Staff = role == "owner" || role == "staff"
 	var err error
@@ -131,14 +130,10 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			return
 		}
 	}
-	data.FormToken = readCookieToken(r, formCookie)
-	if data.FormToken == "" {
-		data.FormToken, err = token()
-		if err != nil {
-			authUnavailable(w)
-			return
-		}
-		writeAuthCookie(w, r, formCookie, data.FormToken, int(recoveryLifetime.Seconds()))
+	data.FormToken, err = authFormToken(w, r, formCookie, "/masuk")
+	if err != nil {
+		authUnavailable(w)
+		return
 	}
 	// A no-referrer document policy can make browsers send a null Origin on
 	// native form submissions. Keep that policy on provider redirects only.
@@ -152,13 +147,29 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	_ = a.views.ExecuteTemplate(w, "login", data)
 }
 
+func authFormToken(w http.ResponseWriter, r *http.Request, name, path string) (string, error) {
+	if current := readCookieToken(r, name); current != "" {
+		return current, nil
+	}
+	value, err := token()
+	if err != nil {
+		return "", err
+	}
+	writeCookieAt(w, r, name, value, path, int(recoveryLifetime.Seconds()))
+	return value, nil
+}
+
 func (a *authHTTP) readForm(w http.ResponseWriter, r *http.Request) bool {
+	return readBoundAuthForm(w, r, formCookie)
+}
+
+func readBoundAuthForm(w http.ResponseWriter, r *http.Request, cookie string) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return false
 	}
-	binding := readCookieToken(r, formCookie)
+	binding := readCookieToken(r, cookie)
 	if binding == "" || r.Header.Get("Sec-Fetch-Site") == "same-site" ||
 		subtle.ConstantTimeCompare([]byte(binding), []byte(r.PostForm.Get("form_token"))) != 1 {
 		http.Error(w, "Buka kembali halaman masuk dan coba lagi.", http.StatusForbidden)
@@ -197,4 +208,18 @@ func findAccount(ctx context.Context, q accountLookup, rawID, rawPhone, role str
 	err := q.QueryRowContext(ctx, "SELECT id FROM account_access_roles WHERE (id=? OR phone=NULLIF(?,'')) AND (?='' OR role=?)",
 		id, phone, role, role).Scan(&account)
 	return account, err
+}
+
+func (a *authHTTP) alternateGoogleLogin(next, mode string) string {
+	if a.google == nil {
+		return ""
+	}
+	query := url.Values{"next": {next}}
+	if mode == "register" || mode == "recover" {
+		query.Set("mode", mode)
+	}
+	loginURL := *a.google.origin
+	loginURL.Path = "/masuk"
+	loginURL.RawQuery = query.Encode()
+	return loginURL.String()
 }

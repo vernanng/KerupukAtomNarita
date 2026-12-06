@@ -259,8 +259,8 @@ func TestLoginOffersGoogleOnItsCanonicalOrigin(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://localhost:19482/masuk/google", nil)
 	rec := httptest.NewRecorder()
 	b.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatal("alternate origin accepted an OAuth start", rec.Code)
+	if rec.Code != http.StatusForbidden {
+		t.Fatal("alternate origin accepted an unbound OAuth start", rec.Code)
 	}
 }
 
@@ -301,13 +301,13 @@ func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 	g := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixture(t, g.googleProvider)
 	b := browser()
-	if res := b.loginPage(testNext); res.Code != 200 || !strings.Contains(res.Body.String(), "Masuk dengan Google") ||
+	if res := b.loginPage(testNext); res.Code != 200 || !strings.Contains(res.Body.String(), "Lanjutkan dengan Google") ||
 		!strings.Contains(res.Body.String(), `action="/masuk/email"`) || strings.Contains(res.Body.String(), "Google belum tersedia") ||
 		strings.Contains(res.Body.String(), "buka halaman masuk utama Narita") {
 		t.Fatal("missing Google login")
 	}
 	if res := b.request(http.MethodGet, "/masuk?mode=register", nil); res.Code != http.StatusOK ||
-		!strings.Contains(res.Body.String(), `name="intent" value="signin">Masuk dengan Google`) {
+		!strings.Contains(res.Body.String(), `name="intent" value="register">Lanjutkan dengan Google`) {
 		t.Fatal("signup did not offer the same Google sign-in")
 	}
 	q := g.start(b, "signin", testNext, "first-subject")
