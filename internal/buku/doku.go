@@ -39,27 +39,58 @@ type DokuBank struct {
 	Amount                                       int64
 }
 
+type DokuBankRevision struct {
+	DokuBank
+	Reason string
+	Actor  int64
+	At     int64
+}
+
 type DokuConflict struct {
 	Payout, RelatedPayout, Reference, Reason, Review string
 }
 
 type DokuJournal struct {
-	ID  int64
-	Day string
+	ID         int64
+	Day        string
+	ReversedID int64
 }
 
 func (j DokuJournal) URL() string {
-	return fmt.Sprintf("/staf/buku/jurnal?dari=%s&sampai=%s#jurnal-%d", j.Day, j.Day, j.ID)
+	id := j.ID
+	if id == 0 {
+		id = j.ReversedID
+	}
+	return fmt.Sprintf("/staf/buku/jurnal?dari=%s&sampai=%s#jurnal-%d", j.Day, j.Day, id)
 }
 
 type DokuPayout struct {
 	DokuBatch
 	Bank                             []DokuBank
+	BankHistory                      []DokuBankRevision
 	Conflicts                        []DokuConflict
 	Gross, Refunds                   int64
 	Fees, Expected, Actual, Variance sql.NullInt64
 	Ready                            bool
 	FeeJournal, PayoutJournal        DokuJournal
+	Status, StatusLabel              string
+	Problems                         []string
+	bankOwner                        int64
+}
+
+func (c DokuConflict) Summary() string {
+	summary, _, _ := strings.Cut(c.Reason, " · ")
+	return summary
+}
+
+const (
+	dokuMatchOK        = "Cocok"
+	dokuMatchMissing   = "Bukti transaksi belum ada"
+	dokuMatchDifferent = "Bukti transaksi berbeda"
+)
+
+func dokuJournalReference(kind, ref string) string {
+	return fmt.Sprintf("DOKU/%s/%s", kind, ref)
 }
 
 func dokuDay(day string, now time.Time) bool {
@@ -100,7 +131,9 @@ func SaveDoku(ctx context.Context, db *sql.DB, session []byte, action string, fi
 	case "import":
 		err = importDokuBatch(ctx, tx, actor, fields.Get("evidence"), now)
 	case "bank":
-		err = saveDokuBank(ctx, tx, actor, fields, now)
+		err = saveDokuBank(ctx, tx, actor, fields, now, false)
+	case "bank-correction":
+		err = saveDokuBank(ctx, tx, actor, fields, now, true)
 	case "conflict":
 		note := ledgerText(fields.Get("note"), 240)
 		if note == "" {
@@ -174,7 +207,7 @@ func importDokuBatch(ctx context.Context, tx *sql.Tx, actor int64, raw string, n
 	err = tx.QueryRowContext(ctx, `SELECT day,evidence_kind FROM doku_payouts WHERE reference=?`, b.Reference).Scan(&day, &kind)
 	if err == nil {
 		if day != b.Day || kind != b.EvidenceKind {
-			return dokuConflict(ctx, tx, actor, b.Reference, "", b.Reference, "Tanggal atau jenis bukti pencairan berbeda")
+			return dokuConflict(ctx, tx, actor, b.Reference, "", b.Reference, "Tanggal atau jenis bukti pencairan berbeda", digest)
 		}
 		return supplementDokuFees(ctx, tx, actor, b, digest)
 	}
@@ -187,7 +220,7 @@ func importDokuBatch(ctx context.Context, tx *sql.Tx, actor int64, raw string, n
 		err = tx.QueryRowContext(ctx, `SELECT payout FROM doku_payout_items WHERE provider_reference=?`, i.ProviderReference).Scan(&existing)
 		if err == nil {
 			conflict = true
-			if err = dokuConflict(ctx, tx, actor, b.Reference, existing, i.ProviderReference, "Aktivitas sudah ditautkan ke pencairan lain"); err != nil {
+			if err = dokuConflict(ctx, tx, actor, b.Reference, existing, i.ProviderReference, "Aktivitas sudah ditautkan ke pencairan lain", digest); err != nil {
 				return err
 			}
 		} else if !errors.Is(err, sql.ErrNoRows) {
@@ -226,7 +259,7 @@ func supplementDokuFees(ctx context.Context, tx *sql.Tx, actor int64, b DokuBatc
 		return err
 	}
 	if count != len(b.Items) {
-		return dokuConflict(ctx, tx, actor, b.Reference, "", b.Reference, "Daftar aktivitas berbeda")
+		return dokuConflict(ctx, tx, actor, b.Reference, "", b.Reference, "Daftar aktivitas berbeda", digest)
 	}
 	for _, i := range b.Items {
 		var invoice, kind string
@@ -235,13 +268,13 @@ func supplementDokuFees(ctx context.Context, tx *sql.Tx, actor int64, b DokuBatc
 		err := tx.QueryRowContext(ctx, `SELECT reference,kind,amount,fee FROM doku_payout_items WHERE payout=? AND provider_reference=?`,
 			b.Reference, i.ProviderReference).Scan(&invoice, &kind, &amount, &fee)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && (invoice != i.Reference || kind != i.Kind || amount != i.Amount)) {
-			return dokuConflict(ctx, tx, actor, b.Reference, "", i.ProviderReference, "Rincian aktivitas berbeda")
+			return dokuConflict(ctx, tx, actor, b.Reference, "", i.ProviderReference, "Rincian aktivitas berbeda", digest)
 		}
 		if err != nil {
 			return err
 		}
 		if i.Fee != nil && fee.Valid && *i.Fee != fee.Int64 {
-			return dokuConflict(ctx, tx, actor, b.Reference, "", i.ProviderReference, "Biaya terdokumentasi berbeda")
+			return dokuConflict(ctx, tx, actor, b.Reference, "", i.ProviderReference, "Biaya terdokumentasi berbeda", digest)
 		}
 	}
 	for _, i := range b.Items {
@@ -255,31 +288,48 @@ func supplementDokuFees(ctx context.Context, tx *sql.Tx, actor int64, b DokuBatc
 	return rememberDokuImport(ctx, tx, actor, b, digest)
 }
 
-func saveDokuBank(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now time.Time) error {
+func saveDokuBank(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now time.Time, correct bool) error {
 	b := DokuBank{Reference: f.Get("reference"), Payout: f.Get("payout"), Day: f.Get("day"), Source: f.Get("source"), EvidenceKind: f.Get("evidence_kind")}
 	var valid bool
 	b.Amount, valid = ledgerAmount(f.Get("amount"), 1)
 	if !valid || !dokuDay(b.Day, now) || !doku.ValidReference(b.Reference) || !doku.ValidReference(b.Payout) || !dokuEvidence(b.EvidenceKind, b.Source) {
 		return ErrInvalid
 	}
+	if correct {
+		version, err := strconv.Atoi(f.Get("revision"))
+		reason := ledgerText(f.Get("note"), 240)
+		if err != nil || version < 0 || reason == "" {
+			return ErrInvalid
+		}
+		return correctDokuBank(ctx, tx, actor, b, version, reason)
+	}
+	var historicalReplay bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM doku_bank_credit_history
+		WHERE payout=? AND reference=? AND day=? AND amount=? AND source=? AND evidence_kind=?)`,
+		b.Payout, b.Reference, b.Day, b.Amount, b.Source, b.EvidenceKind).Scan(&historicalReplay)
+	if err != nil || historicalReplay {
+		return err
+	}
 	var prior DokuBank
-	err := tx.QueryRowContext(ctx, `SELECT reference,payout,day,source,evidence_kind,amount FROM doku_bank_credits WHERE reference=? OR payout=? ORDER BY (reference=?) DESC LIMIT 1`, b.Reference, b.Payout, b.Reference).
+	err = tx.QueryRowContext(ctx, `SELECT reference,payout,day,source,evidence_kind,amount FROM doku_bank_credits
+		WHERE reference=? COLLATE NOCASE OR payout=? ORDER BY (reference=? COLLATE NOCASE) DESC LIMIT 1`, b.Reference, b.Payout, b.Reference).
 		Scan(&prior.Reference, &prior.Payout, &prior.Day, &prior.Source, &prior.EvidenceKind, &prior.Amount)
 	if err == nil {
 		if prior == b {
 			return nil
 		}
-		return dokuConflict(ctx, tx, actor, b.Payout, prior.Payout, b.Reference, "Referensi kredit bank memiliki bukti berbeda")
+		raw, err := json.Marshal(b)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(raw)
+		return dokuConflict(ctx, tx, actor, b.Payout, prior.Payout, b.Reference,
+			fmt.Sprintf("Bukti kredit bank berbeda (%s, Rp %d, %s)", b.Day, b.Amount, b.Source), hex.EncodeToString(sum[:]))
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	var payoutDay, kind string
-	err = tx.QueryRowContext(ctx, `SELECT day,evidence_kind FROM doku_payouts WHERE reference=?`, b.Payout).Scan(&payoutDay, &kind)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (b.Day < payoutDay || b.EvidenceKind != kind)) {
-		return ErrInvalid
-	}
-	if err != nil {
+	if err := checkDokuBank(ctx, tx, b); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO doku_bank_credits(reference,payout,day,amount,source,evidence_kind,actor_id)
@@ -289,7 +339,9 @@ func saveDokuBank(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, no
 	return nil
 }
 
-func dokuConflict(ctx context.Context, tx *sql.Tx, actor int64, payout, related, ref, reason string) error {
+func dokuConflict(ctx context.Context, tx *sql.Tx, actor int64, payout, related, ref, reason, digest string) error {
+	// Different submissions on the same reference require separate reviews.
+	reason += " · " + digest
 	_, err := tx.ExecContext(ctx, `INSERT INTO doku_reconciliation_conflicts(payout,related_payout,reference,reason,actor_id)
 		VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING`, payout, related, ref, reason, actor)
 	return err
@@ -303,7 +355,7 @@ func ReadDokuPayouts(ctx context.Context, db *sql.DB, ref string) ([]DokuPayout,
 		return nil, nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT reference FROM doku_payouts WHERE ?='' OR reference=? ORDER BY day DESC,reference LIMIT 100`, ref, ref)
+	rows, err := tx.QueryContext(ctx, `SELECT reference FROM doku_payouts WHERE ?='' OR reference=? ORDER BY day DESC,reference`, ref, ref)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -340,7 +392,8 @@ func collectDokuRows(rows *sql.Rows, scan func() error) error {
 
 func readDokuConflicts(ctx context.Context, tx *sql.Tx, ref string) ([]DokuConflict, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT payout,related_payout,reference,reason,COALESCE(review,'')
-		FROM doku_reconciliation_conflicts WHERE ?='' OR payout=? OR related_payout=? ORDER BY created_at DESC LIMIT 200`, ref, ref, ref)
+		FROM doku_reconciliation_conflicts WHERE ?='' OR payout=? OR related_payout=?
+		ORDER BY reviewed_by IS NOT NULL,created_at DESC,payout,reference`, ref, ref, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -364,16 +417,17 @@ func readDokuPayout(ctx context.Context, tx *sql.Tx, ref string) (DokuPayout, er
 		return b, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT i.provider_reference,i.reference,i.kind,i.amount,i.fee,COALESCE(i.fee_source,''),
-		CASE WHEN a.id IS NULL THEN 'Bukti transaksi belum ada'
+		CASE WHEN a.id IS NULL THEN ?
 		     WHEN a.reference<>i.reference OR a.amount<>i.amount OR a.kind<>i.kind OR
-		          date(a.happened_at,'unixepoch','+7 hours')>p.day THEN 'Bukti transaksi berbeda'
-		     ELSE 'Cocok' END
+		          COALESCE(date(a.happened_at,'unixepoch','+7 hours')>p.day,1) THEN ?
+		     ELSE ? END
 		FROM doku_payout_items i JOIN doku_payouts p ON p.reference=i.payout
-		LEFT JOIN doku_activity a ON a.provider_reference=i.provider_reference WHERE i.payout=? ORDER BY i.provider_reference`, ref)
+		LEFT JOIN doku_activity a ON a.provider_reference=i.provider_reference WHERE i.payout=? ORDER BY i.provider_reference`,
+		dokuMatchMissing, dokuMatchDifferent, dokuMatchOK, ref)
 	if err != nil {
 		return b, err
 	}
-	matched := true
+	var missing, different bool
 	b.Fees.Valid = true
 	err = collectDokuRows(rows, func() error {
 		var i DokuItem
@@ -386,12 +440,13 @@ func readDokuPayout(ctx context.Context, tx *sql.Tx, ref string) (DokuPayout, er
 		} else {
 			b.Refunds += i.Amount
 		}
-		if i.Fee == nil {
+		if i.Fee == nil || i.FeeSource == "" {
 			b.Fees.Valid = false
 		} else {
 			b.Fees.Int64 += *i.Fee
 		}
-		matched = matched && i.Match == "Cocok"
+		missing = missing || i.Match == dokuMatchMissing
+		different = different || i.Match == dokuMatchDifferent
 		return nil
 	})
 	if err != nil {
@@ -400,14 +455,14 @@ func readDokuPayout(ctx context.Context, tx *sql.Tx, ref string) (DokuPayout, er
 	if b.Fees.Valid {
 		b.Expected = sql.NullInt64{Int64: b.Gross - b.Refunds - b.Fees.Int64, Valid: true}
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT reference,payout,day,source,evidence_kind,amount
+	rows, err = tx.QueryContext(ctx, `SELECT reference,payout,day,source,evidence_kind,amount,actor_id
 		FROM doku_bank_credits WHERE payout=? ORDER BY day,reference`, ref)
 	if err != nil {
 		return b, err
 	}
 	err = collectDokuRows(rows, func() error {
 		var c DokuBank
-		if err := rows.Scan(&c.Reference, &c.Payout, &c.Day, &c.Source, &c.EvidenceKind, &c.Amount); err != nil {
+		if err := rows.Scan(&c.Reference, &c.Payout, &c.Day, &c.Source, &c.EvidenceKind, &c.Amount, &b.bankOwner); err != nil {
 			return err
 		}
 		b.Bank = append(b.Bank, c)
@@ -425,21 +480,30 @@ func readDokuPayout(ctx context.Context, tx *sql.Tx, ref string) (DokuPayout, er
 	if err != nil {
 		return b, err
 	}
-	b.Ready = matched && b.Variance.Valid && b.Variance.Int64 == 0 && b.Actual.Int64 > 0
-	for _, c := range b.Conflicts {
-		b.Ready = b.Ready && c.Review != ""
-	}
 	b.FeeJournal, err = dokuActiveJournal(ctx, tx, "fee", ref)
 	if err != nil {
 		return b, err
 	}
 	b.PayoutJournal, err = dokuActiveJournal(ctx, tx, "payout", ref)
+	if err != nil {
+		return b, err
+	}
+	if len(b.Bank) != 0 {
+		b.BankHistory, err = readDokuBankHistory(ctx, tx, ref)
+		if err != nil {
+			return b, err
+		}
+	}
+	err = b.classify(ctx, tx, missing, different)
 	return b, err
 }
 
 func dokuActiveJournal(ctx context.Context, tx *sql.Tx, kind, ref string) (j DokuJournal, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT j.id,j.day FROM doku_journal_documents l JOIN buku_journals j ON j.document_id=l.document_id
-		WHERE l.kind=? AND l.reference=? AND j.reverses IS NULL AND NOT EXISTS(SELECT 1 FROM buku_journals r WHERE r.reverses=j.id)`, kind, ref).Scan(&j.ID, &j.Day)
+	err = tx.QueryRowContext(ctx, `SELECT CASE WHEN j.reverses IS NULL THEN j.id ELSE 0 END,j.day,
+		CASE WHEN j.reverses IS NULL THEN 0 ELSE j.id END
+		FROM doku_journal_documents l JOIN buku_journals j ON j.document_id=l.document_id
+		WHERE l.kind=? AND l.reference=? AND NOT EXISTS(SELECT 1 FROM buku_journals r WHERE r.reverses=j.id)
+		ORDER BY j.reverses IS NULL DESC,j.id DESC LIMIT 1`, kind, ref).Scan(&j.ID, &j.Day, &j.ReversedID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -488,12 +552,16 @@ func postDoku(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now ti
 		if kind == "fee" {
 			amount, debit, credit = b.Fees.Int64, "expense", "clearing"
 		} else {
-			day = b.Bank[len(b.Bank)-1].Day
+			day, source = b.Bank[0].Day, b.Bank[0].Source
 			amount, debit, credit = b.Actual.Int64, "bank", "clearing"
 		}
 	default:
 		return ErrInvalid
 	}
+	return postDokuJournal(ctx, tx, actor, kind, ref, day, source, debit, credit, amount, f.Get("day"), note, now)
+}
+
+func postDokuJournal(ctx context.Context, tx *sql.Tx, actor int64, kind, ref, day, source, debit, credit string, amount int64, journalDay, note string, now time.Time) error {
 	if amount <= 0 || amount > maxRupiah {
 		return ErrInvalid
 	}
@@ -504,7 +572,7 @@ func postDoku(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now ti
 	var doc int64
 	err = tx.QueryRowContext(ctx, `SELECT document_id FROM doku_journal_documents WHERE kind=? AND reference=?`, kind, ref).Scan(&doc)
 	if errors.Is(err, sql.ErrNoRows) {
-		docRef := fmt.Sprintf("DOKU/%s/%s", kind, ref)
+		docRef := dokuJournalReference(kind, ref)
 		err = tx.QueryRowContext(ctx, `INSERT INTO buku_documents(day,reference,source,amount,origin,origin_reference,origin_source,submitted_by)
 			VALUES(?,?,?,?,'document','','',?) ON CONFLICT DO NOTHING RETURNING id`, day, docRef, source, amount, actor).Scan(&doc)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -519,7 +587,7 @@ func postDoku(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now ti
 		return err
 	}
 	amountText := strconv.FormatInt(amount, 10)
-	fields := url.Values{"day": {f.Get("day")}, "account1": {debit}, "side1": {"D"}, "amount1": {amountText},
+	fields := url.Values{"day": {journalDay}, "account1": {debit}, "side1": {"D"}, "amount1": {amountText},
 		"account2": {credit}, "side2": {"K"}, "amount2": {amountText}}
 	if fields.Get("day") == "" {
 		fields.Set("day", day)

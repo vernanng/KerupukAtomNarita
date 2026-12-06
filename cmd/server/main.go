@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/httpserver"
 	"example.com/go-web-app/internal/orderalerts"
 	"example.com/go-web-app/internal/sqlite"
@@ -48,6 +49,17 @@ func main() {
 	}
 	if !sandbox {
 		go orderalerts.Run(context.Background(), store)
+	} else {
+		go func() {
+			tick := time.NewTicker(time.Minute)
+			defer tick.Stop()
+			for {
+				if err := buku.ReconcileDokuPayouts(context.Background(), store.DB, time.Now()); err != nil {
+					log.Printf("reconcile DOKU payouts: %v", err)
+				}
+				<-tick.C
+			}
+		}()
 	}
 	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	if err := store.ExpireOrders(context.Background(), time.Now().Unix()); err != nil {
