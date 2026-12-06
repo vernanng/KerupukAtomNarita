@@ -109,3 +109,9 @@ form[aria-busy="true"] button { cursor: wait; }
 @media(prefers-reduced-motion:no-preference) {
  :where(button,summary,.site-menu a,.explore):active { opacity:.82; }
 }
+
+@media (max-width: 27rem) {
+  html:has(.masthead:not(.is-inline) .site-menu:not([popover])) { scroll-padding-block-start: calc(var(--header-height) + 3.75rem); }
+  .masthead:not(.is-inline) #brand-navigation:has(.site-menu:not([popover])) { flex-basis: 100%; }
+  .masthead:not(.is-inline) .site-menu:not([popover]) a { padding-inline: .625rem; }
+}

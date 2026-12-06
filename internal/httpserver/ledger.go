@@ -47,7 +47,7 @@ var ledgerActions = map[string]string{
 	buku.TaxProfileAction: "pajak", buku.UMKMAction: "pajak",
 }
 
-func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, views *template.Template, actor int64, role, id, title string) {
+func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, views *template.Template, actor int64, role, id, title string, sandbox bool) {
 	now := time.Now()
 	admin := mayAdministerLedger(store, r, role, now)
 	if id != "bukti" && !admin {
@@ -59,7 +59,7 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 	today := now.In(buku.WIB).Format(buku.Date)
 	query := r.URL.Query()
 	data := bukuPage{
-		ID: id, Today: today, Values: url.Values{}, LedgerAdmin: admin, Accounts: buku.LedgerAccounts,
+		ID: id, DokuSandbox: sandbox, Today: today, Values: url.Values{}, LedgerAdmin: admin, Accounts: buku.LedgerAccounts,
 		FormToken: ledgerFormToken(session), Report: buku.Report{Title: title},
 	}
 	if id == "jurnal" {

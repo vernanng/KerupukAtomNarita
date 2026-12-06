@@ -129,6 +129,8 @@ func registerLogout(mux *http.ServeMux, s *sqlite.Store) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeCookie(w, r, sessionCookie, "", -1)
 		writeAuthCookie(w, r, googleFlowCookie, "", -1)
+		writeAuthCookie(w, r, googleCartCookie, "", -1)
+		writeCookie(w, r, checkoutGoogleCookie, "", -1)
 		writeAuthCookie(w, r, recoveryCookie, "", -1)
 		writeAuthCookie(w, r, formCookie, "", -1)
 		http.Redirect(w, r, "/", http.StatusSeeOther)

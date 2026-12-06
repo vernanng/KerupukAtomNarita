@@ -1,1 +1,10 @@
-{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay" hx-boost="false"><button class="button" type="submit">Bayar dengan Xendit</button></form>{{end}}
+{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay" hx-boost="false"><button class="button" type="submit">Bayar dengan {{if .Sandbox}}DOKU Sandbox{{else}}Xendit{{end}}</button></form>{{end}}
+{{define "payment-details"}}
+<dl class="checkout-costs">
+<div><dt>Metode</dt><dd>{{.Provider}}{{if .Channel}} · {{.Channel}}{{end}}</dd></div>
+<div><dt>Referensi</dt><dd>{{.Reference}}</dd></div>
+<div><dt>Nominal</dt><dd>{{rupiah .Amount}}</dd></div>
+<div><dt>Verifikasi</dt><dd>{{if eq .Status "paid"}}Terverifikasi{{else if eq .Status "refunded"}}Pengembalian terverifikasi{{else if eq .Status "expired"}}Kedaluwarsa{{else}}Menunggu verifikasi{{end}}</dd></div>
+<div><dt>Waktu pembayaran</dt><dd>{{wibPaymentTime .Time}}</dd></div>
+</dl>
+{{end}}

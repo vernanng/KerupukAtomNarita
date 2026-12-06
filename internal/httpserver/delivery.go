@@ -11,12 +11,14 @@ import (
 
 type deliveryOptions struct {
 	Moro, Batam, NeedsContact bool
+	AccountPhone              string
 }
 
 func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
 	o := deliveryOptions{Batam: kg > 20}
 	if account > 0 {
-		err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=accounts.id), phone IS NULL FROM accounts WHERE id=?", account).Scan(&o.Moro, &o.NeedsContact)
+		err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM moro_delivery_eligibility WHERE account_id=accounts.id), COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.Moro, &o.AccountPhone)
+		o.NeedsContact = o.AccountPhone == ""
 		return o, err
 	}
 	return o, nil

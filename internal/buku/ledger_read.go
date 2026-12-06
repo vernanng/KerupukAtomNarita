@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -11,11 +12,11 @@ import (
 type LedgerDocument struct {
 	ID, Actor, Amount, Replaces                                     int64
 	Day, Reference, Source, Origin, OriginRef, OriginDoc, OriginDay string
-	Status, ReturnReason                                            string
+	Status, ReturnReason, DokuURL                                   string
 }
 
 func (d LedgerDocument) CanPost() bool {
-	return d.Status == "Menunggu pemeriksaan" || d.Status == "Dibalik · periksa ulang"
+	return d.DokuURL == "" && (d.Status == "Menunggu pemeriksaan" || d.Status == "Dibalik · periksa ulang")
 }
 
 func (d LedgerDocument) OriginURL() string {
@@ -33,10 +34,10 @@ func (d LedgerDocument) OriginURL() string {
 }
 
 type Journal struct {
-	ID, DocumentID, Actor, Reverses, ReversedBy           int64
-	Day, Note, Reference, Source, ReversedOn, DocumentDay string
-	Lines                                                 []Fact
-	Tax                                                   []TaxAnnotation
+	ID, DocumentID, Actor, Reverses, ReversedBy                    int64
+	Day, Note, Reference, Source, ReversedOn, DocumentDay, DokuURL string
+	Lines                                                          []Fact
+	Tax                                                            []TaxAnnotation
 }
 
 func (j Journal) TaxVersion() int64 {
@@ -138,10 +139,11 @@ func ledgerDocuments(ctx context.Context, tx *sql.Tx, actor int64, admin bool, p
 		CASE WHEN t.document_id IS NOT NULL THEN 'Dikembalikan'
 		WHEN `+ledgerActive+` THEN 'Dijurnal'
 		WHEN EXISTS(SELECT 1 FROM buku_journals j WHERE j.document_id=d.id) THEN 'Dibalik · periksa ulang'
-		ELSE 'Menunggu pemeriksaan' END,COALESCE(t.reason,''),COALESCE(d.replaces,0),COALESCE(b.day,d.day)
+		ELSE 'Menunggu pemeriksaan' END,COALESCE(t.reason,''),COALESCE(d.replaces,0),COALESCE(b.day,d.day), COALESCE(dl.kind,''), COALESCE(dl.reference,'')
 		FROM buku_documents d LEFT JOIN buku_document_returns t ON t.document_id=d.id
 		LEFT JOIN buku_batch_sales s ON d.origin='batch' AND s.reference=d.origin_reference
 		LEFT JOIN buku_batches b ON b.reference=s.batch_reference
+		LEFT JOIN doku_journal_documents dl ON dl.document_id=d.id
 		WHERE d.day BETWEEN ? AND ? AND (? OR d.submitted_by=?) ORDER BY d.day DESC,d.id DESC`, p.From(), p.Through(), admin, actor)
 	if err != nil {
 		return nil, err
@@ -150,10 +152,12 @@ func ledgerDocuments(ctx context.Context, tx *sql.Tx, actor int64, admin bool, p
 	var docs []LedgerDocument
 	for rows.Next() {
 		var d LedgerDocument
+		var kind, ref string
 		if err := rows.Scan(&d.ID, &d.Day, &d.Reference, &d.Source, &d.Amount, &d.Origin, &d.OriginRef,
-			&d.OriginDoc, &d.Actor, &d.Status, &d.ReturnReason, &d.Replaces, &d.OriginDay); err != nil {
+			&d.OriginDoc, &d.Actor, &d.Status, &d.ReturnReason, &d.Replaces, &d.OriginDay, &kind, &ref); err != nil {
 			return nil, err
 		}
+		d.DokuURL = dokuJournalSource(kind, ref)
 		docs = append(docs, d)
 	}
 	return docs, rows.Err()
@@ -210,9 +214,10 @@ func ledgerJournals(ctx context.Context, tx *sql.Tx, p Period, tax bool) ([]Jour
 	// Tax review includes fiscal evidence whose reviewed date differs from posting.
 	// Both views include all lines for each matching journal in one query.
 	rows, err := tx.QueryContext(ctx, `SELECT j.id,j.document_id,j.day,j.note,j.actor_id,COALESCE(j.reverses,0),
-		d.reference,d.source,d.day,COALESCE(r.id,0),COALESCE(r.day,''),l.account,l.side,l.amount
+		d.reference,d.source,d.day,COALESCE(r.id,0),COALESCE(r.day,''),l.account,l.side,l.amount,COALESCE(dl.kind,''),COALESCE(dl.reference,'')
 		FROM buku_journals j JOIN buku_documents d ON d.id=j.document_id
 		JOIN buku_journal_lines l ON l.journal_id=j.id LEFT JOIN buku_journals r ON r.reverses=j.id
+		LEFT JOIN doku_journal_documents dl ON dl.document_id=d.id
 		WHERE j.day BETWEEN ? AND ? OR (? AND EXISTS (
 			SELECT 1 FROM buku_tax_annotations a WHERE a.id=(
 			    SELECT latest.id FROM buku_tax_annotations latest WHERE latest.journal_id=j.id ORDER BY latest.id DESC LIMIT 1
@@ -225,13 +230,14 @@ func ledgerJournals(ctx context.Context, tx *sql.Tx, p Period, tax bool) ([]Jour
 	var journals []Journal
 	for rows.Next() {
 		var j Journal
-		var account, side string
+		var account, side, kind, ref string
 		var amount int64
 		if err := rows.Scan(&j.ID, &j.DocumentID, &j.Day, &j.Note, &j.Actor, &j.Reverses,
-			&j.Reference, &j.Source, &j.DocumentDay, &j.ReversedBy, &j.ReversedOn, &account, &side, &amount); err != nil {
+			&j.Reference, &j.Source, &j.DocumentDay, &j.ReversedBy, &j.ReversedOn, &account, &side, &amount, &kind, &ref); err != nil {
 			return nil, err
 		}
 		if len(journals) == 0 || journals[len(journals)-1].ID != j.ID {
+			j.DokuURL = dokuJournalSource(kind, ref)
 			journals = append(journals, j)
 		}
 		current := &journals[len(journals)-1]
@@ -310,4 +316,15 @@ func (result *LedgerPage) taxSummary(ctx context.Context, tx *sql.Tx, p Period) 
 		{"Baris jurnal terkait pembalikan", strconv.FormatInt(result.Reversals, 10)},
 	}
 	return nil
+}
+
+func dokuJournalSource(kind, reference string) string {
+	switch kind {
+	case "payment", "refund":
+		return "/staf/buku/doku?ref=" + url.QueryEscape(reference)
+	case "fee", "payout":
+		return "/staf/buku/doku?batch=" + url.QueryEscape(reference) + "#pencairan"
+	default:
+		return ""
+	}
 }

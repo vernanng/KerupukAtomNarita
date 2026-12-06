@@ -7,6 +7,7 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -14,6 +15,9 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8081", "listen address")
 	path := flag.String("db", "narita-preview.db", "SQLite file")
 	flag.Parse()
+	if os.Getenv("NARITA_DOKU_MODE") != "" {
+		log.Fatal("the standalone checkout preview is unavailable in DOKU mode; use cmd/server")
+	}
 	store, err := sqlite.Open(*path)
 	if err != nil {
 		log.Fatal(err)

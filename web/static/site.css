@@ -116,14 +116,22 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   border-top: 1px solid var(--line);
 }
 .auth-google button {
-  border-color: var(--gray-6);
-  background: var(--paper);
-  color: var(--ink);
+  gap: .75rem;
+  background: #131314;
+  color: #e3e3e3;
+  font-weight: 500;
 }
-.auth-google button:active { background: var(--soft); }
+.auth-google button::before {
+  content: "";
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: white url("/static/google-g.png") center / 18px auto no-repeat;
+}
 @media (hover: hover) {
-  .auth-google button:hover { background: var(--gray-1); }
+  .auth-google button:hover { background: #303033; }
 }
+.auth-google button:active { background: #414145; }
 .auth-alert {
   margin: 0 0 1rem;
   border-inline-start-color: var(--accent);
@@ -262,3 +270,13 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   .checkout-item { grid-template-columns: 2.5rem minmax(0, 1fr); }
   .checkout-item > strong { grid-column: 2; }
 }
+
+.checkout-quantity { inline-size: 6.5rem; }
+.checkout-summary form { margin-block: .75rem 0; }
+.checkout-continue { inline-size: 100%; }
+.checkout-secondary { border-color: var(--line); }
+.checkout .checkout-secondary:hover { background: var(--soft); }
+.checkout-panel .auth-note { margin-block: .75rem; }
+.auth-staff { margin-block-start: 1rem; border-block-start: 1px solid var(--line); }
+.auth-staff summary { cursor: pointer; padding-block: .75rem; }
+.auth-staff .auth-google button { margin-block-end: .5rem; }

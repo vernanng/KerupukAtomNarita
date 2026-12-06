@@ -30,5 +30,5 @@
 <li><a href="/#produk">Produk</a></li>
 <li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{else if eq .Section "article"}} aria-current="location"{{end}}>Blog</a></li>
-<li><a href="/masuk"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+<li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
 </ul></nav></div></header>{{end}}

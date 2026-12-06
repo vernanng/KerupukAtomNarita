@@ -86,6 +86,13 @@ func SaveLedger(ctx context.Context, db *sql.DB, session []byte, action string, 
 		}
 		switch action {
 		case "jurnal":
+			var dokuDocument bool
+			if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM doku_journal_documents WHERE document_id=?)`, id).Scan(&dokuDocument); err != nil {
+				return err
+			}
+			if dokuDocument {
+				return ledgerInvalid("Poskan jurnal DOKU dari halaman rekonsiliasi DOKU.")
+			}
 			err = postLedgerJournal(ctx, tx, actor, id, note, fields, now)
 		case "kembalikan":
 			err = returnLedgerDocument(ctx, tx, actor, id, note)
@@ -199,7 +206,8 @@ const ledgerActive = `EXISTS(SELECT 1 FROM buku_journals j WHERE j.document_id=d
 
 func returnLedgerDocument(ctx context.Context, tx *sql.Tx, actor, id int64, note string) error {
 	res, err := tx.ExecContext(ctx, `INSERT INTO buku_document_returns(document_id,reason,actor_id)
-		SELECT d.id,?,? FROM buku_documents d WHERE d.id=? AND NOT `+ledgerActive+` ON CONFLICT DO NOTHING`, note, actor, id)
+		SELECT d.id,?,? FROM buku_documents d WHERE d.id=? AND NOT `+ledgerActive+`
+		AND NOT EXISTS(SELECT 1 FROM doku_journal_documents WHERE document_id=d.id) ON CONFLICT DO NOTHING`, note, actor, id)
 	return ledgerChanged(res, err, "Bukti sudah dikembalikan, tidak tersedia, atau masih memiliki jurnal aktif.")
 }
 

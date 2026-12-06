@@ -410,6 +410,7 @@ func manualReceipt(ctx context.Context, c *sql.Conn, actor, id, amount int64, ch
 	}
 	var available int64
 	err = c.QueryRowContext(ctx, `SELECT due-COALESCE((SELECT amount FROM bon_payment_attempts WHERE pickup_id=b.id AND state IN ('creating','open')),0)
+		-COALESCE((SELECT amount FROM doku_attempts WHERE pickup_id=b.id AND state='pending'),0)
 		FROM bon_balances b WHERE id=?`, id).Scan(&available)
 	if err != nil {
 		return err

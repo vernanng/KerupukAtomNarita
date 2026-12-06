@@ -13,11 +13,12 @@
 <section class="checkout-panel">
 <h2>Cara menerima pesanan</h2>
 <p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
-{{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{end}}
+<dl class="checkout-costs"><div><dt>Pemenuhan</dt><dd>{{if eq .Fulfillment "pickup_ready"}}Siap diambil{{else if eq .Fulfillment "dispatched"}}Dikirim{{else if eq .Status "paid"}}Menunggu disiapkan{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if or (eq .Status "expired") (eq .Status "refunded")}}Tidak diproses{{else}}Menunggu pembayaran{{end}}</dd></div></dl>
+{{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
 {{if eq .Status "pending"}}
 <p>Stok disisihkan sampai {{.Deadline}}.</p>
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
-{{block "order-payment" .}}{{end}}
+{{if and .Sandbox (eq .Payment.Provider "Xendit")}}<p>Hubungi toko untuk memeriksa transaksi Xendit sebelumnya.</p>{{else}}{{block "order-payment" .}}{{end}}{{end}}
 {{end}}
 {{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
 </section>

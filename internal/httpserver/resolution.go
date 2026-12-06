@@ -20,6 +20,8 @@ type resolution struct {
 	ID, AccountID, Total                                                  int64
 	Status, OfferedDate, Choice, RefundState, PaymentID, Reference, Today string
 	Staff                                                                 bool
+	Provider                                                              string
+	Sandbox                                                               bool
 }
 
 func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template) {
@@ -35,10 +37,13 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 			pageNotFound(w)
 			return
 		}
-		var v resolution
-		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.account_id,o.status,o.total,a.payment_id,'refund-'||a.reference,
- COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,'') FROM orders o
- JOIN xendit_attempts a ON a.order_id=o.id LEFT JOIN payment_resolutions s ON s.order_id=o.id WHERE o.id=? AND (o.status='late_paid' OR s.order_id IS NOT NULL)`, id).Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState)
+		v := resolution{Sandbox: p.sandbox != nil}
+		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.account_id,o.status,o.total,COALESCE(d.provider_reference,x.payment_id),COALESCE(d.reference,'refund-'||x.reference),
+ COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,''),CASE WHEN d.id IS NOT NULL THEN 'DOKU' ELSE 'Xendit' END FROM orders o
+ LEFT JOIN xendit_attempts x ON x.order_id=o.id
+ LEFT JOIN doku_attempts a ON a.order_id=o.id LEFT JOIN doku_activity d ON d.reference=a.reference AND d.kind='payment'
+ LEFT JOIN payment_resolutions s ON s.order_id=o.id WHERE o.id=? AND (o.status='late_paid' OR s.order_id IS NOT NULL)
+ AND (d.id IS NOT NULL OR x.payment_id IS NOT NULL)`, id).Scan(&v.ID, &v.AccountID, &v.Status, &v.Total, &v.PaymentID, &v.Reference, &v.OfferedDate, &v.Choice, &v.RefundState, &v.Provider)
 		v.Staff = role == "staff" || role == "owner"
 		if errors.Is(err, sql.ErrNoRows) || err == nil && !v.Staff && account != v.AccountID {
 			pageNotFound(w)
@@ -72,7 +77,9 @@ func (p *payments) resolutionRoutes(mux *http.ServeMux, views *template.Template
 	}
 	mux.HandleFunc("GET /orders/{id}/resolution", page)
 	mux.HandleFunc("POST /orders/{id}/resolution", page)
-	mux.HandleFunc("POST /webhooks/xendit/refund", p.refundWebhook)
+	if p.sandbox == nil {
+		mux.HandleFunc("POST /webhooks/xendit/refund", p.refundWebhook)
+	}
 }
 
 var errResolutionConflict = errors.New("unavailable resolution")
@@ -119,7 +126,7 @@ func (p *payments) applyResolution(r *http.Request, v resolution) error {
 		}
 		return tx.Commit()
 	case "refund":
-		if v.Staff {
+		if v.Staff || (v.Sandbox && v.Provider == "Xendit") {
 			return errResolutionConflict
 		}
 		// Record the choice before network I/O. Only the winner initiates the full refund.
@@ -130,9 +137,21 @@ func (p *payments) applyResolution(r *http.Request, v resolution) error {
 			}
 			return err
 		}
+		if v.Provider == "DOKU" {
+			return nil
+		}
 		return p.submitRefund(ctx, v)
 	case "reconcile":
 		if !v.Staff || v.Choice != "refund" {
+			return errResolutionConflict
+		}
+		if v.Provider == "DOKU" {
+			if p.sandbox == nil {
+				return errResolutionConflict
+			}
+			return p.sandbox.recheck(ctx, v.Reference)
+		}
+		if v.Sandbox {
 			return errResolutionConflict
 		}
 		refunds, err := p.client.RefundsForPayment(ctx, v.PaymentID)
