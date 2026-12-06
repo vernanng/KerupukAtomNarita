@@ -9,6 +9,13 @@
 <h1>Pesanan #{{.ID}}</h1>
 <span class="badge">{{template "payment-status" .Status}}</span>
 </header>
+<p class="step-direction"><strong>5 dari 5 · Pembayaran</strong>
+{{if eq .Status "pending"}}{{if and .Sandbox (eq .Payment.Provider "Xendit")}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{end}}
+{{else if eq .Status "paid"}}Pembayaran sudah terverifikasi. Lihat status penyiapan atau pengiriman di bawah.
+{{else if eq .Status "late_paid"}}Pembayaran sudah diterima setelah batas waktu. Periksa pilihan penyelesaian stok di bawah.
+{{else if eq .Status "expired"}}Batas pembayaran pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi toko dengan nomor pesanan ini.
+{{else if eq .Status "refunded"}}Pengembalian dana tercatat. Periksa mutasi pada metode pembayaran yang Anda gunakan.
+{{else}}Periksa status pembayaran untuk nomor pesanan ini.{{end}}</p>
 <div class="checkout-layout">
 <section class="checkout-panel">
 <h2>Cara menerima pesanan</h2>

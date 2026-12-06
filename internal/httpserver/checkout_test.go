@@ -62,7 +62,7 @@ func TestWarnaWarnaBulatCheckout(t *testing.T) {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
 	}
 	const selection = "?bulat=2&warna-warna-bulat=1"
-	checkPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Warna Warna Bulat (kg)", "Rp 240.000")
+	checkPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Tambah Warna Warna Bulat lima kilogram", "/pesan/keranjang?bulat=2&amp;warna-warna-bulat=6#product-warna-warna-bulat", "Rp 240.000")
 	checkPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, `next=%2Fpesan%2Fcheckout%3Fbulat%3D2%26warna-warna-bulat%3D1`)
 	body := checkPage(customer.request("GET", "/pesan/checkout"+selection, nil), 200, `name="warna-warna-bulat" value="1"`)
 	key := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(body)
@@ -198,7 +198,7 @@ func TestShopperCheckoutAndPayment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM orders", 0)
 
 	exec("UPDATE online_stock SET kg=0 WHERE variant='panjang'")
-	assertPage(customer.request("POST", endpoint+"/reserve", nil), 409, "Stok tidak cukup untuk Panjang", "Perbarui jumlah")
+	assertPage(customer.request("POST", endpoint+"/reserve", nil), 409, "Stok tidak cukup untuk Panjang", "Kurangi Panjang satu kilogram")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 30)
 	checkNumber("SELECT count(*) FROM orders", 0)
 	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")

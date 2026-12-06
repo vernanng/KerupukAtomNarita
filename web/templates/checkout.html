@@ -5,18 +5,25 @@
 <main id="konten-utama" class="checkout" tabindex="-1">
 <header class="checkout-heading">
 <h1>{{.Title}}</h1>
-{{if eq .Step "shop"}}<p>Pilih varian dan jumlah dalam kilogram. {{rupiah .UnitPrice}} per kg.</p>{{end}}
+{{if eq .Step "shop"}}<p>Harga {{rupiah .UnitPrice}} per kg.</p>{{end}}
 </header>
 <ol class="checkout-steps" aria-label="Tahap pemesanan">
-<li{{if eq .Step "shop"}} aria-current="step"{{end}}>{{if eq .Step "shop"}}Produk{{else}}<a href="{{.PickerURL}}">Produk</a>{{end}}</li>
-<li{{if eq .Step "cart"}} aria-current="step"{{end}}>{{if and (ne .Step "cart") (gt .Cart.Weight 0)}}<a href="{{.CartURL}}">Keranjang</a>{{else}}Keranjang{{end}}</li>
+<li{{if eq .Step "shop"}} aria-current="step"{{end}}>{{if eq .Step "shop"}}Produk{{else}}<a data-cart-path="/pesan" href="{{.PickerURL}}">Produk</a>{{end}}</li>
+<li{{if eq .Step "cart"}} aria-current="step"{{end}}>{{if and (ne .Step "cart") (gt .Cart.Weight 0)}}<a data-cart-path="/pesan/keranjang" href="{{.CartURL}}">Keranjang</a>{{else}}Keranjang{{end}}</li>
 <li{{if eq .Step "delivery"}} aria-current="step"{{end}}>{{if eq .Step "quote"}}<a href="{{.DeliveryURL}}">Pengiriman</a>{{else}}Pengiriman{{end}}</li>
 <li{{if eq .Step "quote"}} aria-current="step"{{end}}>Tinjau</li>
+<li>Pembayaran</li>
 </ol>
+<p class="step-direction">
+{{if eq .Step "shop"}}<strong>1 dari 5 · Pilih produk</strong>Gunakan + atau +5 kg untuk menambah jumlah. Pilih Lihat keranjang jika sudah selesai.
+{{else if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
+{{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>{{if not .SignedIn}}Masuk untuk memilih cara menerima pesanan. Pilihan produk Anda tetap tersimpan.{{else}}Pilih cara menerima pesanan. Untuk pengantaran, isi alamat lengkap, lalu pilih Tinjau pesanan.{{end}}
+{{else}}<strong>4 dari 5 · Tinjau pesanan</strong>Periksa produk, ongkir, dan total. Pilih Buat pesanan untuk mendapatkan nomor pesanan dan melanjutkan ke pembayaran.
+{{end}}</p>
 {{if .Error}}<p class="checkout-notice" role="alert">{{.Error}}</p>{{end}}
 {{if not .Ready}}<p class="checkout-notice">Pemesanan online sementara tidak tersedia. <a href="/#lokasi">Kunjungi toko Narita di Moro.</a></p>{{end}}
 {{if eq .Step "shop"}}
-<form method="get" action="/pesan/keranjang">
+<form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
 <div class="checkout-products">
 {{range .Cart.Lines}}
 <div class="checkout-product">
@@ -25,29 +32,32 @@
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
 {{if .Illustration}}<p>Ilustrasi produk</p>{{end}}
 {{if $.Ready}}<p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>{{end}}
-{{template "checkout-quantity" .}}
+{{template "product-stepper" ($.QuantityControl .)}}
 </div></div>
 {{end}}
 </div>
-<button class="button" type="submit">Lihat keranjang</button>
+<div class="basket-bar">
+<div><small>Subtotal produk · <span data-weight>{{.Cart.Weight}} kg</span></small><strong data-subtotal>{{rupiah .Cart.Total}}</strong></div>
+<button class="button" type="submit">Lihat keranjang</button></div>
 </form>
 {{else if eq .Step "cart"}}
 {{if or .Cart.Weight .Error}}
-<form method="get" action="/pesan/keranjang" class="checkout-layout">
+<form method="get" action="/pesan/keranjang" class="checkout-layout" {{if not .Error}}data-basket="cart"{{end}} data-price="{{.UnitPrice}}">
 <section class="checkout-panel">
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
-<div class="checkout-item">
+<div class="checkout-item" data-item id="product-{{.Key}}">
 <img src="/static/sample-{{.Key}}.webp" width="256" height="256" alt="">
-<div>{{template "checkout-quantity" .}}
+<div><h3>{{.Name}}</h3>{{template "product-stepper" ($.QuantityControl .)}}
 {{if $.Ready}}<p>Stok online {{.Available}} kg</p>{{end}}
-</div><strong>{{rupiah .Amount}}</strong>
+</div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><a data-remove href="{{$.PickerStepURL .Key 0}}" hx-boost="false" aria-label="Hapus {{.Name}}">Hapus</a></div>
 </div>
 {{end}}{{end}}
-<div class="checkout-actions"><button class="button checkout-secondary" type="submit">Perbarui jumlah</button><a href="{{.PickerURL}}">Pilih produk lain</a></div>
+<div class="checkout-actions"><a data-cart-path="/pesan" href="{{.PickerURL}}">Pilih produk lain</a></div>
 </section>
 <aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
-{{template "checkout-cost-breakdown" .}}
+<h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
+<dl class="checkout-costs"><div><dt>Berat</dt><dd data-weight>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd data-subtotal>{{rupiah .Cart.Total}}</dd></div><div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div></dl>
 {{if and .Ready (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit" name="lanjut" value="1">Lanjut ke pengiriman</button>{{end}}
 </aside>
 </form>
@@ -119,7 +129,12 @@
 </dl>
 {{end}}
 
-{{define "checkout-quantity"}}
-<label for="kg-{{.Key}}">{{.Name}} (kg)</label>
-<input class="checkout-quantity" id="kg-{{.Key}}" type="text" name="{{.Key}}" inputmode="numeric" pattern="[0-9]*" maxlength="10" value="{{.Quantity}}">
+{{define "product-stepper"}}
+<div class="quantity-stepper" data-quantity-stepper>
+<input type="hidden" name="{{.Key}}" value="{{.Kg}}">
+<a class="quantity-step" href="{{.MinusURL}}" hx-boost="false" data-step="-1" aria-label="Kurangi {{.Name}} satu kilogram" aria-disabled="{{eq .Kg 0}}">−</a>
+<output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
+<a class="quantity-step" href="{{.PlusURL}}" hx-boost="false" data-step="1" aria-label="Tambah {{.Name}} satu kilogram">+</a>
+<a class="quantity-step quantity-five" href="{{.PlusFiveURL}}" hx-boost="false" data-step="5" aria-label="Tambah {{.Name}} lima kilogram">+5 kg</a>
+</div>
 {{end}}
