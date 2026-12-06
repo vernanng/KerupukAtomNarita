@@ -43,6 +43,6 @@ func registerLoyalty(mux *http.ServeMux, store *sqlite.Store, views *template.Te
 			http.Error(w, "Metode tidak tersedia.", 405)
 			return
 		}
-		http.Error(w, "Antar gratis di Moro sekarang mengikuti berat pesanan. Persetujuan akun sudah ditutup.", http.StatusGone)
+		http.Error(w, "Pengantaran di Kecamatan Moro sudah dihentikan untuk pesanan baru.", http.StatusGone)
 	})
 }

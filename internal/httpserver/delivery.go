@@ -10,13 +10,12 @@ import (
 )
 
 type deliveryOptions struct {
-	Moro, NeedsContact bool
-	BatamFee           int64
-	AccountPhone       string
+	NeedsContact bool
+	BatamFee     int64
+	AccountPhone string
 }
 
-const moroDeliveryMinimum = 5
-const moroDeliveryError = "Antar gratis di Moro tersedia untuk pesanan di atas 5 kg. Pilih ambil di toko."
+const moroDeliveryError = "Pengantaran di Kecamatan Moro sudah dihentikan. Pilih ambil di toko atau pengiriman ke Batam jika tersedia."
 const batamDeliveryBlockKg = 20
 const batamDeliveryBlockFee = 40_000
 const batamDeliveryError = "Pengiriman ke Batam hanya tersedia jika total berat keranjang tepat 20 kg, 40 kg, 60 kg, dan seterusnya."
@@ -29,7 +28,7 @@ func batamShippingFee(kg int64) int64 {
 }
 
 func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
-	o := deliveryOptions{Moro: kg > moroDeliveryMinimum, BatamFee: batamShippingFee(kg), NeedsContact: true}
+	o := deliveryOptions{BatamFee: batamShippingFee(kg), NeedsContact: true}
 	if account > 0 {
 		err := store.QueryRowContext(ctx, "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.AccountPhone)
 		o.NeedsContact = o.AccountPhone == ""
@@ -69,9 +68,7 @@ func newQuote(b cart, o deliveryOptions, method, address string) (deliveryQuote,
 	case "pickup":
 		return q, nil
 	case "moro":
-		if !o.Moro {
-			return q, &deliveryError{"delivery-method", moroDeliveryError}
-		}
+		return q, &deliveryError{"delivery-method", moroDeliveryError}
 	case "batam":
 		if o.BatamFee == 0 {
 			return q, &deliveryError{"delivery-method", batamDeliveryError}
@@ -91,9 +88,7 @@ func newQuote(b cart, o deliveryOptions, method, address string) (deliveryQuote,
 func savedDeliveryIssue(method string, kg, fee int64) string {
 	switch method {
 	case "moro":
-		if kg <= moroDeliveryMinimum {
-			return moroDeliveryError
-		}
+		return moroDeliveryError
 	case "batam":
 		currentFee := batamShippingFee(kg)
 		if currentFee == 0 {

@@ -79,4 +79,13 @@ func TestMoroEligibility(t *testing.T) {
 	post(2, "grant", "628111111113", 410)
 	post(2, "approve", "628111111114", 410)
 	assertEligible(4, false)
+
+	r := httptest.NewRequest("GET", "/staff/delivery", nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookies[2]})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	accessCode(t, w, http.StatusOK, "Pengantaran di Kecamatan Moro sudah dihentikan untuk pesanan baru.")
+	if strings.Contains(w.Body.String(), "di atas 5 kg") {
+		t.Fatal("staff guidance still offers delivery by cart weight")
+	}
 }
