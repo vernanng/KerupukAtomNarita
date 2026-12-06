@@ -30,7 +30,7 @@
 <h1>Bon #{{.Pickup.ID}}</h1>
 <p><strong class="badge">{{template "bon-state" .Pickup}}</strong> · {{if eq .Pickup.Source "online"}}Pesanan online{{else}}Langsung di toko{{end}}</p>
 {{if .Staff}}<p><a href="/staf/bon?pelanggan={{.AccountID}}">Pelanggan +{{.Pickup.Phone}}</a></p>{{end}}
-<div class="order-layout"><ul class="ledger">{{range .Pickup.Lines}}<li>{{.Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
+<div class="order-layout"><ul class="ledger">{{range .Pickup.Lines}}<li>{{productName .Variant}} · {{.Kg}} kg × {{rupiah .UnitPrice}}</li>{{end}}</ul>
 <dl><dt>Total pengambilan</dt><dd>{{rupiah .Pickup.Total}}</dd><dt>Sudah dibayar</dt><dd>{{rupiah .Pickup.Paid}}</dd><dt>Sisa tagihan</dt><dd>{{rupiah .Pickup.Due}}</dd></dl></div>
 {{if eq .Pickup.State "requested"}}<p>Barang belum disisihkan. Pesanan ini memerlukan izin pemilik.</p>
 {{if .Owner}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/setujui"><input type="hidden" name="mode" value="once"><button>Izinkan pengambilan ini saja</button></form>

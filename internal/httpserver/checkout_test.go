@@ -14,6 +14,83 @@ import (
 	"example.com/go-web-app/internal/xendit"
 )
 
+func TestWarnaWarnaBulatCheckout(t *testing.T) {
+	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
+	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")
+	t.Setenv("XENDIT_BUSINESS_ID", "fixture-merchant")
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example")
+	t.Setenv("NARITA_XENDIT_CALLBACK_READY", "true")
+	store, browser := authFixture(t, nil)
+	guest, customer, staff := browser(), browser(), browser()
+	legacySession(t, store, customer, 1, "customer")
+	legacySession(t, store, staff, 2, "staff")
+
+	checkPage := func(w *httptest.ResponseRecorder, status int, want ...string) string {
+		t.Helper()
+		body := w.Body.String()
+		if w.Code != status {
+			t.Fatalf("HTTP %d, want %d: %s", w.Code, status, body)
+		}
+		for _, value := range want {
+			if !strings.Contains(body, value) {
+				t.Fatalf("response missing %q", value)
+			}
+		}
+		return body
+	}
+	setStock := func(variant, kg string) {
+		t.Helper()
+		form := url.Values{"variant": {variant}, "previous": {"0"}, "kg": {kg}}
+		expectRedirect(t, staff.request("POST", "/staf/stok", form), "/staf/stok")
+	}
+	checkStock := func(bulat, warna, orders int) {
+		t.Helper()
+		var oldStock, newStock, count int
+		err := store.QueryRow(`SELECT (SELECT kg FROM online_stock WHERE variant='bulat'),
+			(SELECT kg FROM online_stock WHERE variant='warna-warna-bulat'), (SELECT count(*) FROM orders)`).Scan(&oldStock, &newStock, &count)
+		if err != nil || oldStock != bulat || newStock != warna || count != orders {
+			t.Fatalf("stock (Bulat, Warna Warna Bulat)=(%d,%d), orders=%d: %v", oldStock, newStock, count, err)
+		}
+	}
+
+	const variant = "warna-warna-bulat"
+	setStock("bulat", "5")
+	checkStock(5, 0, 0)
+	checkPage(staff.request("GET", "/staf/stok", nil), 200, "Warna Warna Bulat", `name="variant" value="warna-warna-bulat"`)
+	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warna Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online habis</p>")
+	for _, invalid := range []string{"-1", "1.5", "1&warna-warna-bulat=2", "4294967296"} {
+		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
+	}
+	const selection = "?bulat=2&warna-warna-bulat=1"
+	checkPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Warna Warna Bulat (kg)", "Rp 240.000")
+	checkPage(guest.request("GET", "/pesan/checkout"+selection, nil), 200, `next=%2Fpesan%2Fcheckout%3Fbulat%3D2%26warna-warna-bulat%3D1`)
+	body := checkPage(customer.request("GET", "/pesan/checkout"+selection, nil), 200, `name="warna-warna-bulat" value="1"`)
+	key := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(body)
+	if len(key) != 2 {
+		t.Fatal("delivery form is missing its quote key")
+	}
+	quote := "/checkout/quotes/" + key[1]
+	form := url.Values{"key": {key[1]}, "bulat": {"2"}, variant: {"1"}, "method": {"pickup"}, "total": {"1"}}
+	expectRedirect(t, customer.request("POST", "/checkout/quotes", form), quote)
+	checkPage(customer.request("GET", quote, nil), 200, "Warna Warna Bulat · 1 kg", "Rp 240.000")
+	checkPage(customer.request("POST", quote+"/reserve", nil), 409, "Stok tidak cukup untuk Warna Warna Bulat.")
+	checkStock(5, 0, 0)
+
+	setStock(variant, "3")
+	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warna Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online 3 kg</p>")
+	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
+	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
+	checkPage(customer.request("GET", "/orders/1", nil), 200, "Bulat · 2 kg", "Warna Warna Bulat · 1 kg", "Rp 240.000")
+	checkStock(3, 2, 1)
+	var total, oldKg, newKg, newUnit int
+	err := store.QueryRow(`SELECT o.total,b.kg,w.kg,w.unit_price FROM orders o
+		JOIN order_lines b ON b.order_id=o.id AND b.variant='bulat'
+		JOIN order_lines w ON w.order_id=o.id AND w.variant='warna-warna-bulat'`).Scan(&total, &oldKg, &newKg, &newUnit)
+	if err != nil || total != (2+1)*80000 || oldKg != 2 || newKg != 1 || newUnit != 80000 {
+		t.Fatalf("order total=%d Bulat kg=%d Warna Warna Bulat kg=%d unit price=%d err=%v", total, oldKg, newKg, newUnit, err)
+	}
+}
+
 func TestShopperCheckoutAndPayment(t *testing.T) {
 	t.Setenv("XENDIT_SECRET_KEY", "fixture-only")
 	t.Setenv("XENDIT_WEBHOOK_TOKEN", "fixture-token")

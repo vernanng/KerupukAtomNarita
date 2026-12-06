@@ -23,12 +23,13 @@ func TestStorefrontShowcase(t *testing.T) {
 				t.Fatalf("got %d, Content-Language %q", w.Code, w.Header().Get("Content-Language"))
 			}
 			want := []string{
-				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali tiga varian Kerupuk Atom Narita`,
+				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Oleh-oleh`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `<figcaption>No. 21410025678310823</figcaption>`,
 				`<details name="variety"`, `aria-label="Bulat"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `/static/sample-bulat.webp`,
 				`aria-label="Panjang"`, `/static/sample-lonjong.webp`, `aria-label="Warna Warni Panjang"`, `/static/sample-warna-warni-panjang.webp`,
+				`aria-label="Warna Warna Bulat"`, `/static/sample-warna-warna-bulat.webp`, `Warna Warna Bulat<small>Ilustrasi produk</small>`,
 				`src="/static/htmx.min.js"`, `hx-boost="true"`, `hx-select="#narita-page"`,
 				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
@@ -109,6 +110,8 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}{
 		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
 		{customer, "/pesan/checkout?bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
+		{customer, "/pesan/keranjang?bulat=2&warna-warna-bulat=1", "Rp 240.000", "Lanjut ke pengiriman</button>"},
+		{customer, "/pesan/checkout?warna-warna-bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", `action="/orders/1/pay" hx-boost="false"`, "Pesan lagi"},
@@ -123,7 +126,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}
 	const staffBon = "/staf/bon"
 	form := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&lonjong=1&warna-warni-panjang=", nil)
-	for _, field := range []string{`name="bulat" value="2"`, `name="lonjong" value="1"`, `name="warna-warni-panjang" value="0"`} {
+	for _, field := range []string{`name="bulat" value="2"`, `name="lonjong" value="1"`, `name="warna-warni-panjang" value="0"`, `name="warna-warna-bulat" value="0"`, `Warna Warna Bulat (kg)`} {
 		if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), field) {
 			t.Fatalf("counter form status %d, expected %s", form.Code, field)
 		}
@@ -149,5 +152,17 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &kg, &stock, &pickups, &counterLines)
 	if err != nil || total != 2*80000+1*80000 || kg != 3 || stock != 10 || pickups != 1 || counterLines != 2 {
 		t.Fatalf("counter pickup total=%d kg=%d online stock=%d pickups=%d lines=%d err=%v", total, kg, stock, pickups, counterLines, err)
+	}
+	request = url.Values{"customer": {"1"}, "warna-warna-bulat": {"2"}, "key": {"new-variant-counter-pickup"}}
+	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/3")
+	if w := customer.request("GET", "/bon/3", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Warna Warna Bulat · 2 kg × Rp 80.000") {
+		t.Fatalf("counter Bon receipt returned %d: %s", w.Code, w.Body)
+	}
+	var unitPrice int
+	err = store.QueryRow(`SELECT p.total,l.kg,l.unit_price,s.kg FROM bon_pickups p
+		JOIN bon_lines l ON l.pickup_id=p.id JOIN online_stock s ON s.variant=l.variant
+		WHERE p.id=3 AND p.source='counter' AND l.variant='warna-warna-bulat'`).Scan(&total, &kg, &unitPrice, &stock)
+	if err != nil || total != 2*80000 || kg != 2 || unitPrice != 80000 || stock != 0 {
+		t.Fatalf("new variant counter Bon: total=%d kg=%d unit price=%d online stock=%d err=%v", total, kg, unitPrice, stock, err)
 	}
 }

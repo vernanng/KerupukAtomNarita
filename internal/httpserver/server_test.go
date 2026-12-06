@@ -20,7 +20,7 @@ func TestStorefrontImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang", "halal-mark", "home-pack-labelled-560",
+		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-lonjong", "sample-warna-warni-panjang", "sample-warna-warna-bulat", "halal-mark", "home-pack-labelled-560",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := "/static/" + name
@@ -31,7 +31,7 @@ func TestStorefrontImages(t *testing.T) {
 				len(body) < 12 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WEBP" {
 				t.Fatalf("%s.webp: expected WebP, got %d %v", path, image.Code, image.Header())
 			}
-			if name == "halal-mark" || name == "home-pack-labelled-560" {
+			if name == "halal-mark" || name == "home-pack-labelled-560" || name == "sample-warna-warna-bulat" {
 				return
 			}
 			alias := httptest.NewRecorder()

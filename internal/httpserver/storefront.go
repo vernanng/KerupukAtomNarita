@@ -9,12 +9,23 @@ import (
 
 type product struct {
 	Key, Name, Alt string
+	Illustration   bool
 }
 
 var products = []product{
-	{"bulat", "Bulat", "Kerupuk atom bulat berwarna keemasan"},
-	{"lonjong", "Panjang", "Kerupuk atom panjang berwarna keemasan"},
-	{"warna-warni-panjang", "Warna Warni Panjang", "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: "bulat", Name: "Bulat", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: "lonjong", Name: "Panjang", Alt: "Kerupuk atom panjang berwarna keemasan"},
+	{Key: "warna-warni-panjang", Name: "Warna Warni Panjang", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: "warna-warna-bulat", Name: "Warna Warna Bulat", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
+}
+
+func productName(key string) string {
+	for _, p := range products {
+		if p.Key == key {
+			return p.Name
+		}
+	}
+	return key
 }
 
 type storefrontPage struct {

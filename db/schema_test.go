@@ -47,7 +47,8 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 			VALUES(25,20,'pickup','',240000,0,240000,3,1000,2000,'older-order');
 		INSERT INTO order_lines VALUES(25,'bulat',3,80000);
 		UPDATE orders SET status='paid' WHERE id=25;
-		INSERT INTO bon_limits VALUES(20,4,0,14)`)
+		INSERT INTO bon_limits VALUES(20,4,0,14);
+		UPDATE online_stock SET kg=CASE variant WHEN 'bulat' THEN 9 WHEN 'lonjong' THEN 4 ELSE 2 END`)
 	for i := 0; i < 2; i++ {
 		if err := Migrate(conn); err != nil {
 			t.Fatal(err)
@@ -70,6 +71,18 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 		WHERE s.token_hash=x'01' AND o.id=25 AND customer.id=20`).Scan(&role, &phone, &total, &kg, &limit)
 	if err != nil || role != "owner" || phone != "62811111120" || total != 240000 || kg != 3 || limit != 4 {
 		t.Fatal("migration changed legacy account or business records", err)
+	}
+	for variant, want := range map[string]int{"bulat": 9, "lonjong": 4, "warna-warni-panjang": 2, "warna-warna-bulat": 0} {
+		if err := conn.QueryRow("SELECT kg FROM online_stock WHERE variant=?", variant).Scan(&kg); err != nil || kg != want {
+			t.Fatalf("upgraded stock for %s = %d, want %d: %v", variant, kg, want, err)
+		}
+	}
+	exec("UPDATE online_stock SET kg=7 WHERE variant='warna-warna-bulat'")
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow("SELECT kg FROM online_stock WHERE variant='warna-warna-bulat'").Scan(&kg); err != nil || kg != 7 {
+		t.Fatalf("repeat migration changed the new variant's stock: %d, %v", kg, err)
 	}
 	exec("INSERT INTO accounts DEFAULT VALUES")
 	exec("INSERT INTO accounts DEFAULT VALUES")

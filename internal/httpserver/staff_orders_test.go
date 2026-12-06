@@ -64,7 +64,7 @@ func TestStaffPreparationList(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := staffRequest(h, "GET", "/staff/orders", "a", nil)
-	for _, want := range []string{"Pesanan #41", "bulat · 2 kg", "Kirim ke Batam", "1.730.000", "628123456781", "belum terkonfirmasi"} {
+	for _, want := range []string{"Pesanan #41", "Bulat · 2 kg", "Kirim ke Batam", "1.730.000", "628123456781", "belum terkonfirmasi"} {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s: %s", want, w.Body.String())
 		}
