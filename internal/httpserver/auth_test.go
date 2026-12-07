@@ -533,3 +533,58 @@ func TestLoginRejectsCrossOriginAndOpenRedirects(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleFlowReplacement(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	a, b := browser(), browser()
+	a.loginPage(testNext)
+	b.loginPage(testNext)
+	old := g.start(a, "signin", testNext, "first")
+	oldCookie := a.cookies[googleFlowCookie]
+	other := g.start(b, "signin", testNext, "other")
+	current := g.start(a, "signin", testNext, "first")
+	currentCookie := a.cookies[googleFlowCookie]
+	var count int
+	if err := store.QueryRow("SELECT COUNT(*) FROM google_login_flows").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("pending flows=%d, want 2: %v", count, err)
+	}
+	a.cookies[googleFlowCookie] = oldCookie
+	expectNotice(t, a.request("GET", callbackPath(old), nil), "expired")
+	a.cookies[googleFlowCookie] = currentCookie
+	expectNotice(t, b.request("GET", callbackPath(current), nil), "expired")
+	if g.exchanges != 0 {
+		t.Fatal("invalid callback reached Google")
+	}
+	expectRedirect(t, a.request("GET", callbackPath(current), nil), "/masuk/google/nama")
+	// Replay with the original cookie too, so only the consumed database row can reject it.
+	a.cookies[googleFlowCookie] = currentCookie
+	expectNotice(t, a.request("GET", callbackPath(current), nil), "expired")
+	if g.exchanges != 1 {
+		t.Fatalf("Google exchanges after replay=%d, want 1", g.exchanges)
+	}
+	g.approve(other, "other")
+	expectRedirect(t, b.request("GET", callbackPath(other), nil), "/masuk/google/nama")
+	if g.exchanges != 2 {
+		t.Fatalf("Google exchanges=%d, want one per browser", g.exchanges)
+	}
+}
+
+func TestGoogleFlowReplacementInsertFailure(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixture(t, g.googleProvider)
+	b := browser()
+	b.loginPage(testNext)
+	original := g.start(b, "signin", testNext, "first")
+	if _, err := store.Exec("CREATE TRIGGER reject_replacement BEFORE INSERT ON google_login_flows BEGIN SELECT RAISE(ABORT,'failed replacement'); END"); err != nil {
+		t.Fatal(err)
+	}
+	res := b.form("/masuk/google", url.Values{"intent": {"signin"}, "next": {testNext}})
+	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" || len(res.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("failed start: HTTP %d, redirect=%t, cookies=%d", res.Code, res.Header().Get("Location") != "", len(res.Header().Values("Set-Cookie")))
+	}
+	expectRedirect(t, b.request("GET", callbackPath(original), nil), "/masuk/google/nama")
+	if g.exchanges != 1 {
+		t.Fatalf("Google exchanges=%d, want 1", g.exchanges)
+	}
+}
