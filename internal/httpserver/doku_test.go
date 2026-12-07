@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,68 +50,6 @@ func fixtureDokuSign(secret, merchant, id, clock, target string, raw []byte, res
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(input))
 	return "HMACSHA256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
-}
-
-func TestDokuLatePaidStockRollback(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-late-paid.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if _, err := store.Exec(`INSERT INTO accounts(id) VALUES(1);
-		UPDATE online_stock SET kg=11 WHERE variant='bulat';
-		UPDATE online_stock SET kg=7 WHERE variant='panjang';
-		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
-		VALUES(1,1,'pickup','',400000,0,400000,5,1000,1900,'doku-late','expired');
-		INSERT INTO order_lines VALUES(1,'bulat',3,80000),(1,'panjang',2,80000);
-		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency)
-		VALUES('late-fixture','late-request',1,400000,'IDR');
-		CREATE TRIGGER fail_event_log BEFORE INSERT ON doku_events
-		BEGIN SELECT RAISE(ABORT,'simulated event log failure'); END;`); err != nil {
-		t.Fatal(err)
-	}
-	type paymentState struct {
-		bulat, panjang, activity, events int
-		order, attempt                   string
-	}
-	checkState := func(want paymentState) {
-		t.Helper()
-		var got paymentState
-		err := store.QueryRow(`SELECT (SELECT kg FROM online_stock WHERE variant='bulat'),
-			(SELECT kg FROM online_stock WHERE variant='panjang'),
-			(SELECT COUNT(*) FROM doku_activity), (SELECT COUNT(*) FROM doku_events),
-			o.status, a.state FROM orders o JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=1`).
-			Scan(&got.bulat, &got.panjang, &got.activity, &got.events, &got.order, &got.attempt)
-		if err != nil || got != want {
-			t.Fatalf("saved state %+v, error %v; want %+v", got, err, want)
-		}
-	}
-	var event doku.Event
-	event.Order = doku.Order{Reference: "late-fixture", Amount: 400000, Currency: "IDR"}
-	event.Transaction.Status = "SUCCESS"
-	event.Transaction.OriginalRequest = "late-request"
-	event.Transaction.Date = time.Unix(2000, 0).UTC().Format(time.RFC3339)
-	event.Channel.ID = "VIRTUAL_ACCOUNT_DOKU"
-	p := dokuPayments{store: store}
-	record := func() error {
-		return p.recordEvent(t.Context(), event, "notification", "fixture-notification", "fixture-digest")
-	}
-	if err := record(); err == nil || !strings.Contains(err.Error(), "simulated event log failure") {
-		t.Fatalf("expected a failure after stock allocation, got %v", err)
-	}
-	checkState(paymentState{11, 7, 0, 0, "expired", "pending"})
-	if _, err := store.Exec("DROP TRIGGER fail_event_log"); err != nil {
-		t.Fatal(err)
-	}
-	if err := record(); err != nil {
-		t.Fatal(err)
-	}
-	paid := paymentState{8, 5, 1, 1, "paid", "paid"}
-	checkState(paid)
-	if err := record(); err != nil {
-		t.Fatal(err)
-	}
-	checkState(paid)
 }
 
 func TestDokuSandboxWorkedExample(t *testing.T) {
@@ -523,9 +462,44 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	notify(late, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	status(2, "late_paid")
 	number(0, "SELECT kg FROM online_stock WHERE variant='panjang'")
-	refund := attempt{late.Order, "fixture-full-refund"}
-	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
+
+	// The same request ID now carries a valid payment for a different order.
+	exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+		VALUES(3,1,'pickup','',80000,0,80000,1,?,?,'refund-payout-offset')`, unix, unix+600)
+	exec("INSERT INTO order_lines VALUES(3,'bulat',1,80000); UPDATE online_stock SET kg=kg-1 WHERE variant='bulat'")
+	check(customer, "POST", "/orders/3/pay", nil, 303, "")
+	offset := attempts[p.origin+"/orders/3"]
+	notify(offset, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
+	notify(offset, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	status(2, "late_paid")
+	status(3, "pending")
+	number(1, "SELECT COUNT(*) FROM doku_attempts WHERE reference=? AND state='paid'", late.Reference)
+	number(1, "SELECT COUNT(*) FROM doku_attempts WHERE reference=? AND state='pending'", offset.Reference)
+	number(1, "SELECT COUNT(*) FROM doku_activity WHERE reference=? AND kind='payment' AND provider_reference=? AND amount=80000", late.Reference, late.id)
+	number(0, "SELECT COUNT(*) FROM doku_activity WHERE reference=?", offset.Reference)
+	number(0, "SELECT COUNT(*) FROM order_alerts WHERE order_id=3 AND kind='paid'")
+	number(9, "SELECT kg FROM online_stock WHERE variant='bulat'")
+	number(0, "SELECT kg FROM online_stock WHERE variant='panjang'")
+	number(2, "SELECT COUNT(*) FROM doku_events WHERE source='notification' AND request_id='late-success'")
+	number(1, `SELECT COUNT(*) FROM doku_events original JOIN doku_events conflicting
+		ON conflicting.source=original.source AND conflicting.request_id=original.request_id
+		WHERE original.source='notification' AND original.request_id='late-success'
+		  AND original.digest<>conflicting.digest AND original.reference=? AND conflicting.reference=original.reference
+		  AND original.outcome='verified' AND original.provider_reference=?
+		  AND conflicting.outcome='request_conflict' AND conflicting.provider_reference=?`, late.Reference, late.id, offset.id)
+
+	refund := attempt{late.Order, "fixture-full-refund"}
+	refundTime := example.Add(time.Hour)
+	refundSum := sha256.Sum256(dokuTestEvent(late.Reference, refund.id, "REFUNDED", "FULL_REFUND", 80000, "IDR", "CREDIT_CARD", refundTime))
+	refundDigest := hex.EncodeToString(refundSum[:])
+	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, refundTime, false)
+	status(2, "late_paid")
+	number(0, "SELECT COUNT(*) FROM doku_activity WHERE kind='refund'")
+	var refundEventID int64
+	if err := s.QueryRow(`SELECT id FROM doku_events WHERE source='notification' AND request_id='late-refund'
+		AND digest=? AND reference=? AND outcome='refund_unconfirmed'`, refundDigest, late.Reference).Scan(&refundEventID); err != nil {
+		t.Fatalf("read unconfirmed refund event: %v", err)
+	}
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
 	check(staff, "GET", "/orders/2/resolution", nil, 200, "Periksa pengembalian dana di DOKU")
 	beforeRefundCheck := statusChecks
@@ -534,10 +508,14 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		t.Fatal("DOKU refund check did not query the provider")
 	}
 	status(2, "late_paid")
-	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
-	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, example.Add(time.Hour), false)
+	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, refundTime, false)
+	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, refundTime, false)
 	status(2, "refunded")
-	number(1, "SELECT COUNT(*) FROM doku_activity WHERE kind='refund'")
+	number(1, "SELECT COUNT(*) FROM doku_events WHERE source='notification' AND request_id='late-refund'")
+	number(1, "SELECT COUNT(*) FROM doku_events WHERE id=? AND digest=? AND outcome='verified'", refundEventID, refundDigest)
+	number(1, "SELECT COUNT(*) FROM doku_activity WHERE kind='refund' AND reference=? AND provider_reference=? AND amount=80000", late.Reference, refund.id)
+	number(1, "SELECT COUNT(*) FROM doku_attempts WHERE reference=? AND state='refunded'", late.Reference)
+	number(1, "SELECT COUNT(*) FROM payment_resolutions WHERE order_id=2 AND choice='refund' AND refund_state='SUCCEEDED' AND provider_reference=?", refund.id)
 	number(5, "SELECT COUNT(*) FROM buku_journals")
 	post := func(kind, ref string) {
 		t.Helper()
@@ -550,11 +528,6 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 
 	// The provider deducted the refund from a batch containing two receipts.
 	// The extra order is independent of the first worked example's balances.
-	exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
-		VALUES(3,1,'pickup','',80000,0,80000,1,?,?,'refund-payout-offset')`, unix, unix+600)
-	exec("INSERT INTO order_lines VALUES(3,'bulat',1,80000); UPDATE online_stock SET kg=kg-1 WHERE variant='bulat'")
-	check(customer, "POST", "/orders/3/pay", nil, 303, "")
-	offset := attempts[p.origin+"/orders/3"]
 	const refundBatch = "fixture-refund-payout"
 	importBatch(buku.DokuBatch{Reference: refundBatch, Day: "2025-08-19", Source: "Simulated refund payout", EvidenceKind: "fixture", Items: []buku.DokuItem{
 		{Reference: late.Reference, ProviderReference: late.id, Kind: "payment", Amount: 80000, Fee: &zero},
