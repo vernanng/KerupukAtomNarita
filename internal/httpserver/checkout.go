@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ const pricePerKg int64 = 80000
 const quoteLifetime = 24 * time.Hour
 const checkoutUnavailable = "Pemesanan online sementara tidak tersedia. Kunjungi toko Narita di Moro."
 const invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar produk."
+
+var errStaleDeliveryQuote = errors.New("delivery quote no longer valid")
 
 type cartLine struct {
 	product
@@ -485,12 +488,50 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
-	id, err := reserveQuote(r.Context(), c.store, b, r.PathValue("key"), time.Now().Unix())
-	var shortage *shortStock
+	now := time.Now().Unix()
+	request := sqlite.ReservationRequest{
+		Key:         r.PathValue("key"),
+		AccountID:   b.accountValue(),
+		GuestHash:   b.guest,
+		Now:         now,
+		OldestQuote: now - int64(quoteLifetime.Seconds()),
+	}
+	var basket cart
+	id, err := c.store.ReserveQuote(r.Context(), request, func(q sqlite.ReservationQuote) ([]sqlite.ReservationLine, string, error) {
+		values, err := url.ParseQuery(q.Cart)
+		if err != nil {
+			return nil, "", err
+		}
+		basket = readCart(values)
+		if basket.Error != "" || basket.Total != q.Subtotal || basket.Weight != q.Kg {
+			return nil, "", errors.New("quote invalid")
+		}
+		if savedDeliveryIssue(q.Method, q.Kg, q.ShippingFee) != "" {
+			return nil, "", errStaleDeliveryQuote
+		}
+		phone := normalizedPhone(q.ContactPhone)
+		if phone == "" {
+			return nil, "", errStaleDeliveryQuote
+		}
+		var lines []sqlite.ReservationLine
+		for _, line := range basket.Lines {
+			if line.Kg > 0 {
+				lines = append(lines, sqlite.ReservationLine{Variant: catalog.StorageKey(line.Key), Kg: line.Kg, UnitPrice: pricePerKg})
+			}
+		}
+		return lines, phone, nil
+	})
+	var shortage *sqlite.StockShortage
 	switch {
 	case errors.As(err, &shortage):
-		p := checkoutPage{Cart: shortage.Cart, SignedIn: b.account > 0, Step: "cart", Title: "Keranjang",
-			Error: "Stok tidak cukup untuk " + strings.Join(shortage.Names, ", ") + ". Ubah jumlah dan coba lagi."}
+		var names []string
+		for _, line := range basket.Lines {
+			if slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) {
+				names = append(names, line.Name)
+			}
+		}
+		p := checkoutPage{Cart: basket, SignedIn: b.account > 0, Step: "cart", Title: "Keranjang",
+			Error: "Stok tidak cukup untuk " + strings.Join(names, ", ") + ". Ubah jumlah dan coba lagi."}
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 			return
