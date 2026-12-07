@@ -437,7 +437,7 @@ func (p *dokuPayments) applyEvent(ctx context.Context, tx *sql.Tx, event doku.Ev
 			return "", err
 		}
 		if expired {
-			secured, err := reservePaidLines(ctx, tx, a.Order)
+			secured, err := sqlite.ReservePaidLines(ctx, tx, a.Order)
 			if err != nil {
 				return "", err
 			}

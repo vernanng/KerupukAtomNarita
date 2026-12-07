@@ -106,25 +106,14 @@ func (p orderResolution) applyResolution(r *http.Request, v resolution) error {
 		if !v.Staff || v.Choice != "wait" {
 			return errResolutionConflict
 		}
-		tx, err := p.store.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-		if err = sqlite.ReleaseExpiredOrders(ctx, tx, time.Now().Unix()); err != nil {
-			return err
-		}
-		if err = resolutionChanged(tx.ExecContext(ctx, `UPDATE orders SET status='paid' WHERE id=? AND status='late_paid' AND EXISTS(SELECT 1 FROM payment_resolutions WHERE order_id=orders.id AND choice='wait')`, v.ID)); err != nil {
-			return err
-		}
-		ok, err := reservePaidLines(ctx, tx, v.ID)
+		ok, err := p.store.AllocateLatePaidStock(ctx, v.ID, time.Now().Unix())
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return errResolutionConflict
 		}
-		return tx.Commit()
+		return nil
 	case "refund":
 		if v.Staff {
 			return errResolutionConflict
