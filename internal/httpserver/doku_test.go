@@ -51,6 +51,68 @@ func fixtureDokuSign(secret, merchant, id, clock, target string, raw []byte, res
 	return "HMACSHA256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
+func TestDokuLatePaidStockRollback(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-late-paid.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := store.Exec(`INSERT INTO accounts(id) VALUES(1);
+		UPDATE online_stock SET kg=11 WHERE variant='bulat';
+		UPDATE online_stock SET kg=7 WHERE variant='panjang';
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
+		VALUES(1,1,'pickup','',400000,0,400000,5,1000,1900,'doku-late','expired');
+		INSERT INTO order_lines VALUES(1,'bulat',3,80000),(1,'panjang',2,80000);
+		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency)
+		VALUES('late-fixture','late-request',1,400000,'IDR');
+		CREATE TRIGGER fail_event_log BEFORE INSERT ON doku_events
+		BEGIN SELECT RAISE(ABORT,'simulated event log failure'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	type paymentState struct {
+		bulat, panjang, activity, events int
+		order, attempt                   string
+	}
+	checkState := func(want paymentState) {
+		t.Helper()
+		var got paymentState
+		err := store.QueryRow(`SELECT (SELECT kg FROM online_stock WHERE variant='bulat'),
+			(SELECT kg FROM online_stock WHERE variant='panjang'),
+			(SELECT COUNT(*) FROM doku_activity), (SELECT COUNT(*) FROM doku_events),
+			o.status, a.state FROM orders o JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=1`).
+			Scan(&got.bulat, &got.panjang, &got.activity, &got.events, &got.order, &got.attempt)
+		if err != nil || got != want {
+			t.Fatalf("saved state %+v, error %v; want %+v", got, err, want)
+		}
+	}
+	var event doku.Event
+	event.Order = doku.Order{Reference: "late-fixture", Amount: 400000, Currency: "IDR"}
+	event.Transaction.Status = "SUCCESS"
+	event.Transaction.OriginalRequest = "late-request"
+	event.Transaction.Date = time.Unix(2000, 0).UTC().Format(time.RFC3339)
+	event.Channel.ID = "VIRTUAL_ACCOUNT_DOKU"
+	p := dokuPayments{store: store}
+	record := func() error {
+		return p.recordEvent(t.Context(), event, "notification", "fixture-notification", "fixture-digest")
+	}
+	if err := record(); err == nil || !strings.Contains(err.Error(), "simulated event log failure") {
+		t.Fatalf("expected a failure after stock allocation, got %v", err)
+	}
+	checkState(paymentState{11, 7, 0, 0, "expired", "pending"})
+	if _, err := store.Exec("DROP TRIGGER fail_event_log"); err != nil {
+		t.Fatal(err)
+	}
+	if err := record(); err != nil {
+		t.Fatal(err)
+	}
+	paid := paymentState{8, 5, 1, 1, "paid", "paid"}
+	checkState(paid)
+	if err := record(); err != nil {
+		t.Fatal(err)
+	}
+	checkState(paid)
+}
+
 func TestDokuSandboxWorkedExample(t *testing.T) {
 	s, err := sqlite.Open(filepath.Join(t.TempDir(), "worked-example.db"))
 	if err != nil {

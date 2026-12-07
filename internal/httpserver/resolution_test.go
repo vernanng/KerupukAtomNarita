@@ -1,62 +1,51 @@
 package httpserver
 
 import (
-	"errors"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
-func resolutionForm(action, date string) *http.Request {
-	values := url.Values{"action": {action}, "date": {date}}
-	r := httptest.NewRequest("POST", "/orders/1/resolution", strings.NewReader(values.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	return r
-}
-
 func TestReplacementStock(t *testing.T) {
-	store, _ := authFixture(t, nil)
-	if _, err := store.Exec(`INSERT INTO accounts(id,role) VALUES(1,'customer');
-		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
+	store, browser := authFixture(t, nil)
+	customer, staff := browser(), browser()
+	legacySession(t, store, customer, 1, "customer")
+	legacySession(t, store, staff, 2, "staff")
+	if _, err := store.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'batam','Batam Kota',1600000,40000,1640000,20,1000,1900,'late-stock','late_paid');
-		INSERT INTO order_lines VALUES(1,'bulat',20,80000);`); err != nil {
+		INSERT INTO order_lines VALUES(1,'bulat',20,80000);
+		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency,state)
+		VALUES('late-stock-invoice','late-stock-request',1,1640000,'IDR','paid');
+		INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)
+		VALUES('late-stock-invoice','payment','late-stock-request',1640000,'VIRTUAL_ACCOUNT_DOKU',2000,'status');`); err != nil {
 		t.Fatal(err)
 	}
-	p := orderResolution{store: store}
-	v := resolution{ID: 1, Today: "2026-12-04"}
-	if err := p.applyResolution(resolutionForm("offer", "2026-12-08"), v); !errors.Is(err, errResolutionConflict) {
-		t.Fatal("customer offered a date", err)
-	}
-	v.Staff = true
-	if err := p.applyResolution(resolutionForm("offer", "2026-12-08"), v); err != nil {
+	const path = "/orders/1/resolution"
+	const conflict = "Periksa kembali pilihan, tanggal, dan ketersediaan stok."
+	offered := time.Now().UTC().AddDate(0, 0, 2)
+	day := offered.Format(time.DateOnly)
+	offer := url.Values{"action": {"offer"}, "date": {day}}
+	allocate := url.Values{"action": {"allocate"}}
+	accessCode(t, browser().request(http.MethodGet, path, nil), http.StatusUnauthorized, "Masuk untuk melihat pesanan.")
+	accessCode(t, customer.request(http.MethodPost, path, offer), http.StatusConflict, conflict)
+	expectRedirect(t, staff.request(http.MethodPost, path, offer), path)
+	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
+	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {offered.AddDate(0, 0, 1).Format(time.DateOnly)}}), http.StatusConflict, conflict)
+	expectRedirect(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {day}}), path)
+	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Sisihkan stok pengganti")
+	accessCode(t, customer.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
+	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
+	if _, err := store.Exec("UPDATE online_stock SET kg=45 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
-	v.Staff = false
-	if err := p.applyResolution(resolutionForm("wait", "2026-12-09"), v); !errors.Is(err, errResolutionConflict) {
-		t.Fatal("wrong date accepted", err)
-	}
-	if err := p.applyResolution(resolutionForm("wait", "2026-12-08"), v); err != nil {
-		t.Fatal(err)
-	}
-	v.Staff = true
-	v.Choice = "wait"
-	if err := p.applyResolution(resolutionForm("allocate", ""), v); !errors.Is(err, errResolutionConflict) {
-		t.Fatal("missing stock accepted", err)
-	}
-	if _, err := p.store.Exec("UPDATE online_stock SET kg=25 WHERE variant='bulat'"); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.applyResolution(resolutionForm("allocate", ""), v); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.applyResolution(resolutionForm("allocate", ""), v); !errors.Is(err, errResolutionConflict) {
-		t.Fatal("duplicate allocation", err)
-	}
+	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
+	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
+	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Stok pengganti sudah disisihkan")
 	var kg int
 	var status string
-	if err := p.store.QueryRow("SELECT kg,(SELECT status FROM orders WHERE id=1) FROM online_stock WHERE variant='bulat'").Scan(&kg, &status); err != nil || kg != 5 || status != "paid" {
+	if err := store.QueryRow("SELECT kg,(SELECT status FROM orders WHERE id=1) FROM online_stock WHERE variant='bulat'").Scan(&kg, &status); err != nil || kg != 25 || status != "paid" {
 		t.Fatalf("replacement stock=%d order=%s err=%v", kg, status, err)
 	}
 }

@@ -234,7 +234,7 @@ Staff record cash and verified direct bank transfers on the pickup. When DOKU Sa
 
 ### Paid order with unavailable stock
 
-When an expired DOKU reservation can no longer be filled, open **Lihat pilihan penyelesaian** on the paid order. Staff can offer a date from the order's entry in the staff queue. The customer can accept that date or request the entire payment back, including delivery. Accepted orders become available for packing when staff allocate replacement stock. A refund appears as completed after DOKU confirms the full amount.
+When an expired DOKU reservation can no longer be filled, open **Lihat pilihan penyelesaian** on the paid order. Staff can offer a date from the order's entry in the staff queue. The customer can accept that date or request the entire payment back, including delivery. Once the customer accepts, staff select **Sisihkan stok pengganti**. When stock covers every line, the order moves to the packing queue and repeating the action leaves stock at the saved quantities. If any variant is short, the order still awaits replacement stock, the customer's wait choice is retained, and all stock quantities stay as they were. A refund appears as completed after DOKU confirms the full amount.
 
 ## Account and staff navigation
 
