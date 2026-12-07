@@ -168,7 +168,7 @@ Open a feature branch and pull request against `main`. The `go-ci` GitHub Action
 
 ## Paying for a reserved order
 
-Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
+Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. For both orders and Bon installments, a second click while a checkout link is being created is blocked for 60 seconds. If the provider response is lost, retry after 60 seconds to reuse the same invoice and request ID. Once a link is saved, the payment button reopens it. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
 
 ## Staff preparation list
 
