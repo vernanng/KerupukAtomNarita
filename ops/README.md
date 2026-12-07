@@ -78,6 +78,8 @@ For an order release, open **Pesan**, then load `/pesan/keranjang?bulat=2&panjan
 
 For the checkout WhatsApp requirement, open **Pesan**, add 5 kg of **Bulat**, and go through **Lihat keranjang → Lanjut ke pengiriman**. With checkout ready, expect a Rp 400.000 subtotal, free pickup, and a telephone field labeled **Nomor WhatsApp (wajib)** with the native `required` attribute. Use GET navigation for the live check and leave the form unsubmitted. Exercise errors, old quote recovery, and persisted order contact and stock in a disposable database with `go test ./internal/httpserver -run '^TestCheckoutRequiresWhatsApp$'`. This release requires no migration. Keep the SQLite database if activation restores the previous binary.
 
+Test regional collection and unpaid pickup with `go test ./internal/httpserver -run "Test(RegionalCheckoutPersistsShipping|MoroPayAtPickup)"`. Migration 029 preserves existing orders and quotes. A previous binary can read existing orders, but processing new regional and unpaid orders requires the updated build.
+
 For the Panjang release, use the canonical cart and signed-out checkout checks above. Repeat with a retired quantity field and expect HTTP 400, even when the request also has a valid Bulat quantity. Check `/static/sample-panjang.webp` for HTTP 200, `Content-Type: image/webp` and SHA-256 `dd479ac03381f26eabdbf00547681a3a99d95c1e24115cd4fe7aeeb296103c6c`. Retired Panjang image paths return HTTP 404. With an existing staff session, open **Stok online** and a saved Bon with Panjang. Without a session, confirm `/staf/stok` returns HTTP 403. Verify stock edits, pending quotes, order expiry and Bon cancellation on a disposable upgraded database.
 
 Migration `020_panjang_product_key.sql` converts stock, order and Bon lines, and saved quote quantities in one transaction at startup. Migration `021_panjang_startup_guard.sql` applies on both freshly converted and previously converted databases. A failure before commit leaves the database as it was when activation began. If only 020 has committed, use a binary that supports the canonical key. After 021 commits, every earlier binary fails at startup, including when the activation wrapper tries the previous release. Keep the database and recover forward to a known-good build that includes 021. A backup taken before deployment can be used to rehearse recovery on a copy. Replacing the live database with that backup would lose any later orders, payments, stock changes or Bon updates.
@@ -160,7 +162,7 @@ go build -o "$preview/narita" ./cmd/server
 env -i PATH="$PATH" NARITA_DOKU_MODE=sandbox "$preview/narita" -addr 127.0.0.1:18088 -db "$preview/disposable.sqlite"
 ```
 
-Open `http://127.0.0.1:18088/pesan` for the storefront. With credentials absent, new online reservations and hosted payments are unavailable. Existing order, Bon and Buku views can still be exercised with disposable records. The example below uses an in-process provider fixture and does not require network access, an export or credentials.
+Open `http://127.0.0.1:18088/pesan` for the storefront. With credentials absent, prepaid reservations and hosted payments are unavailable. Moro store pickup with payment at collection still works. Existing order, Bon and Buku views can still be exercised with disposable records. The example below uses an in-process provider fixture and does not require network access, an export or credentials.
 
 ```sh
 go test ./internal/httpserver -run '^TestDoku' -v

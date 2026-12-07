@@ -1,4 +1,4 @@
-{{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
+{{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "pickup_unpaid"}}Belum dibayar · bayar saat ambil{{else if eq . "cancelled"}}Dibatalkan{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
 {{define "order-status"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
@@ -12,6 +12,8 @@
 {{if .Guest}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
 <p class="step-direction"><strong>5 dari 5 · Pembayaran</strong>
 {{if eq .Status "pending"}}{{if .PaymentHeld}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else if .PaymentReady}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{else}}Pembayaran online belum tersedia.{{end}}
+{{else if eq .Status "pickup_unpaid"}}Bayar total saat mengambil pesanan di toko Narita, Moro. Periksa status penyiapan di bawah.
+{{else if eq .Status "cancelled"}}Pesanan pengambilan ini sudah dibatalkan.
 {{else if eq .Status "paid"}}Pembayaran sudah terverifikasi. Lihat status penyiapan atau pengiriman di bawah.
 {{else if eq .Status "late_paid"}}Pembayaran sudah diterima setelah batas waktu. Periksa pilihan penyelesaian stok di bawah.
 {{else if eq .Status "expired"}}Batas pembayaran pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi toko dengan nomor pesanan ini.
@@ -20,8 +22,8 @@
 <div class="checkout-layout">
 <section class="checkout-panel">
 <h2>Cara menerima pesanan</h2>
-<p>{{if eq .Method "pickup"}}Ambil di toko Narita, Moro{{else if eq .Method "moro"}}Antar di Kecamatan Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
-<dl class="checkout-costs"><div><dt>Pemenuhan</dt><dd>{{if eq .Fulfillment "pickup_ready"}}Siap diambil{{else if eq .Fulfillment "dispatched"}}Dikirim{{else if eq .Status "paid"}}Menunggu disiapkan{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if or (eq .Status "expired") (eq .Status "refunded")}}Tidak diproses{{else}}Menunggu pembayaran{{end}}</dd></div></dl>
+<p>{{deliveryLabel .Method}}{{if .Address}} · {{.Address}}{{end}}</p>
+<dl class="checkout-costs"><div><dt>Pemenuhan</dt><dd>{{if eq .Status "cancelled"}}Tidak diproses{{else if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}Sudah diambil{{else if eq .Fulfillment "pickup_ready"}}Siap diambil{{else if eq .Fulfillment "dispatched"}}Dikirim{{else if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}Menunggu disiapkan{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if or (eq .Status "expired") (eq .Status "refunded")}}Tidak diproses{{else}}Menunggu pembayaran{{end}}</dd></div></dl>
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
 {{if eq .Status "pending"}}
 <p>Stok disisihkan sampai {{.Deadline}}.</p>

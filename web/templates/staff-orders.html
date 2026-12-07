@@ -5,13 +5,19 @@
 {{if .Sandbox}}<p><a href="/staf/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Periksa pembayaran DOKU</a></p>{{end}}
 {{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
 {{else}}<p><span class="badge">{{template "payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
-<p>{{if eq .Method "pickup"}}Ambil di toko{{else if eq .Method "moro"}}Antar di Moro{{else}}Kirim ke Batam{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+<p>{{if eq .Method "moro"}}Antar di Moro{{else}}{{deliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
 <p>{{if .GuestName}}Tamu · {{.GuestName}}{{else}}Akun Narita #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
 {{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
-{{if eq .Status "paid"}}
-{{if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
+{{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}
+{{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Sudah diambil dan dibayar di toko</p>{{else if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
 <form action="/staff/orders/{{.ID}}/fulfill" method="post">
 {{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
 </form>{{end}}{{if eq .CustomerAlert "unknown"}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
-</section>{{else}}<p>Belum ada pesanan yang dibayar.</p>{{end}}</div></main>{{template "page-end"}}</body></html>{{end}}
+{{if eq .Status "pickup_unpaid"}}
+<form action="/staff/orders/{{.ID}}/fulfill" method="post">
+<p>Catat pembayaran setelah menerima total dan menyerahkan pesanan.</p>
+<button name="action" value="pickup_paid">Catat pembayaran dan pengambilan</button>
+<button name="action" value="pickup_cancel">Batalkan pesanan</button>
+</form>{{end}}
+</section>{{else}}<p>Belum ada pesanan untuk disiapkan.</p>{{end}}</div></main>{{template "page-end"}}</body></html>{{end}}

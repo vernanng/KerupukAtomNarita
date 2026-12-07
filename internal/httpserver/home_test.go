@@ -83,7 +83,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 
 	for _, visitor := range []*authBrowser{customer, owner} {
 		page := visitor.request("GET", "/pesan/checkout?bulat=20", nil)
-		accessCode(t, page, 200, "Pemesanan online sementara tidak tersedia")
+		accessCode(t, page, 200, "Pembayaran online sementara tidak tersedia")
 		accessCode(t, page, 200, "Ongkir Batam Rp 40.000 per 20 kg.")
 		if strings.Contains(page.Body.String(), `value="batam"`) {
 			t.Fatal("checkout offered Batam delivery while online orders were unavailable")
@@ -92,8 +92,8 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 			path, message string
 			status        int
 		}{
-			{"/checkout/quotes", checkoutUnavailable, http.StatusServiceUnavailable},
-			{"/checkout/quotes/stale/reserve", checkoutUnavailable, http.StatusServiceUnavailable},
+			{"/checkout/quotes", "Buka kembali pilihan pengiriman sebelum melanjutkan.", http.StatusBadRequest},
+			{"/checkout/quotes/stale/reserve", invalidVariant, http.StatusBadRequest},
 			{"/bon", "data bon tidak valid", http.StatusBadRequest},
 		} {
 			req := httptest.NewRequest(http.MethodPost, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
@@ -111,6 +111,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		}
 	}
 
+	accessCode(t, customer.request("POST", "/checkout/quotes/stale/reserve", nil), http.StatusServiceUnavailable, "Pembayaran online sementara tidak tersedia.")
 	var orders, lines, quotes, pickups, stock, total int
 	err := store.QueryRow(`SELECT (SELECT COUNT(*) FROM orders), (SELECT COUNT(*) FROM order_lines),
 		(SELECT COUNT(*) FROM delivery_quotes), (SELECT COUNT(*) FROM bon_pickups),
@@ -125,9 +126,10 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		path, want, gone string
 	}{
 		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
-		{customer, "/pesan/checkout?bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
-		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "Rp 240.000", "Lanjut ke pengiriman</button>"},
-		{customer, "/pesan/checkout?warna-warni-bulat=1", "Pemesanan online sementara tidak tersedia.", "Tinjau pesanan</button>"},
+		{customer, "/pesan/checkout?bulat=1", "Tinjau pesanan</button>", `value="online"`},
+		{customer, "/pesan/keranjang?bulat=2", "Lanjut ke pengiriman</button>", "Buat pesanan</button>"},
+		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "1 kg diminta, 0 kg tersedia", "Lanjut ke pengiriman</button>"},
+		{customer, "/pesan/checkout?warna-warni-bulat=1", "Tinjau pesanan</button>", `value="online"`},
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", "Pembayaran online belum tersedia.", `action="/orders/1/pay"`},

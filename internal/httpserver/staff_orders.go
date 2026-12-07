@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"html/template"
@@ -18,24 +19,26 @@ type prepOrder struct {
 	ID, Total, AccountID                                              int64
 	GuestName, CustomerName                                           string
 	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
+	PaymentMethod                                                     string
 	Lines                                                             []prepLine
 	Payment                                                           paymentDetails
 	Sandbox                                                           bool
 }
 
-func staffOrderRole(w http.ResponseWriter, r *http.Request, store *sqlite.Store) string {
-	_, role, ok := currentAccount(store, r)
+func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (int64, string) {
+	actor, role, ok := currentAccount(store, r)
 	if !ok || (role != "owner" && role != "staff") {
 		http.Error(w, "Akses staf diperlukan.", http.StatusForbidden)
-		return ""
+		return 0, ""
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	return role
+	return actor, role
 }
 
 func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
 	mux.HandleFunc("POST /staff/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
-		if staffOrderRole(w, r, store) == "" {
+		actor, role := staffOrderAccess(w, r, store)
+		if role == "" {
 			return
 		}
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -43,8 +46,8 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			pageNotFound(w)
 			return
 		}
-		var method, status string
-		err = store.QueryRowContext(r.Context(), "SELECT method,status FROM orders WHERE id=?", id).Scan(&method, &status)
+		var method, status, payment string
+		err = store.QueryRowContext(r.Context(), "SELECT method,status,payment_method FROM orders WHERE id=?", id).Scan(&method, &status, &payment)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
@@ -55,14 +58,30 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		action := r.PostFormValue("action")
-		valid := (method == "pickup" && action == "pickup_ready") || ((method == "moro" || method == "batam") && action == "dispatched")
-		if status != "paid" || !valid {
+		switch {
+		case action == "pickup_paid" || action == "pickup_cancel":
+			if payment != payAtPickup {
+				http.Error(w, "Perubahan tidak sesuai dengan pesanan.", http.StatusConflict)
+				return
+			}
+			err = finishPickup(r.Context(), store, id, actor, action)
+		case action == "pickup_ready" && method == "pickup" &&
+			(status == "pickup_unpaid" || (status == "paid" && payment == payOnline)):
+			_, err = store.ExecContext(r.Context(), `INSERT INTO order_alerts(order_id,kind)
+ SELECT id,'pickup_ready' FROM orders WHERE id=? AND method='pickup'
+ AND (status='pickup_unpaid' OR (status='paid' AND payment_method='online'))
+ ON CONFLICT(order_id,kind) DO NOTHING`, id)
+		case action == "dispatched" && method != "pickup" && status == "paid":
+			_, err = store.ExecContext(r.Context(), `INSERT INTO order_alerts(order_id,kind)
+ SELECT id,'dispatched' FROM orders WHERE id=? AND status='paid' AND method=?
+ ON CONFLICT(order_id,kind) DO NOTHING`, id, method)
+		default:
+			err = errPickupState
+		}
+		if errors.Is(err, errPickupState) {
 			http.Error(w, "Perubahan tidak sesuai dengan pesanan.", http.StatusConflict)
 			return
 		}
-		_, err = store.ExecContext(r.Context(), `INSERT INTO order_alerts(order_id,kind)
- SELECT id,? FROM orders WHERE id=? AND status='paid' AND method=?
- ON CONFLICT(order_id,kind) DO NOTHING`, action, id, method)
 		if err != nil {
 			http.Error(w, "Status belum tersimpan.", 500)
 			return
@@ -70,15 +89,15 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		redirectPage(w, r, "/staff/orders#pesanan-"+strconv.FormatInt(id, 10))
 	})
 	mux.HandleFunc("GET /staff/orders", func(w http.ResponseWriter, r *http.Request) {
-		role := staffOrderRole(w, r, store)
+		_, role := staffOrderAccess(w, r, store)
 		if role == "" {
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
+		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
    FROM orders o LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
-   WHERE o.status IN ('paid','late_paid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, role == "owner", sandbox)
+   WHERE o.status IN ('paid','late_paid','pickup_unpaid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, role == "owner", sandbox)
 		if err != nil {
 			http.Error(w, "Daftar pesanan belum tersedia.", 500)
 			return
@@ -88,7 +107,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Pesanan gagal dibaca.", 500)
 				return
 			}
@@ -113,4 +132,53 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "staff-orders", orders)
 	})
+}
+
+var errPickupState = errors.New("pickup is not awaiting payment")
+
+func finishPickup(ctx context.Context, store *sqlite.Store, id, actor int64, action string) error {
+	tx, err := store.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	next := "cancelled"
+	var paidBy any
+	if action == "pickup_paid" {
+		next, paidBy = "paid", actor
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE orders SET status=?, pickup_paid_by=?
+		WHERE id=? AND payment_method='at_pickup' AND status='pickup_unpaid'`, next, paidBy, id)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		var status string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM orders WHERE id=?", id).Scan(&status); err != nil {
+			return err
+		}
+		if status == next {
+			return nil
+		}
+		return errPickupState
+	}
+	if next == "paid" {
+		_, err = tx.ExecContext(ctx, "INSERT INTO buku_order_events VALUES(?,'payment',unixepoch())", id)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE online_stock AS s SET kg=s.kg+l.kg
+			FROM order_lines l WHERE l.order_id=? AND l.variant=s.variant`, id)
+	}
+	if err != nil {
+		return err
+	}
+	// A finished pickup no longer needs an unsent ready message.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM order_alerts WHERE order_id=? AND kind='pickup_ready' AND state='pending'", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

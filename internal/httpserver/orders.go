@@ -20,6 +20,7 @@ type orderSummary struct {
 	PaymentReady, PaymentHeld bool
 	SignedIn, Guest           bool
 	Payment                   paymentDetails
+	PaymentMethod             string
 }
 
 type orderItem struct {
@@ -42,11 +43,11 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		}
 		o := orderSummary{PaymentReady: paymentReady, SignedIn: b.account > 0}
 		var deadline int64
-		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,
+		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
 			EXISTS(SELECT 1 FROM xendit_attempts a WHERE a.order_id=o.id AND a.payment_id IS NULL)
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 			WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`, r.PathValue("id"), b.accountValue(), b.guest).
-			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentHeld)
+			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
