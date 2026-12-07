@@ -92,6 +92,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		id string
 	}
 	attempts := map[string]attempt{}
+	var doubleClick func()
 	var wrongStatusInvoice bool
 	p := &dokuPayments{store: s, origin: "https://fixture.example.test", ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
 	p.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
@@ -117,6 +118,18 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			}
 			if err := json.Unmarshal(input, &req); err != nil {
 				t.Fatal(err)
+			}
+			// The provider must be able to see the committed claim before it replies.
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			var claimed int
+			if err := s.QueryRowContext(ctx, "SELECT COUNT(*) FROM doku_attempts WHERE reference=? AND request_id=? AND creating_at IS NOT NULL AND checkout_url=''", req.Order.Reference, id).Scan(&claimed); err != nil || claimed != 1 {
+				t.Fatalf("provider saw %d committed claims: %v", claimed, err)
+			}
+			if doubleClick != nil {
+				click := doubleClick
+				doubleClick = nil
+				click()
 			}
 			attempts[req.Order.Return] = attempt{req.Order.Order, id}
 			creations++
@@ -209,7 +222,8 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		"account1": {"receivables"}, "side1": {"D"}, "amount1": {"300000"}, "account2": {"sales"}, "side2": {"K"}, "amount2": {"300000"}}, 303)
 	number(300000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='receivables' AND side='D'")
 	number(1, "SELECT COUNT(*) FROM buku_journals")
-	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/orders/2/pay"} {
+	doubleClick = func() { check(customer, "POST", "/orders/1/pay", nil, 409, "") }
+	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/bon/1/bayar", "/orders/2/pay"} {
 		res := check(customer, "POST", path, url.Values{"amount": {"100000"}}, 303, "")
 		if res.Header().Get("Location") != sandboxLink {
 			t.Fatal("checkout did not redirect to sandbox")

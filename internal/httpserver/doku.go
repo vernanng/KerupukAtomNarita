@@ -3,7 +3,6 @@ package httpserver
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -86,19 +85,6 @@ func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
 	p.registerReview(mux, views)
 }
 
-type dokuAttempt struct {
-	Ref, RequestID, Currency, State, URL string
-	Order, Pickup, Amount                int64
-	Minutes                              int
-}
-
-const dokuAttemptFields = `reference,request_id,currency,state,checkout_url,COALESCE(order_id,0),COALESCE(pickup_id,0),amount,checkout_minutes`
-
-func scanDokuAttempt(row *sql.Row) (a dokuAttempt, err error) {
-	err = row.Scan(&a.Ref, &a.RequestID, &a.Currency, &a.State, &a.URL, &a.Order, &a.Pickup, &a.Amount, &a.Minutes)
-	return
-}
-
 func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	b, _ := requestBuyer(p.store, r)
@@ -128,11 +114,16 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 			return
 		}
 	}
-	a, err := p.claim(r.Context(), b, id, amount, installment)
+	a, err := p.store.ClaimDokuAttempt(r.Context(), b.accountValue(), b.guest, id, amount, installment, time.Now().Unix())
 	if err != nil {
-		if !installment && errors.Is(err, bon.ErrState) {
+		switch {
+		case errors.Is(err, sqlite.ErrDokuOrderNotPayable):
 			http.Redirect(w, r, fmt.Sprintf("/orders/%d", id), 303)
 			return
+		case errors.Is(err, sqlite.ErrDokuAmount):
+			err = bon.ErrAmount
+		case errors.Is(err, sqlite.ErrDokuPending):
+			err = bon.ErrPending
 		}
 		bonError(w, err)
 		return
@@ -161,87 +152,6 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		return
 	}
 	http.Redirect(w, r, a.URL, 303)
-}
-
-func (p *dokuPayments) claim(ctx context.Context, b checkoutBuyer, id, amount int64, installment bool) (dokuAttempt, error) {
-	var a dokuAttempt
-	tx, err := p.store.BeginTx(ctx, nil)
-	if err != nil {
-		return a, err
-	}
-	defer tx.Rollback()
-	now := time.Now().Unix()
-	minutes := 60
-	// An unresolved historical claim could still have collected funds.
-	var priorPayment bool
-	var orderID, pickupID any
-	if installment {
-		pickupID = id
-		var due int64
-		err = tx.QueryRowContext(ctx, `SELECT b.due, EXISTS(SELECT 1 FROM bon_payment_attempts x
-			WHERE x.pickup_id=b.id AND x.state IN ('creating','open'))
-			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, id, b.accountValue()).Scan(&due, &priorPayment)
-		if err != nil {
-			return a, err
-		}
-		if amount <= 0 || amount > due {
-			return a, bon.ErrAmount
-		}
-		a, err = scanDokuAttempt(tx.QueryRowContext(ctx, `SELECT `+dokuAttemptFields+` FROM doku_attempts WHERE pickup_id=? AND state='pending'`, id))
-	} else {
-		orderID = id
-		var status string
-		var expires int64
-		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts x WHERE x.order_id=o.id AND x.payment_id IS NULL)
-			FROM orders o WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, id, b.accountValue(), b.guest).Scan(&amount, &status, &expires, &priorPayment)
-		if err != nil {
-			return a, err
-		}
-		if status != "pending" || expires <= now {
-			return a, bon.ErrState
-		}
-		minutes = int((expires - now + 59) / 60)
-		a, err = scanDokuAttempt(tx.QueryRowContext(ctx, `SELECT `+dokuAttemptFields+` FROM doku_attempts WHERE order_id=?`, id))
-	}
-	if priorPayment {
-		return a, bon.ErrPending
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		ref, err := doku.NewReference()
-		if err != nil {
-			return a, err
-		}
-		request, err := doku.NewReference()
-		if err != nil {
-			return a, err
-		}
-		a = dokuAttempt{Ref: "N" + ref, RequestID: request, Amount: amount, Currency: "IDR", State: "pending", Minutes: minutes}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO doku_attempts(reference,request_id,order_id,pickup_id,amount,currency,checkout_minutes)
-			VALUES(?,?,?,?,?,?,?)`, a.Ref, a.RequestID, orderID, pickupID, a.Amount, a.Currency, a.Minutes); err != nil {
-			return a, err
-		}
-	} else if err != nil {
-		return a, err
-	}
-	if a.Amount != amount || a.State != "pending" {
-		return a, bon.ErrPending
-	}
-	if a.URL == "" {
-		// Keep the invoice and request ID stable after uncertain network outcomes.
-		res, err := tx.ExecContext(ctx, `UPDATE doku_attempts SET creating_at=? WHERE reference=?
-			AND (creating_at IS NULL OR creating_at<=?)`, now, a.Ref, now-60)
-		if err != nil {
-			return a, err
-		}
-		count, err := res.RowsAffected()
-		if err != nil {
-			return a, err
-		}
-		if count != 1 {
-			return a, bon.ErrPending
-		}
-	}
-	return a, tx.Commit()
 }
 
 func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
