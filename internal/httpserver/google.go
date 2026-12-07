@@ -189,19 +189,11 @@ func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
 		sessionHash = hash(readCookieToken(r, sessionCookie))
 	}
 	now := time.Now()
-	ctx := r.Context()
-	tx, err := a.store.BeginTx(ctx, nil)
-	if err != nil {
-		authUnavailable(w)
-		return
+	flow := sqlite.GoogleLoginFlow{
+		StateHash: hash(state), BrowserHash: hash(browser), SessionHash: sessionHash,
+		Verifier: verifier, Nonce: nonce, Intent: intent, NextURL: next, ExpiresAt: now.Add(googleFlowLifetime).Unix(),
 	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, "DELETE FROM google_login_flows WHERE expires_at<=? OR browser_hash=?", now.Unix(), hash(readCookieToken(r, googleFlowCookie)))
-	if err == nil {
-		_, err = tx.ExecContext(ctx, `INSERT INTO google_login_flows VALUES(?,?,?,?,?,?,?,?)`,
-			hash(state), hash(browser), verifier, nonce, intent, next, sessionHash, now.Add(googleFlowLifetime).Unix())
-	}
-	if err != nil || tx.Commit() != nil {
+	if err := a.store.ReplaceGoogleLoginFlow(r.Context(), hash(readCookieToken(r, googleFlowCookie)), now.Unix(), flow); err != nil {
 		authUnavailable(w)
 		return
 	}

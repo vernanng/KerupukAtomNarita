@@ -11,6 +11,28 @@ var (
 	ErrLinkSession         = errors.New("linking session is no longer active")
 )
 
+type GoogleLoginFlow struct {
+	StateHash, BrowserHash, SessionHash []byte
+	Verifier, Nonce, Intent, NextURL    string
+	ExpiresAt                           int64
+}
+
+// ReplaceGoogleLoginFlow retains the previous flow if saving its replacement fails.
+func (s *Store) ReplaceGoogleLoginFlow(ctx context.Context, previousBrowserHash []byte, now int64, flow GoogleLoginFlow) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM google_login_flows WHERE expires_at<=? OR browser_hash=?", now, previousBrowserHash); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO google_login_flows(state_hash,browser_hash,verifier,nonce,intent,next_url,session_hash,expires_at) VALUES(?,?,?,?,?,?,?,?)", flow.StateHash, flow.BrowserHash, flow.Verifier, flow.Nonce, flow.Intent, flow.NextURL, flow.SessionHash, flow.ExpiresAt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // FinishGoogleLogin finds or creates an account by subject. The main sign-in
 // also checks managed access grants against an authoritative Google mailbox.
 func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, authoritativeEmail, ownerEmail string, managedSignIn bool, sessionHash []byte, now, expires int64) error {
