@@ -4,15 +4,15 @@ Run the commands below in an SSH session on `gta`. The deployed app listens on `
 
 ## Submit a detached feature request
 
-From your laptop, send the complete request on standard input and wait for the launcher to print the GTA run directory:
+Only when the user explicitly requests a detached run for this task, send the complete request on standard input and wait for the launcher to print the GTA run directory:
 
 ```sh
-ssh gta '~/.local/bin/narita-feature' <<'REQUEST'
+ssh gta '~/.local/bin/narita-feature --detach' <<'REQUEST'
 Implement issue #42. Verify the acceptance criteria and the GTA release.
 REQUEST
 ```
 
-Replace the example with your feature description or issue number. On GTA itself, use the same heredoc with `~/.local/bin/narita-feature` directly. Blank input exits with an error. The launcher fetches main, creates a private run directory and a dedicated Git worktree and branch, and starts Codex in detached tmux. Once the path appears you can close SSH. Keep that path to inspect the same run after reconnecting:
+Replace the example with your feature description or issue number. On GTA itself, use the same heredoc with `~/.local/bin/narita-feature --detach` directly. Blank input exits with an error. The launcher fetches main, creates a private run directory and a dedicated Git worktree and branch, and starts Codex in detached tmux. Once the path appears you can close SSH. Keep that path to inspect the same run after reconnecting:
 
 ```sh
 cd ~/.local/state/narita-features/run-XXXXXXXX  # substitute the printed path
