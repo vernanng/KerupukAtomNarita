@@ -74,7 +74,8 @@ func Migrate(db *sql.DB) (err error) {
 		if _, err := tx.Exec(string(script)); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
-		if name == "012_account_sign_in.sql" || name == "020_panjang_product_key.sql" || name == "022_doku_sandbox.sql" || name == "025_guest_checkout.sql" {
+		switch name {
+		case "012_account_sign_in.sql", "020_panjang_product_key.sql", "022_doku_sandbox.sql", "025_guest_checkout.sql", "029_regional_checkout.sql":
 			var table string
 			err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
 			switch {

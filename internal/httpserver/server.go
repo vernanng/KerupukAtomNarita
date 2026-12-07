@@ -107,7 +107,8 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		"dokuPayoutPost": func(token, reference, kind string) map[string]string {
 			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
-		"productName": productName,
+		"productName":   productName,
+		"deliveryLabel": deliveryLabel,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
 			account := "/masuk"
 			if len(destinations) != 0 {

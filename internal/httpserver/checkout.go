@@ -24,7 +24,6 @@ import (
 
 const pricePerKg int64 = 80000
 const quoteLifetime = 24 * time.Hour
-const checkoutUnavailable = "Pemesanan online sementara tidak tersedia. Kunjungi toko Narita di Moro."
 const invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar produk."
 
 var errStaleDeliveryQuote = errors.New("delivery quote no longer valid")
@@ -211,7 +210,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if p.Cart.Weight == 0 && p.Error == "" {
 			status, p.Error = http.StatusBadRequest, "Pilih minimal 1 kg untuk melanjutkan."
 		}
-		if c.ready && p.Error == "" {
+		if p.Error == "" {
 			p.Delivery, err = optionsFor(r.Context(), c.store, account, p.Cart.Weight)
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -222,7 +221,10 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
 				return
 			}
-			p.Quote.Method = "pickup"
+			p.Quote.Method, p.Quote.PaymentMethod = "pickup", payAtPickup
+			if c.ready {
+				p.Quote.PaymentMethod = payOnline
+			}
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
 			if !signedIn && guestCheckoutSession(w, r) != nil {
 				authUnavailable(w)
@@ -245,14 +247,14 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		// The installed GTA health check expects 200 from /checkout without a cart.
 		p.Step, p.Title = "shop", "Pesan Kerupuk Atom"
 	}
-	if c.ready && (p.Step == "shop" || p.Step == "cart") {
+	if p.Step == "shop" || p.Step == "cart" {
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 			return
 		}
 	}
 	for _, line := range p.Cart.Lines {
-		if c.ready && line.Kg > line.Available {
+		if line.Kg > line.Available {
 			p.Short = true
 		}
 	}
@@ -293,10 +295,6 @@ func (c shopperCheckout) readStock(r *http.Request, basket *cart) error {
 
 func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	if !c.ready {
-		http.Error(w, checkoutUnavailable, http.StatusServiceUnavailable)
-		return
-	}
 	b, _ := requestBuyer(c.store, r)
 	signedIn := b.account > 0
 	if !b.valid() {
@@ -312,7 +310,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The server calculates totals even if a client supplies one.
-	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "guest_name", "total")
+	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total")
 	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -325,7 +323,12 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
 	rawPhone := strings.TrimSpace(r.PostForm.Get("contact_phone"))
-	q, err := newQuote(basket, options, method, address)
+	payment := r.PostForm.Get("payment_method")
+	// Forms opened before the upgrade use online payment.
+	if !r.PostForm.Has("payment_method") {
+		payment = payOnline
+	}
+	q, err := newQuote(basket, method, address, payment, c.ready)
 	q.ID = key
 	if !signedIn {
 		q.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
@@ -357,15 +360,16 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	// Each rendered delivery form can create only one quote, even across retries.
 	now := time.Now()
 	result, err := c.store.ExecContext(r.Context(), `INSERT INTO delivery_quotes
-		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name)
-	VALUES(?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''))
+		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
+		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
 		ON CONFLICT(id) DO UPDATE SET id=excluded.id
 		WHERE delivery_quotes.account_id IS excluded.account_id AND delivery_quotes.guest_browser_hash IS excluded.guest_browser_hash
 		  AND delivery_quotes.guest_name IS excluded.guest_name AND delivery_quotes.cart=excluded.cart
 		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
-		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.created_at>=?`,
+		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.payment_method=excluded.payment_method
+		  AND delivery_quotes.created_at>=?`,
 		q.ID, b.accountValue(), basket.storedQuery(), q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
-		now.Unix(), q.ContactPhone, b.guest, q.GuestName, now.Add(-quoteLifetime).Unix())
+		now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod, now.Add(-quoteLifetime).Unix())
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
 		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
@@ -405,12 +409,12 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	var query string
 	var subtotal, kg int64
 	var order sql.NullInt64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,payment_method,
 		COALESCE(contact_phone,''),COALESCE(guest_name,''),
 		(SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
 		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.ContactPhone, &q.GuestName, &order)
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -435,37 +439,38 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	missingContact := q.ContactPhone == ""
-	if edit || (c.ready && missingContact) {
-		if c.ready {
-			p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
-			if err == nil {
-				p.Quote.ID, err = checkoutKey()
-			}
-			if err != nil {
-				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
-				return
-			}
-			if missingContact {
-				p.Quote.ContactPhone = p.Delivery.AccountPhone
-			}
-			if !edit && missingContact {
-				switch {
-				case deliveryIssue != "":
-					p.Error = deliveryIssue
-				case p.Quote.ContactPhone == "":
-					p.Error, p.ErrorField = checkoutPhoneError, "contact-phone"
-				default:
-					p.Error = "Tinjauan lama belum memiliki nomor WhatsApp. Periksa nomor di bawah, lalu pilih Tinjau pesanan."
-				}
-			}
+	if edit || ((c.ready || q.PaymentMethod == payAtPickup) && missingContact) {
+		p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
+		if err == nil {
+			p.Quote.ID, err = checkoutKey()
+		}
+		if err != nil {
+			http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
+			return
+		}
+		if missingContact {
+			p.Quote.ContactPhone = p.Delivery.AccountPhone
+		}
+		if !edit && missingContact {
 			switch {
-			case q.Method == "moro":
-				p.Error = moroDeliveryError
-				p.Quote.Method = "pickup"
-				p.Quote.Address = ""
-			case q.Method == "batam" && p.Delivery.BatamFee == 0:
-				p.Quote.Method = "pickup"
+			case deliveryIssue != "":
+				p.Error = deliveryIssue
+			case p.Quote.ContactPhone == "":
+				p.Error, p.ErrorField = checkoutPhoneError, "contact-phone"
+			default:
+				p.Error = "Tinjauan lama belum memiliki nomor WhatsApp. Periksa nomor di bawah, lalu pilih Tinjau pesanan."
 			}
+		}
+		if !c.ready {
+			p.Quote.Method, p.Quote.PaymentMethod = "pickup", payAtPickup
+		}
+		switch {
+		case q.Method == "moro":
+			p.Error = moroDeliveryError
+			p.Quote.Method = "pickup"
+			p.Quote.Address = ""
+		case q.Method == "batam" && p.Delivery.BatamFee == 0:
+			p.Quote.Method = "pickup"
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
 		c.renderDelivery(w, r, http.StatusOK, p)
@@ -475,15 +480,13 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	c.render(w, http.StatusOK, p)
 }
 
+var errOnlinePaymentUnavailable = errors.New("online payment unavailable")
+
 func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	b, _ := requestBuyer(c.store, r)
 	if !b.valid() {
 		http.Error(w, "Buka kembali checkout sebelum memesan.", http.StatusUnauthorized)
-		return
-	}
-	if !c.ready {
-		http.Error(w, checkoutUnavailable, http.StatusServiceUnavailable)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
@@ -508,6 +511,9 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		basket = readCart(values)
 		if basket.Error != "" || basket.Total != q.Subtotal || basket.Weight != q.Kg {
 			return nil, "", errors.New("quote invalid")
+		}
+		if q.PaymentMethod == payOnline && !c.ready {
+			return nil, "", errOnlinePaymentUnavailable
 		}
 		if savedDeliveryIssue(q.Method, q.Kg, q.ShippingFee) != "" {
 			return nil, "", errStaleDeliveryQuote
@@ -542,6 +548,9 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		c.render(w, http.StatusConflict, p)
 	case errors.Is(err, errStaleDeliveryQuote):
 		redirectPage(w, r, "/checkout/quotes/"+r.PathValue("key"))
+
+	case errors.Is(err, errOnlinePaymentUnavailable):
+		http.Error(w, "Pembayaran online sementara tidak tersedia.", http.StatusServiceUnavailable)
 	case errors.Is(err, sql.ErrNoRows):
 		pageNotFound(w)
 	case err != nil:

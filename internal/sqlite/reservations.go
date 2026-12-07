@@ -16,8 +16,8 @@ type ReservationRequest struct {
 }
 
 type ReservationQuote struct {
-	Cart, Method, ContactPhone string
-	Subtotal, ShippingFee, Kg  int64
+	Cart, Method, ContactPhone, PaymentMethod string
+	Subtotal, ShippingFee, Kg                 int64
 }
 
 type ReservationLine struct {
@@ -57,9 +57,9 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 	var contact, guestName sql.NullString
 	var account sql.NullInt64
 	var guestHash []byte
-	err = tx.QueryRowContext(ctx, `SELECT account_id,guest_browser_hash,guest_name,cart,method,address,subtotal,shipping_fee,total_kg,contact_phone
+	err = tx.QueryRowContext(ctx, `SELECT account_id,guest_browser_hash,guest_name,cart,method,address,subtotal,shipping_fee,total_kg,contact_phone,payment_method
         FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, request.Key, request.AccountID, request.GuestHash, request.OldestQuote).
-		Scan(&account, &guestHash, &guestName, &q.Cart, &q.Method, &address, &q.Subtotal, &q.ShippingFee, &q.Kg, &contact)
+		Scan(&account, &guestHash, &guestName, &q.Cart, &q.Method, &address, &q.Subtotal, &q.ShippingFee, &q.Kg, &contact, &q.PaymentMethod)
 	if err != nil {
 		return 0, err
 	}
@@ -85,8 +85,12 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 	if len(shortage.Variants) > 0 {
 		return 0, &shortage
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, q.Method, address, q.Subtotal, q.ShippingFee, q.Subtotal+q.ShippingFee, q.Kg, request.Now, request.Now+900, request.Key, phone, guestHash, guestName)
+	expires, status := request.Now+900, "pending"
+	if q.PaymentMethod == "at_pickup" {
+		expires, status = 0, "pickup_unpaid"
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name,payment_method,status)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, q.Method, address, q.Subtotal, q.ShippingFee, q.Subtotal+q.ShippingFee, q.Kg, request.Now, expires, request.Key, phone, guestHash, guestName, q.PaymentMethod, status)
 	if err != nil {
 		return 0, err
 	}
