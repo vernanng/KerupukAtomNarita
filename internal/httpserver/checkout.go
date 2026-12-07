@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -93,6 +94,12 @@ func (c cart) storedQuery() string {
 }
 
 type checkoutPage struct {
+	Account            int64
+	Last, Choice       repeatOrder
+	Saved, GuestDraft  cart
+	Base, Notice       string
+	ResumeGuest, Short bool
+
 	Cart               cart
 	Quote              deliveryQuote
 	Delivery           deliveryOptions
@@ -103,38 +110,12 @@ type checkoutPage struct {
 	Google             loginView
 }
 
-// PickerStepURL keeps all other variants when a shopper adjusts a line without JavaScript.
-func (p checkoutPage) PickerStepURL(key string, kg int64) string {
-	values, _ := url.ParseQuery(p.Cart.Query)
-	if kg == 0 {
-		values.Del(key)
-	} else {
-		values.Set(key, strconv.FormatInt(kg, 10))
-	}
-	path := "/pesan"
-	if p.Step == "cart" {
-		path += "/keranjang"
-	}
-	return (&url.URL{Path: path, RawQuery: values.Encode(), Fragment: "product-" + key}).String()
-}
-
-type quantityControl struct {
-	cartLine
-	MinusURL, PlusURL, PlusFiveURL string
-}
-
-func (p checkoutPage) QuantityControl(line cartLine) quantityControl {
-	return quantityControl{
-		cartLine:    line,
-		MinusURL:    p.PickerStepURL(line.Key, line.Less()),
-		PlusURL:     p.PickerStepURL(line.Key, line.More(1)),
-		PlusFiveURL: p.PickerStepURL(line.Key, line.More(5)),
-	}
-}
-
 func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
 func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }
-
+func (line cartLine) AvailablePrice() int64 { return line.Available * pricePerKg }
+func (p checkoutPage) LosesBatam(line cartLine) bool {
+	return p.Cart.Weight%20 == 0 && (p.Cart.Weight-line.Kg+line.Available)%20 != 0
+}
 func (p checkoutPage) PickerURL() string { return p.Cart.link("/pesan") }
 func (p checkoutPage) CartURL() string   { return p.Cart.link("/pesan/keranjang") }
 func (p checkoutPage) DeliveryURL() string {
@@ -160,10 +141,11 @@ func (p checkoutPage) RegisterURL() string {
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
-	store *sqlite.Store
-	views *template.Template
-	ready bool
-	auth  *authHTTP
+	lastBasket *atomic.Pointer[orderBasketCache]
+	store      *sqlite.Store
+	views      *template.Template
+	ready      bool
+	auth       *authHTTP
 }
 
 func checkoutKey() (string, error) {
@@ -173,10 +155,11 @@ func checkoutKey() (string, error) {
 }
 
 func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP) {
-	c := shopperCheckout{store: store, views: views, ready: ready, auth: auth}
+	c := shopperCheckout{lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
+	mux.HandleFunc("POST /pesan/keranjang", c.editCart)
 	mux.HandleFunc("POST /checkout/quotes", c.createQuote)
 	mux.HandleFunc("GET /checkout/quotes/{key}", c.showQuote)
 	mux.HandleFunc("POST /checkout/quotes/{key}/reserve", c.reserve)
@@ -198,9 +181,24 @@ func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPag
 func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	account, _, signedIn := currentAccount(c.store, r)
-	p := checkoutPage{Cart: readCart(query, "lang", "lanjut"), SignedIn: signedIn}
+	p := checkoutPage{Cart: readCart(query, "lang", "lanjut", "kedaluwarsa"), SignedIn: signedIn}
 	if err != nil {
 		p.Cart.Error = "Jumlah produk tidak valid."
+	}
+	p.Account = account
+	if r.URL.Path == "/checkout" && p.Cart.Weight == 0 || r.URL.Path == "/pesan" || r.URL.Path == "/pesan/keranjang" {
+		b, _ := requestBuyer(c.store, r)
+		explicit := p.Cart.Weight != 0 || p.Cart.Error != ""
+		if explicit {
+			p.Base = p.Cart.Query
+		}
+		if err := c.loadPicker(r, &p, b, explicit); err != nil {
+			authUnavailable(w)
+			return
+		}
+		if query.Get("kedaluwarsa") == "1" {
+			p.Notice = "Waktu pembayaran sudah habis. Periksa keranjang baru Anda."
+		}
 	}
 	status := http.StatusOK
 	if p.Cart.Error != "" {
@@ -251,6 +249,11 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 			return
+		}
+	}
+	for _, line := range p.Cart.Lines {
+		if c.ready && line.Kg > line.Available {
+			p.Short = true
 		}
 	}
 	if p.Step == "delivery" && !p.SignedIn && p.Error == "" {
@@ -530,7 +533,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 				names = append(names, line.Name)
 			}
 		}
-		p := checkoutPage{Cart: basket, SignedIn: b.account > 0, Step: "cart", Title: "Keranjang",
+		p := checkoutPage{Cart: basket, SignedIn: b.account > 0, Account: b.account, Base: basket.Query, Step: "cart", Title: "Keranjang",
 			Error: "Stok tidak cukup untuk " + strings.Join(names, ", ") + ". Ubah jumlah dan coba lagi."}
 		if err := c.readStock(r, &p.Cart); err != nil {
 			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)

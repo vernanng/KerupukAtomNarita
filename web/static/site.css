@@ -292,7 +292,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 
 .quantity-stepper { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; max-width: 100%; }
 .quantity-step { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: 600 1.35rem/1 sans-serif; text-decoration: none; }
-.quantity-step[data-step="1"] { background: var(--accent); color: white; }
+.quantity-step[value$=":1"] { background: var(--accent); color: white; }
 .quantity-step[aria-disabled="true"] { color: var(--gray-5); border-color: var(--line); }
 .quantity-stepper output { min-width: 3.4ch; text-align: center; font-variant-numeric: tabular-nums; }
 .checkout-product h2 { scroll-margin-top: 6rem; }
