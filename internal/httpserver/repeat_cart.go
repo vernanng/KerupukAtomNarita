@@ -283,6 +283,7 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			kg := line.Kg
+			op, rawOffer, _ := strings.Cut(op, ":")
 			switch op {
 			case "1":
 				kg = line.More(1)
@@ -298,7 +299,16 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 					authUnavailable(w)
 					return
 				}
-				kg = min(kg, available)
+				offered, e := strconv.ParseUint(rawOffer, 10, 32)
+				if e != nil {
+					http.Error(w, invalidVariant, 400)
+					return
+				}
+				if available < int64(offered) {
+					http.Error(w, "Stok berubah. Buka kembali keranjang.", 409)
+					return
+				}
+				kg = min(kg, int64(offered))
 			default:
 				http.Error(w, invalidVariant, 400)
 				return

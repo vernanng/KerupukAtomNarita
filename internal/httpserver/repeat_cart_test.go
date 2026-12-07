@@ -51,10 +51,13 @@ func TestRepeatGuestCart(t *testing.T) {
 	cart := guest.request("GET", "/pesan/keranjang", nil)
 	accessCode(t, cart, 200, "Pakai 4 kg · Rp 320.000")
 	accessCode(t, cart, 200, "Tanya 7 kg via WhatsApp")
-	edit("panjang:available", nil)
+	if _, err := store.Exec("UPDATE online_stock SET kg=6 WHERE variant='panjang'"); err != nil {
+		t.Fatal(err)
+	}
+	edit("panjang:available:4", nil)
 	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 4 kg")
 	var orders, available int
-	if err := store.QueryRow("SELECT (SELECT count(*) FROM orders),kg FROM online_stock WHERE variant='panjang'").Scan(&orders, &available); err != nil || orders != 1 || available != 4 {
+	if err := store.QueryRow("SELECT (SELECT count(*) FROM orders),kg FROM online_stock WHERE variant='panjang'").Scan(&orders, &available); err != nil || orders != 1 || available != 6 {
 		t.Fatalf("orders=%d stock=%d err=%v", orders, available, err)
 	}
 	legacySession(t, store, guest, 17, "customer")
