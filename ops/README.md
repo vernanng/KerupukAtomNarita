@@ -24,6 +24,25 @@ The directory also holds the original `request` and the `checkout`. The exit cod
 
 Use an interactive project chat for [comparing UI previews and giving feedback](../README.md#request-a-ui-design-or-preview). Once the direction is chosen, you can submit its explicit delivery request to the detached launcher.
 
+## Sync the primary checkouts
+
+After each Feature merge, use GitHub's `main` as the source of truth. Run the following in each primary checkout, on the MacBook in `/Users/vernantjoa/projects/KerupukAtomNarita` and over SSH on GTA in `/home/ubuntu/Project/KerupukAtomNarita`. If the primary checkout is still on the just-merged delivery branch, first verify that it is clean, its tip is included in GitHub main, and the session owns it before switching back to `main`. Leave other active branches and linked worktrees alone.
+
+```sh
+(
+  set -e
+  git fetch origin refs/heads/main:refs/remotes/origin/main
+  branch=$(git symbolic-ref --short HEAD)
+  changes=$(git status --porcelain=v1 --untracked-files=all)
+  test "$branch" = main && test -z "$changes" || exit 1
+  git merge-base --is-ancestor HEAD origin/main
+  git merge --ff-only origin/main
+  git rev-parse HEAD
+)
+```
+
+Compare both printed SHAs with the SHA from `git ls-remote --exit-code origin refs/heads/main`. If GitHub advanced during sync, repeat against the new tip. Report each checkout that is offline, dirty, ahead, diverged or on another branch and preserve its work. Retry an offline checkout at the start of the next Feature delivery session on that host. Sync runs at these checkpoints only. The deployment timer continues to manage the running service separately.
+
 ## Verify a merged release
 
 Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live showcase. The unit's regular database is `/var/lib/go-web-app/notes.db`. The [DOKU Sandbox activation](#activate-doku-sandbox-on-gta) uses separate state and persists across release restarts.
