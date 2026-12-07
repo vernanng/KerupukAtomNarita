@@ -73,6 +73,8 @@ Describe the behavior in a project chat, for example “Add a new product photo 
 
 Codex reuses the matching issue and open PR, records or reuses the backlog review, then implements and tests the change. After local verification it opens or updates the linked PR, reviews and fixes the diff, and merges after required checks pass. It follows push CI and the GTA rollout, reporting the active revision and a safe behavior check. If rollout stalls, the report identifies what merged, what is serving and the remaining step.
 
+After each Feature merge, Codex [syncs the primary MacBook and GTA checkouts](ops/README.md#sync-the-primary-checkouts) and reports whether both match GitHub main. It preserves local work and catches up an offline checkout at the next Feature delivery session on that host.
+
 Say “plan only” for a plan in chat, “backlog only” to track an idea with an issue and linked draft PR, or “check only” for a specific inspection. Use `$feature Refresh Feature` to recheck the skill’s published sources.
 
 To keep delivery running when your laptop disconnects, submit the request to the [detached GTA launcher](ops/README.md#submit-a-detached-feature-request) and save the run directory it prints.
