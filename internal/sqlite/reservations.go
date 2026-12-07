@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 )
 
 type ReservationRequest struct {
@@ -97,6 +98,13 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 		if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(?,?,?,?)", order, line.Variant, line.Kg, line.UnitPrice); err != nil {
 			return 0, err
 		}
+	}
+	owner := fmt.Sprintf("g%x", guestHash)
+	if account.Valid {
+		owner = fmt.Sprintf("a%d", account.Int64)
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM saved_carts WHERE owner=? AND cart=?", owner, q.Cart); err != nil {
+		return 0, err
 	}
 	return order, tx.Commit()
 }

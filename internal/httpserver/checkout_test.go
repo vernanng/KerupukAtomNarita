@@ -76,7 +76,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
 	}
 	const selection = "?bulat=2&warna-warni-bulat=1"
-	checkPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Tambah Warna Warni Bulat lima kilogram", "/pesan/keranjang?bulat=2&amp;warna-warni-bulat=6#product-warna-warni-bulat", "Rp 240.000")
+	checkPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Tambah Warna Warni Bulat lima kilogram", `value="warna-warni-bulat:5"`, `name="base" value="bulat=2&amp;warna-warni-bulat=1"`, "Rp 240.000")
 	legacySelection := "?bulat=2&" + legacy + "=1"
 	checkPage(guest.request("GET", "/pesan/keranjang"+legacySelection, nil), 200,
 		`id="product-`+legacy+`"`, `name="`+variant+`" value="1"`, "Warna Warni Bulat", "Rp 240.000")

@@ -22,7 +22,24 @@
 {{end}}</p>
 {{if .Error}}<p class="checkout-notice" role="alert" tabindex="-1"{{if .ErrorField}} autofocus{{end}}>{{if .ErrorField}}<a href="#{{.ErrorField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}
 {{if not .Ready}}<p class="checkout-notice">Pemesanan online sementara tidak tersedia. <a href="/#lokasi">Kunjungi toko Narita di Moro.</a></p>{{end}}
-{{if eq .Step "shop"}}
+{{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
+{{if or (eq .Step "shop") (eq .Step "cart")}}
+<form id="edit-cart" method="post" action="/pesan/keranjang">
+<input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="step" value="{{.Step}}">
+{{if .Base}}<input type="hidden" name="base" value="{{.Base}}">{{end}}
+</form>{{end}}
+{{if .Choice.ID}}
+<form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Choice.ID}}"><input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="expected" value="{{.Cart.Query}}">
+<p>Keranjang sudah berisi produk. Gabungkan jumlahnya atau ganti dengan pesanan sebelumnya.</p>
+<button name="action" value="merge">Gabungkan</button> <button name="action" value="replace">Ganti isi keranjang</button></form>
+{{else if eq .Step "shop"}}
+{{if .Last.Cart.Weight}}<section><h2>Pesanan terakhir</h2>{{range .Last.Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
+<form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Last.ID}}"><input type="hidden" name="account" value="{{.Account}}">
+{{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
+<button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
+{{if .Saved.Weight}}<h2>Keranjang tersimpan</h2>{{range .Saved.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
+<a href="/pesan/keranjang">Lihat keranjang</a>{{if .ResumeGuest}} <button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button>{{end}}{{end}}
+{{if .GuestDraft.Weight}}<p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button>{{end}}
 <form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
 <div class="checkout-products">
 {{range .Cart.Lines}}
@@ -33,7 +50,7 @@
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
 {{if .Illustration}}<p>Ilustrasi produk</p>{{end}}
 {{if $.Ready}}<p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>{{end}}
-{{template "product-stepper" ($.QuantityControl .)}}
+{{template "product-stepper" .}}
 </div></div>
 {{end}}
 </div>
@@ -49,9 +66,9 @@
 {{range .Cart.Lines}}{{if .Entered}}
 <div class="checkout-item" data-item id="product-{{.Key}}">
 <img src="/static/{{.Image}}" width="256" height="256" alt="">
-<div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "product-stepper" ($.QuantityControl .)}}
-{{if $.Ready}}<p>Stok online {{.Available}} kg</p>{{end}}
-</div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><a data-remove href="{{$.PickerStepURL .Key 0}}" hx-boost="false" aria-label="Hapus {{.Name}}">Hapus</a></div>
+<div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "product-stepper" .}}
+{{if $.Ready}}<p>Stok online {{.Available}} kg</p>{{if gt .Kg .Available}}<p id="short-{{.Key}}">{{.Kg}} kg diminta, {{.Available}} kg tersedia.{{if $.LosesBatam .}} Jika dikurangi, pengiriman Batam tidak tersedia. Pilih ambil di Narita, Moro.{{end}}</p>{{if .Available}}<button form="edit-cart" name="action" value="{{.Key}}:available:{{.Available}}" aria-describedby="short-{{.Key}}">Pakai {{.Available}} kg · {{rupiah .AvailablePrice}}</button>{{end}}{{end}}{{if .PreorderURL}}<p>Staf akan membalas di WhatsApp. Keranjang tetap tersimpan.</p><a href="{{.PreorderURL}}" hx-boost="false" target="_blank" rel="noopener noreferrer">Tanya {{.Kg}} kg via WhatsApp</a>{{end}}{{end}}
+</div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><button form="edit-cart" name="action" value="{{.Key}}:remove" aria-label="Hapus {{.Name}}">Hapus</button></div>
 </div>
 {{end}}{{end}}
 <div class="checkout-actions"><a data-cart-path="/pesan" href="{{.PickerURL}}">Pilih produk lain</a></div>
@@ -59,7 +76,7 @@
 <aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <dl class="checkout-costs"><div><dt>Berat</dt><dd data-weight>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd data-subtotal>{{rupiah .Cart.Total}}</dd></div><div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div></dl>
-{{if and .Ready (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit" name="lanjut" value="1">Lanjut ke pengiriman</button>{{end}}
+{{if and .Ready (not .Short) (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit" name="lanjut" value="1">Lanjut ke pengiriman</button>{{end}}
 {{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>
@@ -154,9 +171,9 @@
 {{define "product-stepper"}}
 <div class="quantity-stepper" data-quantity-stepper>
 <input type="hidden" name="{{.Key}}" value="{{.Kg}}">
-<a class="quantity-step" href="{{.MinusURL}}" hx-boost="false" data-step="-1" aria-label="Kurangi {{.Name}} satu kilogram" aria-disabled="{{eq .Kg 0}}">−</a>
+<button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi {{.Name}} satu kilogram" aria-disabled="{{eq .Kg 0}}">−</button>
 <output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
-<a class="quantity-step" href="{{.PlusURL}}" hx-boost="false" data-step="1" aria-label="Tambah {{.Name}} satu kilogram">+</a>
-<a class="quantity-step quantity-five" href="{{.PlusFiveURL}}" hx-boost="false" data-step="5" aria-label="Tambah {{.Name}} lima kilogram">+5 kg</a>
+<button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="Tambah {{.Name}} satu kilogram">+</button>
+<button class="quantity-step quantity-five" type="submit" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="Tambah {{.Name}} lima kilogram">+5 kg</button>
 </div>
 {{end}}
