@@ -313,6 +313,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .basket-bar small,.basket-bar strong { display:block; }
 .basket-bar strong { font-size: clamp(1rem,2vw,1.25rem); }
 .basket-bar .button { margin: 0; }
+form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .quantity-step { touch-action: manipulation; }
 .quantity-step:active { box-shadow: inset 0 0 0 2px currentColor; }
 .quantity-stepper output { overflow-wrap:anywhere; }

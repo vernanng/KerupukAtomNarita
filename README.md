@@ -16,7 +16,7 @@ Open **Pesan** to choose Bulat, Warna Warni Bulat, Panjang, or Warna Warni Panja
 
 In **Keranjang**, **Produk dipilih** shows each full photo at its original proportions. The thumbnails are 52 CSS pixels wide at a 615 CSS pixel viewport and scale down on smaller phones to leave room for quantities and line totals. Open `/pesan/keranjang?bulat=2&warna-warni-bulat=1` to see both photos and the Rp 240.000 subtotal.
 
-With JavaScript enabled, use Enter or Space on a quantity button to change the quantity without losing keyboard focus. The updated quantity and subtotal are announced by assistive technology, and the visible subtotal in **Pesan** stays alongside **Lihat keranjang**.
+With JavaScript enabled, use Enter or Space on a quantity button to change the quantity without losing keyboard focus. The updated quantity and subtotal are announced by assistive technology, and the visible subtotal in **Pesan** stays alongside **Lihat keranjang**. While you Tab through the product controls, the subtotal bar stays below the products so it cannot cover the focused button.
 
 New cart and checkout links use `warna-warni-bulat`. Bookmarks and shared links with the previous spelling still open the same selection. If a link provides both spellings, remove the duplicate quantity and try again. Existing orders and Bon show the corrected product name with their recorded amounts. Staff continue to edit the same stock row under **Kelola stok online**.
 
