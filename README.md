@@ -74,6 +74,12 @@ Select **Blog** in the main navigation and open any of the eleven Indonesian art
 
 **Kembali ke Blog Narita** returns to the index. Select **Produk** to return to the showcase. An unknown article URL returns HTTP 404 with `Halaman tidak ditemukan.`
 
+## Kartu admin console and order pages
+
+Open **Akun** as the verified owner to see **Menunggu tindakan**, **Alat toko**, and **Ringkasan hari ini**. Select **Persetujuan Bon** for the full queue, or a customer name to review that specific request. Up to three pending requests appear, oldest first. Opening a request leaves approval to the owner. An empty queue shows zero counts. An unavailable queue displays a status message.
+
+The overview counts orders placed today in WIB, their paid product subtotal excluding shipping, and current online stock in kilograms. Staff use **Siapkan pesanan** for the preparation cards. Shoppers use **Pesan** for checkout and **Akun → Pesanan saya** to open a receipt. Pages use ordinary links and forms on phones and desktops.
+
 ## Request a feature
 
 Describe the behavior in a project chat, for example “Add a new product photo to the showcase.” That one request starts delivery. You can also say “Implement #42” for an existing issue. The `$feature` prefix is optional.

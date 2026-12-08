@@ -27,6 +27,7 @@ type authHTTP struct {
 }
 
 type loginView struct {
+	Console                                consoleView
 	Next, Mode, Message, FormToken         string
 	GoogleAction, GoogleIntent             string
 	Email, GoogleLoginURL                  string
@@ -143,6 +144,9 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 		if err != nil {
 			authUnavailable(w)
 			return
+		}
+		if data.AccessAdmin {
+			data.Console = readConsole(r.Context(), a.store)
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
 	}

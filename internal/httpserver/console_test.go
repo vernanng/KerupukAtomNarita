@@ -1,0 +1,53 @@
+package httpserver
+
+import (
+	"context"
+	"example.com/go-web-app/internal/sqlite"
+	"path/filepath"
+	"testing"
+)
+
+func TestConsoleReadStates(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sample.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := readConsole(context.Background(), db)
+	if !c.Ready || c.Orders != 0 || c.Bon != 0 || c.Delivery != 0 {
+		t.Fatalf("unexpected empty state: %+v", c)
+	}
+	if _, err = db.Exec("ALTER TABLE bon_pickups RENAME TO unavailable_pickups"); err != nil {
+		t.Fatal(err)
+	}
+	if c := readConsole(context.Background(), db); c.Ready {
+		t.Fatal("failed lookup reported ready")
+	}
+}
+
+func TestConsolePendingBon(t *testing.T) {
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "console.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`INSERT INTO accounts(id,customer_name) VALUES(1,'Ibu Sari');
+ INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at) VALUES
+ (1,1,'a','online','requested',1,80000,3),
+ (2,1,'b','online','requested',2,160000,2),
+ (3,1,'c','online','requested',1,80000,1),
+ (4,1,'d','online','requested',1,80000,4),
+ (5,1,'e','online','requested',1,80000,1); UPDATE bon_pickups SET state='cancelled' WHERE id=3`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := readConsole(context.Background(), db)
+	if !c.Ready || c.Bon != 4 || len(c.Requests) != 3 {
+		t.Fatalf("queue: %+v", c)
+	}
+	for i, id := range []int64{5, 2, 1} {
+		if c.Requests[i].ID != id || c.Requests[i].Name != "Ibu Sari" {
+			t.Fatalf("unexpected request: %+v", c.Requests[i])
+		}
+	}
+}
