@@ -145,6 +145,8 @@ The existing GTA storefront remains available through its private Tailscale Serv
 
 ## SQLite backup and restore drill
 
+On macOS and Linux, a direct server launch applies an owner-only creation mask to new SQLite databases and journal files. Keep the database directory private. Review permissions on older databases and sidecars in a maintenance window because startup preserves their existing modes.
+
 Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/source.db -out .preview-recovery/snapshot.db` after creating and using a disposable preview database at `source.db`. The command writes a verified SQLite snapshot to a new file with permissions `0600`. It includes committed changes even if the SQLite WAL has not been checkpointed and refuses an output path that already exists.
 
 Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. The [timed backup drill](ops/README.md#rehearse-timed-sqlite-backups-locally) creates and restores two snapshots locally. The [backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) covers operator setup.
