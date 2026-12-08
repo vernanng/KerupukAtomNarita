@@ -145,7 +145,7 @@ The existing GTA storefront remains available through its private Tailscale Serv
 
 Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/source.db -out .preview-recovery/snapshot.db` after creating and using a disposable preview database at `source.db`. The command writes a verified SQLite snapshot to a new file with permissions `0600`. It includes committed changes even if the SQLite WAL has not been checkpointed and refuses an output path that already exists.
 
-Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. See [the backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) for the automated check and production planning.
+Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. The [timed backup drill](ops/README.md#rehearse-timed-sqlite-backups-locally) creates and restores two snapshots locally. The [backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) covers operator setup.
 
 ## Project layout
 
@@ -267,7 +267,7 @@ Existing order and refund statuses are available in the order records. Bon balan
 
 ## DOKU Sandbox checkout
 
-When [DOKU Sandbox is active on GTA](ops/README.md#activate-doku-sandbox-on-gta), open the usual Indonesian storefront on the tailnet. Use synthetic accounts and stock to pay a prepaid order or a Bon installment through hosted Checkout and the DOKU simulator. Staff use **Periksa ulang di DOKU** to confirm the signed payment. The shopper’s return page shows pending until that check confirms it. Repeating the check keeps the same receipt, stock and remaining Bon balance. Sandbox data is stored separately from the original storefront database.
+Use synthetic accounts and stock to pay a prepaid order or a Bon installment through hosted Checkout and the DOKU simulator. Staff use **Periksa ulang di DOKU** to confirm the signed payment. The shopper’s return page shows pending until that check confirms it. Repeating the check keeps the same receipt, stock and remaining Bon balance. The [GTA setup](ops/README.md#activate-doku-sandbox-on-gta) documents the pinned installation.
 
 Use the [private DOKU Sandbox setup](ops/README.md#doku-sandbox-preview) with a disposable SQLite database. In an entirely private loopback preview, complete the simulated DOKU VA payment and have staff recheck its signed status.
 

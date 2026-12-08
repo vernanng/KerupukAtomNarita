@@ -8,13 +8,34 @@ For a scheduled run, invoke the built command under an account with access to th
 
 Online backup can run while the app is open. Production recovery requires an approved maintenance window, preserving the current database and its sidecars, verifying the restored file on an isolated service, and reconciling DOKU and business changes since the snapshot before reopening writes.
 
+## Rehearse timed SQLite backups locally
+
+From the project root, create a fresh private directory with `mktemp -d .preview-recovery-XXXXXX`. Start a loopback preview backed by `source.db` inside that directory and seed synthetic records. Substitute that directory for `.preview-recovery-XXXXXX` below. The foreground job fires twice and exits. It installs no scheduler and can be stopped with Ctrl+C.
+
+```sh
+(
+  set -eu
+  drill=.preview-recovery-XXXXXX
+  go build -o "$drill/sqlite-snapshot" ./cmd/sqlite-snapshot
+  for tick in 1 2; do
+    sleep 5
+    "$drill/sqlite-snapshot" -db "$drill/source.db" -out "$drill/snapshot-$tick.db"
+  done
+  for tick in 1 2; do
+    "$drill/sqlite-snapshot" -db "$drill/snapshot-$tick.db" -out "$drill/restored-$tick.db"
+  done
+)
+```
+
+Run each restored file on its own loopback preview. To check different recovery points, make a known change in the source after `snapshot-1.db` appears. Verify the old value in `restored-1.db` and the new value in `restored-2.db`. Check the second run on a fresh directory so output paths remain unused.
+
 # GTA operations archive
 
 GTA deployment was retired on 8 December 2026. Keep `go-web-deploy.timer` disabled. The existing storefront continues to use its installed release and database. The procedures below describe the former deployment and its service configuration. For current development and preview, follow the [MacBook guide](../README.md#develop-on-the-macbook).
 
 # Deployment on gta
 
-Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on ports 443 and 8443 to that app. Google sign-in uses the portless HTTPS URL as its canonical origin.
+The existing GTA app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on ports 443 and 8443 to that app. Google sign-in uses the portless HTTPS URL as its canonical origin. Use the archived commands to understand or diagnose the pinned installation. Current Feature delivery ends with MacBook verification and successful Go CI on GitHub `main`.
 
 ## Submit a detached feature request
 
@@ -22,7 +43,7 @@ Only when the user explicitly requests a detached run for this task, send the co
 
 ```sh
 ssh gta '~/.local/bin/narita-feature --detach' <<'REQUEST'
-Implement issue #42. Verify the acceptance criteria and the GTA release.
+Review issue #42 and verify the acceptance criteria in a disposable environment.
 REQUEST
 ```
 
@@ -36,11 +57,11 @@ cat exit-code result                           # after the worker exits
 
 The directory also holds the original `request` and the `checkout`. The exit code describes the worker process. Read `result` for the issue, PR, release evidence or access blocker.
 
-Use an interactive project chat for [comparing UI previews and giving feedback](../README.md#request-a-ui-design-or-preview). Once the direction is chosen, you can submit its explicit delivery request to the detached launcher.
+Use an interactive project chat for [comparing UI previews and giving feedback](../README.md#request-a-ui-design-or-preview). Use the detached launcher only when specifically requested for the task. Keep the retired deployment timer disabled.
 
 ## Sync the primary checkouts
 
-After each Feature merge, use GitHub's `main` as the source of truth. Run the following in each primary checkout, on the MacBook in `/Users/vernantjoa/projects/KerupukAtomNarita` and over SSH on GTA in `/home/ubuntu/Project/KerupukAtomNarita`. If the primary checkout is still on the just-merged delivery branch, first verify that it is clean, its tip is included in GitHub main, and the session owns it before switching back to `main`. Leave other active branches and linked worktrees alone.
+After each Feature merge, use GitHub's `main` as the source of truth. Run the following in the primary MacBook checkout at `/Users/vernantjoa/projects/KerupukAtomNarita`. If the checkout is still on the just-merged delivery branch, first verify that it is clean, its tip is included in GitHub main, and the session owns it before switching back to `main`. Leave other active branches and linked worktrees alone.
 
 ```sh
 (
@@ -55,13 +76,13 @@ After each Feature merge, use GitHub's `main` as the source of truth. Run the fo
 )
 ```
 
-Compare both printed SHAs with the SHA from `git ls-remote --exit-code origin refs/heads/main`. If GitHub advanced during sync, repeat against the new tip. Report each checkout that is offline, dirty, ahead, diverged or on another branch and preserve its work. Retry an offline checkout at the start of the next Feature delivery session on that host. Sync runs at these checkpoints only. The deployment timer continues to manage the running service separately.
+Compare the printed SHA with `git ls-remote --exit-code origin refs/heads/main`. If GitHub advanced during sync, repeat against the new tip. If the checkout is offline, dirty, ahead, diverged or on another branch, report its state and preserve its work.
 
 ## Verify a merged release
 
-Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. The active `go-web-deploy.timer` polls every two minutes and the installed deploy script builds the current main revision after push CI passes. GTA’s installed activation wrapper probes the candidate’s `/checkout` in a private network with a temporary database. It activates a passing candidate through `narita-local.service` and checks the live showcase. The unit's regular database is `/var/lib/go-web-app/notes.db`. The [DOKU Sandbox activation](#activate-doku-sandbox-on-gta) uses separate state and persists across release restarts.
+Record the PR merge SHA and verify the **Go CI** push run for that SHA on main. If a newer main push cancels the run, verify that the later successful revision includes the merge. The rest of this section describes the retired GTA deployment. Its timer used to poll every two minutes and activate a candidate after push CI and a disposable `/checkout` probe. The installed unit's regular database is `/var/lib/go-web-app/notes.db`. The [archived DOKU Sandbox setup](#activate-doku-sandbox-on-gta) uses separate state.
 
-Run these read-only checks on GTA after the timer has polled:
+For authorized diagnosis of the existing GTA service, these read-only checks report the pinned revision and service state:
 
 ```sh
 systemctl is-active go-web-deploy.timer narita-local.service
@@ -71,7 +92,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/checkout
 tailscale serve status
 ```
 
-Match the active SHA to the merge SHA and confirm `/checkout` returns the Indonesian order picker with HTTP 200. If a later main commit deployed first, verify that it contains the merge and record both SHAs. Use the private HTTPS URL shown for the port 8080 backend to check the affected read-only behavior. For a workflow change, inspect the merged instructions at the active revision and the live showcase health. Exercise writes, payments and messages only in a disposable environment. Record any failed push CI, held revision, access failure or rollback alongside the merge result.
+Record the installed SHA and confirm `/checkout` returns the Indonesian order picker with HTTP 200. Use the private HTTPS URL shown for the port 8080 backend to check the affected read-only behavior. Exercise writes, payments and messages only in a disposable environment.
 
 For the DOKU quote review copy, run the released binary on a separate loopback port with a fresh SQLite file and synthetic DOKU settings. Follow **Pesan → Keranjang → Pengiriman → Lihat Pesanan** with synthetic stock and contact details. Under **Pembayaran**, expect the paragraph to start with **Bayar total dari halaman pesanan** and end with the 15-minute stock reservation instruction. Stop at quote review. Use the live storefront only for the read-only health checks above.
 
@@ -138,7 +159,7 @@ journalctl -u narita-local.service -n 50 --no-pager
 cat /opt/go-web-app/releases/failed
 ```
 
-A new `main` SHA is considered automatically. The following manual recovery is for an operator explicitly retrying a rejected release. To retry the same SHA after fixing the cause, clear its marker and trigger deployment:
+The retired timer used to consider each new `main` SHA automatically. The command below records the former manual retry procedure. Running it changes the installed release and requires separate deployment authorization:
 
 ```sh
 sudo rm /opt/go-web-app/releases/failed
@@ -149,10 +170,10 @@ Check the deployment log and reload the bookmarked page on your phone.
 
 ## Activate DOKU Sandbox on GTA
 
-Wait for the merge's push CI and verify the release on GTA. Confirm both port 8080 storefront routes show **tailnet only** in `tailscale serve status` and that `tailscale funnel status` shows no public storefront route. Keep the canonical shopper return URL on that tailnet. The existing `narita-local.service` continues to serve the normal Indonesian storefront from `releases/current`.
+This archived setup applies to the pinned GTA release. For new sandbox testing, use the [MacBook DOKU Sandbox preview](#doku-sandbox-preview). When diagnosing the existing installation, confirm both port 8080 storefront routes show **tailnet only** in `tailscale serve status` and that `tailscale funnel status` shows no public storefront route. Keep the canonical shopper return URL on that tailnet. The existing `narita-local.service` continues to serve the normal Indonesian storefront from `releases/current`.
 
 1. Prepare `/etc/narita/doku-sandbox.env` as a root-owned mode 0600 file. Transfer only the existing authorized Sandbox client ID and secret into it. Use the portless tailnet HTTPS origin for `DOKU_SANDBOX_RETURN_ORIGIN`, set `NARITA_DOKU_MODE=sandbox` and `DOKU_SANDBOX_PRIVATE_INQUIRY=true`, and leave `DOKU_SANDBOX_CALLBACK_READY` unset. The private inquiry setting enables hosted Checkout and uses the **Periksa ulang di DOKU** staff action to confirm each payment in the storefront. It disables the inbound DOKU webhook. The existing integration uses only the official Sandbox API host.
-2. Install the drop-in below from the verified release checkout. It replaces the regular environment file and SQLite path for this service. The drop-in sets mode 0700 for `/var/lib/narita-doku-sandbox`. Use a fresh `storefront.db` for the first activation. The original SQLite directory is inaccessible to the sandbox service. Use synthetic customers, staff, stock and Bon records. The normal release timer only switches the binary and restarts the unit, so the sandbox settings and database persist.
+2. The archived drop-in replaced the regular environment file and SQLite path for this service. It sets mode 0700 for `/var/lib/narita-doku-sandbox`, with a separate `storefront.db`. The original SQLite directory is inaccessible to the sandbox service. The sandbox settings and database persisted across binary changes and service restarts.
 
 ```sh
 sudo install -m 0644 ops/systemd/narita-local-doku-sandbox.conf /etc/systemd/system/narita-local.service.d/zz-doku-sandbox.conf
@@ -270,7 +291,7 @@ While `NARITA_ADMIN_EMAIL` is set, the previous owner and staff sessions of othe
 
 Migration 023 adds a table for sole-admin bindings and a view. Legacy access and business tables are preserved. The previous binary can start on the upgraded database, but it applies its legacy role policy. If sole-admin mode is active, use a binary that supports it for rollback or recovery. Leave the data in place. Rehearse with a disposable database.
 
-Before release, compare the active GTA revision with remote `main` and resolve any sandbox-only code before the timer deploys. After activation, verify the canonical and alternate login pages, the signed-out redirect from `/staf/akses`, the Indonesian `/pesan` picker, cart and sign-in step. Confirm the service still uses the DOKU Sandbox drop-in and database path when active. Use an existing verified admin session for read-only checks when available. Exercise password enrollment, role changes, OAuth callbacks and payments only with disposable data.
+For a new release, verify the login pages, the signed-out redirect from `/staf/akses`, the Indonesian `/pesan` picker, cart and sign-in step in a MacBook preview. Exercise password enrollment, role changes, OAuth callbacks and payments only with disposable data. On the pinned GTA installation, confirm the active service uses its expected database and the DOKU Sandbox drop-in if enabled.
 
 ### Legacy account recovery
 
