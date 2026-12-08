@@ -84,6 +84,20 @@ html { --header-height: 4rem; scroll-padding-block-start: calc(var(--header-heig
     box-shadow: 0 .5rem 1.5rem #3c201922;
   }
   .site-menu[popover]:popover-open { display: grid; }
+
+  @media (width > 27rem) {
+    .masthead:not(.is-compact):has(.site-menu[popover]) .site-menu-toggle { display: none; }
+    .masthead:not(.is-compact) .site-menu[popover]:not(:popover-open) {
+      display: flex;
+      position: static;
+      inline-size: auto;
+      max-block-size: none;
+      padding: 0;
+      overflow: visible;
+      border: 0;
+      box-shadow: none;
+    }
+  }
 }
 
 [data-reloading] #narita-page { visibility: hidden; }
@@ -117,8 +131,10 @@ form[aria-busy="true"] button { cursor: wait; }
  :where(button,summary,.site-menu a,.explore):active { opacity:.82; }
 }
 
-@media (max-width: 27rem) {
-  html:has(.masthead:not(.is-inline) .site-menu:not([popover])) { scroll-padding-block-start: calc(var(--header-height) + 3.75rem); }
-  .masthead:not(.is-inline) #brand-navigation:has(.site-menu:not([popover])) { flex-basis: 100%; }
-  .masthead:not(.is-inline) .site-menu:not([popover]) a { padding-inline: .625rem; }
+@supports not selector(:popover-open) {
+  @media (max-width: 27rem) {
+    html { scroll-padding-block-start: calc(var(--header-height) + 3.75rem); }
+    #brand-navigation { flex-basis: 100%; }
+    .masthead .site-menu a { padding-inline: .625rem; }
+  }
 }

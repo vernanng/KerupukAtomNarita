@@ -16,7 +16,7 @@ Open **Pesan** to choose Bulat, Warna Warni Bulat, Panjang, or Warna Warni Panja
 
 In **Keranjang**, **Produk dipilih** shows each full photo at its original proportions. The thumbnails are 52 CSS pixels wide at a 615 CSS pixel viewport and scale down on smaller phones to leave room for quantities and line totals. Open `/pesan/keranjang?bulat=2&warna-warni-bulat=1` to see both photos and the Rp 240.000 subtotal.
 
-With JavaScript enabled, use Enter or Space on a quantity button to change the quantity without losing keyboard focus. The updated quantity and subtotal are announced by assistive technology, and the visible subtotal in **Pesan** stays alongside **Lihat keranjang**.
+With JavaScript enabled, use Enter or Space on a quantity button to change the quantity without losing keyboard focus. The updated quantity and subtotal are announced by assistive technology, and the visible subtotal in **Pesan** stays alongside **Lihat keranjang**. While you Tab through the product controls, the subtotal bar stays below the products so it cannot cover the focused button.
 
 New cart and checkout links use `warna-warni-bulat`. Bookmarks and shared links with the previous spelling still open the same selection. If a link provides both spellings, remove the duplicate quantity and try again. Existing orders and Bon show the corrected product name with their recorded amounts. Staff continue to edit the same stock row under **Kelola stok online**.
 
@@ -52,7 +52,7 @@ Go renders the same markup for direct visits and htmx. The address bar and page 
 
 Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk** to return to the Indonesian product gallery. Open **Masuk**, submit an incorrect password, and correct it on the same page. Staff can try a stock update or Bon customer lookup. Form errors appear on the current page, and a stale stock update shows the latest saved quantity. While HTMX loads or submits, the page shows a status message. A new link can replace a pending link request. A form already submitting ignores repeated submissions. Successful writes redirect to a GET so refreshing shows the result without submitting again.
 
-With JavaScript disabled, the header links wrap as needed and links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and hosted payment forms also use native browser navigation. The login page offers email when Google is unavailable.
+With JavaScript disabled, **Menu** opens the header links on narrow screens in browsers that support popovers. Other browsers wrap the links as needed. Links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and hosted payment forms also use native browser navigation. The login page offers email when Google is unavailable.
 
 The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and forms through explicit attribute inheritance. An invalid form keeps its editable fields. Plain-text errors appear as Indonesian alerts on the current page. A successful action with a section link returns focus to that section. [htmx release](https://github.com/bigskysoftware/htmx/releases/tag/v4.0.2) · [Progressive enhancement](https://four.htmx.org/docs/#boosting-progressive-enhancement) · [Vendored license](web/static/htmx.LICENSE)
 
