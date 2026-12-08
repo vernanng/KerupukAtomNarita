@@ -16,7 +16,7 @@
 {{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
 {{end}}
 {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
-<form class="auth-google" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+<form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
 {{end}}
 <a class="button" href="{{.Next}}">Lanjutkan</a>
 <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
@@ -95,7 +95,7 @@
 
 {{define "customer-google-entry"}}
 {{if .GoogleReady}}
-<form class="auth-google" method="post" action="{{.GoogleAction}}" hx-boost="false">{{template "auth-fields" .}}
+<form class="auth-google" target="_top" method="post" action="{{.GoogleAction}}" hx-boost="false">{{template "auth-fields" .}}
 {{if eq .Mode "recover"}}<button type="submit" name="intent" value="recover">Pulihkan dengan Google</button>
 {{else}}<button type="submit" name="intent" value="{{.GoogleIntent}}">Lanjutkan dengan Google</button>{{end}}
 </form>

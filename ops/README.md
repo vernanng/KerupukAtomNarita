@@ -195,7 +195,7 @@ Try a sandbox prepaid order and a Bon installment with the [payment simulator](h
 
 ### Google in the disposable preview
 
-Email registration and password sign-in can be tried locally without provider credentials. To exercise real Google sign-in, use a dedicated test web OAuth client and approved test users for the loopback preview. Set `NARITA_GOOGLE_LOGIN_ENABLED=true`, `NARITA_GOOGLE_CLIENT_ID`, `NARITA_GOOGLE_CLIENT_SECRET` and `NARITA_PUBLIC_URL` in the private preview environment. Set the origin to the exact approved loopback address and port. Register that origin plus `/masuk/google/callback` as the client's redirect URI. See [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect).
+Use the [MacBook preview launcher](../README.md#develop-on-the-macbook) for real Google sign-in with the private test web client. Every HTTPS loopback preview shares the registered callback at `https://127.0.0.1:3000//masuk/google/callback` and completes sign-in against its own database.
 
 Build a cart and choose **Masuk** in the header, then **Lanjutkan dengan Google**. Check that one submission opens Google, cancellation returns to **Masuk** with the cart, and successful first and repeat sign-in resume the same checkout account. An existing password account must sign in first and explicitly link Google. The registration Google form keeps customer access. The main **Masuk → Lanjutkan dengan Google** form is also the entry for managed access. To reproduce the signed OAuth fixture and interruption cases without real Google credentials, run `go test ./internal/httpserver -run 'Test(CheckoutGoogle|GoogleCallback)' -v`.
 

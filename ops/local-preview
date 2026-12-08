@@ -1,0 +1,26 @@
+#!/bin/sh
+# Launch the current checkout with the primary checkout's private preview client.
+set -eu
+umask 077
+root=$(cd "$(dirname "$0")/.." && pwd)
+common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+private=${NARITA_PREVIEW_HOME:-${common%/.git}}
+port=${1:-18478}
+case "$port" in ''|*[!0-9]*) exit 2;; esac
+[ "$port" -ge 1 ] && [ "$port" -le 65535 ] || exit 2
+runtime="$private/.preview-local-$port"
+mkdir -p "$runtime"
+db=${2:-"$runtime/preview.db"}
+( cd "$root" && go build -o "$runtime/narita" ./cmd/server )
+# Read private shell assignments inside a clean environment, keeping secrets out of argv.
+exec env -i PATH="$PATH" sh -eu -c '
+ private=$1
+ port=$2
+ shift 2
+ . "$private/.env"
+ : "${NARITA_GOOGLE_CLIENT_ID:?missing preview Google client ID}" "${NARITA_GOOGLE_CLIENT_SECRET:?missing preview Google client secret}"
+ export NARITA_GOOGLE_CLIENT_ID NARITA_GOOGLE_CLIENT_SECRET
+ export NARITA_GOOGLE_LOGIN_ENABLED=true NARITA_PUBLIC_URL="https://127.0.0.1:$port"
+ exec "$@"
+' sh "$private" "$port" "$runtime/narita" -addr "127.0.0.1:$port" -db "$db" \
+ -tls-cert "$private/.preview-mac/cert.pem" -tls-key "$private/.preview-mac/key.pem"
