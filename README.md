@@ -224,7 +224,7 @@ Open **Pesanan saya** to read payment status and totals, or **Bon saya** for pic
 
 ### Historical payments
 
-Xendit checkout, staff reconciliation and the private English test checkout have been retired. Existing order and refund statuses are available in the order records. Bon balances include all recorded receipts. **Bukti akuntansi** and **Jurnal** retain existing evidence and posted amounts. Contact the shop about an unresolved payment on an older order or Bon. The [GTA retirement procedure](ops/README.md#retire-the-legacy-payment-provider) covers historical reconciliation and rollback.
+Existing order and refund statuses are available in the order records. Bon balances include all recorded receipts. **Bukti akuntansi** and **Jurnal** retain existing evidence and posted amounts. Contact the shop about an unresolved payment on an older order or Bon. An upgrade carries forward unresolved payment holds to prevent duplicate collection. Fresh installations need only the settings for their active payment method.
 
 ## DOKU Sandbox checkout
 

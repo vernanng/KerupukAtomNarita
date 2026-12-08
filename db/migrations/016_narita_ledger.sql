@@ -5,7 +5,7 @@ CREATE TABLE buku_documents (
     reference TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(trim(reference)) > 0),
     source TEXT NOT NULL CHECK (length(trim(source)) > 0),
     amount INTEGER NOT NULL CHECK (amount BETWEEN 0 AND 10000000000),
-    origin TEXT NOT NULL CHECK (origin IN ('document','cash','batch','bon','xendit')),
+    origin TEXT NOT NULL CHECK (origin IN ('document','cash','batch','bon')),
     origin_reference TEXT NOT NULL COLLATE NOCASE,
     origin_source TEXT NOT NULL,
     replaces INTEGER UNIQUE REFERENCES buku_documents(id),

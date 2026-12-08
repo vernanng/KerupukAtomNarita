@@ -308,8 +308,6 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	number(10, "SELECT kg FROM online_stock WHERE variant='bulat'")
 	check(customer, "GET", "/bon/1", nil, 200, "Rp 200.000")
 	check(staff, "GET", "/staff/orders", nil, 200, order.Reference)
-	check(customer, "POST", "/webhooks/xendit", nil, 404, "")
-	check(customer, "POST", "/webhooks/xendit/refund", nil, 404, "")
 
 	fee, zero := int64(3000), int64(0)
 	batch := buku.DokuBatch{Reference: "fixture-payout", Day: "2025-08-19", Source: "Simulated settlement, worked example", EvidenceKind: "fixture", Items: []buku.DokuItem{

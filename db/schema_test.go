@@ -148,3 +148,38 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 		t.Fatalf("legacy reservation did not retain handover: %d (%v)", total, err)
 	}
 }
+
+func TestImportPaymentHolds(t *testing.T) {
+	conn, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	tx, err := conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`CREATE TABLE schema_migrations(name TEXT PRIMARY KEY);
+		INSERT INTO schema_migrations VALUES('007_former.sql');
+		CREATE TABLE former_attempts(order_id INTEGER, payment_id TEXT);
+		INSERT INTO former_attempts VALUES(1,NULL),(2,'paid');
+		CREATE TABLE bon_payment_attempts(pickup_id INTEGER, amount INTEGER, state TEXT);
+		INSERT INTO bon_payment_attempts VALUES(3,12000,'open'),(4,10000,'creating'),(5,9000,'paid'),(6,8000,'expired');
+		CREATE TABLE order_payment_holds(order_id INTEGER);
+		CREATE TABLE bon_payment_holds(pickup_id INTEGER,amount INTEGER);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := importPaymentHolds(tx); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := tx.QueryRow(`SELECT
+		(SELECT COUNT(*)=1 AND MIN(order_id)=1 FROM order_payment_holds) AND
+		(SELECT COUNT(*)=2 AND SUM(amount)=22000 FROM bon_payment_holds WHERE
+			(pickup_id,amount) IN ((3,12000),(4,10000))) AND
+		(SELECT COUNT(*)=2 FROM bon_payment_holds)`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("unexpected imported holds: %v", err)
+	}
+}

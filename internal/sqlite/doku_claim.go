@@ -42,8 +42,8 @@ func (s *Store) ClaimDokuAttempt(ctx context.Context, account sql.NullInt64, gue
 	if installment {
 		pickupID = id
 		var due int64
-		err = tx.QueryRowContext(ctx, `SELECT b.due, EXISTS(SELECT 1 FROM bon_payment_attempts x
-			WHERE x.pickup_id=b.id AND x.state IN ('creating','open'))
+		err = tx.QueryRowContext(ctx, `SELECT b.due, EXISTS(SELECT 1 FROM bon_payment_holds x
+			WHERE x.pickup_id=b.id)
 			FROM bon_balances b WHERE b.id=? AND b.account_id=?`, id, account).Scan(&due, &priorPayment)
 		if err != nil {
 			return a, err
@@ -56,7 +56,7 @@ func (s *Store) ClaimDokuAttempt(ctx context.Context, account sql.NullInt64, gue
 		orderID = id
 		var status string
 		var expires int64
-		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts x WHERE x.order_id=o.id AND x.payment_id IS NULL)
+		err = tx.QueryRowContext(ctx, `SELECT total,status,expires_at,EXISTS(SELECT 1 FROM order_payment_holds x WHERE x.order_id=o.id)
 			FROM orders o WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, id, account, guest).Scan(&amount, &status, &expires, &priorPayment)
 		if err != nil {
 			return a, err

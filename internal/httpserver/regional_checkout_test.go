@@ -110,7 +110,6 @@ func TestRegionalCheckoutPersistsShipping(t *testing.T) {
 }
 
 func TestMoroPayAtPickup(t *testing.T) {
-	t.Setenv("XENDIT_SECRET_KEY", "")
 	t.Setenv("NARITA_DOKU_MODE", "")
 	store, browser := authFixture(t, nil)
 	shopper, staff, guest := browser(), browser(), browser()
@@ -149,7 +148,7 @@ func TestMoroPayAtPickup(t *testing.T) {
 	if _, err := store.ClaimDokuAttempt(t.Context(), (checkoutBuyer{account: 1}).accountValue(), nil, 1, 0, false, time.Now().Unix()); err == nil {
 		t.Fatal("DOKU accepted payment at pickup")
 	}
-	checkNumber("SELECT (SELECT COUNT(*) FROM xendit_attempts)+(SELECT COUNT(*) FROM doku_attempts)", 0)
+	checkNumber("SELECT COUNT(*) FROM doku_attempts", 0)
 	view := shopper.request("GET", "/orders/1", nil)
 	expectCheckoutPage(t, view, http.StatusOK, "Belum dibayar", "Rp 240.000")
 	if strings.Contains(view.Body.String(), `action="/orders/1/pay"`) {

@@ -92,7 +92,7 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 	exec("UPDATE buku_bon_handover SET happened_at=?,known_by=? WHERE pickup_id=2", start, start)
 	exec(`INSERT INTO bon_receipts(pickup_id,amount,channel,reference,staff_id,created_at) VALUES
 		(1,10000,'cash','manual:earlier',1,?),(1,20000,'cash','manual:today',1,?),
-		(2,30000,'transfer','handover:2',1,?),(2,15000,'xendit','bon-payment',NULL,?),
+		(2,30000,'transfer','handover:2',1,?),(2,15000,'doku','bon-payment',NULL,?),
 		(2,7000,'cash','manual:tomorrow',1,?)`, start-500, start, start, end-1, end)
 	verifyResponse(staff.request("GET", bukuPath+"/bon"+span, nil), 200,
 		"<dt>Saldo awal</dt><dd>Rp 70.000</dd>", "<dt>Barang diserahkan</dt><dd>Rp 100.000</dd>",

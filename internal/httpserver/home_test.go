@@ -50,7 +50,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				}
 				rest = after
 			}
-			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000", "xendit"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}

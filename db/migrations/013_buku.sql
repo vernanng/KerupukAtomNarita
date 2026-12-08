@@ -26,11 +26,6 @@ CREATE TABLE buku_order_events (
     happened_at INTEGER NOT NULL,
     PRIMARY KEY(order_id,kind)
 );
-CREATE TRIGGER buku_record_order_payment AFTER UPDATE OF payment_id ON xendit_attempts
-WHEN OLD.payment_id IS NULL AND NEW.payment_id IS NOT NULL
-BEGIN
-    INSERT INTO buku_order_events VALUES(NEW.order_id,'payment',unixepoch());
-END;
 CREATE TRIGGER buku_record_order_refund AFTER UPDATE OF status ON orders
 WHEN NEW.status='refunded' AND OLD.status<>'refunded'
 BEGIN
@@ -61,7 +56,7 @@ CREATE INDEX buku_cash_movement_day ON buku_cash_movements(day);
 CREATE TABLE buku_bank_entries (
     reference TEXT PRIMARY KEY,
     day TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('bon','cash','xendit')),
+    kind TEXT NOT NULL CHECK(kind IN ('bon','cash')),
     counterpart TEXT NOT NULL,
     amount INTEGER NOT NULL CHECK(amount>0),
     source TEXT NOT NULL,
@@ -72,44 +67,6 @@ CREATE TABLE buku_bank_entries (
     link_source TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX buku_bank_counterpart ON buku_bank_entries(kind,counterpart) WHERE counterpart<>'';
-
-CREATE TABLE buku_xendit_events (
-    reference TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('payment','refund')),
-    payment_reference TEXT NOT NULL,
-    day TEXT NOT NULL,
-    gross INTEGER NOT NULL CHECK(gross>0),
-    fee INTEGER NOT NULL,
-    source TEXT NOT NULL,
-    staff_id INTEGER NOT NULL REFERENCES accounts(id),
-    recorded_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    CHECK((kind='payment' AND payment_reference='') OR
-          (kind='refund' AND payment_reference<>'' AND payment_reference<>reference))
-);
-CREATE TABLE buku_xendit_payouts (
-    reference TEXT PRIMARY KEY,
-    day TEXT NOT NULL,
-    amount INTEGER NOT NULL CHECK(amount>0),
-    source TEXT NOT NULL,
-    staff_id INTEGER NOT NULL REFERENCES accounts(id),
-    recorded_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE TABLE buku_xendit_allocations (
-    event_reference TEXT PRIMARY KEY REFERENCES buku_xendit_events(reference),
-    payout_reference TEXT NOT NULL REFERENCES buku_xendit_payouts(reference),
-    staff_id INTEGER NOT NULL REFERENCES accounts(id),
-    recorded_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE INDEX buku_xendit_allocations_payout ON buku_xendit_allocations(payout_reference);
-CREATE TABLE buku_xendit_pending (
-    event_reference TEXT NOT NULL REFERENCES buku_xendit_events(reference),
-    day TEXT NOT NULL,
-    amount INTEGER NOT NULL,
-    source TEXT NOT NULL,
-    staff_id INTEGER NOT NULL REFERENCES accounts(id),
-    recorded_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    PRIMARY KEY(event_reference,day)
-);
 
 CREATE TABLE buku_batches (
     reference TEXT PRIMARY KEY,

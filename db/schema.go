@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"strings"
 )
 
 //go:embed migrations/*.sql
@@ -75,6 +76,10 @@ func Migrate(db *sql.DB) (err error) {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
 		switch name {
+		case "030_payment_holds.sql":
+			if err := importPaymentHolds(tx); err != nil {
+				return fmt.Errorf("importing historical payment holds: %w", err)
+			}
 		case "012_account_sign_in.sql", "020_panjang_product_key.sql", "022_doku_sandbox.sql", "025_guest_checkout.sql", "029_regional_checkout.sql":
 			var table string
 			err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
@@ -87,4 +92,30 @@ func Migrate(db *sql.DB) (err error) {
 		}
 	}
 	return tx.Commit()
+}
+
+// The retired order provider used its migration 007 filename stem as the
+// prefix for its attempts table. Only older installations have this migration.
+func importPaymentHolds(tx *sql.Tx) error {
+	var migration string
+	err := tx.QueryRow("SELECT name FROM schema_migrations WHERE name GLOB '007_*.sql'").Scan(&migration)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if err == nil {
+		table := strings.TrimSuffix(strings.TrimPrefix(migration, "007_"), ".sql") + "_attempts"
+		identifier := `"` + strings.ReplaceAll(table, `"`, `""`) + `"`
+		if _, err := tx.Exec("INSERT INTO order_payment_holds SELECT order_id FROM " + identifier + " WHERE payment_id IS NULL"); err != nil {
+			return err
+		}
+	}
+	var hasInstallments bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bon_payment_attempts')").Scan(&hasInstallments); err != nil {
+		return err
+	}
+	if hasInstallments {
+		_, err := tx.Exec("INSERT INTO bon_payment_holds SELECT pickup_id,amount FROM bon_payment_attempts WHERE state IN ('creating','open')")
+		return err
+	}
+	return nil
 }

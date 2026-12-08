@@ -407,7 +407,7 @@ func manualReceipt(ctx context.Context, c *sql.Conn, actor, id, amount int64, ch
 		return err
 	}
 	var available int64
-	err = c.QueryRowContext(ctx, `SELECT due-COALESCE((SELECT amount FROM bon_payment_attempts WHERE pickup_id=b.id AND state IN ('creating','open')),0)
+	err = c.QueryRowContext(ctx, `SELECT due-COALESCE((SELECT amount FROM bon_payment_holds WHERE pickup_id=b.id),0)
 		-COALESCE((SELECT amount FROM doku_attempts WHERE pickup_id=b.id AND state='pending'),0)
 		FROM bon_balances b WHERE id=?`, id).Scan(&available)
 	if err != nil {
@@ -434,8 +434,8 @@ func (s Store) RecordPayment(ctx context.Context, actor, id, amount int64, chann
 // HistoricalPaymentPending reports a preserved claim to prevent collecting the same installment twice.
 func (s Store) HistoricalPaymentPending(ctx context.Context, id int64) (bool, error) {
 	var pending bool
-	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM bon_payment_attempts
-		WHERE pickup_id=? AND state IN ('creating','open'))`, id).Scan(&pending)
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM bon_payment_holds
+		WHERE pickup_id=?)`, id).Scan(&pending)
 	return pending, err
 }
 
