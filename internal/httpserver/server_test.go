@@ -117,3 +117,28 @@ func TestVisitorLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticCacheValidation(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	handler := browser().handler
+	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter.ttf", "/static/varian-bulat.webp?v=2", "/static/sample-bulat.jpg"} {
+		get := func(tag string) *httptest.ResponseRecorder {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("If-None-Match", tag)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			return w
+		}
+		first := get("")
+		tag := fmt.Sprintf(`"%x"`, sha256.Sum256(first.Body.Bytes()))
+		if first.Code != 200 || first.Body.Len() == 0 || first.Header().Get("ETag") != tag || first.Header().Get("Cache-Control") != "public, no-cache" {
+			t.Fatalf("%s missing full content or validator", path)
+		}
+		if retry := get(tag); retry.Code != 304 || retry.Body.Len() != 0 || retry.Header().Get("ETag") != tag {
+			t.Errorf("%s repeat response %d, %d bytes", path, retry.Code, retry.Body.Len())
+		}
+		if stale := get(`"older-build"`); stale.Code != 200 || !bytes.Equal(first.Body.Bytes(), stale.Body.Bytes()) {
+			t.Errorf("%s stale validator did not get the current file", path)
+		}
+	}
+}

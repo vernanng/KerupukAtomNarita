@@ -1,9 +1,12 @@
 package httpserver
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"os"
 	"strconv"
@@ -130,19 +133,43 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
 	registerLoyalty(mux, store, views)
-	mux.Handle("GET /static/", localizeHTTPError(http.FileServerFS(web.Files)))
+	// Embedded files have no modification time. Hash each once at startup so
+	// net/http can answer conditional requests across restarts and releases.
+	tags := make(map[string]string)
+	if err := fs.WalkDir(web.Files, "static", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := web.Files.ReadFile(path)
+		if err == nil {
+			tags[path] = fmt.Sprintf(`"%x"`, sha256.Sum256(data))
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	serveAsset := func(w http.ResponseWriter, r *http.Request, path string) {
+		if tag := tags[path]; tag != "" {
+			w.Header().Set("ETag", tag)
+			w.Header().Set("Cache-Control", "public, no-cache")
+		}
+		http.ServeFileFS(w, r, web.Files, path)
+	}
+	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/"))
+	})))
 	// Shared links to these former JPEGs still load the corresponding WebP.
 	for _, name := range []string{
 		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-warna-warni-panjang",
 	} {
 		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
-			http.ServeFileFS(w, r, web.Files, "static/"+name+".webp")
+			serveAsset(w, r, "static/"+name+".webp")
 		})
 	}
 	for _, prefix := range []string{"sample-", "varian-"} {
 		// Preserve shared WebP URLs after correcting the variant's public slug.
 		mux.HandleFunc("GET /static/"+prefix+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
-			http.ServeFileFS(w, r, web.Files, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
+			serveAsset(w, r, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
 		})
 	}
 	registerStorefront(mux, store, views)

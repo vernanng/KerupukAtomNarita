@@ -100,6 +100,8 @@ Give feedback in the same chat, for example “Yang kedua, tapi tombolnya lebih 
 
 Across the storefront, blog, checkout, account, staff pages and Buku, Inter is used for reading and controls, and Georgia for display headings. Cream surfaces, dark ink and red actions carry across navigation. Pressing **Lanjut ke pengiriman** or **Buat pesanan** gives a brief visual response. With reduced motion enabled, the button changes color in place.
 
+Embedded static files send content-based ETags. Browsers can revalidate scripts, styles, fonts and images on repeat visits. Matching files return HTTP 304 with no response body. Replacing a file changes its ETag on the next build.
+
 ## Local preview toolbar
 
 Throughout development, the default link to open and share is the toolbar URL. With the local storefront running, start the toolbar from the same checkout:
