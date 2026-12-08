@@ -37,10 +37,10 @@
 <form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Last.ID}}"><input type="hidden" name="account" value="{{.Account}}">
 {{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
 <button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
-{{if .Saved.Weight}}<h2>Keranjang tersimpan</h2>{{range .Saved.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
-<a href="/pesan/keranjang">Lihat keranjang</a>{{if .ResumeGuest}} <button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button>{{end}}{{end}}
+{{if .ResumeGuest}} <button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button>{{end}}
 {{if .GuestDraft.Weight}}<p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button>{{end}}
 <form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
+{{template "product-image-note"}}
 <div class="checkout-products">
 {{range .Cart.Lines}}
 <div class="checkout-product">
@@ -48,7 +48,6 @@
 <div>
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
-{{if .Illustration}}<p>Ilustrasi produk</p>{{end}}
 <p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>
 {{template "product-stepper" .}}
 </div></div>

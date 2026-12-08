@@ -30,14 +30,19 @@ func TestBlogArticles(t *testing.T) {
 
 	const legacyLanguage = "?lang=en"
 	articles := []struct {
-		slug, title, image, alt, citation string
+		slug, title, image, alt, caption, citation string
 	}{
-		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "pesan-pack.webp", "Kemasan bening", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
-		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Jeffry Al Bukhori"},
-		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Faisal Susandi"},
-		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "sample-bulat.webp", "Tiga butir kerupuk atom bulat", "Tabel 21"},
-		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "sample-warna-warni-panjang.webp", "Kerupuk atom panjang berwarna", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
-		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Suci Nurul Ulfia"},
+		{"mi-tarempa-anambas", "Mi Tarempa, dari kering sampai berkuah", "blog-tarempa.webp", "Perahu berjajar di pelabuhan dengan bukit hijau di belakangnya.", "Pelabuhan Tarempa, Juni 2012.", "Mie Tarempa"},
+		{"luti-gendang", "Apa isi luti gendang?", "blog-dermaga.webp", "Perahu di dekat dermaga panjang yang menjorok ke laut.", "Kartu pos dermaga Tanjungpinang sekitar 1915, salah satu persinggahan di Kepulauan Riau.", "Luti Gendang"},
+		{"gonggong-tanjungpinang", "Gonggong di piring dan di kain batik Tanjungpinang", "blog-teluk.webp", "Teluk dengan beberapa kapal, dilihat dari tepi pantai berpohon.", "Teluk Tanjungpinang sebelum 1880.", "Siput Gonggong"},
+		{"lendot-sagu", "Apa yang membuat kuah lendot kental?", "blog-sagu.webp", "Lembar gambar botani dengan sketsa bagian tanaman sagu.", "Gambar botani Metroxylon sagu, tanaman penghasil pati untuk mengentalkan lendot.", "Lendot"},
+		{"mi-lendir-kuah-kacang", "Kacang dan ubi di balik nama mi lendir", "blog-pecinan.webp", "Jalan lebar dengan deretan rumah dan pepohonan di kawasan Pecinan Tanjungpinang.", "Kawasan Pecinan di Tanjungpinang sebelum 1880.", "Mie Lendir"},
+		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "blog-karimun.webp", "Jalan kayu dari dermaga menuju pepohonan dan bangunan di Tanjungbalai Karimun.", "Dermaga Tanjungbalai Karimun pada 1918, bagian dari jalur laut di kepulauan tempat Moro berada.", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
+		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "blog-uji-kerupuk.webp", "Tabel pengujian kerenyahan, daya kembang, dan daya serap minyak pada lima perbandingan ikan dan tapioka.", "Tabel 3 memperlihatkan bagaimana hasil uji berubah ketika takaran tenggiri ditambah.", "Jeffry Al Bukhori"},
+		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "blog-tenggiri.webp", "Gambar tampak samping ikan tenggiri dengan tubuh memanjang dan garis melintang.", "Ikan tenggiri sebagai gambaran bahan baku sebelum kulit dan tulangnya dipisahkan.", "Faisal Susandi"},
+		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "blog-produksi.webp", "Cuplikan Tabel 21 mencatat kerupuk ikan sebanyak 42.692,8 kg dan kerupuk atom sebanyak 33.361 kg.", "Empat baris pertama Tabel 21 memperlihatkan dua kategori kerupuk dalam catatan produksi 2023.", "Tabel 21"},
+		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "blog-anambas.webp", "Deretan sketsa profil pulau yang dilihat dari laut.", "Profil Natuna, Anambas, dan pulau sekitarnya sebagaimana terlihat dari laut dalam lembar pemandu pelayaran terbitan 1781.", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
+		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "blog-modal-emy.webp", "Tabel modal tetap usaha Emy mencantumkan mesin giling, freezer, alat penggorengan, mesin pengemasan, dan timbangan.", "Alat yang digunakan usaha Emy tercatat dalam Tabel 1 penelitian di Malang Rapat.", "Suci Nurul Ulfia"},
 	}
 
 	index := get("/blog" + legacyLanguage)
@@ -79,7 +84,7 @@ func TestBlogArticles(t *testing.T) {
 					`href="/blog">Kembali ke Blog Narita`,
 					`href="/#produk">Produk`, `href="/masuk">Masuk`,
 					`src="` + imagePath + `"`, `alt="` + article.alt,
-					"<figcaption>Ilustrasi", `class="blog-source"`, article.citation,
+					"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
 				} {
 					if !strings.Contains(body, want) {
 						t.Errorf("GET %s is missing %q", path+query, want)

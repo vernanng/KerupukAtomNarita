@@ -6,8 +6,15 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: go-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
-  go-ci:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [standard, race]
     runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: '0'
@@ -18,10 +25,31 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('go.mod', 'go.sum') }}
       - name: Check formatting
+        if: matrix.mode == 'standard'
         run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go test ./...
-      - run: CGO_ENABLED=1 go test -race ./...
-      - run: go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
-      - run: bash ops/test-activate
+      - name: Vet, test, build and verify rollback
+        if: matrix.mode == 'standard'
+        run: |
+          go vet ./...
+          go test ./...
+          go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
+          bash ops/test-activate
+      - name: Run race tests
+        if: matrix.mode == 'race'
+        run: CGO_ENABLED=1 go test -race ./...
+
+  go-ci:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require both checks
+        run: test "${{ needs.checks.result }}" = success

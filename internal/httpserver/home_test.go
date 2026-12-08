@@ -27,7 +27,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Oleh-oleh`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `<figcaption>No. 21410025678310823</figcaption>`,
-				`<details name="variety"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Warna Warni Bulat<small>Ilustrasi produk</small>`,
+				`<details name="variety"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.`,
 				`src="/static/htmx.min.js?v=4.0.2"`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
@@ -40,9 +40,9 @@ func TestStorefrontShowcase(t *testing.T) {
 			rest := body
 			for _, card := range []string{
 				`aria-label="Bulat"><img src="/static/varian-bulat.webp?v=2"`,
+				`aria-label="Warna Warni Bulat"><img src="/static/varian-warna-warni-bulat.webp?v=2"`,
 				`aria-label="Panjang"><img src="/static/varian-panjang.webp?v=2"`,
 				`aria-label="Warna Warni Panjang"><img src="/static/varian-warna-warni-panjang.webp?v=2"`,
-				`aria-label="Warna Warni Bulat"><img src="/static/varian-warna-warni-bulat.webp?v=2"`,
 			} {
 				_, after, found := strings.Cut(rest, card)
 				if !found {
@@ -60,6 +60,7 @@ func TestStorefrontShowcase(t *testing.T) {
 }
 
 func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
+	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 	t.Setenv("NARITA_DOKU_MODE", "")
 	store, browser := authFixture(t, nil)
 	customer, owner := browser(), browser()

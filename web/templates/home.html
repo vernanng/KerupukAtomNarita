@@ -22,11 +22,12 @@
 <section id="produk" class="products" aria-labelledby="variants">
 <div class="gallery-head"><h2 id="variants">Varian kerupuk</h2>
 <p>Tap untuk melihat nama produk</p></div>
+{{template "product-image-note"}}
 <div class="product-grid">
 {{range .Products}}
 <details name="variety" class="product">
 <summary aria-label="{{.Name}}"><img src="/static/{{.Image}}" width="256" height="256" loading="lazy" alt="{{.Alt}}"></summary>
-<strong class="variety-name">{{.Name}}{{if .Illustration}}<small>Ilustrasi produk</small>{{end}}</strong>
+<strong class="variety-name">{{.Name}}</strong>
 </details>
 {{end}}
 </div></section>
@@ -57,3 +58,5 @@
 </html>{{end}}
 
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
+
+{{define "product-image-note"}}<p>Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.</p>{{end}}

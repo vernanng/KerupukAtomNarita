@@ -5,6 +5,12 @@ description: Deliver plain-English requests for new or changed software behavior
 
 A plain-English request for a feature starts delivery in this chat. A named issue or the optional `$feature` prefix follows the same workflow. Continue through verified release without waiting for a second instruction.
 
+Use the MacBook checkout in the current chat by default for implementation, Go tests, and browser previews. Follow the [local development guide](../../../README.md#develop-on-the-macbook-or-gta). Give each concurrent preview its own loopback port and disposable SQLite database. Use GTA for development when the user requests it. A detached GTA run requires explicit opt-in for that task.
+
+Start in [@Browser](plugin://browser@openai-bundled) to preview pages, reproduce UI bugs, and verify fixes. Switch to Chrome DevTools when the investigation needs console errors, network request details, JavaScript breakpoints, or a performance trace.
+
+For full delivery, continue from local verification through PR review, merge, and GTA release verification. If the user asks for local-only work, stop after local verification and report the checkout, revision, and checks.
+
 - **Plan only** returns the proposed scope, acceptance criteria and verification plan in chat.
 - **Check only** performs just the requested check.
 - **Backlog only** searches for or files the issue, tracks it on the [Narita board](https://github.com/users/vernanng/projects/9/views/1), and returns the issue and linked draft PR. Reuse an existing open PR or create a draft on a dedicated branch (an empty commit is sufficient). Keep new work in Backlog and preserve the status of ongoing work. Stop after intake.

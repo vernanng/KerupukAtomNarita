@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -19,6 +20,8 @@ import (
 
 const bonPricePerKg int64 = 80000
 
+func bonRequestsOpen() bool { return os.Getenv("NARITA_BON_REQUESTS_ENABLED") == "true" }
+
 type bonQuantity struct {
 	Key, Name string
 	Kg        int64
@@ -26,6 +29,7 @@ type bonQuantity struct {
 
 type bonPage struct {
 	Staff, Owner             bool
+	RequestsOpen             bool
 	Key, Phone, CustomerName string
 	AccountID, Next          int64
 	Limit                    bon.Limit
@@ -173,9 +177,9 @@ func (b bonHTTP) staff(w http.ResponseWriter, r *http.Request, actor int64, role
 	return b.account(w, r, customer, true, role)
 }
 func (b bonHTTP) account(w http.ResponseWriter, r *http.Request, id int64, staff bool, role string) error {
-	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id}
+	data := bonPage{Staff: staff, Owner: role == "owner", AccountID: id, RequestsOpen: bonRequestsOpen()}
 	var err error
-	if staff || id > 0 {
+	if data.RequestsOpen && (staff || id > 0) {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return bon.ErrInvalid
@@ -254,6 +258,10 @@ func (b bonHTTP) online(w http.ResponseWriter, r *http.Request, actor int64, _ s
 }
 
 func (b bonHTTP) request(w http.ResponseWriter, r *http.Request, actor, customer int64, source string, unitPrice int64, controls ...string) error {
+	if !bonRequestsOpen() {
+		http.Error(w, "Pengajuan bon baru ditutup.", http.StatusForbidden)
+		return nil
+	}
 	if r.URL.RawQuery != "" {
 		return bon.ErrInvalid
 	}

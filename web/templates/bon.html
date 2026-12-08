@@ -6,6 +6,7 @@
 
 {{define "bon-account"}}{{template "bon-start" .}}
 <h1>{{if .Staff}}Bon toko{{else}}Bon saya{{end}}</h1>
+{{if not .RequestsOpen}}<p>Pengajuan bon baru ditutup. Bon sebelumnya tetap dapat dilihat dan dibayar.</p>{{end}}
 {{if .Staff}}<form action="/staf/bon/pelanggan" method="post"><label>Nomor WhatsApp lama pelanggan <input type="tel" name="phone" autocomplete="off"></label> <label>atau nomor akun Narita <input name="account_id" inputmode="numeric" pattern="[0-9]+"></label> <button type="submit">Cari pelanggan</button></form>{{end}}
 {{if .AccountID}}
 <h2>Akun Narita #{{.AccountID}}{{if and .Owner .CustomerName}} · {{.CustomerName}}{{end}}</h2>
@@ -16,7 +17,7 @@
 {{if and .Staff .Owner}}<form method="post" action="/staf/bon/izin"><fieldset><legend>Izin pemilik</legend><input type="hidden" name="customer" value="{{.AccountID}}">
 <label>Jenis izin <select name="mode"><option value="standing">Ubah batas tetap</option><option value="once">Tambahan satu kali</option></select></label>
 <label>Berat (kg) <input type="number" min="0" max="4294967295" name="kg" required></label> <button>Simpan izin</button></fieldset></form>{{end}}
-{{if or .Staff .Limit.LimitKg .Limit.OnceKg}}
+{{if and .RequestsOpen (or .Staff .Limit.LimitKg .Limit.OnceKg)}}
 <form method="post" action="{{if .Staff}}/staf/bon{{else}}/bon{{end}}"><fieldset><legend>{{if .Staff}}Pengambilan langsung di toko{{else}}Ajukan Bon untuk diambil di toko{{end}}</legend>
 <p>Rp 80.000 per kg. Setiap permintaan memerlukan persetujuan pemilik sebelum barang disisihkan atau diserahkan.</p>
 <input type="hidden" name="key" value="{{.Key}}">{{if .Staff}}<input type="hidden" name="customer" value="{{.AccountID}}">{{end}}
