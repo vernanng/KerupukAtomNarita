@@ -38,11 +38,11 @@ func TestBlogArticles(t *testing.T) {
 		{"lendot-sagu", "Apa yang membuat kuah lendot kental?", "blog-lendot.webp", "Mangkuk berisi lendot dengan sayuran hijau dan cabai merah.", "Sayuran hijau dalam kuah lendot.", "Lendot"},
 		{"mi-lendir-kuah-kacang", "Kacang dan ubi di balik nama mi lendir", "blog-mie-lendir.webp", "Mi dan taoge dalam kuah cokelat di piring hijau.", "Mi lendir dengan taoge dan kuah kacang.", "Mie Lendir"},
 		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "blog-kerupuk-natuna.webp", "Seorang perempuan menunjukkan dua bungkus kerupuk atom di depan rak berisi kerupuk.", "Kerupuk atom dalam panduan kuliner Dinas Pariwisata", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
-		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Ilustrasi", "Jeffry Al Bukhori"},
-		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Ilustrasi", "Faisal Susandi"},
+		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "blog-tekstur-kerupuk-ikan.webp", "Permukaan berpori pada kerupuk ikan yang ditumpuk di piring putih.", "Pori-pori tampak pada permukaan kerupuk ikan.", "Jeffry Al Bukhori"},
+		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "blog-kerupuk-kulit-semarang.webp", "Kerupuk kulit ikan dalam kemasan bening dan mangkuk kecil di depan kemasan.", "Sebagai pembanding, inilah kerupuk kulit ikan Cap Mantap dari Mlatibaru, Semarang.", "Faisal Susandi"},
 		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "blog-profil-perikanan-natuna.webp", "Sampul Buku Saku", "Sampul buku saku terbitan Dinas Perikanan", "Tabel 21"},
 		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "blog-dekranasda-anambas.webp", "Rombongan Dekranasda berfoto bersama di depan gedung dalam dokumentasi kunjungan usaha.", "Dokumentasi kunjungan Dekranasda", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
-		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "pesan-pack.webp", "Kantong bening berlabel Narita", "Ilustrasi", "Suci Nurul Ulfia"},
+		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "blog-kerupuk-atom-bu-emy.webp", "Bu Emy di samping rak berisi bungkus kerupuk atom berlabel Emy.", "Bu Emy bersama kerupuk kemasannya dalam liputan tahun 2019, setahun setelah pengumpulan data biaya.", "Suci Nurul Ulfia"},
 	}
 
 	index := get("/blog" + legacyLanguage)
