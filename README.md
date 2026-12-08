@@ -147,7 +147,7 @@ The existing GTA storefront remains available through its private Tailscale Serv
 
 Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/source.db -out .preview-recovery/snapshot.db` after creating and using a disposable preview database at `source.db`. The command writes a verified SQLite snapshot to a new file with permissions `0600`. It includes committed changes even if the SQLite WAL has not been checkpointed and refuses an output path that already exists.
 
-Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. See [the backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) for the automated check and production planning.
+Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. The [timed backup drill](ops/README.md#rehearse-timed-sqlite-backups-locally) creates and restores two snapshots locally. The [backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) covers operator setup.
 
 ## Project layout
 
@@ -178,7 +178,7 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## CI
 
-Open a feature branch and pull request against `main`. Go CI runs race tests in parallel with formatting, vet, CGO-free tests, the server build and the release rollback check. Each runner mode restores its own Go cache. The required `go-ci` check passes once both jobs succeed. A newer push to `main` cancels superseded Go CI runs on that branch. Updates to a pull request cancel earlier runs for that PR only.
+Open a feature branch and pull request against `main`. Go CI runs race tests in parallel with formatting, vet, CGO-free tests, the server build and the release rollback check. Each runner mode restores its own Go cache. The workflow pins the published commits of the GitHub-owned Node 24 actions, with the corresponding release versions next to each pin. The required `go-ci` check passes once both jobs succeed. A newer push to `main` cancels superseded Go CI runs on that branch. Updates to a pull request cancel earlier runs for that PR only.
 
 The standard job checks the application and its tests against the [Go vulnerability database](https://pkg.go.dev/vuln/). Run the same check locally with `go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...`. A reachable advisory fails CI, and the report gives the affected module and available fix. Run `go list -m -u all` to compare resolved modules with stable versions before choosing an update.
 
@@ -188,6 +188,8 @@ The standard job checks the application and its tests against the [Go vulnerabil
 Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. For both orders and Bon installments, a second click while a checkout link is being created is blocked for 60 seconds. If the provider response is lost, retry after 60 seconds to reuse the same invoice and request ID. Once a link is saved, the payment button reopens it. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
 
 If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.
+
+To rehearse an order or an installment, use the [local DOKU Sandbox preview and simulator guide](ops/README.md#doku-sandbox-preview).
 
 ## Staff preparation list
 
@@ -269,7 +271,7 @@ Existing order and refund statuses are available in the order records. Bon balan
 
 ## DOKU Sandbox checkout
 
-When [DOKU Sandbox is active on GTA](ops/README.md#activate-doku-sandbox-on-gta), open the usual Indonesian storefront on the tailnet. Use synthetic accounts and stock to pay a prepaid order or a Bon installment through hosted Checkout and the DOKU simulator. Staff use **Periksa ulang di DOKU** to confirm the signed payment. The shopper’s return page shows pending until that check confirms it. Repeating the check keeps the same receipt, stock and remaining Bon balance. Sandbox data is stored separately from the original storefront database.
+Use synthetic accounts and stock to pay a prepaid order or a Bon installment through hosted Checkout and the DOKU simulator. Staff use **Periksa ulang di DOKU** to confirm the signed payment. The shopper’s return page shows pending until that check confirms it. Repeating the check keeps the same receipt, stock and remaining Bon balance. The [GTA setup](ops/README.md#activate-doku-sandbox-on-gta) documents the pinned installation.
 
 Use the [private DOKU Sandbox setup](ops/README.md#doku-sandbox-preview) with a disposable SQLite database. In an entirely private loopback preview, complete the simulated DOKU VA payment and have staff recheck its signed status.
 
