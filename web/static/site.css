@@ -391,6 +391,9 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .history li { display:grid; align-content:start; }
 .history li a { font:1.6rem var(--heading-font); color:var(--accent); }
 .staff .queue { grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1rem; }
+.staff .order-list-links { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; margin-block:1rem; }
+.staff .order-list-links a { display:inline-flex; align-items:center; min-height:44px; }
+.staff .order-list-links [aria-current="page"] { font-weight:700; }
 .shopping .checkout-products { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
 .shopping .checkout-product { display:flex; flex-direction:column; align-items:stretch; border-radius:16px; }
 .shopping .checkout-product>img { width:100%; height:10rem; object-fit:contain; }

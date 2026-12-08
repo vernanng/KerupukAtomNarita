@@ -232,7 +232,7 @@ func (p dokuReviewPayment) OrderURL() string {
 	if p.Pickup != 0 {
 		return fmt.Sprintf("/bon/%d", p.Pickup)
 	}
-	return fmt.Sprintf("/staff/orders#pesanan-%d", p.Order)
+	return staffOrderURL(p.Order)
 }
 func (p dokuReviewPayment) Verification() string {
 	switch {

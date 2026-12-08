@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"html/template"
+	"math"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 
 	"example.com/go-web-app/internal/sqlite"
@@ -23,6 +27,19 @@ type prepOrder struct {
 	Lines                                                             []prepLine
 	Payment                                                           paymentDetails
 	Sandbox, PickupCollected                                          bool
+}
+
+const staffOrderPageSize = 25
+
+type staffOrdersPage struct {
+	Orders       []prepOrder
+	History      bool
+	Selected     int64
+	Newer, Older string
+}
+
+func staffOrderURL(id int64) string {
+	return fmt.Sprintf("/staff/orders?pesanan=%d#pesanan-%d", id, id)
 }
 
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (int64, string) {
@@ -88,19 +105,59 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			http.Error(w, "Status belum tersimpan.", 500)
 			return
 		}
-		redirectPage(w, r, "/staff/orders#pesanan-"+strconv.FormatInt(id, 10))
+		redirectPage(w, r, staffOrderURL(id))
 	})
 	mux.HandleFunc("GET /staff/orders", func(w http.ResponseWriter, r *http.Request) {
 		_, role := staffOrderAccess(w, r, store)
 		if role == "" {
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
-   FROM orders o LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			http.Error(w, "Tautan pesanan tidak valid.", http.StatusBadRequest)
+			return
+		}
+		before, after, selected := staffOrderParam(q, "sebelum"), staffOrderParam(q, "sesudah"), staffOrderParam(q, "pesanan")
+		if before < 0 || after < 0 || selected < 0 || (before > 0 && after > 0) || (selected > 0 && (before > 0 || after > 0)) {
+			http.Error(w, "Tautan pesanan tidak valid.", http.StatusBadRequest)
+			return
+		}
+		page := staffOrdersPage{History: q.Get("riwayat") == "1", Selected: selected}
+		minID, maxID := int64(1), int64(math.MaxInt64)
+		if before > 0 {
+			maxID = before - 1
+		}
+		if selected > 0 {
+			minID, maxID = selected, selected
+		}
+		direction := " DESC"
+		if after > 0 {
+			direction = " ASC"
+			if after == math.MaxInt64 {
+				maxID = 0
+			} else {
+				minID = after + 1
+			}
+		}
+		// Page by order ID before loading lines so a card never spans two pages.
+		rows, err := store.QueryContext(r.Context(), `WITH page_ids AS (
+   SELECT o.id FROM orders o
+   WHERE o.id BETWEEN ? AND ?
+     AND EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id)
+     AND (o.status IN ('late_paid','pickup_unpaid') OR (? AND o.status='pending')
+          OR (o.status='paid' AND o.payment_method='online'
+              AND NOT EXISTS(SELECT 1 FROM order_pickup_collections p WHERE p.order_id=o.id)
+              AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched'))
+          OR (? AND (o.status='paid' OR (o.status='cancelled' AND o.payment_method='at_pickup')
+              OR (? AND EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id)))))
+   ORDER BY o.id`+direction+` LIMIT ?
+   ) SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
+   FROM page_ids JOIN orders o ON o.id=page_ids.id
+   LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
    LEFT JOIN order_pickup_collections p ON p.order_id=o.id
-   WHERE o.status IN ('paid','late_paid','pickup_unpaid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, role == "owner", sandbox)
+   ORDER BY o.id`+direction+`,l.variant`, minID, maxID, sandbox, page.History || selected > 0, sandbox, staffOrderPageSize+1, role == "owner")
 		if err != nil {
 			http.Error(w, "Daftar pesanan belum tersedia.", 500)
 			return
@@ -125,6 +182,15 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			return
 		}
 		rows.Close()
+		page.setLinks(orders, before, after)
+		orders = orders[:min(len(orders), staffOrderPageSize)]
+		if after > 0 {
+			slices.Reverse(orders)
+		}
+		if selected > 0 && len(orders) == 0 {
+			pageNotFound(w)
+			return
+		}
 		for i := range orders {
 			orders[i].Payment, err = orderPaymentDetails(r.Context(), store, orders[i].ID)
 			if err != nil {
@@ -132,9 +198,56 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 				return
 			}
 		}
+		page.Orders = orders
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		views.ExecuteTemplate(w, "staff-orders", orders)
+		views.ExecuteTemplate(w, "staff-orders", page)
 	})
+}
+
+func staffOrderParam(q url.Values, name string) int64 {
+	values := q[name]
+	if len(values) == 0 {
+		return 0
+	}
+	n, err := strconv.ParseInt(values[0], 10, 64)
+	if err != nil || n <= 0 || len(values) != 1 {
+		return -1
+	}
+	return n
+}
+
+func (p *staffOrdersPage) setLinks(orders []prepOrder, before, after int64) {
+	link := func(key string, id int64) string {
+		q := url.Values{}
+		if p.History {
+			q.Set("riwayat", "1")
+		}
+		if id > 0 {
+			q.Set(key, strconv.FormatInt(id, 10))
+		}
+		return (&url.URL{Path: "/staff/orders", RawQuery: q.Encode()}).String()
+	}
+	more := len(orders) > staffOrderPageSize
+	if len(orders) == 0 {
+		if before > 0 || after > 0 {
+			p.Newer = link("", 0)
+		}
+		return
+	}
+	first, last := orders[0].ID, orders[min(len(orders), staffOrderPageSize)-1].ID
+	if after > 0 {
+		p.Older = link("sebelum", first)
+		if more {
+			p.Newer = link("sesudah", last)
+		}
+		return
+	}
+	if before > 0 {
+		p.Newer = link("sesudah", first)
+	}
+	if more {
+		p.Older = link("sebelum", last)
+	}
 }
 
 var errPickupState = errors.New("pickup is not awaiting payment")
