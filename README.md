@@ -38,7 +38,7 @@ If you submit the same order review again from the same account or guest browser
 
 Open **Produk** to see all four variants on matching warm off-white backgrounds with their natural shadows. Select an image to reveal the variant name. **Pesan** and its cart use the same WebP images. The image URLs carry a version so browsers fetch the new artwork even if they cached the previous images.
 
-The showcase, **Pesan** and Blog reserve space for photos while they load. The original Panjang photo used by the Blog is served at `/static/sample-panjang.webp`. Retired Panjang image URLs return HTTP 404. Other existing photo aliases continue to serve their WebP originals.
+The showcase, **Pesan** and Blog reserve space for photos while they load. The original Panjang photo is served at `/static/sample-panjang.webp`. Retired Panjang image URLs return HTTP 404. Other existing photo aliases continue to serve their WebP originals.
 
 ## Navigation and forms
 
@@ -56,7 +56,7 @@ Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruc
 
 ## Read Blog Narita
 
-Select **Blog** in the main navigation and open any of the eleven Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. The origins article shows the Natuna tourism office’s kerupuk photograph. The Piabung and Piasan article shows the local government’s photograph of the Dekranasda visit. The production article shows the cover of the Natuna fisheries report. The five regional food stories show the dishes pictured in Indonesia Travel. Each source image credits its publisher in the caption. Links and image sources on the index and articles stay within the site.
+Select **Blog** in the main navigation and open any of the eleven Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. The origins article shows the Natuna tourism office’s kerupuk photograph. The Piabung and Piasan article shows the local government’s photograph of the Dekranasda visit. The production article shows the cover of the Natuna fisheries report. The five regional food stories show the dishes pictured in Indonesia Travel. The three research stories show the texture of a fish cracker, an identified fish-skin cracker example from Semarang, and Bu Emy with her packaged crackers in a 2019 video. The captions credit the images and identify comparison photos. Links and image sources on the index and articles stay within the site.
 
 - **Mi Tarempa, dari kering sampai berkuah** at `/blog/mi-tarempa-anambas`
 - **Apa isi luti gendang?** at `/blog/luti-gendang`
