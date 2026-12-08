@@ -1,8 +1,8 @@
-.blog-title,.blog-article-heading { background:var(--gold); }
+.blog-title,.blog-article-heading { background:var(--soft); color:var(--accent); }
 .blog-title {
   margin:0;
   padding:clamp(24px,5vw,44px) 6%;
-  font:normal clamp(2.625rem,6vw,3.75rem)/1.1 Georgia,serif;
+  font:normal clamp(2.625rem,6vw,3.75rem)/1.1 var(--heading-font);
   letter-spacing:-.04em;
 }
 
@@ -19,7 +19,7 @@
 
 .blog-article { width:min(88%,64ch); margin:32px auto 64px; font-size:1rem; line-height:1.65; }
 .blog-article-heading { padding:clamp(16px,4vw,28px); border-radius:16px; }
-.blog-article h1 { margin:14px 0 0; font:normal clamp(2rem,6vw,3rem)/1.1 Georgia,serif; letter-spacing:-.03em; }
+.blog-article h1 { margin:14px 0 0; font:normal clamp(2rem,6vw,3rem)/1.1 var(--heading-font); letter-spacing:-.03em; }
 .blog-article h2 { margin-top:28px; }
 .blog-article p { margin:12px 0; }
 .blog-article figure { margin:24px 0; }
@@ -39,4 +39,3 @@
   color:var(--paper);
   font-weight:600;
 }
-.blog-page a:focus-visible { outline-color:var(--ink); }

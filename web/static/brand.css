@@ -1,2 +1,20 @@
 @font-face { font-family:Inter; src:url(/static/fonts/inter.ttf); font-weight:100 900; font-display:swap; }
-:root { --paper:#fffaed; --ink:#3c2019; --accent:#ab291f; --line:#dacdb4; --soft:#efe4cc; --gold:#f4d675; }
+:root {
+  --paper: #fffaed;
+  --surface: #fffdf9;
+  --ink: #3c2019;
+  --muted: #735d4e;
+  --accent: #ab291f;
+  --accent-dark: #90271e;
+  --line: #dacdb4;
+  --soft: #efe4cc;
+  --gold: #f4d675;
+  --focus: #225a91;
+  --body-font: Inter, system-ui, sans-serif;
+  --heading-font: Georgia, serif;
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--paper);
+  font: 100%/1.55 var(--body-font);
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
