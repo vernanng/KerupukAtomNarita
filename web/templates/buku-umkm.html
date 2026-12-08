@@ -69,3 +69,19 @@
 {{end}}
 </section>
 {{end}}
+
+{{define "buku-spt"}}{{with .Ledger.Annual}}
+<section class="buku-section" id="spt">
+<h3>SPT Tahunan · PPh Final UMKM {{.Year}}</h3>
+<p>{{if .Previous}}<a href="?masa={{.Previous}}-01#spt">← {{.Previous}}</a> {{end}}{{if .Next}}<a href="?masa={{.Next}}-01#spt">{{.Next}} →</a>{{end}}</p>
+<p>PPh Final dihitung per bulan dengan tarif 0,5% atas omzet yang dikenai pajak. Rekap ini menyiapkan bagian PPh Final untuk pelaporan SPT Tahunan.</p>
+<dl class="buku-totals">
+<div><dt>Sisa setor{{if lt .Reconciled 12}} dari bulan terkonfirmasi{{end}}</dt><dd>{{if .Reconciled}}{{rupiah .Due}}{{else}}Belum diketahui{{end}}</dd></div>
+<div><dt>Omzet dari {{.Calculated}} bulan terhitung</dt><dd>{{if .Calculated}}{{rupiah .Gross}}{{else}}Belum diketahui{{end}}</dd></div>
+<div><dt>PPh Final sebelum potong dan setor</dt><dd>{{if .Calculated}}{{.Tax}}{{else}}Belum diketahui{{end}}</dd></div>
+</dl>
+<p>{{.Reconciled}} dari 12 bulan selesai direkonsiliasi.{{if lt .Reconciled 12}} Jumlah setahun belum lengkap. Pilih bulan untuk melengkapi data.{{end}}</p>
+{{if not $.Ledger.UMKM.Profile.ID}}<p><a href="#profil-pajak">Lengkapi profil wajib pajak</a> agar Buku dapat menentukan dasar pengenaan.</p>{{end}}
+{{if .Reconciled}}<p>Untuk bulan yang selesai direkonsiliasi, PPh dipotong atau dipungut {{rupiah .Withheld}} dan disetor sendiri {{rupiah .Paid}}.</p>{{end}}
+<details class="buku-detail"><summary>Rincian bulanan {{.Year}}</summary><ul>{{range .Rows}}<li><a href="{{.URL}}">{{.Label}}</a> · {{if .Note}}{{.Note}} · {{end}}{{.Value}}</li>{{end}}</ul></details>
+</section>{{end}}{{end}}

@@ -58,6 +58,8 @@ type UMKMMonth struct {
 	Month, LatestClosed, From, Through, EvidenceVersion string
 	Closed, CrossedLimit, Modern                        bool
 	Rule, EligibilityIssue, Settlement                  string
+	Gross, TaxThousandths                               int64
+	DueRupiah                                           sql.NullInt64
 	PreviousBasis                                       string
 	Profile                                             TaxProfile
 	Reviews                                             []umkmReview
@@ -328,6 +330,7 @@ func (m *UMKMMonth) calculate() {
 	}
 	m.CrossedLimit = aggregate > finalTaxLimit
 	tax := basis * 5 // Thousandths of an IDR at 0.5%.
+	m.Gross, m.TaxThousandths = gross, tax
 	m.Result = []Fact{
 		{"Total uji batas tahun lalu", money(r.PreviousYear.Int64)},
 		{"Omzet usaha kumulatif sebelum bulan ini", money(before)},
@@ -351,6 +354,7 @@ func (m *UMKMMonth) calculate() {
 		m.Settlement = "Perlu rekonsiliasi. Jumlah bukti potong dan setor melebihi hasil PPh Final bruto."
 		return
 	}
+	m.DueRupiah = sql.NullInt64{Int64: (tax - settled) / 1000, Valid: true}
 	m.Settlement = taxMoney(tax - settled)
 }
 
