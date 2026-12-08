@@ -1,3 +1,13 @@
+# SQLite backup and recovery
+
+Use a private directory on a filesystem that supports hard links. The snapshot command opens the source read-only, uses the SQLite online backup API, checks database integrity and foreign keys, and publishes a standalone file at the end. The source must be an existing Narita database. The new path must be unused. Both backup and restore use the same command. A failure reported while syncing the destination directory can leave a complete file at the requested path. Recheck it and use a new name for a retry.
+
+Rehearse on synthetic data before recovery. Run `go test -count=1 -v ./cmd/sqlite-snapshot` to copy a database with committed WAL frames and an open stock transaction, restore it to a fresh file, and read its order, stock, Bon and ledger values. Start a loopback preview using a separate restored file to verify expected workflow data. Use a build compatible with the restored schema. A binary rollback normally keeps the database; the recovery procedure for a migration that blocks earlier binaries is to activate a compatible release.
+
+For a scheduled run, invoke the built command under an account with access to the database and its SQLite sidecar files. Give each run a fresh timestamped destination, capture its exit status, alert on any failure or missing run, and store completed copies on a separate encrypted volume with access limited to operators. Keep the protected environment configuration and credentials separately and rehearse restores regularly. Choose backup frequency and retention to match the acceptable loss of recent transactions. After an unclean interruption, discard leftover `.narita-snapshot-*` staging directories only after confirming no snapshot job is still running. A snapshot contains customer and business records. Keep it out of Git and public artifact storage.
+
+Online backup can run while the app is open. Production recovery requires an approved maintenance window, preserving the current database and its sidecars, verifying the restored file on an isolated service, and reconciling DOKU and business changes since the snapshot before reopening writes.
+
 # GTA operations archive
 
 GTA deployment was retired on 8 December 2026. Keep `go-web-deploy.timer` disabled. The existing storefront continues to use its installed release and database. The procedures below describe the former deployment and its service configuration. For current development and preview, follow the [MacBook guide](../README.md#develop-on-the-macbook).
