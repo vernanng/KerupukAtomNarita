@@ -12,12 +12,14 @@
     const wasOpen = menu.matches(':popover-open');
     const activeLink = menu.contains(document.activeElement) ? document.activeElement : null;
     menu.removeAttribute('popover');
+    header.classList.remove('is-compact');
     header.classList.add('is-inline');
     if (row.scrollWidth <= row.clientWidth) {
       if (activeLink) activeLink.focus({ preventScroll: true });
       return;
     }
     header.classList.remove('is-inline');
+    header.classList.add('is-compact');
     menu.setAttribute('popover', 'auto');
     if (wasOpen) {
       menu.showPopover({ source: toggle });

@@ -175,6 +175,6 @@
 <button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi {{.Name}} satu kilogram" aria-disabled="{{eq .Kg 0}}">−</button>
 <output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
 <button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="Tambah {{.Name}} satu kilogram">+</button>
-<button class="quantity-step quantity-five" type="submit" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="Tambah {{.Name}} lima kilogram">+5 kg</button>
+<button class="quantity-step quantity-five" type="submit" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}">+5 kg</button>
 </div>
 {{end}}

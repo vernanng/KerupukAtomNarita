@@ -76,7 +76,7 @@ func TestSharedNavigation(t *testing.T) {
 			}
 			for _, link := range []string{
 				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`, `href="/pesan"`,
-				`popovertarget="site-menu"`, `href="/blog"`, `>Blog</a>`,
+				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/blog"`, `>Blog</a>`,
 				`href="/masuk"`, ">" + tc.account + "</a>",
 			} {
 				if !strings.Contains(nav, link) {
