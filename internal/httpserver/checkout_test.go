@@ -285,7 +285,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	if strings.Contains(staff.request("GET", "/staff/orders", nil).Body.String(), "Agus Prabayar") {
 		t.Fatal("staff saw the owner-only registered name")
 	}
-	expectRedirect(t, staff.request("POST", "/staff/orders/1/fulfill", fulfillment), "/staff/orders#pesanan-1")
+	expectRedirect(t, staff.request("POST", "/staff/orders/1/fulfill", fulfillment), "/staff/orders?pesanan=1#pesanan-1")
 	checkNumber("SELECT count(*) FROM order_alerts WHERE order_id=1 AND kind='dispatched'", 1)
 	checkNumber("SELECT count(*) FROM bon_pickup_approvals", 0)
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)

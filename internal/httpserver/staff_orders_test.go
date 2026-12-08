@@ -73,3 +73,59 @@ func TestStaffPreparationList(t *testing.T) {
 		t.Fatal("duplicate preparation entry")
 	}
 }
+
+func TestStaffOrderPages(t *testing.T) {
+	store, h := staffFixture(t)
+	_, err := store.Exec(`WITH RECURSIVE ids(id) AS (SELECT 100 UNION ALL SELECT id+1 FROM ids WHERE id<160)
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key)
+		SELECT id,102,'batam','Synthetic',160000,40000,200000,2,1000,2000,
+		CASE WHEN id=100 THEN 'pending' WHEN id=101 THEN 'late_paid' ELSE 'paid' END,'staff-page-'||id FROM ids;
+		INSERT INTO order_lines SELECT id,'bulat',1,80000 FROM orders WHERE id>=100;
+		INSERT INTO order_lines SELECT id,'panjang',1,80000 FROM orders WHERE id>=100;
+		INSERT INTO order_alerts(order_id,kind) SELECT id,'dispatched' FROM orders WHERE id BETWEEN 148 AND 160;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string, count int, want, omit []string) {
+		t.Helper()
+		res := staffRequest(h, "GET", path, "a", nil)
+		body := res.Body.String()
+		if res.Code != 200 || strings.Count(body, `class="ticket"`) != count {
+			t.Fatalf("%s: HTTP %d, cards %d; want 200 and %d", path, res.Code, strings.Count(body, `class="ticket"`), count)
+		}
+		for _, value := range want {
+			if !strings.Contains(body, value) {
+				t.Errorf("%s missing %q", path, value)
+			}
+		}
+		for _, value := range omit {
+			if strings.Contains(body, value) {
+				t.Errorf("%s unexpectedly shows %q", path, value)
+			}
+		}
+	}
+	get("/staff/orders", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`, "Bulat · 1 kg", "Panjang · 1 kg"}, []string{`id="pesanan-148"`, `id="pesanan-122"`})
+	get("/staff/orders?sebelum=123", 25, []string{`id="pesanan-122"`, `id="pesanan-101"`, `?sesudah=122`, "Tindak lanjuti pembayaran"}, []string{`id="pesanan-123"`, `id="pesanan-100"`, "Pesanan lebih lama"})
+	get("/staff/orders?sesudah=122", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`}, []string{`id="pesanan-122"`, "Pesanan lebih baru"})
+	get("/staff/orders?riwayat=1", 25, []string{`id="pesanan-160"`, `id="pesanan-136"`, `?riwayat=1&amp;sebelum=136`, "Dikirim"}, []string{`id="pesanan-135"`})
+	get("/staff/orders?pesanan=160", 1, []string{`id="pesanan-160"`, "Dikirim"}, []string{`id="pesanan-159"`})
+	for _, path := range []string{"/staff/orders?sebelum=abc", "/staff/orders?sebelum=123&sesudah=122", "/staff/orders?pesanan=160&pesanan=159"} {
+		if got := staffRequest(h, "GET", path, "a", nil).Code; got != 400 {
+			t.Errorf("%s: HTTP %d, want 400", path, got)
+		}
+	}
+	if got := staffRequest(h, "GET", "/staff/orders?pesanan=160", "b", nil).Code; got != 403 {
+		t.Errorf("direct order exposed to non-staff: HTTP %d", got)
+	}
+	if got := staffRequest(h, "GET", "/staff/orders?pesanan=100", "a", nil).Code; got != 404 {
+		t.Errorf("pending online order is visible outside sandbox: HTTP %d", got)
+	}
+	sandbox, err := serverWithDoku(store, nil, "", &dokuPayments{store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := staffRequest(sandbox, "GET", "/staff/orders?sebelum=123", "a", nil)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `id="pesanan-100"`) {
+		t.Fatal("pending sandbox order is missing from actionable pages")
+	}
+}

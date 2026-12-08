@@ -1,7 +1,8 @@
 {{define "staff-orders"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan toko · Narita</title></head>
 <body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><a href="/masuk">Konsol admin</a><h1>Pesanan toko</h1><a href="/staf/bon">Kelola bon pelanggan</a></header>
-<div class="queue">{{range .}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}">Pesanan #{{.ID}}</h2>
+<nav class="order-list-links" aria-label="Tampilan pesanan"><a href="/staff/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Perlu tindakan</a><a href="/staff/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Riwayat pesanan</a></nav>
+<div class="queue">{{range .Orders}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}"{{if eq $.Selected .ID}} tabindex="-1"{{end}}>Pesanan #{{.ID}}</h2>
 {{if .Sandbox}}<p><a href="/staf/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Periksa pembayaran DOKU</a></p>{{end}}
 {{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
 {{else}}<p><span class="badge">{{template "payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
@@ -26,4 +27,6 @@
 <button name="action" value="pickup_paid">Catat pembayaran dan pengambilan</button>
 <button name="action" value="pickup_cancel">Batalkan pesanan</button>
 </form>{{end}}
-</section>{{else}}<p>Belum ada pesanan untuk disiapkan.</p>{{end}}</div></main>{{template "page-end"}}</body></html>{{end}}
+</section>{{else}}<p>{{if .History}}Tidak ada pesanan di halaman ini.{{else}}Belum ada pesanan untuk disiapkan.{{end}}</p>{{end}}</div>
+{{if or .Newer .Older}}<nav class="order-list-links" aria-label="Halaman pesanan">{{if .Newer}}<a href="{{.Newer}}">Pesanan lebih baru</a>{{end}}{{if .Older}}<a href="{{.Older}}">Pesanan lebih lama</a>{{end}}</nav>{{end}}
+</main>{{template "page-end"}}</body></html>{{end}}

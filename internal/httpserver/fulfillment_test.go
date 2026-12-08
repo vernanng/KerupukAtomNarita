@@ -31,7 +31,7 @@ func TestFulfillmentTransitions(t *testing.T) {
 		if res := staffRequest(h, "POST", path, "a", url.Values{"action": {wrong}}); res.Code != 409 {
 			t.Fatal(res.Code)
 		}
-		anchor := fmt.Sprintf("/staff/orders#pesanan-%d", tc.id)
+		anchor := fmt.Sprintf("/staff/orders?pesanan=%d#pesanan-%d", tc.id, tc.id)
 		expectRedirect(t, staffRequest(h, "POST", path, "a", form), anchor)
 		res := staffRequest(boosted, "POST", path, "a", form)
 		var destination map[string]string
@@ -73,12 +73,12 @@ func TestPrepaidPickupCollection(t *testing.T) {
 			t.Fatalf("unready or delivery collection: HTTP %d", got)
 		}
 	}
-	expectRedirect(t, staffRequest(h, "POST", path, "a", url.Values{"action": {"pickup_ready"}}), "/staff/orders#pesanan-41")
+	expectRedirect(t, staffRequest(h, "POST", path, "a", url.Values{"action": {"pickup_ready"}}), "/staff/orders?pesanan=41#pesanan-41")
 	ready := staffRequest(h, "GET", "/staff/orders", "a", nil)
 	if ready.Code != 200 || !strings.Contains(ready.Body.String(), "Catat pengambilan") {
 		t.Fatal("ready prepaid order has no collection action")
 	}
-	expectRedirect(t, staffRequest(h, "POST", path, "a", collect), "/staff/orders#pesanan-41")
+	expectRedirect(t, staffRequest(h, "POST", path, "a", collect), "/staff/orders?pesanan=41#pesanan-41")
 	boosted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Set("HX-Request", "true")
 		h.ServeHTTP(w, r)
@@ -86,7 +86,7 @@ func TestPrepaidPickupCollection(t *testing.T) {
 	if got := staffRequest(boosted, "POST", path, "c", collect).Code; got != 204 {
 		t.Fatalf("repeat collection: HTTP %d", got)
 	}
-	for _, page := range []struct{ path, session string }{{"/staff/orders", "a"}, {"/orders/41", "b"}} {
+	for _, page := range []struct{ path, session string }{{"/staff/orders?pesanan=41", "a"}, {"/staff/orders?riwayat=1", "a"}, {"/orders/41", "b"}} {
 		res := staffRequest(h, "GET", page.path, page.session, nil)
 		if res.Code != 200 || !strings.Contains(res.Body.String(), "Sudah diambil") || strings.Contains(res.Body.String(), "Catat pengambilan") {
 			t.Fatalf("%s did not show the collected result", page.path)
