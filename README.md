@@ -56,8 +56,13 @@ Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruc
 
 ## Read Blog Narita
 
-Select **Blog** in the main navigation and open any of the six Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. The origins article shows the Natuna tourism office’s kerupuk photograph. The Piabung and Piasan article shows the local government’s photograph of the Dekranasda visit. The production article shows the cover of the Natuna fisheries report. Each caption identifies the source. Links and image sources on the index and articles stay within the site.
+Select **Blog** in the main navigation and open any of the eleven Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. The origins article shows the Natuna tourism office’s kerupuk photograph. The Piabung and Piasan article shows the local government’s photograph of the Dekranasda visit. The production article shows the cover of the Natuna fisheries report. The five regional food stories show the dishes pictured in Indonesia Travel. Each source image credits its publisher in the caption. Links and image sources on the index and articles stay within the site.
 
+- **Mi Tarempa, dari kering sampai berkuah** at `/blog/mi-tarempa-anambas`
+- **Apa isi luti gendang?** at `/blog/luti-gendang`
+- **Gonggong di piring dan di kain batik Tanjungpinang** at `/blog/gonggong-tanjungpinang`
+- **Apa yang membuat kuah lendot kental?** at `/blog/lendot-sagu`
+- **Kacang dan ubi di balik nama mi lendir** at `/blog/mi-lendir-kuah-kacang`
 - **Dari mana asal kerupuk atom?** at `/blog/asal-usul-kerupuk-atom`
 - **Kenapa kerupuk ikan bisa renyah?** at `/blog/kenapa-kerupuk-ikan-renyah`
 - **Ke mana kulit dan tulang tenggiri di Malang Rapat?** at `/blog/kulit-dan-tulang-tenggiri-malang-rapat`
@@ -65,7 +70,7 @@ Select **Blog** in the main navigation and open any of the six Indonesian articl
 - **Menyusuri usaha kerupuk atom di Piabung dan Piasan** at `/blog/usaha-rumahan-kerupuk-atom-anambas`
 - **Di balik sebungkus Kerupuk Atom Emy** at `/blog/di-balik-sebungkus-kerupuk-atom-emy`
 
-**Kembali ke Blog Narita** returns to the index, which ends after the sixth article card. Select **Produk** to return to the showcase. An unknown article URL returns HTTP 404 with `Halaman tidak ditemukan.`
+**Kembali ke Blog Narita** returns to the index. Select **Produk** to return to the showcase. An unknown article URL returns HTTP 404 with `Halaman tidak ditemukan.`
 
 ## Request a feature
 

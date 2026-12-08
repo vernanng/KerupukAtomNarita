@@ -13,6 +13,31 @@ type blogArticle struct {
 
 var blogArticles = []blogArticle{
 	{
+		slug:    "mi-tarempa-anambas",
+		title:   "Mi Tarempa, dari kering sampai berkuah",
+		summary: "Di Anambas, satu nama mi mencakup tiga cara penyajian. Acar dan kerupuk punya tempat di sebelah piringnya.",
+	},
+	{
+		slug:    "luti-gendang",
+		title:   "Apa isi luti gendang?",
+		summary: "Belah roti goreng khas Kepulauan Riau ini untuk melihat tiga lapis tekstur, dari kulit hingga abon.",
+	},
+	{
+		slug:    "gonggong-tanjungpinang",
+		title:   "Gonggong di piring dan di kain batik Tanjungpinang",
+		summary: "Cangkang siput laut ini mudah dikenali. Bentuknya juga muncul dalam kerajinan Tanjungpinang.",
+	},
+	{
+		slug:    "lendot-sagu",
+		title:   "Apa yang membuat kuah lendot kental?",
+		summary: "Sagu, kangkung, dan hasil laut bertemu dalam semangkuk lendot khas Kepulauan Riau.",
+	},
+	{
+		slug:    "mi-lendir-kuah-kacang",
+		title:   "Kacang dan ubi di balik nama mi lendir",
+		summary: "Pada sajian mi kuning dari Kepulauan Riau ini, nama hidangannya justru bercerita tentang kuah.",
+	},
+	{
 		slug:    "asal-usul-kerupuk-atom",
 		title:   "Dari mana asal kerupuk atom?",
 		summary: "Jejak camilan ikan Kepulauan Riau dari dapur keluarga, pusat oleh-oleh dan bazar hingga cerita Narita di Moro.",
