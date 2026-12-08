@@ -76,15 +76,11 @@ Select **Blog** in the main navigation and open any of the eleven Indonesian art
 
 Describe the behavior in a project chat, for example “Add a new product photo to the showcase.” That one request starts delivery. You can also say “Implement #42” for an existing issue. The `$feature` prefix is optional.
 
-Feature uses the MacBook for development and testing by default. It starts previews and UI debugging in @Browser and opens Chrome DevTools when it needs network details, breakpoints, or performance traces. Say “local only” to stop after MacBook verification.
+Feature uses the MacBook for development and testing. It starts previews and UI debugging in @Browser and opens Chrome DevTools when it needs network details, breakpoints, or performance traces. Say “local only” to stop after MacBook verification.
 
-Codex reuses the matching issue and open PR, records or reuses the backlog review, then implements and tests the change. After local verification it opens or updates the linked PR, reviews and fixes the diff, and merges after required checks pass. It follows push CI and the GTA rollout, reporting the active revision and a safe behavior check. If rollout stalls, the report identifies what merged, what is serving and the remaining step.
-
-After each Feature merge, Codex [syncs the primary MacBook and GTA checkouts](ops/README.md#sync-the-primary-checkouts) and reports whether both match GitHub main. It preserves local work and catches up an offline checkout at the next Feature delivery session on that host.
+Codex reuses the matching issue and open PR, records or reuses the backlog review, then implements and tests the change. After local verification it opens or updates the linked PR, reviews and fixes the diff, and merges after required checks pass. Delivery finishes when push CI passes on the merged revision.
 
 Say “plan only” for a plan in chat, “backlog only” to track an idea with an issue and linked draft PR, or “check only” for a specific inspection. Use `$feature Refresh Feature` to recheck the skill’s published sources.
-
-To keep delivery running when your laptop disconnects, submit the request to the [detached GTA launcher](ops/README.md#submit-a-detached-feature-request) and save the run directory it prints.
 
 ## Request a UI design or preview
 
@@ -94,22 +90,9 @@ Say “Show me two working versions of the order page” or “Coba dua tampilan
 
 Give feedback in the same chat, for example “Yang kedua, tapi tombolnya lebih jelas.” Selecting or revising an option keeps it in preview. Say “Ship the second version” or “Terapkan versi kedua lewat Feature” to start delivery. If you already asked to ship and the design was open, choosing an option continues delivery. Approve a proposed reusable preference explicitly before Codex saves it for future chats.
 
-## Develop on the MacBook or gta
+## Develop on the MacBook
 
-```mermaid
-flowchart TD
-    Mac["MacBook checkout"] <-->|push and pull| Branch["Feature branch on GitHub"]
-    GTA["gta development checkout"] <-->|push and pull| Branch
-    Branch -->|merge| Main["main"]
-    Main -->|push CI passes| Deploy["gta builds and activates release"]
-    Deploy --> App["Deployed Go app on port 8080"]
-    Phone["Phone on Tailscale"] -->|private HTTPS| Serve["Tailscale Serve on gta"]
-    Serve --> App
-```
-
-Use one Git repository with a development checkout on each machine. Work on a feature branch on either machine. Before switching, commit and push your work, then open the same branch and pull on the other machine. On the MacBook, use your editor's Git controls for this workflow. Keep project files in the checkout and use Go commands for local testing and preview.
-
-From either checkout, run the visitor tests:
+From the MacBook checkout, run the tests:
 
 ```sh
 go test ./...
@@ -121,13 +104,7 @@ For a MacBook preview, start the server from the project root:
 go run ./cmd/server
 ```
 
-Open [the local site](http://127.0.0.1:8080). For development on `gta`, open its development checkout through your editor's SSH connection and run the preview on a separate port:
-
-```sh
-go run ./cmd/server -addr 127.0.0.1:8081
-```
-
-Each preview uses its checkout's own `notes.db`. Press Ctrl+C in the preview terminal to stop it.
+Open [the local site](http://127.0.0.1:8080). Press Ctrl+C to stop the preview.
 
 For an isolated preview, use an explicit disposable SQLite file and a free loopback port. Run these commands from the checkout you want to preview:
 
@@ -137,13 +114,11 @@ go build -o "$preview_dir/narita" ./cmd/server
 env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
 ```
 
-On the Mac, open [the isolated preview](http://127.0.0.1:18478). If the checkout is on gta, first run `ssh -N -L 127.0.0.1:18478:127.0.0.1:18478 gta` in a Mac terminal and keep the tunnel open. This starts with an empty shop database seeded by the application and enables email sign-up. Provider integrations require separate test credentials to exercise their full flow.
+On the Mac, open [the isolated preview](http://127.0.0.1:18478). This starts with an empty shop database seeded by the application and enables email sign-up. Provider integrations require separate test credentials to exercise their full flow.
 
 ## View on your phone
 
-After Codex merges the feature PR to `main`, you can follow the deployment on gta. The configured deployment on `gta` picks up the commit after its push CI passes. Connect your phone to Tailscale and open the VM's private Tailscale Serve HTTPS URL on port 8443. Bookmark that URL. It serves the deployed app on `gta` independently of either development checkout and the MacBook's power state.
-
-See the [gta deployment guide](ops/README.md) for the URL lookup, service status, logs, and recovery steps.
+The existing GTA storefront remains available through its private Tailscale Serve URL. It serves its pinned release. New features can be previewed on the MacBook. See the [operations guide](ops/README.md) for existing service settings.
 
 ## Project layout
 

@@ -1,15 +1,15 @@
 ---
 name: feature
-description: Deliver plain-English requests for new or changed software behavior through issue tracking, implementation, PR review, merge and verified GTA rollout. Also use for requests to refresh the Feature workflow from its published sources.
+description: Deliver plain-English requests for new or changed software behavior through issue tracking, implementation, PR review and verified merge. Also use for requests to refresh the Feature workflow from its published sources.
 ---
 
-A plain-English request for a feature starts delivery in this chat. A named issue or the optional `$feature` prefix follows the same workflow. Continue through verified release without waiting for a second instruction.
+A plain-English request for a feature starts delivery in this chat. A named issue or the optional `$feature` prefix follows the same workflow. Continue through a verified merge without waiting for a second instruction.
 
-Use the MacBook checkout in the current chat by default for implementation, Go tests, and browser previews. Follow the [local development guide](../../../README.md#develop-on-the-macbook-or-gta). Give each concurrent preview its own loopback port and disposable SQLite database. Use GTA for development when the user requests it. A detached GTA run requires explicit opt-in for that task.
+Use the MacBook checkout in the current chat for implementation, Go tests, and browser previews. Follow the [local development guide](../../../README.md#develop-on-the-macbook). Give each concurrent preview its own loopback port and disposable SQLite database.
 
 Start in [@Browser](plugin://browser@openai-bundled) to preview pages, reproduce UI bugs, and verify fixes. Switch to Chrome DevTools when the investigation needs console errors, network request details, JavaScript breakpoints, or a performance trace.
 
-For full delivery, continue from local verification through PR review, merge, and GTA release verification. If the user asks for local-only work, stop after local verification and report the checkout, revision, and checks.
+For full delivery, continue from local verification through PR review, merge, and push CI verification on main. If the user asks for local-only work, stop after local verification and report the checkout, revision, and checks.
 
 - **Plan only** returns the proposed scope, acceptance criteria and verification plan in chat.
 - **Check only** performs just the requested check.
@@ -21,7 +21,7 @@ For full delivery, continue from local verification through PR review, merge, an
 3. Implement the smallest complete behavior across the layers it touches. If work spans sessions, leave a reproducible checkpoint with the last passing check and next unfinished behavior.
 4. Exercise the ordinary entry point and failure case. Inspect the resulting state. For example, independently calculate an order total and compare it with the saved order. Run the project's affected and required checks, repair failures, and rerun. For Kerupuk Atom Narita ordering changes, read [the shop brief](references/narita-orders.md).
 5. Review the diff against the request and report the observed behavior, checks, recovery steps, and remaining risks. Link the associated issue in the PR description. Use `Fixes #N` when the verified change resolves it. For partial work, reference the issue without a closing keyword and state what remains. After local verification, open the implementation PR against main or update the existing PR and mark it ready. Review the PR diff and feedback, fix blockers, and rerun affected checks. Merge when the scoped acceptance criteria are met, required checks pass on the latest revision, and review blockers are resolved. After merge, verify a resolved issue is closed and its card is Done. Keep a partially resolved issue open and In Progress. For a request to automate a recurring repository operation, define its trigger, allowed outputs and stopping condition before choosing tooling.
-6. [Sync the primary MacBook and GTA checkouts](../../../ops/README.md#sync-the-primary-checkouts) after each merge and report their SHAs or blockers. At the start of a delivery session, catch up the primary checkout if a previous sync was pending or its main is behind. Follow the [GTA release procedure](../../../ops/README.md#verify-a-merged-release). Wait for push CI and the established rollout. Report issue and PR links, merge SHA, active SHA, and the observed behavior. If access, CI or activation blocks delivery, record the last verified stage, exact blocker and next step. Preserve production data. If GitHub writes are unavailable, finish local implementation and checks, save a verified patch, and give the exact next publishing step.
+6. Verify push CI on the merged revision and report the issue, PR, merge SHA and observed MacBook behavior. Fast-forward the primary MacBook checkout when it is clean and on main. Preserve other work in progress. If GitHub writes are unavailable, finish local checks, save a verified patch and report the publishing blocker.
 
 ## Refresh Feature
 

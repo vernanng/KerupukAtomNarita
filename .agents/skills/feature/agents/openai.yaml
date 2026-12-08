@@ -1,4 +1,4 @@
 interface:
   display_name: "Feature"
-  short_description: "Deliver a feature through verified GTA rollout"
-  default_prompt: "Use $feature to implement my request, review and merge the PR after checks pass, and verify the GTA release."
+  short_description: "Deliver a feature through verified merge"
+  default_prompt: "Use $feature to implement my request, review and merge the PR after checks pass, and verify push CI on main."
