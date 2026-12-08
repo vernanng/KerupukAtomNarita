@@ -1,3 +1,7 @@
+# GTA operations archive
+
+GTA deployment was retired on 8 December 2026. Keep `go-web-deploy.timer` disabled. The existing storefront continues to use its installed release and database. The procedures below describe the former deployment and its service configuration. For current development and preview, follow the [MacBook guide](../README.md#develop-on-the-macbook).
+
 # Deployment on gta
 
 Run the commands below in an SSH session on `gta`. The deployed app listens on `127.0.0.1:8080`. Tailscale Serve forwards private HTTPS on ports 443 and 8443 to that app. Google sign-in uses the portless HTTPS URL as its canonical origin.
