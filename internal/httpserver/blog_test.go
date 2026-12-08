@@ -80,7 +80,7 @@ func TestBlogArticles(t *testing.T) {
 				body := response.Body.String()
 				checkBlogLocalURLs(t, body)
 				for _, want := range []string{
-					`<html lang="id">`, "<h1>" + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
+					`<html lang="id">`, `<h1 itemprop="headline">` + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
 					`href="/blog">Kembali ke Blog Narita`,
 					`href="/#produk">Produk`, `href="/masuk">Masuk`,
 					`src="` + imagePath + `"`, `alt="` + article.alt,

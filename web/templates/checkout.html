@@ -1,5 +1,5 @@
 {{define "checkout-page"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title></head>
+<html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if eq .Step "shop"}}<meta name="description" content="Pilih varian Kerupuk Atom Narita dan jumlah per kilogram untuk pesanan Anda dari Moro.">{{end}}</head>
 <body>{{template "private-page-start"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .LoginURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .LoginURL)}}{{end}}
 <main id="konten-utama" class="design checkout shopping" tabindex="-1">

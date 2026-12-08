@@ -341,3 +341,7 @@ Open [the demo in the toolbar](https://127.0.0.1:18926/pratinjau). Each launch c
 5. **Check the remaining oil.** In **Jurnal dan saldo → Saldo per akun**, expand **Persediaan minyak**. The demo shows an Rp 80,000 purchase debit, an Rp 40,000 issue credit, and an Rp 40,000 closing debit balance. **Persediaan barang jadi** shows the Rp 40,000 oil component transferred to finished goods. Existing purchases booked to the general **Persediaan** account keep their original classification. If supporting evidence identifies an oil purchase there, use a separate documented transfer from **Persediaan** into **Persediaan minyak** before recording usage.
 
 When rolling back after posting to these inventory accounts, keep an up-to-date copy of the database and use a version that recognizes the accounts for ledger reporting. Earlier versions omit the new account balances from their reports.
+
+## Public search indexing
+
+Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.
