@@ -94,6 +94,18 @@ Give feedback in the same chat, for example “Yang kedua, tapi tombolnya lebih 
 
 Across the storefront, blog, checkout, account, staff pages and Buku, Inter is used for reading and controls, and Georgia for display headings. Cream surfaces, dark ink and red actions carry across navigation. Pressing **Lanjut ke pengiriman** or **Buat pesanan** gives a brief visual response. With reduced motion enabled, the button changes color in place.
 
+## Local preview toolbar
+
+Throughout development, the default link to open and share is the toolbar URL. With the local storefront running, start the toolbar from the same checkout:
+
+```sh
+go run ./ops/preview-width -site-port 18478 -port 18498
+```
+
+Use the storefront’s actual port for `-site-port`. Open [the resizable storefront](http://127.0.0.1:18498/) or [Pesan in the toolbar](http://127.0.0.1:18498/pesan). Other paths and query strings work the same way. Drag **Lebar pratinjau** while using the site, or use the arrow keys for one-pixel adjustments. Check each task on both sides of a layout change. Reuse the running toolbar for that storefront. For concurrent previews use a separate port pair and database per option.
+
+For an HTTPS storefront, pass its trusted local certificate and key using `-tls-cert` and `-tls-key`, and open the HTTPS toolbar URL. External providers that require a top-level browser window may need their own tab.
+
 ## Develop on the MacBook
 
 From the MacBook checkout, run the tests:
@@ -110,7 +122,7 @@ preview_dir="$(mktemp -d "/Users/vernantjoa/projects/KerupukAtomNarita/.preview-
   env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
 ```
 
-Open [Pesan](http://127.0.0.1:18478/pesan) to test the deployed build. Press Ctrl+C to stop it. To retest edits with the same disposable data, rebuild and relaunch in that directory. Use synthetic orders and ledger entries for accounting tests. Provider flows that require credentials use separate sandbox settings.
+Start the [local preview toolbar](#local-preview-toolbar) and open Pesan there to test the build. Press Ctrl+C to stop it. To retest edits with the same disposable data, rebuild and relaunch in that directory. Use synthetic orders and ledger entries for accounting tests. Provider flows that require credentials use separate sandbox settings.
 
 ## View on your phone
 
