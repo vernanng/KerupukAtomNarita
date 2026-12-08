@@ -119,22 +119,6 @@ For a Pesan picker layout release, open **Pesan** from the showcase and load `/c
 
 For the cart thumbnails, open `/pesan/keranjang?bulat=2&warna-warni-bulat=1` on the private HTTPS URL. At 615 CSS pixels, check that the two full photos under **Produk dipilih** are 52 CSS pixels wide and the subtotal is Rp 240.000. At 320 CSS pixels, check that the quantity controls, line totals and **Hapus** links fit within the panel. The cart URL can be opened directly with JavaScript disabled. These checks use GET requests.
 
-## Retire the legacy payment provider
-
-Before merging the Xendit retirement, use read-only checks on the regular SQLite database, the active DOKU Sandbox database and the private checkout preview. Check for unpaid or unconfirmed payment sessions, pending Bon attempts, paid orders with stock exceptions, unfinished refunds, and unsettled or unmatched activity and payouts. Confirm uncertain records against the merchant’s evidence. If any real obligation or material ledger discrepancy remains, hold the merge for an owner decision. Keep credentials, customer data and merchant references in the restricted operator environment.
-
-After the new storefront release is active, the GTA operator can stop and disable the former checkout preview and remove only its private port 9443 proxy. Check that 9443 still points to loopback port 8081 before making the change. Keep the installed unit file, binary, database and protected environment so the operation is reversible.
-
-```sh
-tailscale serve status
-sudo systemctl disable --now narita-checkout-preview.service
-sudo tailscale serve --https=9443 off
-```
-
-Verify the active SHA and HTTP 200 for the Indonesian order picker and checkout form on the established storefront backend. Confirm the DOKU Sandbox drop-in and state path where applicable. Signed-out GET requests to `/staf/buku/xendit`, `/webhooks/xendit` and `/webhooks/xendit/refund` should return HTTP 404. With an existing authorized session, open **Buku keuangan** and verify the remaining reports and **DOKU Sandbox**. Verify payment submissions, callbacks, refunds and staff forms with disposable data. Check that the former preview unit is inactive and disabled and that Tailscale Serve retains the storefront proxies.
-
-This release adds no database migration. Existing order attempts, Bon receipts, payout and bank evidence, accounting evidence, posted journals and stock stay in SQLite. Reconcile historical evidence with original statements in the restricted operator environment. To rehearse rollback, open a disposable copy with the immediately previous binary and compare historical orders, journal balances, reconciliation and stock before and after running the new build. Keep the current database when recovering the storefront. If the old test preview is explicitly needed for recovery, its retained unit can be enabled again and its private proxy restored with `sudo tailscale serve --bg --https=9443 http://127.0.0.1:8081`.
-
 ## Retry a rejected release
 
 If the health check fails, activation tries the previous release when available. It records the rejected SHA in `/opt/go-web-app/releases/failed` after a successful rollback or when there is no previous release. When migration 021 has committed and the previous binary predates it, the app log reports the database compatibility error and activation may exit before recording a marker. Read the deployment logs above and the app logs before retrying:

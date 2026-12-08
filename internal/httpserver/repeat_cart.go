@@ -52,7 +52,7 @@ func (c shopperCheckout) latestOrder(ctx context.Context, db cartDB, b checkoutB
 	}
 	var expires int64
 	var held bool
-	query := "SELECT id,status,expires_at,EXISTS(SELECT 1 FROM xendit_attempts WHERE order_id=orders.id AND payment_id IS NULL) FROM orders WHERE " + field + "=?"
+	query := "SELECT id,status,expires_at,EXISTS(SELECT 1 FROM order_payment_holds WHERE order_id=orders.id) FROM orders WHERE " + field + "=?"
 	args := []any{owner}
 	if id != 0 {
 		query += " AND id=?"

@@ -8,16 +8,27 @@ CREATE TABLE bon_receipts (
   id INTEGER PRIMARY KEY,
   pickup_id INTEGER NOT NULL REFERENCES bon_pickups(id),
   amount INTEGER NOT NULL CHECK(amount > 0),
-  channel TEXT NOT NULL CHECK(channel IN ('cash','transfer','xendit','doku')),
+  channel TEXT NOT NULL,
   reference TEXT NOT NULL,
   staff_id INTEGER REFERENCES accounts(id),
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   UNIQUE(channel,reference),
-  CHECK((channel IN ('xendit','doku') AND staff_id IS NULL) OR
+  CHECK((channel NOT IN ('cash','transfer') AND staff_id IS NULL) OR
         (channel IN ('cash','transfer') AND staff_id IS NOT NULL))
 );
 INSERT INTO bon_receipts SELECT * FROM bon_receipts_previous;
 DROP TABLE bon_receipts_previous;
+-- Preserve imported receipt labels while limiting new receipts to active channels.
+CREATE TRIGGER bon_receipt_channel BEFORE INSERT ON bon_receipts
+WHEN NEW.channel NOT IN ('cash','transfer','doku')
+BEGIN
+    SELECT RAISE(ABORT,'Unknown receipt channel');
+END;
+CREATE TRIGGER bon_receipt_channel_update BEFORE UPDATE OF channel ON bon_receipts
+WHEN NEW.channel<>OLD.channel AND NEW.channel NOT IN ('cash','transfer','doku')
+BEGIN
+    SELECT RAISE(ABORT,'Unknown receipt channel');
+END;
 CREATE INDEX bon_receipts_pickup ON bon_receipts(pickup_id);
 CREATE INDEX buku_receipt_date ON bon_receipts(created_at);
 CREATE VIEW bon_balances AS

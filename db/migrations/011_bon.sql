@@ -28,26 +28,14 @@ CREATE TABLE IF NOT EXISTS bon_receipts (
   id INTEGER PRIMARY KEY,
   pickup_id INTEGER NOT NULL REFERENCES bon_pickups(id),
   amount INTEGER NOT NULL CHECK(amount > 0),
-  channel TEXT NOT NULL CHECK(channel IN ('cash','transfer','xendit')),
+  channel TEXT NOT NULL CHECK(channel IN ('cash','transfer')),
   reference TEXT NOT NULL,
   staff_id INTEGER REFERENCES accounts(id),
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   UNIQUE(channel,reference),
-  CHECK((channel='xendit' AND staff_id IS NULL) OR (channel IN ('cash','transfer') AND staff_id IS NOT NULL))
+  CHECK(staff_id IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS bon_receipts_pickup ON bon_receipts(pickup_id);
-CREATE TABLE IF NOT EXISTS bon_payment_attempts (
-  reference TEXT PRIMARY KEY,
-  pickup_id INTEGER NOT NULL REFERENCES bon_pickups(id),
-  amount INTEGER NOT NULL CHECK(amount > 0),
-  state TEXT NOT NULL CHECK(state IN ('creating','open','paid','expired','failed')),
-  session_id TEXT UNIQUE,
-  payment_id TEXT UNIQUE,
-  checkout_url TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
-);
-CREATE UNIQUE INDEX IF NOT EXISTS bon_open_attempt ON bon_payment_attempts(pickup_id)
-  WHERE state IN ('creating','open');
 CREATE VIEW IF NOT EXISTS bon_balances AS
 SELECT p.*,
        COALESCE(r.paid,0) AS paid,
