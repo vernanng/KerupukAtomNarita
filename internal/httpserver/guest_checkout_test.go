@@ -173,6 +173,7 @@ func TestGuestCheckout(t *testing.T) {
 		expectRedirect(t, guest.request("POST", quote+"/reserve", nil), order)
 	}
 	orderPage := check(guest, "GET", order+"?status=SUCCESS", nil, 200, "Menunggu pembayaran")
+	accessCode(t, orderPage, 200, `method="post" action="/orders/3/pay" target="_top" hx-boost="false"`)
 	accessCode(t, orderPage, 200, "Bayar dengan DOKU Sandbox</button>")
 	for _, b := range []*authBrowser{other, customer} {
 		check(b, "GET", order, nil, 404, "")

@@ -113,11 +113,16 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			var req struct {
 				Order struct {
 					doku.Order
-					Return string `json:"callback_url"`
+					Return       string `json:"callback_url"`
+					ResultReturn string `json:"callback_url_result"`
+					AutoRedirect *bool  `json:"auto_redirect"`
 				} `json:"order"`
 			}
 			if err := json.Unmarshal(input, &req); err != nil {
 				t.Fatal(err)
+			}
+			if req.Order.AutoRedirect == nil || *req.Order.AutoRedirect || req.Order.ResultReturn != req.Order.Return {
+				t.Fatal("Checkout must keep the hosted result and return to the same Narita payment")
 			}
 			// The provider must be able to see the committed claim before it replies.
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -222,6 +227,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		"account1": {"receivables"}, "side1": {"D"}, "amount1": {"300000"}, "account2": {"sales"}, "side2": {"K"}, "amount2": {"300000"}}, 303)
 	number(300000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='receivables' AND side='D'")
 	number(1, "SELECT COUNT(*) FROM buku_journals")
+	check(customer, "GET", "/bon/1", nil, 200, `method="post" action="/bon/1/bayar" target="_top" hx-boost="false"`)
 	doubleClick = func() { check(customer, "POST", "/orders/1/pay", nil, 409, "") }
 	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/bon/1/bayar", "/orders/2/pay"} {
 		res := check(customer, "POST", path, url.Values{"amount": {"100000"}}, 303, "")

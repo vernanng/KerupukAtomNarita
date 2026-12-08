@@ -48,7 +48,7 @@
 {{if .Staff}}<form method="post" action="/staf/bon/{{.Pickup.ID}}/cicilan"><fieldset><legend>Catat uang yang sudah diterima</legend>
 <input type="hidden" name="key" value="{{.Key}}"><label>Nominal (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" required></label> {{template "bon-channel"}} <button>Catat cicilan</button></fieldset></form>{{end}}
 {{if .PaymentHeld}}<p>Hubungi toko untuk memeriksa cicilan sebelumnya.</p>{{end}}
-{{if and .DokuReady (not .Staff) (not .PaymentHeld)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" hx-boost="false"><label>Cicilan lewat DOKU Sandbox (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat DOKU Sandbox</button></form>{{end}}
+{{if and .DokuReady (not .Staff) (not .PaymentHeld)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" target="_top" hx-boost="false"><label>Cicilan lewat DOKU Sandbox (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat DOKU Sandbox</button></form>{{end}}
 {{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa" hx-boost="false"><button>Periksa pembayaran DOKU</button></form>{{end}}
 
 {{end}}

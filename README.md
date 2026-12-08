@@ -191,6 +191,8 @@ Open the reservation from **Akun → Pesanan saya** or from the guest order link
 
 If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.
 
+For both orders and Bon installments, hosted Checkout opens in the current browser tab, including from the preview toolbar. On DOKU’s result page, retry or choose another method when available, or use the return button to reopen the same order or installment in Narita.
+
 To rehearse an order or an installment, use the [local DOKU Sandbox preview and simulator guide](ops/README.md#doku-sandbox-preview).
 
 ## Staff preparation list
