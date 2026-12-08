@@ -1,5 +1,5 @@
 {{define "blog-head"}}<!doctype html>
-<html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title></head>
+<html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title><meta name="description" content="{{.Description}}"></head>
 <body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id">
 {{if .Entries}}{{template "site-header" (navigation .SignedIn "blog")}}{{else}}{{template "site-header" (navigation .SignedIn "article")}}{{end}}
 <div class="wrap"><main id="konten-utama" tabindex="-1">{{end}}
@@ -16,10 +16,10 @@
 </main></div>{{template "page-end"}}</body></html>{{end}}
 
 {{define "blog-article-start"}}{{template "blog-head" .}}
-<article class="blog-article">
+<article class="blog-article" itemscope itemtype="https://schema.org/BlogPosting">
   <div class="blog-article-heading">
     <a href="/blog">Kembali ke Blog Narita</a>
-    <h1>{{.Title}}</h1>
+    <h1 itemprop="headline">{{.Title}}</h1>
   </div>
 {{end}}
 

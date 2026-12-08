@@ -35,6 +35,9 @@ jobs:
       - name: Check formatting
         if: matrix.mode == 'standard'
         run: test -z "$(gofmt -l .)"
+      - name: Check Go security advisories
+        if: matrix.mode == 'standard'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
       - name: Vet, test, build and verify rollback
         if: matrix.mode == 'standard'
         run: |

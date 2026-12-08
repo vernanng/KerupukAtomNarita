@@ -16,6 +16,8 @@ Open **Pesan** to choose Bulat, Warna Warni Bulat, Panjang, or Warna Warni Panja
 
 In **Keranjang**, **Produk dipilih** shows each full photo at its original proportions. The thumbnails are 52 CSS pixels wide at a 615 CSS pixel viewport and scale down on smaller phones to leave room for quantities and line totals. Open `/pesan/keranjang?bulat=2&warna-warni-bulat=1` to see both photos and the Rp 240.000 subtotal.
 
+With JavaScript enabled, use Enter or Space on a quantity button to change the quantity without losing keyboard focus. The updated quantity and subtotal are announced by assistive technology, and the visible subtotal in **Pesan** stays alongside **Lihat keranjang**.
+
 New cart and checkout links use `warna-warni-bulat`. Bookmarks and shared links with the previous spelling still open the same selection. If a link provides both spellings, remove the duplicate quantity and try again. Existing orders and Bon show the corrected product name with their recorded amounts. Staff continue to edit the same stock row under **Kelola stok online**.
 
 Panjang uses `panjang` in URLs, forms and saved records. Try `/pesan/keranjang?bulat=2&panjang=1` for a Rp 240.000 subtotal. If a saved link or previously opened form uses a retired variant field, reopen **Pesan** or the staff page and enter the quantities again. An invalid request returns HTTP 400 before it can create a quote, order or counter Bon, or change stock. Staff can edit Panjang in **Stok online** or, when new Bon requests are enabled, enter it on a counter Bon. Saved quotes and existing orders and Bon continue to show their original quantities and amounts.
@@ -53,6 +55,8 @@ Open `/?lang=en#produk`, select **Blog**, open an article, then select **Produk*
 With JavaScript disabled, the header links wrap as needed and links and forms work through ordinary browser navigation. Buku report navigation, filters and evidence forms use full-page navigation. Google sign-in and hosted payment forms also use native browser navigation. The login page offers email when Google is unavailable.
 
 The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and forms through explicit attribute inheritance. An invalid form keeps its editable fields. Plain-text errors appear as Indonesian alerts on the current page. A successful action with a section link returns focus to that section. [htmx release](https://github.com/bigskysoftware/htmx/releases/tag/v4.0.2) · [Progressive enhancement](https://four.htmx.org/docs/#boosting-progressive-enhancement) · [Vendored license](web/static/htmx.LICENSE)
+
+Open the storefront directly in a regular browser tab. Narita blocks third-party framing and sends at most its origin as the referrer on navigation. The local width toolbar can frame the storefront from `127.0.0.1` using the same HTTP or HTTPS scheme. Static assets declare their media types so browsers load scripts and styles without MIME sniffing.
 
 Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
 
@@ -137,6 +141,12 @@ Set up the primary checkout once with the test web client's `NARITA_GOOGLE_CLIEN
 
 The existing GTA storefront remains available through its private Tailscale Serve URL. It serves its pinned release. New features can be previewed on the MacBook. See the [operations guide](ops/README.md) for existing service settings.
 
+## SQLite backup and restore drill
+
+Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/source.db -out .preview-recovery/snapshot.db` after creating and using a disposable preview database at `source.db`. The command writes a verified SQLite snapshot to a new file with permissions `0600`. It includes committed changes even if the SQLite WAL has not been checkpointed and refuses an output path that already exists.
+
+Run `go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db` to prepare a separate database for a restore drill. Start a loopback preview with `-db .preview-recovery/restored.db` and verify the expected records there. See [the backup and recovery runbook](ops/README.md#sqlite-backup-and-recovery) for the automated check and production planning.
+
 ## Project layout
 
 ```mermaid
@@ -168,10 +178,14 @@ ops/systemd/         App service, deployment service, and polling timer
 
 Open a feature branch and pull request against `main`. Go CI runs race tests in parallel with formatting, vet, CGO-free tests, the server build and the release rollback check. Each runner mode restores its own Go cache. The required `go-ci` check passes once both jobs succeed. A newer push to `main` cancels superseded Go CI runs on that branch. Updates to a pull request cancel earlier runs for that PR only.
 
+The standard job checks the application and its tests against the [Go vulnerability database](https://pkg.go.dev/vuln/). Run the same check locally with `go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...`. A reachable advisory fails CI, and the report gives the affected module and available fix. Run `go list -m -u all` to compare resolved modules with stable versions before choosing an update.
+
 
 ## Paying for a reserved order
 
 Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. For both orders and Bon installments, a second click while a checkout link is being created is blocked for 60 seconds. If the provider response is lost, retry after 60 seconds to reuse the same invoice and request ID. Once a link is saved, the payment button reopens it. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
+
+If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.
 
 ## Staff preparation list
 
@@ -341,3 +355,7 @@ Open [the demo in the toolbar](https://127.0.0.1:18926/pratinjau). Each launch c
 5. **Check the remaining oil.** In **Jurnal dan saldo → Saldo per akun**, expand **Persediaan minyak**. The demo shows an Rp 80,000 purchase debit, an Rp 40,000 issue credit, and an Rp 40,000 closing debit balance. **Persediaan barang jadi** shows the Rp 40,000 oil component transferred to finished goods. Existing purchases booked to the general **Persediaan** account keep their original classification. If supporting evidence identifies an oil purchase there, use a separate documented transfer from **Persediaan** into **Persediaan minyak** before recording usage.
 
 When rolling back after posting to these inventory accounts, keep an up-to-date copy of the database and use a version that recognizes the accounts for ledger reporting. Earlier versions omit the new account balances from their reports.
+
+## Public search indexing
+
+Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.

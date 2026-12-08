@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +9,80 @@ import (
 
 	"example.com/go-web-app/internal/doku"
 )
+
+func TestDokuVAExpirationReleasesBonAttempt(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "bon-expiration.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Exec(`INSERT INTO accounts(id) VALUES(1),(2);
+		INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','fixture-owner',2);
+		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total)
+		VALUES(1,1,'expiry-pickup','counter','requested',3,300000);
+		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,2);
+		UPDATE bon_pickups SET state='reserved',approved_by=2 WHERE id=1;
+		UPDATE bon_pickups SET state='collected' WHERE id=1;
+		INSERT INTO doku_attempts(reference,request_id,pickup_id,amount,currency,checkout_url)
+		VALUES('expiring','first-request',1,100000,'IDR','https://staging.doku.com/checkout-link-v2/fixture');`); err != nil {
+		t.Fatal(err)
+	}
+	var event doku.Event
+	event.Order = doku.Order{Reference: "expiring", Amount: 100000}
+	event.Service.ID = "VIRTUAL_ACCOUNT"
+	event.Channel.ID = "VIRTUAL_ACCOUNT_DOKU"
+	event.Transaction.Status = "EXPIRED"
+	event.Transaction.OriginalRequest = "first-request"
+	checkState := func(want string) {
+		t.Helper()
+		var state string
+		var due, receipts, activity int
+		err := s.QueryRow(`SELECT a.state,b.due,(SELECT COUNT(*) FROM bon_receipts),
+			(SELECT COUNT(*) FROM doku_activity)
+			FROM doku_attempts a JOIN bon_balances b ON b.id=a.pickup_id WHERE a.reference='expiring'`).
+			Scan(&state, &due, &receipts, &activity)
+		if err != nil || state != want || due != 300000 || receipts != 0 || activity != 0 {
+			t.Fatalf("state=%s due=%d receipts=%d activity=%d error=%v; want %s, 300000, 0, 0", state, due, receipts, activity, err, want)
+		}
+	}
+	record := func(e doku.Event, source, request string) {
+		t.Helper()
+		if err := s.RecordDokuEvent(t.Context(), e, source, request, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(event, "notification", "expiry-notification")
+	wrongAmount := event
+	wrongAmount.Order.Amount++
+	record(wrongAmount, "status", "wrong-amount")
+	wrongRef := event
+	wrongRef.Transaction.OriginalRequest = "another-request"
+	record(wrongRef, "status", "wrong-reference")
+	wrongCurrency := event
+	wrongCurrency.Order.Currency = "USD"
+	record(wrongCurrency, "status", "wrong-currency")
+	wrongChannel := event
+	wrongChannel.Channel.ID = "VIRTUAL_ACCOUNT_BCA"
+	record(wrongChannel, "status", "wrong-channel")
+	failed := event
+	failed.Transaction.Status = "FAILED"
+	record(failed, "status", "non-terminal-failure")
+	checkState("pending")
+
+	record(event, "status", "expiry-inquiry")
+	record(event, "status", "expiry-inquiry")
+	checkState("expired")
+	retry, err := s.ClaimDokuAttempt(t.Context(), sql.NullInt64{Int64: 1, Valid: true}, nil, 1, 100000, true, 1000)
+	if err != nil || retry.Ref == event.Order.Reference || retry.RequestID == event.Transaction.OriginalRequest {
+		t.Fatalf("new attempt after verified expiry: %+v, %v", retry, err)
+	}
+	record(event, "status", "another-expiry-inquiry")
+	checkState("expired")
+	var retryState string
+	if err := s.QueryRow("SELECT state FROM doku_attempts WHERE reference=?", retry.Ref).Scan(&retryState); err != nil || retryState != "pending" {
+		t.Fatalf("replacement attempt state=%q error=%v; want pending", retryState, err)
+	}
+}
 
 func TestDokuLatePaidStockRollback(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "doku-late-paid.db"))

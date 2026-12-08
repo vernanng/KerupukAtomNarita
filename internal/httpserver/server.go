@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -121,6 +122,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	searchHeaders, err := registerSearch(mux, sandbox != nil)
+	if err != nil {
+		return nil, err
+	}
 	registerBlog(mux, store, views)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
@@ -188,9 +193,20 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		mux.ServeHTTP(w, r)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		searchHeaders(w, r)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !strings.HasPrefix(r.URL.Path, "/webhooks/") && !strings.HasPrefix(r.URL.Path, "/static/") {
+			ancestors := "'none'"
+			if host, _, err := net.SplitHostPort(r.Host); err == nil && host == "127.0.0.1" {
+				// The loopback preview toolbar frames the storefront from a different port.
+				ancestors = "http://127.0.0.1:*"
+				if r.TLS != nil {
+					ancestors = "https://127.0.0.1:*"
+				}
+			}
 			w.Header().Set("Content-Language", "id")
-			w.Header().Set("Content-Security-Policy", "script-src 'self'")
+			w.Header().Set("Content-Security-Policy", "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors "+ancestors)
+			w.Header().Set("Referrer-Policy", "strict-origin")
 		}
 		protected.ServeHTTP(w, r)
 	}), nil

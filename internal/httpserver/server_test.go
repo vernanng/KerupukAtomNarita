@@ -12,6 +12,46 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+func TestBrowserResponsePolicy(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		url, ancestors, contentType string
+	}{
+		{"https://narita.example/", "'none'", "text/html"},
+		{"https://narita.example/pesan", "'none'", "text/html"},
+		{"https://narita.example:18478/masuk", "'none'", "text/html"},
+		{"https://127.0.0.1.narita.example:18478/", "'none'", "text/html"},
+		{"https://127.0.0.1:18478/", "https://127.0.0.1:*", "text/html"},
+		{"http://127.0.0.1:18478/", "http://127.0.0.1:*", "text/html"},
+		{"https://narita.example/static/htmx.min.js", "", "javascript"},
+		{"https://narita.example/static/brand.css", "", "text/css"},
+	} {
+		t.Run(tc.url, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest("GET", tc.url, nil))
+			header := w.Header()
+			if w.Code != 200 || header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(header.Get("Content-Type"), tc.contentType) {
+				t.Fatalf("response status = %d, headers = %v", w.Code, header)
+			}
+			if tc.ancestors == "" {
+				return
+			}
+			want := "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors " + tc.ancestors
+			if header.Get("Content-Security-Policy") != want || header.Get("Referrer-Policy") != "strict-origin" {
+				t.Fatalf("response headers = %v, want CSP %q and origin-only referrers", header, want)
+			}
+		})
+	}
+}
+
 func TestStorefrontImages(t *testing.T) {
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
