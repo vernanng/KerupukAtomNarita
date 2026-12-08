@@ -54,6 +54,8 @@ With JavaScript disabled, the header links wrap as needed and links and forms wo
 
 The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and forms through explicit attribute inheritance. An invalid form keeps its editable fields. Plain-text errors appear as Indonesian alerts on the current page. A successful action with a section link returns focus to that section. [htmx release](https://github.com/bigskysoftware/htmx/releases/tag/v4.0.2) · [Progressive enhancement](https://four.htmx.org/docs/#boosting-progressive-enhancement) · [Vendored license](web/static/htmx.LICENSE)
 
+Open the storefront directly in a regular browser tab. Narita blocks third-party framing and sends at most its origin as the referrer on navigation. The local width toolbar can frame the storefront from `127.0.0.1` using the same HTTP or HTTPS scheme. Static assets declare their media types so browsers load scripts and styles without MIME sniffing.
+
 Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
 
 ## Read Blog Narita
