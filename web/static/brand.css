@@ -1,4 +1,4 @@
-@font-face { font-family:Inter; src:url(/static/fonts/inter.ttf); font-weight:100 900; font-display:swap; }
+@font-face { font-family:Inter; src:url(/static/fonts/inter-4.1.woff2) format("woff2"); font-weight:100 900; font-display:optional; }
 :root {
   --paper: #fffaed;
   --surface: #fffdf9;

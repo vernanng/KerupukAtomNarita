@@ -161,7 +161,7 @@ func TestVisitorLocation(t *testing.T) {
 func TestStaticCacheValidation(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	handler := browser().handler
-	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter.ttf", "/static/varian-bulat.webp?v=2", "/static/sample-bulat.jpg"} {
+	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter-4.1.woff2", "/static/varian-bulat.webp?v=3", "/static/sample-bulat.jpg"} {
 		get := func(tag string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest("GET", path, nil)
 			r.Header.Set("If-None-Match", tag)
