@@ -3,7 +3,7 @@
 {{define "order-status"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
 <body>{{template "private-page-start"}}{{template "masthead" .SignedIn}}
-<main id="konten-utama" class="checkout" tabindex="-1">
+<main id="konten-utama" class="design checkout detail" tabindex="-1">
 <header class="checkout-heading">
 {{if .Guest}}<p>Pesanan tamu</p>{{else}}<p><a href="/orders">Semua pesanan saya</a></p>{{end}}
 <h1>Pesanan #{{.ID}}</h1>
@@ -46,4 +46,4 @@
 </div>
 </main>{{template "page-end"}}</body></html>{{end}}
 
-{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Pesanan saya</h1><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}
+{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}

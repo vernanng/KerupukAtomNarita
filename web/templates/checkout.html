@@ -2,7 +2,7 @@
 <html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title></head>
 <body>{{template "private-page-start"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .LoginURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .LoginURL)}}{{end}}
-<main id="konten-utama" class="checkout" tabindex="-1">
+<main id="konten-utama" class="design checkout shopping" tabindex="-1">
 <header class="checkout-heading">
 <h1>{{.Title}}</h1>
 {{if eq .Step "shop"}}<p>Harga {{rupiah .UnitPrice}} per kg.</p>{{end}}
