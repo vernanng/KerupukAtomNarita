@@ -113,11 +113,16 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			var req struct {
 				Order struct {
 					doku.Order
-					Return string `json:"callback_url"`
+					Return       string `json:"callback_url"`
+					ResultReturn string `json:"callback_url_result"`
+					AutoRedirect *bool  `json:"auto_redirect"`
 				} `json:"order"`
 			}
 			if err := json.Unmarshal(input, &req); err != nil {
 				t.Fatal(err)
+			}
+			if req.Order.AutoRedirect == nil || *req.Order.AutoRedirect || req.Order.ResultReturn != req.Order.Return {
+				t.Fatal("Checkout must keep the hosted result and return to the same Narita payment")
 			}
 			// The provider must be able to see the committed claim before it replies.
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

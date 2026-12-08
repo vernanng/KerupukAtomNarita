@@ -160,7 +160,8 @@ func (c Client) Checkout(ctx context.Context, order Order, id, returnURL string,
 		Order   checkoutOrder   `json:"order"`
 		Payment checkoutPayment `json:"payment"`
 	}{
-		Order:   checkoutOrder{Order: order, Callback: returnURL, Result: returnURL, AutoRedirect: true, Language: "ID"},
+		// Keep the retry and return controls on DOKU's result page.
+		Order:   checkoutOrder{Order: order, Callback: returnURL, Result: returnURL, AutoRedirect: false, Language: "ID"},
 		Payment: checkoutPayment{Minutes: minutes, Type: "SALE"},
 	})
 	if err != nil {
