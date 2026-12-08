@@ -11,16 +11,16 @@ import (
 )
 
 type orderSummary struct {
-	ID, Total                 int64
-	Status, Method, Address   string
-	Deadline, Fulfillment     string
-	Subtotal, ShippingFee     int64
-	Lines                     []orderItem
-	Notice                    string
-	PaymentReady, PaymentHeld bool
-	SignedIn, Guest           bool
-	Payment                   paymentDetails
-	PaymentMethod             string
+	ID, Total                        int64
+	Status, Method, Address          string
+	Deadline, Fulfillment            string
+	Subtotal, ShippingFee            int64
+	Lines                            []orderItem
+	Notice                           string
+	PaymentReady, PaymentHeld        bool
+	SignedIn, Guest, PickupCollected bool
+	Payment                          paymentDetails
+	PaymentMethod                    string
 }
 
 type orderItem struct {
@@ -44,10 +44,11 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		o := orderSummary{PaymentReady: paymentReady, SignedIn: b.account > 0}
 		var deadline int64
 		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
-			EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id)
+			EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
 			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+			LEFT JOIN order_pickup_collections p ON p.order_id=o.id
 			WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`, r.PathValue("id"), b.accountValue(), b.guest).
-			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld)
+			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return

@@ -22,7 +22,7 @@ type prepOrder struct {
 	PaymentMethod                                                     string
 	Lines                                                             []prepLine
 	Payment                                                           paymentDetails
-	Sandbox                                                           bool
+	Sandbox, PickupCollected                                          bool
 }
 
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (int64, string) {
@@ -65,6 +65,8 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 				return
 			}
 			err = finishPickup(r.Context(), store, id, actor, action)
+		case action == "pickup_collected":
+			err = collectPrepaidPickup(r.Context(), store, id, actor)
 		case action == "pickup_ready" && method == "pickup" &&
 			(status == "pickup_unpaid" || (status == "paid" && payment == payOnline)):
 			_, err = store.ExecContext(r.Context(), `INSERT INTO order_alerts(order_id,kind)
@@ -93,10 +95,11 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		if role == "" {
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),l.variant,l.kg
+		rows, err := store.QueryContext(r.Context(), `SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
    FROM orders o LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+   LEFT JOIN order_pickup_collections p ON p.order_id=o.id
    WHERE o.status IN ('paid','late_paid','pickup_unpaid') OR (? AND (o.status='pending' OR EXISTS (SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id))) ORDER BY o.id DESC,l.variant`, role == "owner", sandbox)
 		if err != nil {
 			http.Error(w, "Daftar pesanan belum tersedia.", 500)
@@ -107,7 +110,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Pesanan gagal dibaca.", 500)
 				return
 			}
@@ -135,6 +138,28 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 }
 
 var errPickupState = errors.New("pickup is not awaiting payment")
+
+func collectPrepaidPickup(ctx context.Context, store *sqlite.Store, id, actor int64) error {
+	result, err := store.ExecContext(ctx, `INSERT INTO order_pickup_collections(order_id,staff_id)
+		SELECT o.id,? FROM orders o JOIN order_alerts a ON a.order_id=o.id AND a.kind='pickup_ready'
+		WHERE o.id=? AND o.method='pickup' AND o.status='paid' AND o.payment_method='online'
+		ON CONFLICT(order_id) DO NOTHING`, actor, id)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n == 1 {
+		return err
+	}
+	var recorded bool
+	if err := store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM order_pickup_collections WHERE order_id=?)", id).Scan(&recorded); err != nil {
+		return err
+	}
+	if !recorded {
+		return errPickupState
+	}
+	return nil
+}
 
 func finishPickup(ctx context.Context, store *sqlite.Store, id, actor int64, action string) error {
 	tx, err := store.BeginTx(ctx, nil)
