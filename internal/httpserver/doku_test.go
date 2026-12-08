@@ -222,6 +222,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		"account1": {"receivables"}, "side1": {"D"}, "amount1": {"300000"}, "account2": {"sales"}, "side2": {"K"}, "amount2": {"300000"}}, 303)
 	number(300000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='receivables' AND side='D'")
 	number(1, "SELECT COUNT(*) FROM buku_journals")
+	check(customer, "GET", "/bon/1", nil, 200, `method="post" action="/bon/1/bayar" target="_top" hx-boost="false"`)
 	doubleClick = func() { check(customer, "POST", "/orders/1/pay", nil, 409, "") }
 	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/bon/1/bayar", "/orders/2/pay"} {
 		res := check(customer, "POST", path, url.Values{"amount": {"100000"}}, 303, "")

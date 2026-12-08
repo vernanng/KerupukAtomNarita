@@ -210,6 +210,8 @@ go test ./...
 
 For an authenticated rehearsal, supply these variables through a private environment file or secret manager with the official Sandbox merchant credentials. Keep the file outside the checkout. For an entirely private rehearsal, set the return origin to the loopback preview and leave the callback-ready flag unset. After completing the DOKU VA payment in the simulator, staff can use **Periksa ulang di DOKU** to confirm its signed status. No inbound route is needed.
 
+When DOKU Checkout declines a payment method, use the retry or change-method option on the same hosted checkout. If that page offers no retry or its result is unclear, staff can run **Periksa ulang di DOKU** for the existing attempt. Wait for DOKU to confirm expiration before starting a replacement order or installment. A failed method can still be followed by a successful payment under the same checkout. [DOKU Checkout notification guidance](https://developers.doku.com/get-started-with-doku-api/notification/best-practice)
+
 | Variable | Value |
 | --- | --- |
 | `NARITA_DOKU_MODE` | `sandbox` |
