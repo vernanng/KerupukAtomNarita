@@ -23,7 +23,7 @@ func readUMKMYear(ctx context.Context, tx *sql.Tx, selected Period, current UMKM
 		y.Next = y.Year + 1
 	}
 	first := time.Date(y.Year, 1, 1, 0, 0, 0, 0, WIB)
-	var tax int64
+	var tax, outside int64
 	for start := first; start.Year() == y.Year && !start.After(now); start = start.AddDate(0, 1, 0) {
 		m := current
 		if !start.Equal(selected.Start) {
@@ -36,7 +36,10 @@ func readUMKMYear(ctx context.Context, tx *sql.Tx, selected Period, current UMKM
 		row := Row{Label: m.Month, URL: "/staf/buku/pajak?masa=" + m.Month + "#pph-umkm"}
 		if len(m.Pending) > 0 {
 			row.Value = m.Pending[0].Value
+		} else if y.Calculated == len(y.Rows) && m.Latest().OutsideBefore.Int64 != outside {
+			row.Value = "Periksa omzet luar Buku kumulatif. Jumlahnya berbeda dari total bulan sebelumnya."
 		} else {
+			outside += m.Latest().OutsideMonth.Int64
 			y.Calculated++
 			y.Gross += m.Gross
 			tax += m.TaxThousandths

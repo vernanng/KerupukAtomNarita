@@ -122,6 +122,8 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 	low := strings.Replace(turnover, "outside_before=5000000", "outside_before=0", 1)
 	post(owner, tax+"/umkm", amountForm(month, low), 303, "")
 	wantNoGross(get(month, "lebih kecil dari telaah bulan sebelumnya"))
+	post(owner, tax+"/umkm", amountForm(month, strings.Replace(turnover, "outside_before=5000000", "outside_before=6000000", 1)), 303, "")
+	get(month, "Periksa omzet luar Buku kumulatif", "Omzet dari 1 bulan terhitung")
 	post(owner, tax+"/umkm", amountForm(month, turnover), 303, "")
 	// January was 490m + 5m, leaving 5m of the 500m band. February
 	// was 20m + 5m, so 20m is taxed at 0.5% = 100,000 IDR.
