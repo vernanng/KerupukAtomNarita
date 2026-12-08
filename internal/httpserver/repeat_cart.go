@@ -111,7 +111,6 @@ func (c shopperCheckout) loadPicker(r *http.Request, p *checkoutPage, b checkout
 	if err != nil {
 		return err
 	}
-	p.Saved = saved
 	if p.Base == saved.Query {
 		p.Base = ""
 	}

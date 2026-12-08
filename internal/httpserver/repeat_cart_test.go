@@ -22,11 +22,13 @@ func TestRepeatGuestCart(t *testing.T) {
 	}
 	edit("panjang:5", nil)
 	edit("panjang:5", nil)
-	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 10 kg")
-	other := newBrowser()
-	if strings.Contains(other.request("GET", "/pesan", nil).Body.String(), "Keranjang tersimpan") {
-		t.Fatal("guest cart leaked")
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">10 kg</output>`)
+	picker := guest.request("GET", "/pesan", nil).Body.String()
+	if strings.Contains(picker, "Keranjang tersimpan") || strings.Count(picker, ">Lihat keranjang<") != 1 {
+		t.Fatal("product picker should show only the bottom view-cart action")
 	}
+	other := newBrowser()
+	accessCode(t, other.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">0 kg</output>`)
 	secret := guest.cookies[guestCheckoutCookie].Value
 	if _, err := store.Exec(`INSERT INTO orders(guest_browser_hash,guest_name,contact_phone,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
  VALUES(?,'Tamu','081234567890','pickup','',560000,0,560000,7,100,190,'repeat-test')`, hash(secret)); err != nil {
@@ -37,11 +39,11 @@ func TestRepeatGuestCart(t *testing.T) {
 	}
 	form := url.Values{"order": {"1"}}
 	accessCode(t, edit("pay", form), 200, "Waktu pembayaran sudah habis")
-	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 10 kg")
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">10 kg</output>`)
 	form.Set("expected", "panjang=10")
 	expectRedirect(t, edit("merge", form), "/pesan/keranjang")
 	accessCode(t, edit("merge", form), 409, "Keranjang berubah")
-	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 17 kg")
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">17 kg</output>`)
 	edit("fresh", nil)
 	expectRedirect(t, edit("repeat", form), "/pesan/keranjang")
 	if _, err := store.Exec("UPDATE online_stock SET kg=4 WHERE variant='panjang'"); err != nil {
@@ -55,7 +57,7 @@ func TestRepeatGuestCart(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit("panjang:available:4", nil)
-	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 4 kg")
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">4 kg</output>`)
 	var orders, available int
 	if err := store.QueryRow("SELECT (SELECT count(*) FROM orders),kg FROM online_stock WHERE variant='panjang'").Scan(&orders, &available); err != nil || orders != 1 || available != 6 {
 		t.Fatalf("orders=%d stock=%d err=%v", orders, available, err)
@@ -88,9 +90,7 @@ func TestRepeatGuestCart(t *testing.T) {
 	}
 	transfer()
 	transfer()
-	accessCode(t, guest.request("GET", "/pesan", nil), 200, "Panjang · 4 kg")
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">4 kg</output>`)
 	delete(guest.cookies, sessionCookie)
-	if strings.Contains(guest.request("GET", "/pesan", nil).Body.String(), "Keranjang tersimpan") {
-		t.Fatal("guest draft survived import")
-	}
+	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">0 kg</output>`)
 }

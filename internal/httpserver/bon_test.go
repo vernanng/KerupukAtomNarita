@@ -19,6 +19,15 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		UPDATE online_stock SET kg=10 WHERE variant='bulat';
 		INSERT INTO bon_limits(account_id,limit_kg,once_kg,approved_by) VALUES(1,8,4,3)`)
 	const cart = "/pesan/keranjang?bulat=2"
+	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "")
+	for _, page := range []string{customer.request("GET", cart, nil).Body.String(), customer.request("GET", "/bon", nil).Body.String(), staff.request("GET", "/staf/bon?pelanggan=1", nil).Body.String()} {
+		if strings.Contains(page, `formaction="/bon"`) || strings.Contains(page, "Catat permintaan pengambilan") {
+			t.Fatal("closed Bon form is still visible")
+		}
+	}
+	accessCode(t, customer.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"closed-online"}}), 403, "Pengajuan bon baru ditutup")
+	accessCode(t, staff.request("POST", "/staf/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "Pengajuan bon baru ditutup")
+	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 	accessCode(t, customer.request("GET", cart, nil), 200, `formaction="/bon"`)
 	accessCode(t, customer.request("GET", "/bon?bulat=2", nil), 200, `name="bulat" value="2"`)
 	accessCode(t, stranger.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"ineligible"}}), 403, "")
@@ -46,9 +55,11 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		id := tc.id
 		path := fmt.Sprintf("/bon/%d", id)
 		manage := "/staf" + path
+		t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
 		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
 		stock := 10
+		t.Setenv("NARITA_BON_REQUESTS_ENABLED", "")
 		if id == 2 {
 			stock -= 2
 		}

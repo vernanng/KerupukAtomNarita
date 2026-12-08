@@ -12,15 +12,14 @@ import (
 
 type product struct {
 	Key, Name, Image, Alt string
-	Illustration          bool
 }
 
 // Update a variant's image URL version when replacing its WebP.
 var products = []product{
 	{Key: catalog.Bulat, Name: "Bulat", Image: "varian-bulat.webp?v=2", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.WarnaWarniBulat, Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=2", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
 	{Key: catalog.Panjang, Name: "Panjang", Image: "varian-panjang.webp?v=2", Alt: "Kerupuk atom panjang berwarna putih"},
 	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=2", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
-	{Key: catalog.WarnaWarniBulat, Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=2", Alt: "Ilustrasi kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning", Illustration: true},
 }
 
 func (p product) LegacyKey() string {

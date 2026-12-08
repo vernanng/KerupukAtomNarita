@@ -15,7 +15,7 @@ func TestCheckoutVariantPhotos(t *testing.T) {
 	guest := browser()
 	image := regexp.MustCompile(`<img src="/static/((?:sample|varian)-[^"/]+\.webp[^"/]*)"`)
 	want := []string{
-		"varian-bulat.webp?v=2", "varian-panjang.webp?v=2", "varian-warna-warni-panjang.webp?v=2", "varian-warna-warni-bulat.webp?v=2",
+		"varian-bulat.webp?v=2", "varian-warna-warni-bulat.webp?v=2", "varian-panjang.webp?v=2", "varian-warna-warni-panjang.webp?v=2",
 	}
 	for _, path := range []string{"/pesan", "/checkout", "/pesan/keranjang?bulat=1&panjang=1&warna-warni-panjang=1&warna-warni-bulat=1"} {
 		t.Run(path, func(t *testing.T) {
@@ -71,7 +71,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	expectRedirect(t, staff.request("POST", stockPath, stockForm(initial, beforeColor)), stockSavedPath)
 	checkStock(5, 0, 0)
 	checkPage(staff.request("GET", "/staf/stok", nil), 200, "Warna Warni Bulat", `id="stock-warna-warni-bulat" name="warna-warni-bulat"`)
-	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online habis</p>")
+	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Stok online habis</p>")
 	for _, invalid := range []string{"-1", "1.5", "1&warna-warni-bulat=2", "4294967296"} {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
 	}
@@ -107,7 +107,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 
 	beforeReserve := [4]string{"5", "0", "0", "3"}
 	expectRedirect(t, staff.request("POST", stockPath, stockForm(beforeColor, beforeReserve)), stockSavedPath)
-	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Ilustrasi produk</p>\n<p>Stok online 3 kg</p>")
+	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Stok online 3 kg</p>")
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	checkPage(customer.request("GET", "/orders/1", nil), 200, "Bulat · 2 kg", "Warna Warni Bulat · 1 kg", "Rp 240.000")

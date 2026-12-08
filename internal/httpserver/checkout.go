@@ -95,7 +95,7 @@ func (c cart) storedQuery() string {
 type checkoutPage struct {
 	Account            int64
 	Last, Choice       repeatOrder
-	Saved, GuestDraft  cart
+	GuestDraft         cart
 	Base, Notice       string
 	ResumeGuest, Short bool
 
@@ -237,7 +237,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 			redirectPage(w, r, p.DeliveryURL())
 			return
 		}
-		if signedIn && p.Error == "" && p.Cart.Weight > 0 {
+		if bonRequestsOpen() && signedIn && p.Error == "" && p.Cart.Weight > 0 {
 			limit, err := (bon.Store{DB: c.store.DB}).Limit(r.Context(), account)
 			if err == nil {
 				p.BonAvailable = limit.LimitKg > 0 || limit.OnceKg > 0
