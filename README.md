@@ -171,6 +171,8 @@ Open a feature branch and pull request against `main`. Go CI runs race tests in 
 
 Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. For both orders and Bon installments, a second click while a checkout link is being created is blocked for 60 seconds. If the provider response is lost, retry after 60 seconds to reuse the same invoice and request ID. Once a link is saved, the payment button reopens it. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
 
+If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.
+
 ## Staff preparation list
 
 Sign in with an owner or staff account and open `/staff/orders`. Paid orders and unpaid Moro store pickups appear once with the Narita account number, WhatsApp contact when available, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately. For **Bayar saat ambil**, select **Siap diambil** when packed, then **Catat pembayaran dan pengambilan** after receiving the full amount and handing over the order. Use **Batalkan pesanan** to release uncollected, unpaid stock. Repeat submissions leave the recorded payment or stock unchanged.
