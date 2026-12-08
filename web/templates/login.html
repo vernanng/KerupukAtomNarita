@@ -93,7 +93,7 @@
 
 {{define "customer-name-field"}}
 <label for="customer-name">Nama pelanggan (wajib)</label>
-<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100"{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
+<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100"{{if eq .Mode "register"}} placeholder="Toko Nina"{{end}}{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
 {{if .CustomerNameInvalid}}<small id="customer-name-error" class="auth-field-error" role="alert">Masukkan nama yang valid dengan maksimal 100 karakter.</small>{{end}}
 {{end}}
 
@@ -101,18 +101,17 @@
 <form class="auth-email" method="post" action="/masuk/email">{{template "auth-fields" .}}
 <input type="hidden" name="mode" value="{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}{{.Mode}}{{else}}signin{{end}}">
 <label for="email">Email</label>
-<input type="email" id="email" name="email" value="{{.Email}}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
+<input type="email" id="email" name="email" value="{{.Email}}" {{if eq .Mode "register"}}placeholder="@gmail" {{end}}autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
 {{if eq .Mode "register"}}
 {{template "customer-name-field" .}}
 <label for="registration-phone">Nomor WhatsApp (wajib)</label>
-<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" autocomplete="tel" required aria-describedby="registration-phone-hint{{if .RegistrationPhoneError}} registration-phone-error{{end}}"{{if .RegistrationPhoneError}} aria-invalid="true"{{end}}>
-<small id="registration-phone-hint">Nomor HP Indonesia, misalnya 81234567890.</small>
+<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" placeholder="08123456789" autocomplete="tel" required{{if .RegistrationPhoneError}} aria-describedby="registration-phone-error" aria-invalid="true"{{end}}>
 {{if .RegistrationPhoneError}}<small id="registration-phone-error" class="auth-field-error" role="alert">{{.RegistrationPhoneError}}</small>{{end}}
 {{end}}
-<label for="password">Kata sandi</label>
+<label for="password">Kata sandi{{if eq .Mode "register"}} (minimal {{.PasswordMinimum}} karakter){{end}}</label>
 {{if .PasswordMinimum}}
-<input type="password" id="password" name="password" autocomplete="new-password" minlength="{{.PasswordMinimum}}" required aria-describedby="password-hint">
-<small id="password-hint">Gunakan minimal {{.PasswordMinimum}} karakter.</small>
+<input type="password" id="password" name="password" autocomplete="new-password" minlength="{{.PasswordMinimum}}" required {{if eq .Mode "register"}}placeholder="Buat kata sandi"{{else}}aria-describedby="password-hint"{{end}}>
+{{if ne .Mode "register"}}<small id="password-hint">Gunakan minimal {{.PasswordMinimum}} karakter.</small>{{end}}
 {{else}}
 <input type="password" id="password" name="password" autocomplete="current-password" required>
 {{end}}

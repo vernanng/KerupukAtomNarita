@@ -34,7 +34,7 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 	}
 	b := browser()
 	page := b.request(http.MethodGet, "/masuk?mode=register", nil)
-	for _, markup := range []string{`for="registration-phone"`, `type="tel"`, `autocomplete="tel" required`, `aria-describedby="registration-phone-hint"`} {
+	for _, markup := range []string{`for="registration-phone"`, `type="tel"`, `autocomplete="tel" required`, `placeholder="@gmail"`, `placeholder="Toko Nina"`, `placeholder="08123456789"`} {
 		if !strings.Contains(page.Body.String(), markup) {
 			t.Fatalf("registration form is missing %s", markup)
 		}
@@ -65,7 +65,7 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 			}
 			res := b.form("/masuk/email", form)
 			if tc.want == "" {
-				if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `aria-describedby="registration-phone-hint registration-phone-error" aria-invalid="true"`) ||
+				if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `aria-describedby="registration-phone-error" aria-invalid="true"`) ||
 					b.cookies[sessionCookie] != nil {
 					t.Fatalf("invalid number %q produced HTTP %d or a session", tc.phone, res.Code)
 				}
@@ -146,7 +146,7 @@ func TestEmailSignupPasswordMinimum(t *testing.T) {
 			b := browser()
 			page := b.request(http.MethodGet, "/masuk?mode=register", nil)
 			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `minlength="8"`) ||
-				!strings.Contains(page.Body.String(), "Gunakan minimal 8 karakter.") {
+				!strings.Contains(page.Body.String(), "Kata sandi (minimal 8 karakter)") {
 				t.Fatal("signup form does not show the password minimum")
 			}
 			const email = "customer@example.test"
