@@ -57,9 +57,10 @@ func applyDokuEvent(ctx context.Context, tx *sql.Tx, event doku.Event, source st
 		return "", err
 	}
 	currency := event.Order.Currency
-	// The Indonesian DOKU VA status omits currency. Its signed invoice status
-	// identifies the original Checkout whose signed response confirmed IDR.
-	if currency == "" && source == "status" && event.Transaction.Status == "SUCCESS" &&
+	// The Indonesian DOKU VA inquiry can omit currency on terminal statuses.
+	// The saved link came from a signed Checkout response that confirmed IDR.
+	if currency == "" && source == "status" &&
+		(event.Transaction.Status == "SUCCESS" || event.Transaction.Status == "EXPIRED") &&
 		event.Service.ID == "VIRTUAL_ACCOUNT" && event.Channel.ID == "VIRTUAL_ACCOUNT_DOKU" &&
 		currencyExpected == "IDR" && doku.CheckoutURL(checkoutURL) {
 		currency = currencyExpected
