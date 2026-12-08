@@ -37,6 +37,7 @@ func main() {
 			log.Fatal("DOKU sandbox requires a loopback address and an explicit disposable SQLite file")
 		}
 	}
+	protectNewStateFiles()
 	store, err := sqlite.OpenStorefront(*path, adminEmail)
 	if err != nil {
 		log.Fatal(err)
