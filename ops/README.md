@@ -180,9 +180,10 @@ To roll back sandbox activation, move `zz-doku-sandbox.conf` out of the unit's d
 The Indonesian storefront server has an opt-in DOKU Sandbox mode. Run it on loopback with a disposable SQLite file. Use synthetic accounts and stock. Start from a clean environment independently of the GTA service. In sandbox mode, the storefront server skips the outgoing order-alert worker. Keep any test sign-in or callback proxy credentials in private configuration.
 
 ```sh
-preview=$(mktemp -d)
-go build -o "$preview/narita" ./cmd/server
-env -i PATH="$PATH" NARITA_DOKU_MODE=sandbox "$preview/narita" -addr 127.0.0.1:18088 -db "$preview/disposable.sqlite"
+preview=$(mktemp -d "/Users/vernantjoa/projects/KerupukAtomNarita/.preview-XXXXXX") &&
+mkdir -p "$preview/narita-doku-sandbox" &&
+go build -o "$preview/narita" ./cmd/server &&
+env -i PATH="$PATH" NARITA_DOKU_MODE=sandbox "$preview/narita" -addr 127.0.0.1:18088 -db "$preview/narita-doku-sandbox/storefront.db"
 ```
 
 Open `http://127.0.0.1:18088/pesan` for the storefront. With credentials absent, prepaid reservations and hosted payments are unavailable. Moro store pickup with payment at collection still works. Existing order, Bon and Buku views can still be exercised with disposable records. The example below uses an in-process provider fixture and does not require network access, an export or credentials.
