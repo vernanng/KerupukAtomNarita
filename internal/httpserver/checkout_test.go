@@ -15,7 +15,7 @@ func TestCheckoutVariantPhotos(t *testing.T) {
 	guest := browser()
 	image := regexp.MustCompile(`<img src="/static/((?:sample|varian)-[^"/]+\.webp[^"/]*)"`)
 	want := []string{
-		"varian-bulat.webp?v=2", "varian-warna-warni-bulat.webp?v=2", "varian-panjang.webp?v=2", "varian-warna-warni-panjang.webp?v=2",
+		"varian-bulat.webp?v=3", "varian-warna-warni-bulat.webp?v=3", "varian-panjang.webp?v=3", "varian-warna-warni-panjang.webp?v=3",
 	}
 	for _, path := range []string{"/pesan", "/checkout", "/pesan/keranjang?bulat=1&panjang=1&warna-warni-panjang=1&warna-warni-bulat=1"} {
 		t.Run(path, func(t *testing.T) {

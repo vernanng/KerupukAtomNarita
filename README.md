@@ -102,6 +102,8 @@ Give feedback in the same chat, for example “Yang kedua, tapi tombolnya lebih 
 
 Across the storefront, blog, checkout, account, staff pages and Buku, Inter is used for reading and controls, and Georgia for display headings. Cream surfaces, dark ink and red actions carry across navigation. Pressing **Lanjut ke pengiriman** or **Buat pesanan** gives a brief visual response. With reduced motion enabled, the button changes color in place.
 
+The server embeds [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) as WOFF2 and the four product photos as 640 px WebP files. On a slow first visit, the browser can keep its system font for that page to avoid shifting text after the font downloads. Open **Pesan** in the resizable preview and use a cold, throttled browser load to check the font and photo transfer sizes.
+
 ## Local preview toolbar
 
 Throughout development, the default link to open and share is the toolbar URL. With the local storefront running, start the toolbar from the same checkout:
