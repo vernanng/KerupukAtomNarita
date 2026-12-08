@@ -185,7 +185,7 @@ Press Tab on the storefront to reveal **Lewati ke konten utama**. Press Enter to
 
 ## Sign in to Narita
 
-Open **Masuk** at `/masuk`. To create a customer account with email, select **Daftar**, enter your name, email, Indonesian WhatsApp number and a password of at least 8 characters, then choose **Daftar dengan email**. For the WhatsApp number, you can enter `81234567890`, `081234567890` or `+6281234567890`. Narita saves the number with one `+62` prefix and requires 11–15 digits including the country code. If the form returns a validation error, the WhatsApp number stays in the field so you can correct it.
+Open **Masuk** at `/masuk`. To create a customer account with email, select **Daftar**, enter your name, email, Indonesian WhatsApp number and a password of at least 8 characters, then choose **Daftar dengan email**. The registration heading appears beside the form at widths of 44rem and above, and above the fields on smaller screens. Empty registration fields show examples that disappear as you type. For the WhatsApp number, you can enter `81234567890`, `081234567890` or `+6281234567890`. Narita saves the number with one `+62` prefix and requires 11–15 digits including the country code. If the form returns a validation error, the WhatsApp number stays in the field so you can correct it.
 
 The WhatsApp number is an unverified registration contact. Shared numbers are allowed. Sign in with **Masuk dengan email** and the same email and password. For legacy account recovery, follow **Pulihkan akun lama**. Checkout asks for the order’s WhatsApp contact as before. Narita does not verify mailboxes or send email reset links.
 
