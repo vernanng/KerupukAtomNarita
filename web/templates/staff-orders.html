@@ -10,10 +10,16 @@
 <p>{{if .GuestName}}Tamu · {{.GuestName}}{{else}}Akun Narita #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
 {{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
 {{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}
-{{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Sudah diambil dan dibayar di toko</p>{{else if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
+{{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Sudah diambil dan dibayar di toko</p>
+{{else if .PickupCollected}}<p>Sudah diambil</p>
+{{else if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>
+{{if eq .Status "paid"}}<form action="/staff/orders/{{.ID}}/fulfill" method="post" aria-labelledby="pesanan-{{.ID}}">
+<button type="submit" name="action" value="pickup_collected">Catat pengambilan</button>
+</form>{{end}}
+{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
 <form action="/staff/orders/{{.ID}}/fulfill" method="post">
 {{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
-</form>{{end}}{{if eq .CustomerAlert "unknown"}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
+</form>{{end}}{{if and (not .PickupCollected) (eq .CustomerAlert "unknown")}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
 {{if eq .Status "pickup_unpaid"}}
 <form action="/staff/orders/{{.ID}}/fulfill" method="post">
 <p>Catat pembayaran setelah menerima total dan menyerahkan pesanan.</p>

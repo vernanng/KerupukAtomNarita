@@ -31,6 +31,13 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 	if _, err = conn.Exec(string(schema)); err != nil {
 		t.Fatal(err)
 	}
+	schema, err = os.ReadFile("../../db/migrations/032_prepaid_pickup_collections.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(string(schema)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = conn.Exec("UPDATE orders SET status='late_paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42; UPDATE orders SET status='paid' WHERE id=42"); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +87,17 @@ func TestPaidAlertSurvivesDeliveryFailure(t *testing.T) {
 	}
 	if got["ready"] != 1 || got["departed"] != 1 {
 		t.Fatal(got)
+	}
+	if _, err := conn.Exec(`UPDATE order_alerts SET state='pending' WHERE kind='pickup_ready';
+		INSERT INTO order_pickup_collections(order_id,staff_id) VALUES(42,1)`); err != nil {
+		t.Fatal(err)
+	}
+	worked, err = deliver(context.Background(), store, func(_ context.Context, _ destination, _ int64) error {
+		t.Fatal("pickup-ready notice sent after collection")
+		return nil
+	})
+	if worked || err != nil {
+		t.Fatal(worked, err)
 	}
 }
 

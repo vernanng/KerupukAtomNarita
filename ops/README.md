@@ -259,6 +259,8 @@ Unattended evidence intake still requires a merchant settlement export with stab
 
 To rehearse an upgrade, stop the previous build on synthetic data, copy the database with SQLite backup, then start the candidate on the disposable copy. Run `PRAGMA foreign_key_check` and compare order statuses, payment evidence, Bon balances and journal totals. Restart the previous build against the copy and check the pages it supports.
 
+Migration 032 adds the prepaid pickup handover table. On the upgraded copy, mark a prepaid pickup ready, record collection, and confirm that repeating the action keeps the original handover, payment and stock. The previous binary still reads the paid order and shows **Siap diambil**. Keep the upgraded database on rollback so the handover remains available when the new binary is restored.
+
 ## Account sign-in
 
 Email/password is available without a provider. Email sign-up creates a customer account with a required name, requires at least eight password characters in Go and treats the normalized address as a local login identifier. There is no mailbox verification, automatic email-based identity linking or email reset endpoint. Passwords use salted Argon2id and request limits by email and network peer. Run the account sign-in smoke tests in a disposable database with `go test ./internal/httpserver -run 'Test(Email|Google|Login)'`. They verify the signup boundary and use locally signed mock Google responses to test the required name step before account creation and repeat sign-in.
