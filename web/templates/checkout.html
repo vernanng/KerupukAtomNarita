@@ -17,7 +17,7 @@
 <p class="step-direction">
 {{if eq .Step "shop"}}<strong>1 dari 5 · Pilih produk</strong>Gunakan + atau +5 kg untuk menambah jumlah. Pilih Lihat keranjang jika sudah selesai.
 {{else if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
-{{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>Pilih cara menerima dan membayar pesanan, lalu pilih Tinjau pesanan.
+{{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>Pilih cara menerima dan membayar pesanan, lalu pilih Lihat Pesanan.
 {{else}}<strong>4 dari 5 · Tinjau pesanan</strong>{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total. Pilih Buat pesanan untuk mendapatkan nomor pesanan.{{end}}
 {{end}}</p>
 {{if .Error}}<p class="checkout-notice" role="alert" tabindex="-1"{{if .ErrorField}} autofocus{{end}}>{{if .ErrorField}}<a href="#{{.ErrorField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}
@@ -90,15 +90,7 @@
 {{else}}
 {{template "batam-delivery-rule"}}
 {{end}}
-{{if and (not .SignedIn) .Cart.Weight (not .Cart.Error)}}
-<div class="checkout-sign-in">
-<h2>Masuk atau daftar (opsional)</h2>
-<p>Keranjang tetap tersimpan. Bon hanya tersedia untuk akun yang disetujui.</p>
-<div class="checkout-actions"><a class="button checkout-secondary" href="{{.LoginURL}}">Masuk dengan email</a><a class="button checkout-secondary" href="{{.RegisterURL}}">Daftar dengan email</a></div>
-{{template "customer-google-entry" .Google}}
-</div>
-{{end}}
-<a href="{{.CartURL}}">Kembali ke keranjang</a>
+{{if not .Cart.Weight}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
 {{else}}
 <h2>{{.Quote.MethodLabel}}</h2>
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
@@ -123,7 +115,7 @@
 {{template "delivery-field-error" (and (eq .ErrorField "guest-name") .)}}
 <input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{.Quote.GuestName}}"{{if eq .ErrorField "guest-name"}} aria-invalid="true" aria-describedby="guest-name-error"{{end}}>
 {{end}}
-<label for="contact-phone">Nomor WhatsApp (wajib)</label>
+<label for="contact-phone">Nomor WhatsApp</label>
 <p id="contact-phone-hint">Untuk keperluan pesanan ini. Contoh 081234567890.</p>
 {{template "delivery-field-error" (and (eq .ErrorField "contact-phone") .)}}
 <input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
@@ -147,7 +139,7 @@
 {{if .Ready}}<label><input id="payment-method" type="radio" name="payment_method" value="online" required{{if ne .Quote.PaymentMethod "at_pickup"}} checked{{end}}> Bayar online</label>{{end}}
 <label><input {{if not .Ready}}id="payment-method" {{end}}type="radio" name="payment_method" value="at_pickup" required{{if or (not .Ready) (eq .Quote.PaymentMethod "at_pickup")}} checked{{end}}> Bayar saat ambil di toko Narita (khusus pengambilan di Moro)</label>
 </fieldset>
-<button class="button" type="submit">Tinjau pesanan</button>
+<button class="button" type="submit">Lihat Pesanan</button>
 </form>
 {{end}}
 
@@ -158,6 +150,7 @@
 {{define "checkout-summary"}}
 <aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
 {{template "checkout-cost-breakdown" .}}
+{{if eq .Step "delivery"}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
 {{if and (eq .Step "quote") (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button checkout-continue" type="submit">Buat pesanan</button></form>{{end}}
 </aside>
 {{end}}

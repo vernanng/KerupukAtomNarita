@@ -57,7 +57,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 			}
 			kg := fmt.Sprint(tc.kg)
 			page := b.request(http.MethodGet, "/pesan/checkout?bulat="+kg, nil)
-			accessCode(t, page, 200, "Nomor WhatsApp (wajib)")
+			accessCode(t, page, 200, `<label for="contact-phone">Nomor WhatsApp</label>`)
 			accessCode(t, page, 200, `id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="`+tc.defaultPhone+`"`)
 			key := keyPattern.FindStringSubmatch(page.Body.String())
 			if len(key) != 2 {
@@ -102,7 +102,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 				checkState(1, 0, stock)
 			}
 			recovery := b.request(http.MethodGet, oldQuote, nil)
-			accessCode(t, recovery, 200, "Nomor WhatsApp (wajib)")
+			accessCode(t, recovery, 200, `<label for="contact-phone">Nomor WhatsApp</label>`)
 			accessCode(t, recovery, 200, "Bulat · "+kg+" kg")
 			if address != "" {
 				accessCode(t, recovery, 200, `value="batam" aria-describedby="batam-delivery-rule" checked`)

@@ -386,7 +386,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
 			return
 		}
-		p.Error = "Formulir lama sudah digunakan. Periksa perubahan lalu pilih Tinjau pesanan lagi."
+		p.Error = "Formulir lama sudah digunakan. Periksa perubahan lalu pilih Lihat Pesanan lagi."
 		c.renderDelivery(w, r, http.StatusConflict, p)
 		return
 	}
@@ -458,7 +458,7 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 			case p.Quote.ContactPhone == "":
 				p.Error, p.ErrorField = checkoutPhoneError, "contact-phone"
 			default:
-				p.Error = "Tinjauan lama belum memiliki nomor WhatsApp. Periksa nomor di bawah, lalu pilih Tinjau pesanan."
+				p.Error = "Tinjauan lama belum memiliki nomor WhatsApp. Periksa nomor di bawah, lalu pilih Lihat Pesanan."
 			}
 		}
 		if !c.ready {

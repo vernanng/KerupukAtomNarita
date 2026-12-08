@@ -28,7 +28,6 @@
 {{if eq .Status "pending"}}
 <p>Stok disisihkan sampai {{.Deadline}}.</p>
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
-{{if and .PaymentReady (not .PaymentHeld)}}{{template "order-payment" .}}{{end}}
 {{end}}
 {{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
 </section>
@@ -42,6 +41,7 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
+{{if and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}{{template "order-payment" .}}{{end}}
 </aside>
 </div>
 </main>{{template "page-end"}}</body></html>{{end}}
