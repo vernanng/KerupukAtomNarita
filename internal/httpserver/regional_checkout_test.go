@@ -27,7 +27,7 @@ func expectCheckoutPage(t *testing.T, w *httptest.ResponseRecorder, code int, va
 func regionalForm(t *testing.T, shopper *authBrowser, quantities url.Values, method, address, payment string) url.Values {
 	t.Helper()
 	page := shopper.request("GET", "/pesan/checkout?"+quantities.Encode(), nil)
-	expectCheckoutPage(t, page, http.StatusOK, "Tinjau pesanan")
+	expectCheckoutPage(t, page, http.StatusOK, "Lihat Pesanan")
 	match := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(page.Body.String())
 	if len(match) != 2 {
 		t.Fatal("missing quote key")

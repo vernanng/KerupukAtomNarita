@@ -77,7 +77,7 @@ func TestBatamCheckout(t *testing.T) {
 		path := formPath + "/" + old.key
 		review := customer.request("GET", path, nil)
 		accessCode(t, review, 200, old.issue)
-		accessCode(t, review, 200, "Nomor WhatsApp (wajib)")
+		accessCode(t, review, 200, `<label for="contact-phone">Nomor WhatsApp</label>`)
 		if strings.Contains(review.Body.String(), reserveButton) {
 			t.Errorf("outdated quote %s offered order creation", old.key)
 		}

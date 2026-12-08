@@ -16,8 +16,11 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 	start := func(b *authBrowser, subject string) url.Values {
 		t.Helper()
 		page := b.request("GET", cart, nil)
-		accessCode(t, page, 200, "Lanjutkan dengan Google")
-		for _, want := range []string{"Masuk dengan email", "Daftar dengan email", `action="/masuk/google/checkout"`, "Rp 240.000"} {
+		accessCode(t, page, 200, "Ringkasan pesanan")
+		if strings.Contains(page.Body.String(), "Masuk atau daftar (opsional)") || strings.Contains(page.Body.String(), "Lanjutkan dengan Google") {
+			t.Fatal("delivery still shows the inline sign-in section")
+		}
+		for _, want := range []string{`href="/masuk?next=`, `class="button checkout-secondary" href="/pesan/keranjang?bulat=2&amp;panjang=1">Kembali ke keranjang</a>`, "Rp 240.000"} {
 			if !strings.Contains(page.Body.String(), want) {
 				t.Fatalf("missing checkout entry %q", want)
 			}
@@ -91,7 +94,7 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 	if res := absent.request("POST", checkoutGooglePath, url.Values{"form_token": {absent.cookies[checkoutGoogleCookie].Value}, "next": {cart}}); res.Code != 303 || !strings.Contains(res.Header().Get("Location"), url.QueryEscape(cart)) {
 		t.Fatal("unavailable OAuth start did not return to email and the saved cart")
 	}
-	accessCode(t, absent.request("GET", cart, nil), 200, "Google belum tersedia")
+	accessCode(t, absent.request("GET", cart, nil), 200, "Kembali ke keranjang")
 	wantRole(t, absent, store, "")
 
 	password := browser()
