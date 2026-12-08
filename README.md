@@ -172,7 +172,7 @@ ops/systemd/         App service, deployment service, and polling timer
 
 ## CI
 
-Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback.
+Open a feature branch and pull request against `main`. The `go-ci` GitHub Actions job checks formatting, runs vet, CGO-free tests, and race-enabled tests, builds the app, and exercises release rollback. A newer push to `main` cancels superseded Go CI runs on that branch. Updates to a pull request cancel earlier runs for that PR only.
 
 
 ## Paying for a reserved order
