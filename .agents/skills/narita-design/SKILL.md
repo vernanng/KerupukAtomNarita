@@ -12,7 +12,7 @@ Read the [local guide catalog](../../design-library/CATALOG.md) and [Ask Emil](.
 ## Follow the requested outcome
 
 - **Diagnose or review.** When the user asks what is wrong, why it happens, or for a critique, inspect the current UI, code and available measurements read-only. Report what you observed, what you inferred, and suggested fixes. Honor explicit check-only and plan-only constraints.
-- **Explore or preview.** When the user asks to see, try or compare ideas, keep changes in isolated previews. A choice, approval of a look, or revision such as “pakai yang kedua, tapi tombolnya lebih jelas” updates that preview. Keep it in preview scope until the user explicitly asks for delivery. Preview work creates no delivery issue, PR, merge or deployment.
+- **Explore or preview.** When the user asks to see, try or compare ideas, keep changes in isolated previews. A choice, approval of a look, or revision such as “pakai yang kedua, tapi tombolnya lebih jelas” updates that preview. Keep it in preview scope until the user explicitly asks for delivery. Deploy the built preview locally using the [MacBook instructions](../../../README.md#develop-on-the-macbook). Issue, PR and merge steps begin when delivery is requested.
 - **Implement or ship.** An explicit request to implement, merge or release a UI change starts the [Feature workflow](../feature/SKILL.md). For an open direction, first run the comparison below and get the user's choice. Then continue delivery of the chosen direction through the Feature workflow without asking for a second ship instruction. If the direction is already specified, proceed directly with Feature. Follow explicit limits on delivery scope.
 
 ## Compare an open direction

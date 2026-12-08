@@ -5,7 +5,7 @@ description: Deliver plain-English requests for new or changed software behavior
 
 A plain-English request for a feature starts delivery in this chat. A named issue or the optional `$feature` prefix follows the same workflow. Continue through a verified merge without waiting for a second instruction.
 
-Use the MacBook checkout in the current chat for implementation, Go tests, and browser previews. Follow the [local development guide](../../../README.md#develop-on-the-macbook). Give each concurrent preview its own loopback port and disposable SQLite database.
+Use the MacBook checkout in the current chat for implementation, Go tests, and browser previews. Follow the [local development guide](../../../README.md#develop-on-the-macbook). Deploy the built server for testing in a Git-ignored `.preview-*/` directory under the MacBook project root, with a dedicated loopback port and disposable SQLite database.
 
 Start in [@Browser](plugin://browser@openai-bundled) to preview pages, reproduce UI bugs, and verify fixes. Switch to Chrome DevTools when the investigation needs console errors, network request details, JavaScript breakpoints, or a performance trace.
 

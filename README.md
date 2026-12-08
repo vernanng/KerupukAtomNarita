@@ -98,23 +98,15 @@ From the MacBook checkout, run the tests:
 go test ./...
 ```
 
-For a MacBook preview, start the server from the project root:
+To deploy a test preview, build the server from the revision you want to test. Put the executable and disposable SQLite file together under the MacBook project root. Git ignores `.preview-*/` directories. Each concurrent preview needs a fresh directory and a free loopback port.
 
 ```sh
-go run ./cmd/server
+preview_dir="$(mktemp -d "/Users/vernantjoa/projects/KerupukAtomNarita/.preview-XXXXXX")" &&
+  go build -o "$preview_dir/narita" ./cmd/server &&
+  env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
 ```
 
-Open [the local site](http://127.0.0.1:8080). Press Ctrl+C to stop the preview.
-
-For an isolated preview, use an explicit disposable SQLite file and a free loopback port. Run these commands from the checkout you want to preview:
-
-```sh
-preview_dir="$(mktemp -d)"
-go build -o "$preview_dir/narita" ./cmd/server
-env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
-```
-
-On the Mac, open [the isolated preview](http://127.0.0.1:18478). This starts with an empty shop database seeded by the application and enables email sign-up. Provider integrations require separate test credentials to exercise their full flow.
+Open [Pesan](http://127.0.0.1:18478/pesan) to test the deployed build. Press Ctrl+C to stop it. To retest edits with the same disposable data, rebuild and relaunch in that directory. Use synthetic orders and ledger entries for accounting tests. Provider flows that require credentials use separate sandbox settings.
 
 ## View on your phone
 
