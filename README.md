@@ -307,12 +307,30 @@ Catatan masa menyimpan riwayat pemilik dan rujukan. Perubahan profil yang berlak
 - **Simulasi terpisah.** Masukkan angka fiktif untuk orang pribadi dengan tahun pajak kalender yang sudah diasumsikan memenuhi syarat. Simulasi Januari 2023 hingga Desember 2026 menggunakan kenaikan omzet kumulatif di atas Rp500 juta sebagai dasar bulan itu. Contoh dengan omzet Rp490 juta sebelum bulan berjalan dan Rp30 juta bulan ini menghasilkan dasar Rp20 juta dan ilustrasi Rp100.000 sebelum pembulatan setor. Omzet tahun sebelumnya di atas Rp4,8 miliar memblokir hasil. Omzet berjalan di atas ambang memunculkan catatan Pasal 61. Kalkulator tidak memeriksa kelayakan, peralihan, pajak dipotong, pembulatan pembayaran atau menggunakan catatan Narita. Hasil simulasi tidak disimpan dan tidak menyatakan jumlah pajak terutang. [JDIH · PP 55/2022 Pasal 60–62](https://jdih.kemenkeu.go.id/api/download/cab6ec99-3dbc-47c6-adbf-ea5f0f7117d6/55TAHUN2022PP.pdf#page=57)
 - **Cakupan yang tertunda.** PPh umum, kewajiban pemotong atau pemungut, PPN/PPnBM, kredit dan restitusi memerlukan penetapan tersendiri. PMK 164/2023 Pasal 17–20 mengatur pengukuhan PKP secara terpisah dan PMK 131/2024 Pasal 2–5 mengatur perlakuan PPN sesuai jenis penyerahan. Seluruh input pajak tersimpan sebagai telaah internal. Buku tidak mengubah registrasi atau pilihan rezim, mengirim laporan, melakukan pembayaran, atau menambahkan pajak ke checkout. [JDIH · PMK 164/2023](https://jdih.kemenkeu.go.id/dok/pmk-164-tahun-2023) [JDIH · PMK 131/2024](https://jdih.kemenkeu.go.id/dok/pmk-131-tahun-2024)
 
+### Rekap SPT Tahunan UMKM
+
+Di **Buku → Tinjauan pajak**, pemilik melihat rekap tahun kalender berjalan. Pilih tahun sebelumnya untuk menyiapkan SPT. Buka bulan untuk memeriksa omzet bruto sebelum diskon, profil wajib pajak, omzet luar Buku, bukti potong dan setoran. Buku menerapkan tarif final 0,5% pada dasar pengenaan bulan tersebut, termasuk fasilitas kumulatif Rp500 juta untuk orang pribadi yang memenuhi syarat. Rekap menjumlahkan hasil bulanan secara otomatis. Sisa setor hanya mencakup bulan yang bukti pelunasannya sudah direkonsiliasi. Bulan yang datanya kurang atau berubah ditandai untuk ditelaah. Gunakan rekap untuk bagian PPh Final dalam SPT dan laporkan melalui DJP.
+
 When a cart line exceeds online stock and the shop has configured its public Indonesian preorder contact, **Tanya … kg via WhatsApp** opens an editable draft with the product, requested kilograms and available kilograms. The customer chooses whether to send it.
 
 On **Pesan**, the most recent order for the signed-in account or this guest browser appears under **Pesanan terakhir**. **Lanjutkan pembayaran** rechecks the original order. **Pesan lagi** copies its kilograms at current prices. With an occupied cart, choose **Gabungkan** or **Ganti isi keranjang**. Each quantity edit saves the draft. Reopen **Pesan → Lihat keranjang** to continue. A stock shortage keeps the requested amount visible until you accept the available amount or reduce the quantity. Opening a draft creates no order or stock hold.
 
 A guest draft uses the existing 30-day browser cookie. On Pesan after signing in, **Tambahkan ke akun** moves the guest items once. **Lewati** preserves them for the guest after sign-out. A completed reservation clears the matching draft.
 
-### Rekap SPT Tahunan UMKM
+## Local Kartu bookkeeping walkthrough
 
-Di **Buku → Tinjauan pajak**, pemilik melihat rekap tahun kalender berjalan. Pilih tahun sebelumnya untuk menyiapkan SPT. Buka bulan untuk memeriksa omzet bruto sebelum diskon, profil wajib pajak, omzet luar Buku, bukti potong dan setoran. Buku menerapkan tarif final 0,5% pada dasar pengenaan bulan tersebut, termasuk fasilitas kumulatif Rp500 juta untuk orang pribadi yang memenuhi syarat. Rekap menjumlahkan hasil bulanan secara otomatis. Sisa setor hanya mencakup bulan yang bukti pelunasannya sudah direkonsiliasi. Bulan yang datanya kurang atau berubah ditandai untuk ditelaah. Gunakan rekap untuk bagian PPh Final dalam SPT dan laporkan melalui DJP.
+From the repository root, start the synthetic HTTPS storefront and the resizable toolbar in separate terminals. Use the trusted local certificate from the [preview setup](#local-preview-toolbar). Choose two free ports if these are in use, and give the toolbar the same storefront port.
+
+```sh
+go run ./ops/kartu-demo -port 18916 -cert .preview-mac/cert.pem -key .preview-mac/key.pem
+```
+
+```sh
+go run ./ops/preview-width -site-port 18916 -port 18926 -tls-cert .preview-mac/cert.pem -tls-key .preview-mac/key.pem
+```
+
+Open [the demo in the toolbar](https://127.0.0.1:18926/pratinjau). Each launch creates a fresh temporary database with 1,000,000 kg for each of the four variants. The loopback demo signs you into that database as a synthetic owner. Stop the processes with Ctrl-C.
+
+1. **Tutup kas.** Expand **8 December 2026** under **Kas per hari (WIB)**. Opening cash of Rp 200,000 plus the Rp 320,000 sale minus the Rp 80,000 oil payment gives Rp 440,000. Count sheet `DEMO-KAS-01` records Rp 435,000, leaving the drawer Rp 5,000 short. Expand both movements under **Bukti uang tunai**. To investigate a real difference, recount by denomination, compare the opening handover with the float, then match the cash collected after change and the oil payment to their receipts. The demo includes one count and no evidence explaining the difference. Leave it open until evidence supports a correction.
+2. **Bukti akuntansi → Jurnal dan saldo.** Filter to 8 December 2026. Follow receipt `DEMO-OIL-01` to journal #1. The oil purchase debits Persediaan and credits Kas by Rp 80,000 each. The journal records the same cash movement once.
+3. **HPP produksi.** Filter to the same date and expand `DEMO-BATCH-01`. The batch consumed Rp 40,000 of the oil plus Rp 200,000 of ingredients, Rp 20,000 of packaging and Rp 60,000 of labour. Its 8 kg of saleable output cost Rp 320,000 in total, or Rp 40,000/kg.
