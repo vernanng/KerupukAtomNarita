@@ -32,6 +32,11 @@ func TestBlogArticles(t *testing.T) {
 	articles := []struct {
 		slug, title, image, alt, citation string
 	}{
+		{"mi-tarempa-anambas", "Mi Tarempa, dari kering sampai berkuah", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Mie Tarempa"},
+		{"luti-gendang", "Apa isi luti gendang?", "pesan-pack.webp", "Kemasan kerupuk Narita", "Luti Gendang"},
+		{"gonggong-tanjungpinang", "Gonggong di piring dan di kain batik Tanjungpinang", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Siput Gonggong"},
+		{"lendot-sagu", "Apa yang membuat kuah lendot kental?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Lendot"},
+		{"mi-lendir-kuah-kacang", "Kacang dan ubi di balik nama mi lendir", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Mie Lendir"},
 		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "pesan-pack.webp", "Kemasan bening", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
 		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "sample-bulat.webp", "Tiga kerupuk atom bulat", "Jeffry Al Bukhori"},
 		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "sample-panjang.webp", "Tiga kerupuk atom panjang", "Faisal Susandi"},
