@@ -9,6 +9,8 @@ Use this skill for the Narita storefront, checkout, account and staff interfaces
 
 Read the [local guide catalog](../../design-library/CATALOG.md) and [Ask Emil](../../design-library/ask-emil/SKILL.md) to find the best match. Open that guide and any relevant linked reference before recommending a direction or doing the work. Open an additional guide when it answers a separate question. Use the guides as references under the Narita rules below.
 
+Open and share all local previews through the [local preview toolbar](../../../README.md#local-preview-toolbar).
+
 ## Follow the requested outcome
 
 - **Diagnose or review.** When the user asks what is wrong, why it happens, or for a critique, inspect the current UI, code and available measurements read-only. Report what you observed, what you inferred, and suggested fixes. Honor explicit check-only and plan-only constraints.
@@ -20,7 +22,7 @@ Read the [local guide catalog](../../design-library/CATALOG.md) and [Ask Emil](.
 1. Identify one visitor task and the state each version should reach. Make two genuinely distinct, working previews. Use separate worktrees, loopback ports and disposable SQLite files initialized with identical synthetic data. Use the same task, data, validation and business rules in both. Exercise external service flows with local test doubles or fixtures where needed.
 2. For a looks-only comparison, keep the steps, controls and resulting behavior equivalent while changing the presentation. For a usability comparison, keep one version as the current interaction and change the interaction in the other. Compare the same task in both.
 3. Use Go's `html/template`, CSS and the project's HTMX conventions. Preserve ordinary links, form submissions and keyboard access, including navigation without JavaScript. Translate compatible guide techniques into the existing stack. An upstream example is insufficient reason to add a framework, dependency or native target.
-4. Exercise both options at the relevant viewport widths and check ordinary navigation as well as any HTMX path. Share both preview URLs, the task to try, and the observed differences. Accept plain-language choices and edits in either language. Retest the changed option after applying feedback.
+4. Drag the width while completing the task and check the controls immediately on either side of each layout change. Treat reported widths as examples. Check ordinary navigation as well as any HTMX path. Share both preview URLs, the task to try, and the observed differences. Accept plain-language choices and edits in either language. Retest the changed option after applying feedback.
 
 Keep preview data, preview-only changes and provider credentials separate from production. Use the selected direction as input to the Feature branch when delivery is authorized.
 

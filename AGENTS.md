@@ -1,5 +1,7 @@
 # Feature workflow
 
+Throughout development, open and share every local Narita site preview through the resizable toolbar, including individual pages and each comparison option. Start or reuse a toolbar pointed at the correct storefront port and keep it available while the user works. See [Local preview toolbar](README.md#local-preview-toolbar).
+
 For Narita UI design, usability, motion, visual review or preview requests, read the [Narita design skill](.agents/skills/narita-design/SKILL.md) automatically in English or Bahasa Indonesia. Follow the requested preview, review or delivery scope and use Feature for delivery.
 
 Use the project-local [Feature skill](.agents/skills/feature/SKILL.md) when someone describes a feature in plain English or names an issue to implement. The same request covers intake, backlog review, implementation, local verification, PR review, merge and verification of push CI on main. Reuse the matching issue and open PR. Open a new implementation PR after local verification when needed. Honor explicit plan-only, backlog-only and check-only requests at their stated scope.
