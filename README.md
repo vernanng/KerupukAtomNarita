@@ -312,3 +312,7 @@ When a cart line exceeds online stock and the shop has configured its public Ind
 On **Pesan**, the most recent order for the signed-in account or this guest browser appears under **Pesanan terakhir**. **Lanjutkan pembayaran** rechecks the original order. **Pesan lagi** copies its kilograms at current prices. With an occupied cart, choose **Gabungkan** or **Ganti isi keranjang**. Each quantity edit saves the draft. Reopen **Pesan → Lihat keranjang** to continue. A stock shortage keeps the requested amount visible until you accept the available amount or reduce the quantity. Opening a draft creates no order or stock hold.
 
 A guest draft uses the existing 30-day browser cookie. On Pesan after signing in, **Tambahkan ke akun** moves the guest items once. **Lewati** preserves them for the guest after sign-out. A completed reservation clears the matching draft.
+
+### Rekap SPT Tahunan UMKM
+
+Di **Buku → Tinjauan pajak**, pemilik melihat rekap tahun kalender berjalan. Pilih tahun sebelumnya untuk menyiapkan SPT. Buka bulan untuk memeriksa omzet bruto sebelum diskon, profil wajib pajak, omzet luar Buku, bukti potong dan setoran. Buku menerapkan tarif final 0,5% pada dasar pengenaan bulan tersebut, termasuk fasilitas kumulatif Rp500 juta untuk orang pribadi yang memenuhi syarat. Rekap menjumlahkan hasil bulanan secara otomatis. Sisa setor hanya mencakup bulan yang bukti pelunasannya sudah direkonsiliasi. Bulan yang datanya kurang atau berubah ditandai untuk ditelaah. Gunakan rekap untuk bagian PPh Final dalam SPT dan laporkan melalui DJP.

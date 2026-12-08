@@ -129,6 +129,7 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 	settled := turnover + "&withheld=30000&paid=40000&settlement_ref=Arsip+setor"
 	post(owner, tax+"/umkm", amountForm(month, settled), 303, "")
 	get(month, "<dt>Sisa setelah potong, pungut dan setor</dt><dd>Rp 30.000,000</dd>", "Riwayat telaah masa ini")
+	get(month, "SPT Tahunan · PPh Final UMKM 2025", "Sisa setor Rp 30.000", "1 dari 12 bulan selesai", "Omzet dari 2 bulan terhitung", "Rp 520.000.000", "dipungut Rp 30.000 dan disetor sendiri Rp 40.000")
 	var previous, before, outside, held, paid, actor int64
 	var pkp string
 	if err := store.QueryRow(`SELECT previous_year,outside_before,outside_month,withheld,paid,actor_id,
@@ -150,7 +151,7 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 	get(month, "Rp 30.000,000")
 	stale := amountForm(month, settled)
 	post(owner, tax+"/tinjau", fields("id=2&version=2&category=gross&fiscal_day=2025-03-10&gross=20000000&note=Pindah+masa"), 303, "")
-	wantNoGross(get(month, "Profil atau bukti berubah"))
+	wantNoGross(get(month, "Profil atau bukti berubah", "0 dari 12 bulan selesai"))
 	post(owner, tax+"/umkm", stale, 409, "Telaah, profil, atau bukti sudah berubah")
 	post(owner, bukuPath+"/jurnal/balik", fields("id=2&day=2025-03-12&note=Koreksi"), 303, "")
 	wantNoGross(get(month, "1 bukti belum tuntas"))

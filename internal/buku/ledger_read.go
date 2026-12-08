@@ -73,6 +73,7 @@ type LedgerPage struct {
 	TaxExample                    *FinalTaxExample
 	TaxProfile                    TaxProfileReview
 	UMKM                          *UMKMMonth
+	Annual                        *UMKMYear
 	WaitingEvidence, Returned     int64
 	Unclassified, Reversals       int64
 	GrossRecords, DocumentedGross int64
@@ -127,6 +128,9 @@ func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin
 			var review UMKMMonth
 			review, err = readUMKMMonth(ctx, tx, month, now)
 			result.UMKM = &review
+			if err == nil {
+				result.Annual, err = readUMKMYear(ctx, tx, month, review, now)
+			}
 		}
 	default:
 		return result, fmt.Errorf("halaman Buku tidak dikenal: %q", page)
