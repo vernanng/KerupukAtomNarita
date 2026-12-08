@@ -12,6 +12,46 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+func TestBrowserResponsePolicy(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		url, ancestors, contentType string
+	}{
+		{"https://narita.example/", "'none'", "text/html"},
+		{"https://narita.example/pesan", "'none'", "text/html"},
+		{"https://narita.example:18478/masuk", "'none'", "text/html"},
+		{"https://127.0.0.1.narita.example:18478/", "'none'", "text/html"},
+		{"https://127.0.0.1:18478/", "https://127.0.0.1:*", "text/html"},
+		{"http://127.0.0.1:18478/", "http://127.0.0.1:*", "text/html"},
+		{"https://narita.example/static/htmx.min.js", "", "javascript"},
+		{"https://narita.example/static/brand.css", "", "text/css"},
+	} {
+		t.Run(tc.url, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest("GET", tc.url, nil))
+			header := w.Header()
+			if w.Code != 200 || header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(header.Get("Content-Type"), tc.contentType) {
+				t.Fatalf("response status = %d, headers = %v", w.Code, header)
+			}
+			if tc.ancestors == "" {
+				return
+			}
+			want := "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors " + tc.ancestors
+			if header.Get("Content-Security-Policy") != want || header.Get("Referrer-Policy") != "strict-origin" {
+				t.Fatalf("response headers = %v, want CSP %q and origin-only referrers", header, want)
+			}
+		})
+	}
+}
+
 func TestStorefrontImages(t *testing.T) {
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
@@ -114,6 +154,31 @@ func TestVisitorLocation(t *testing.T) {
 			if !strings.Contains(page, want) {
 				t.Errorf("%+v: missing %q", tc, want)
 			}
+		}
+	}
+}
+
+func TestStaticCacheValidation(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	handler := browser().handler
+	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter-4.1.woff2", "/static/varian-bulat.webp?v=3", "/static/sample-bulat.jpg"} {
+		get := func(tag string) *httptest.ResponseRecorder {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("If-None-Match", tag)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			return w
+		}
+		first := get("")
+		tag := fmt.Sprintf(`"%x"`, sha256.Sum256(first.Body.Bytes()))
+		if first.Code != 200 || first.Body.Len() == 0 || first.Header().Get("ETag") != tag || first.Header().Get("Cache-Control") != "public, no-cache" {
+			t.Fatalf("%s missing full content or validator", path)
+		}
+		if retry := get(tag); retry.Code != 304 || retry.Body.Len() != 0 || retry.Header().Get("ETag") != tag {
+			t.Errorf("%s repeat response %d, %d bytes", path, retry.Code, retry.Body.Len())
+		}
+		if stale := get(`"older-build"`); stale.Code != 200 || !bytes.Equal(first.Body.Bytes(), stale.Body.Bytes()) {
+			t.Errorf("%s stale validator did not get the current file", path)
 		}
 	}
 }
