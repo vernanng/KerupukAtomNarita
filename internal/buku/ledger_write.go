@@ -17,7 +17,9 @@ const JournalLineCount = 4
 
 var LedgerAccounts = []Option{
 	{"cash", "Kas"}, {"bank", "Bank"}, {"clearing", "Dana dalam penyelesaian"},
-	{"receivables", "Piutang"}, {"inventory", "Persediaan"}, {"other_assets", "Aset lain"},
+	{"receivables", "Piutang"}, {"inventory", "Persediaan"},
+	{"raw_oil", "Persediaan minyak"}, {"finished_goods", "Persediaan barang jadi"},
+	{"other_assets", "Aset lain"},
 	{"payables", "Utang usaha"}, {"other_liabilities", "Liabilitas lain"}, {"equity", "Ekuitas"},
 	{"sales", "Penjualan"}, {"other_income", "Penghasilan lain"}, {"cogs", "Harga pokok penjualan"},
 	{"expense", "Beban"},
