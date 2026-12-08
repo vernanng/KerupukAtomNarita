@@ -166,6 +166,8 @@ ops/systemd/         App service, deployment service, and polling timer
 
 Open a feature branch and pull request against `main`. Go CI runs race tests in parallel with formatting, vet, CGO-free tests, the server build and the release rollback check. Each runner mode restores its own Go cache. The required `go-ci` check passes once both jobs succeed. A newer push to `main` cancels superseded Go CI runs on that branch. Updates to a pull request cancel earlier runs for that PR only.
 
+The standard job checks the application and its tests against the [Go vulnerability database](https://pkg.go.dev/vuln/). Run the same check locally with `go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...`. A reachable advisory fails CI, and the report gives the affected module and available fix. Run `go list -m -u all` to compare resolved modules with stable versions before choosing an update.
+
 
 ## Paying for a reserved order
 
