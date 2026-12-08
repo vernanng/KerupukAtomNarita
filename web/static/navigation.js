@@ -114,6 +114,7 @@
     for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
     sourceElement.closest('.site-menu[popover]')?.hidePopover();
     ctx.request.form?.setAttribute('aria-busy', 'true');
+    delete status.dataset.cartUpdate;
     status.textContent = ctx.request.method === 'GET' ? 'Memuat halaman…' : 'Mengirim perubahan…';
   });
 
