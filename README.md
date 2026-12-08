@@ -56,7 +56,7 @@ Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruc
 
 ## Read Blog Narita
 
-Select **Blog** in the main navigation and open any of the eleven Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. Links and image sources on the index and articles stay within the site.
+Select **Blog** in the main navigation and open any of the eleven Indonesian articles without signing in. The index pairs the storefront’s gold heading with soft-gold article cards and underlined red titles. Each article uses a gold title panel and a red **Kembali ke Blog Narita** link above the cream reading area. Each has a direct URL, plain-text source citations and a captioned, project-hosted image. The origins article shows the Natuna tourism office’s kerupuk photograph. The Piabung and Piasan article shows the local government’s photograph of the Dekranasda visit. The production article shows the cover of the Natuna fisheries report. The five regional food stories show the dishes pictured in Indonesia Travel. Each source image credits its publisher in the caption. Links and image sources on the index and articles stay within the site.
 
 - **Mi Tarempa, dari kering sampai berkuah** at `/blog/mi-tarempa-anambas`
 - **Apa isi luti gendang?** at `/blog/luti-gendang`
