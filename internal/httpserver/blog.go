@@ -74,18 +74,18 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		URL, Title, Summary string
 	}
 	type page struct {
-		SignedIn bool
-		Title    string
-		Entries  []entry
+		SignedIn           bool
+		Title, Description string
+		Entries            []entry
 	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title string, entries []entry) {
+	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry) {
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, page{
 			SignedIn: signedIn,
-			Title:    title,
-			Entries:  entries,
+			Title:    title, Description: description,
+			Entries: entries,
 		})
 	}
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
@@ -97,11 +97,11 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 				Summary: article.summary,
 			})
 		}
-		render(w, r, "blog", "Blog", entries)
+		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries)
 	})
 	for _, article := range blogArticles {
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, article.slug, article.title, nil)
+			render(w, r, article.slug, article.title, article.summary, nil)
 		})
 	}
 }

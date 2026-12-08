@@ -118,6 +118,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	searchHeaders, err := registerSearch(mux, sandbox != nil)
+	if err != nil {
+		return nil, err
+	}
 	registerBlog(mux, store, views)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
@@ -161,6 +165,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		mux.ServeHTTP(w, r)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		searchHeaders(w, r)
 		if !strings.HasPrefix(r.URL.Path, "/webhooks/") && !strings.HasPrefix(r.URL.Path, "/static/") {
 			w.Header().Set("Content-Language", "id")
 			w.Header().Set("Content-Security-Policy", "script-src 'self'")
