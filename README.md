@@ -92,6 +92,8 @@ Say “Show me two working versions of the order page” or “Coba dua tampilan
 
 Give feedback in the same chat, for example “Yang kedua, tapi tombolnya lebih jelas.” Selecting or revising an option keeps it in preview. Say “Ship the second version” or “Terapkan versi kedua lewat Feature” to start delivery. If you already asked to ship and the design was open, choosing an option continues delivery. Approve a proposed reusable preference explicitly before Codex saves it for future chats.
 
+Across the storefront, blog, checkout, account, staff pages and Buku, Inter is used for reading and controls, and Georgia for display headings. Cream surfaces, dark ink and red actions carry across navigation. Pressing **Lanjut ke pengiriman** or **Buat pesanan** gives a brief visual response. With reduced motion enabled, the button changes color in place.
+
 ## Develop on the MacBook
 
 From the MacBook checkout, run the tests:
