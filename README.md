@@ -99,10 +99,11 @@ Across the storefront, blog, checkout, account, staff pages and Buku, Inter is u
 Throughout development, the default link to open and share is the toolbar URL. With the local storefront running, start the toolbar from the same checkout:
 
 ```sh
-go run ./ops/preview-width -site-port 18478 -port 18498
+private=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+go run ./ops/preview-width -site-port 18478 -port 18498 -tls-cert "$private/.preview-mac/cert.pem" -tls-key "$private/.preview-mac/key.pem"
 ```
 
-Use the storefront’s actual port for `-site-port`. Open [the resizable storefront](http://127.0.0.1:18498/) or [Pesan in the toolbar](http://127.0.0.1:18498/pesan). Other paths and query strings work the same way. Drag **Lebar pratinjau** while using the site, or use the arrow keys for one-pixel adjustments. Check each task on both sides of a layout change. Reuse the running toolbar for that storefront. For concurrent previews use a separate port pair and database per option.
+Use the storefront’s actual port for `-site-port`. Open [the resizable storefront](https://127.0.0.1:18498/) or [Pesan in the toolbar](https://127.0.0.1:18498/pesan). Other paths and query strings work the same way. Drag **Lebar pratinjau** while using the site, or use the arrow keys for one-pixel adjustments. Check each task on both sides of a layout change. Reuse the running toolbar for that storefront. For concurrent previews use a separate port pair and database per option.
 
 For an HTTPS storefront, pass its trusted local certificate and key using `-tls-cert` and `-tls-key`, and open the HTTPS toolbar URL. External providers that require a top-level browser window may need their own tab.
 
@@ -114,15 +115,15 @@ From the MacBook checkout, run the tests:
 go test ./...
 ```
 
-To deploy a test preview, build the server from the revision you want to test. Put the executable and disposable SQLite file together under the MacBook project root. Git ignores `.preview-*/` directories. Each concurrent preview needs a fresh directory and a free loopback port.
+From the checkout you want to preview, run:
 
 ```sh
-preview_dir="$(mktemp -d "/Users/vernantjoa/projects/KerupukAtomNarita/.preview-XXXXXX")" &&
-  go build -o "$preview_dir/narita" ./cmd/server &&
-  env -i PATH="$PATH" "$preview_dir/narita" -addr 127.0.0.1:18478 -db "$preview_dir/preview.db"
+sh ops/local-preview 18478
 ```
 
-Start the [local preview toolbar](#local-preview-toolbar) and open Pesan there to test the build. Press Ctrl+C to stop it. To retest edits with the same disposable data, rebuild and relaunch in that directory. Use synthetic orders and ledger entries for accounting tests. Provider flows that require credentials use separate sandbox settings.
+The launcher builds that checkout, enables the private test Google client and uses a separate SQLite file for each storefront port. To reuse an existing preview database, pass its path as the second argument. Use a free storefront port and toolbar port for each comparison. Open the [HTTPS preview toolbar](#local-preview-toolbar) at `/masuk` and choose **Lanjutkan dengan Google**. Google opens in the top-level window and returns you to that storefront. Reopen the toolbar to continue resizing with the same session.
+
+Set up the primary checkout once with the test web client's `NARITA_GOOGLE_CLIENT_ID` and `NARITA_GOOGLE_CLIENT_SECRET` in its private shell-compatible `.env` (mode 0600) and a trusted certificate/key for `127.0.0.1` at `.preview-mac/cert.pem` and `.preview-mac/key.pem`. Register `https://127.0.0.1:3000//masuk/google/callback` exactly, including the double slash. Linked worktrees use the primary checkout's settings. Keep port 3000 available for the shared callback or run a current Google-enabled Narita HTTPS preview there. Other preview ports acquire the callback listener automatically when it is free. Payment testing uses its separate sandbox setup.
 
 ## View on your phone
 

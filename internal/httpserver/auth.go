@@ -62,13 +62,22 @@ func writeCookie(w http.ResponseWriter, r *http.Request, name, value string, sec
 	writeCookieAt(w, r, name, value, "/", seconds)
 }
 
+// Cookies are shared across ports. Keep each secondary preview signed in independently.
+func cookieName(r *http.Request, name string) string {
+	host, port, err := net.SplitHostPort(r.Host)
+	if err == nil && r.TLS != nil && host == "127.0.0.1" && port != "3000" {
+		return name + "_" + port
+	}
+	return name
+}
+
 func writeCookieAt(w http.ResponseWriter, r *http.Request, name, value, path string, seconds int) {
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
 	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: seconds, HttpOnly: true, Secure: r.TLS != nil || !local, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: cookieName(r, name), Value: value, Path: path, MaxAge: seconds, HttpOnly: true, Secure: r.TLS != nil || !local, SameSite: http.SameSiteLaxMode})
 }
 
 func writeAuthCookie(w http.ResponseWriter, r *http.Request, name, value string, seconds int) {
@@ -76,7 +85,7 @@ func writeAuthCookie(w http.ResponseWriter, r *http.Request, name, value string,
 }
 
 func readCookieToken(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
+	c, err := r.Cookie(cookieName(r, name))
 	if err != nil || len(c.Value) != 64 {
 		return ""
 	}
@@ -120,7 +129,7 @@ func protectBrowserWrites(next http.Handler) http.Handler {
 
 func registerLogout(mux *http.ServeMux, s *sqlite.Store) {
 	mux.HandleFunc("POST /keluar", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(sessionCookie); err == nil {
+		if c, err := r.Cookie(cookieName(r, sessionCookie)); err == nil {
 			if _, err = s.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", hash(c.Value)); err != nil {
 				http.Error(w, "Gagal keluar.", 500)
 				return

@@ -149,6 +149,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth)
 	registerStaffOrders(mux, store, views, sandbox != nil)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
+			provider.previewCallback(w, r)
+			return
+		}
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.
 		if handler, pattern := mux.Handler(r); pattern == "" {
 			localizeHTTPError(handler).ServeHTTP(w, r)

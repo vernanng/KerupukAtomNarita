@@ -72,11 +72,15 @@ func newGoogleProvider(origin *url.URL, id, secret string, endpoint oauth2.Endpo
 	}}
 	ctx := oidc.ClientContext(context.Background(), client)
 	keys := oidc.NewRemoteKeySet(ctx, jwks)
+	redirect := origin.String() + googleCallback
+	if origin.Hostname() == "127.0.0.1" && origin.Scheme == "https" && origin.Port() != "" {
+		redirect = previewGoogleOrigin + previewGoogleCallback
+	}
 	return &googleProvider{
 		origin: origin, issuer: issuer, client: client,
 		config: oauth2.Config{
 			ClientID: id, ClientSecret: secret, Endpoint: endpoint,
-			RedirectURL: origin.String() + googleCallback, Scopes: []string{oidc.ScopeOpenID, "email"},
+			RedirectURL: redirect, Scopes: []string{oidc.ScopeOpenID, "email"},
 		},
 		verifier: oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: id}),
 	}
@@ -173,6 +177,9 @@ func (a *authHTTP) startGoogle(w http.ResponseWriter, r *http.Request) {
 		authUnavailable(w)
 		return
 	}
+	if a.google.config.RedirectURL == previewGoogleOrigin+previewGoogleCallback {
+		state = previewState(a.google.config.ClientSecret, a.google.origin.Port(), state)
+	}
 	browser, err := token()
 	if err != nil {
 		authUnavailable(w)
@@ -220,7 +227,12 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	browser := readCookieToken(r, googleFlowCookie)
-	if err != nil || len(query["state"]) != 1 || len(query.Get("state")) != 64 || browser == "" {
+	state := query.Get("state")
+	validState := len(state) == 64
+	if a.google.config.RedirectURL == previewGoogleOrigin+previewGoogleCallback {
+		validState = (validState && a.google.origin.String() == previewGoogleOrigin) || previewReturn(a.google.config.ClientSecret, state) == a.google.origin.String()+googleCallback
+	}
+	if err != nil || len(query["state"]) != 1 || !validState || browser == "" {
 		loginRedirect(w, r, a.googleResumeNext(r), "expired")
 		return
 	}
@@ -326,7 +338,7 @@ func (a *authHTTP) googleResumeNext(r *http.Request) string {
 	if next == "" {
 		// The cart carries quantities only. It cannot authorize a callback or
 		// select any destination other than the local checkout.
-		if saved, err := r.Cookie(googleCartCookie); err == nil {
+		if saved, err := r.Cookie(cookieName(r, googleCartCookie)); err == nil {
 			next = googleCheckoutDestination(saved.Value)
 		}
 	}

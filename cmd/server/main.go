@@ -17,7 +17,12 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address")
 	path := flag.String("db", "notes.db", "SQLite file")
+	cert := flag.String("tls-cert", "", "HTTPS certificate file")
+	key := flag.String("tls-key", "", "HTTPS private key file")
 	flag.Parse()
+	if (*cert == "") != (*key == "") {
+		log.Fatal("HTTPS requires a certificate and key")
+	}
 	if err := httpserver.ValidateDokuConfiguration(); err != nil {
 		log.Fatal(err)
 	}
@@ -74,6 +79,13 @@ func main() {
 			}
 		}
 	}()
+	if *cert != "" {
+		if host, port, _ := net.SplitHostPort(*addr); host == "127.0.0.1" && port != "3000" && os.Getenv("NARITA_GOOGLE_LOGIN_ENABLED") == "true" && os.Getenv("NARITA_PUBLIC_URL") == "https://"+*addr {
+			go httpserver.ServePreviewGoogleCallbacks(os.Getenv("NARITA_GOOGLE_CLIENT_SECRET"), *cert, *key)
+		}
+		log.Printf("Listening on https://%s", *addr)
+		log.Fatal(server.ListenAndServeTLS(*cert, *key))
+	}
 	log.Printf("Listening on http://%s", *addr)
 	log.Fatal(server.ListenAndServe())
 }
