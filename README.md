@@ -185,6 +185,8 @@ Open the reservation from **Akun → Pesanan saya** or from the guest order link
 
 If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.
 
+To rehearse an order or an installment, use the [local DOKU Sandbox preview and simulator guide](ops/README.md#doku-sandbox-preview).
+
 ## Staff preparation list
 
 Sign in with an owner or staff account and open `/staff/orders`. Paid orders and unpaid Moro store pickups appear once with the Narita account number, WhatsApp contact when available, pickup or delivery details, quantities and total. Late payments awaiting a stock decision are marked separately. For **Bayar saat ambil**, select **Siap diambil** when packed, then **Catat pembayaran dan pengambilan** after receiving the full amount and handing over the order. Use **Batalkan pesanan** to release uncollected, unpaid stock. Repeat submissions leave the recorded payment or stock unchanged.
