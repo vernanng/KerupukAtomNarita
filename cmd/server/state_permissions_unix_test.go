@@ -14,10 +14,9 @@ import (
 )
 
 func TestNewStateFilesArePrivate(t *testing.T) {
-	dir := os.Getenv("NARITA_TEST_STATE_DIRECTORY")
-	if dir == "" {
+	if os.Getenv("NARITA_TEST_STATE_PROCESS") != "1" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestNewStateFilesArePrivate$")
-		cmd.Env = append(os.Environ(), "NARITA_TEST_STATE_DIRECTORY="+t.TempDir())
+		cmd.Env = append(os.Environ(), "NARITA_TEST_STATE_PROCESS=1")
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("test under a separate process umask: %v\n%s", err, output)
 		}
@@ -25,6 +24,7 @@ func TestNewStateFilesArePrivate(t *testing.T) {
 	}
 
 	syscall.Umask(0o022)
+	dir := t.TempDir()
 	legacy := filepath.Join(dir, "legacy.db")
 	old, err := sqlite.OpenStorefront(legacy, "")
 	if err != nil {
