@@ -224,9 +224,9 @@ func TestFirstAdminGoogleSignInSkipsCustomerName(t *testing.T) {
 	}
 	b := &authBrowser{t: t, handler: handler, cookies: make(map[string]*http.Cookie)}
 	callback := accessGoogle(b, g, "signin", "first-owner", fixtureAdmin, "workspace.example", true)
-	expectRedirect(t, callback, "/masuk")
+	expectRedirect(t, callback, adminPath)
 	wantRole(t, b, store, "owner")
-	if b.cookies[googleRegistrationCookie] != nil || strings.Contains(b.loginPage("/masuk").Body.String(), `name="customer_name"`) {
+	if b.cookies[googleRegistrationCookie] != nil || strings.Contains(b.request("GET", adminPath, nil).Body.String(), `name="customer_name"`) {
 		t.Fatal("owner entered customer name completion")
 	}
 }

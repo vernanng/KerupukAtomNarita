@@ -26,8 +26,12 @@
   }
   frame.addEventListener('load', requestLocation);
   window.addEventListener('message', event => {
-    if (event.source !== frame.contentWindow || event.origin !== siteOrigin ||
-        typeof event.data?.naritaBlogURL !== 'string' || !URL.canParse(event.data.naritaBlogURL)) return;
+    if (event.source !== frame.contentWindow || event.origin !== siteOrigin) return;
+    if (event.data === 'narita-admin-console') {
+      history.replaceState(history.state, '', '/admin');
+      return;
+    }
+    if (typeof event.data?.naritaBlogURL !== 'string' || !URL.canParse(event.data.naritaBlogURL)) return;
     const article = new URL(event.data.naritaBlogURL);
     if (article.origin !== siteOrigin || !/^\/blog(?:\/[a-z0-9-]+)?$/.test(article.pathname)) return;
     // The frame already supplies the browser history entry for this visit.

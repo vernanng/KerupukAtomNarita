@@ -5,11 +5,14 @@
   let request;
   let nativeSubmissions = new WeakSet();
 
-  // Only public Blog locations are shared with the loopback preview toolbar.
+  // Share blog URLs and only the bare console path with the loopback toolbar.
   if (parent !== window && location.hostname === '127.0.0.1') {
     let toolbarOrigin;
-    function reportArticle() {
-      if (toolbarOrigin && /^\/blog(?:\/[a-z0-9-]+)?$/.test(location.pathname)) {
+    function reportPreviewLocation() {
+      if (!toolbarOrigin) return;
+      if (location.pathname === '/admin') {
+        parent.postMessage('narita-admin-console', toolbarOrigin);
+      } else if (/^\/blog(?:\/[a-z0-9-]+)?$/.test(location.pathname)) {
         parent.postMessage({ naritaBlogURL: location.href }, toolbarOrigin);
       }
     }
@@ -18,12 +21,12 @@
       const origin = new URL(event.origin);
       if (origin.hostname !== location.hostname || origin.protocol !== location.protocol) return;
       toolbarOrigin = event.origin;
-      reportArticle();
+      reportPreviewLocation();
     });
-    document.addEventListener('htmx:after:history:update', reportArticle);
-    window.addEventListener('pageshow', reportArticle);
-    window.addEventListener('popstate', reportArticle);
-    window.addEventListener('hashchange', reportArticle);
+    document.addEventListener('htmx:after:history:update', reportPreviewLocation);
+    window.addEventListener('pageshow', reportPreviewLocation);
+    window.addEventListener('popstate', reportPreviewLocation);
+    window.addEventListener('hashchange', reportPreviewLocation);
   }
 
   function fitHeader(row) {
