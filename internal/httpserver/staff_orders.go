@@ -31,6 +31,11 @@ type prepOrder struct {
 
 const staffOrderPageSize = 25
 
+const actionableOrder = `o.status IN ('late_paid','pickup_unpaid') OR (? AND o.status='pending')
+          OR (o.status='paid' AND o.payment_method='online'
+              AND NOT EXISTS(SELECT 1 FROM order_pickup_collections p WHERE p.order_id=o.id)
+              AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched'))`
+
 type staffOrdersPage struct {
 	Orders       []prepOrder
 	History      bool
@@ -144,10 +149,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
    SELECT o.id FROM orders o
    WHERE o.id BETWEEN ? AND ?
      AND EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id)
-     AND (o.status IN ('late_paid','pickup_unpaid') OR (? AND o.status='pending')
-          OR (o.status='paid' AND o.payment_method='online'
-              AND NOT EXISTS(SELECT 1 FROM order_pickup_collections p WHERE p.order_id=o.id)
-              AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched'))
+     AND (`+actionableOrder+`
           OR (? AND (o.status='paid' OR (o.status='cancelled' AND o.payment_method='at_pickup')
               OR (? AND EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id)))))
    ORDER BY o.id`+direction+` LIMIT ?

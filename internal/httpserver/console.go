@@ -15,18 +15,19 @@ type consoleView struct {
 	Requests                                   []consoleBon
 }
 
-func readConsole(ctx context.Context, s *sqlite.Store) (c consoleView) {
+func readConsole(ctx context.Context, s *sqlite.Store, includePending bool) (c consoleView) {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
 	defer tx.Rollback()
 	err = tx.QueryRowContext(ctx, `SELECT
- (SELECT count(*) FROM orders o WHERE (status='late_paid' OR status='pickup_unpaid' OR (status='paid' AND payment_method='online')) AND NOT EXISTS(SELECT 1 FROM order_alerts a WHERE a.order_id=o.id AND a.kind IN ('pickup_ready','dispatched'))),
+ (SELECT count(*) FROM orders o WHERE EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id)
+    AND (`+actionableOrder+`)),
  (SELECT count(*) FROM bon_pickups WHERE state='requested'),
  (SELECT count(*) FROM orders o WHERE method='moro' AND status='paid' AND NOT EXISTS(SELECT 1 FROM order_alerts a WHERE a.order_id=o.id AND a.kind='dispatched')),
  count(*),coalesce(sum(CASE WHEN status='paid' THEN subtotal ELSE 0 END),0),(SELECT coalesce(sum(kg),0) FROM online_stock)
- FROM orders WHERE date(created_at,'unixepoch','+7 hours')=date('now','+7 hours')`).Scan(&c.Orders, &c.Bon, &c.Delivery, &c.Today, &c.Sales, &c.Stock)
+ FROM orders WHERE date(created_at,'unixepoch','+7 hours')=date('now','+7 hours')`, includePending).Scan(&c.Orders, &c.Bon, &c.Delivery, &c.Today, &c.Sales, &c.Stock)
 	if err != nil {
 		return
 	}

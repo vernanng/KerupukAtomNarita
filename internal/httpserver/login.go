@@ -20,11 +20,12 @@ const recoveryCookie = "narita_account_recovery"
 const recoveryLifetime = 24 * time.Hour
 
 type authHTTP struct {
-	store        *sqlite.Store
-	views        *template.Template
-	google       *googleProvider
-	ownerEmail   string
-	passwordWork chan struct{}
+	store          *sqlite.Store
+	views          *template.Template
+	google         *googleProvider
+	ownerEmail     string
+	includePending bool
+	passwordWork   chan struct{}
 }
 
 type loginView struct {
@@ -70,8 +71,8 @@ var ownerLoginMessages = map[string]string{
 	"recovery-conflict":  "Account recovery is unavailable. Contact Narita or sign in if your account is already linked.",
 }
 
-func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) *authHTTP {
-	a := &authHTTP{store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
+func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string, includePending bool) *authHTTP {
+	a := &authHTTP{includePending: includePending, store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET "+adminPath, authHeaders(a.loginPage))
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))
@@ -197,7 +198,7 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 					data.Message = "The account request could not be completed. Please try again."
 				}
 			}
-			data.Console = readConsole(r.Context(), a.store)
+			data.Console = readConsole(r.Context(), a.store, a.includePending)
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
 	}
