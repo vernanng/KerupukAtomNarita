@@ -2,8 +2,15 @@ package httpserver
 
 import "net/http"
 
+func adminWording(w http.ResponseWriter, indonesian, english string) string {
+	if w.Header().Get("Content-Language") == "en" {
+		return english
+	}
+	return indonesian
+}
+
 func pageNotFound(w http.ResponseWriter) {
-	http.Error(w, "Halaman tidak ditemukan.", http.StatusNotFound)
+	http.Error(w, adminWording(w, "Halaman tidak ditemukan.", "Page not found."), http.StatusNotFound)
 }
 
 // Localize errors produced by net/http itself while retaining headers like Allow

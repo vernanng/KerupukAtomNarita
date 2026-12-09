@@ -20,27 +20,27 @@ func SimulateFinalTax(fields url.Values, now time.Time) (FinalTaxExample, error)
 	month := fields.Get("bulan")
 	date, err := time.ParseInLocation("2006-01", month, WIB)
 	if err != nil || month < "2023-01" || month > "2026-12" || month > now.In(WIB).Format("2006-01") {
-		return FinalTaxExample{}, ledgerInvalid("Pilih bulan sejak Januari 2023 hingga Desember 2026 yang sudah dimulai.")
+		return FinalTaxExample{}, ledgerInvalid("Select a month that has started, from January 2023 through December 2026.")
 	}
 	previous, previousOK := ledgerAmount(fields.Get("tahun_lalu"), 0)
 	before, beforeOK := ledgerAmount(fields.Get("sebelum"), 0)
 	current, currentOK := ledgerAmount(fields.Get("bulan_ini"), 0)
 	if !previousOK || !beforeOK || !currentOK || (date.Month() == time.January && before != 0) {
-		return FinalTaxExample{}, ledgerInvalid("Isi ketiga omzet. Untuk Januari, omzet sebelum bulan ini harus 0.")
+		return FinalTaxExample{}, ledgerInvalid("Enter all three turnover amounts. For January, turnover before this month must be 0.")
 	}
-	result := FinalTaxExample{Month: month, Rule: "PP 55/2022 (Pasal 56–61). Untuk 2025 atau 2026, telaah keberlakuan ketentuan peralihan PP 20/2026 Pasal II."}
+	result := FinalTaxExample{Month: month, Rule: "PP 55/2022 (Articles 56–61). For 2025 or 2026, check whether the transition rules in PP 20/2026 Article II apply."}
 	switch {
 	case month == "2026-04":
-		result.Rule = "PP 20/2026 berlaku mulai 22 April 2026. Untuk bulan peralihan ini, telaah PP 55/2022 dan PP 20/2026 Pasal I–II."
+		result.Rule = "PP 20/2026 took effect on 22 April 2026. For this transition month, review PP 55/2022 and PP 20/2026 Articles I–II."
 	case month > "2026-04":
-		result.Rule = "PP 55/2022 Pasal 56–58 sebagaimana diubah PP 20/2026, dan Pasal 60–61 PP 55/2022. Ketentuan peralihan ada pada Pasal II PP 20/2026."
+		result.Rule = "PP 55/2022 Articles 56–58, as amended by PP 20/2026, and PP 55/2022 Articles 60–61. See PP 20/2026 Article II for transition rules."
 	}
 	if previous > finalTaxLimit {
 		result.Ineligible = true
 		return result, nil
 	}
 	if fields.Get("asumsi") != "ya" {
-		return FinalTaxExample{}, ledgerInvalid("Konfirmasikan asumsi wajib pajak orang pribadi pada contoh.")
+		return FinalTaxExample{}, ledgerInvalid("Confirm the individual taxpayer assumptions in the example.")
 	}
 	basis := finalTaxIndividualBasis(before, current)
 	result.Basis = money(basis)

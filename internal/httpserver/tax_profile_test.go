@@ -36,12 +36,12 @@ func TestBukuTaxProfileHistoryAndAccess(t *testing.T) {
 	read := func(query string, wants ...string) string {
 		t.Helper()
 		res := owner.request("GET", path+query, nil)
-		accessCode(t, res, 200, "Profil pajak Narita")
+		accessCode(t, res, 200, "Narita tax profile")
 		_, section, ok := strings.Cut(res.Body.String(), `id="profil-pajak"`)
 		if !ok || res.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("profile section or no-store header missing")
 		}
-		recorded, _, ok := strings.Cut(section, "<summary>Atur profil pajak</summary>")
+		recorded, _, ok := strings.Cut(section, "<summary>Set tax profile</summary>")
 		if !ok {
 			t.Fatal("profile editor missing")
 		}
@@ -66,8 +66,8 @@ func TestBukuTaxProfileHistoryAndAccess(t *testing.T) {
 		accessCode(t, b.request("GET", path+period, nil), 403, "")
 		post(b, ledgerFormToken(token), initial, 403, "")
 	}
-	read(period, "Belum ada profil")
-	post(owner, "invalid", initial, 403, "Buka kembali")
+	read(period, "No tax profile")
+	post(owner, "invalid", initial, 403, "Reopen")
 	for _, invalid := range []string{
 		"version=0", "version=0&effective_on=2099-02-01", "version=0&effective_on=2025-02-29",
 		"version=0&effective_on=2025-2-01", "version=-1&effective_on=2025-02-01",
@@ -89,18 +89,18 @@ func TestBukuTaxProfileHistoryAndAccess(t *testing.T) {
 		t.Fatalf("invalid saves left %d rows: %v", count, err)
 	}
 	post(owner, formToken, initial, 303, "")
-	post(owner, formToken, initial, 409, "Profil sudah berubah")
+	post(owner, formToken, initial, 409, "The profile changed")
 	post(owner, formToken, next, 303, "")
-	post(owner, formToken, "version=2&effective_on=2025-01-20", 409, "mendahului")
+	post(owner, formToken, "version=2&effective_on=2025-01-20", 409, "precedes")
 	post(owner, formToken, "version=2&effective_on=2025-02-01&legal_form=limited_company&pkp_status=non_pkp&pkp_on=2025-02-01", 303, "")
 	read(period, "2025-01-01 – 2025-01-11", "2025-01-12 – 2025-01-31", "2025-02-01 – 2025-03-31",
-		"Perseroan terbatas (PT)", "Persekutuan komanditer (CV)", "Mulai 1 Juli", "Non-PKP", "Riwayat koreksi tanggal ini", "Ketentuan umum PPh")
-	jan := read("?dari=2025-01-12&sampai=2025-01-31", "SAK EMKM", "2024-02-29", "Belum diketahui", "Persekutuan komanditer (CV)")
-	if strings.Contains(jan, "Perseroan terbatas") || strings.Contains(jan, "Berlaku sejak 2025-02-01") {
+		"Limited liability company (PT)", "Limited partnership (CV)", "Starts 1 July", "Non-PKP", "Correction history for this date", "General PPh rules")
+	jan := read("?dari=2025-01-12&sampai=2025-01-31", "SAK EMKM", "2024-02-29", "Unknown", "Limited partnership (CV)")
+	if strings.Contains(jan, "Perseroan terbatas") || strings.Contains(jan, "Effective since 2025-02-01") {
 		t.Fatal("later revision displayed as applicable to January")
 	}
-	read("?dari=2025-03-01&sampai=2025-03-31", "Berlaku sejak 2025-02-01", "<dt>Status PKP</dt><dd>Non-PKP</dd>")
-	read("?dari=2025-01-11&sampai=2025-01-11", "Belum ada profil")
+	read("?dari=2025-03-01&sampai=2025-03-31", "Effective since 2025-02-01", "<dt>PKP status</dt><dd>Non-PKP</dd>")
+	read("?dari=2025-01-11&sampai=2025-01-11", "No tax profile")
 	accessCode(t, owner.request("GET", path+period+"&simulasi=1&bulan=2025-02&tahun_lalu=600000000&sebelum=490000000&bulan_ini=30000000&asumsi=ya", nil), 200, "Rp 100.000,000")
 	var recordedOwner, preserved, unexpectedWrites int64
 	if err := store.QueryRow(`SELECT COUNT(*),MIN(actor_id),

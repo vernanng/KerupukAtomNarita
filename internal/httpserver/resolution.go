@@ -42,6 +42,9 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 			authUnavailable(w)
 			return
 		}
+		if owner {
+			w.Header().Set("Content-Language", "en")
+		}
 		v := resolution{Sandbox: p.sandbox != nil, Staff: owner, SignedIn: b.account > 0}
 		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.status,o.total,COALESCE(d.reference,''),
  COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,'') FROM orders o
@@ -54,7 +57,7 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 			return
 		}
 		if err != nil {
-			http.Error(w, "Pesanan belum dapat dimuat.", 500)
+			http.Error(w, adminWording(w, "Pesanan belum dapat dimuat.", "Could not load the order."), 500)
 			return
 		}
 		v.Today = time.Now().In(time.FixedZone("WIB", 7*3600)).Format(time.DateOnly)
@@ -66,7 +69,7 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 			return
 		}
 		if v.Reference == "" {
-			http.Error(w, "Hubungi toko untuk menindaklanjuti pesanan ini.", http.StatusConflict)
+			http.Error(w, adminWording(w, "Hubungi toko untuk menindaklanjuti pesanan ini.", "Review the order before taking further action."), http.StatusConflict)
 			return
 		}
 		if v.Status != "late_paid" {
@@ -75,10 +78,10 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 		}
 		if err = p.applyResolution(r, v); err != nil {
 			if errors.Is(err, errResolutionConflict) {
-				http.Error(w, "Periksa kembali pilihan, tanggal, dan ketersediaan stok.", 409)
+				http.Error(w, adminWording(w, "Periksa kembali pilihan, tanggal, dan ketersediaan stok.", "Check the selected action, date and stock availability."), 409)
 				return
 			}
-			http.Error(w, "Penyelesaian belum selesai. Buka kembali pesanan untuk memeriksa status.", 503)
+			http.Error(w, adminWording(w, "Penyelesaian belum selesai. Buka kembali pesanan untuk memeriksa status.", "The resolution is incomplete. Reopen the order to check its status."), 503)
 			return
 		}
 		http.Redirect(w, r, r.URL.Path, 303)

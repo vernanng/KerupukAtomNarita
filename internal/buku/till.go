@@ -28,8 +28,8 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	till := Section{Title: "Kas per hari (WIB)"}
-	records := Section{Title: "Bukti uang tunai", Empty: "Tidak ada penerimaan atau mutasi tunai yang tercatat."}
+	till := Section{Title: "Daily cash (WIB)"}
+	records := Section{Title: "Cash evidence", Empty: "No cash receipts or movements recorded."}
 	var expected []bankMatch
 	for bon.Next() {
 		var ref, channel string
@@ -44,8 +44,8 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		} else {
 			days[day].bon += amount
 			records.Rows = append(records.Rows, Row{
-				Label: day + " · Tunai bon · " + ref, Value: money(amount),
-				URL: fmt.Sprintf("/bon/%d", pickup), Link: "Lihat bon",
+				Label: day + " · Bon cash · " + ref, Value: money(amount),
+				URL: fmt.Sprintf("/bon/%d", pickup), Link: "View Bon",
 			})
 		}
 	}
@@ -60,7 +60,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	labels := map[string]string{"sale": "Penjualan tunai", "in": "Tambahan tunai", "out": "Pengeluaran tunai", "deposit": "Setoran tunai"}
+	labels := map[string]string{"sale": "Cash sales", "in": "Cash inflows", "out": "Cash expenses", "deposit": "Cash deposits"}
 	for moves.Next() {
 		var ref, day, kind, source string
 		var amount int64
@@ -82,7 +82,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 			case "deposit":
 				d.deposit += amount
 			}
-			records.Rows = append(records.Rows, Row{Label: day + " · " + labels[kind] + " · " + ref, Value: money(amount), Note: "Bukti: " + source})
+			records.Rows = append(records.Rows, Row{Label: day + " · " + labels[kind] + " · " + ref, Value: money(amount), Note: "Evidence: " + source})
 		}
 	}
 	if err := moves.Close(); err != nil {
@@ -120,25 +120,25 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		receiptTotal += d.bon + d.sales
 		expectedClose := d.opening + d.bon + d.sales + d.in - d.out - d.deposit
 		row := Row{
-			Label: day, Value: "Hitung fisik belum dicatat",
+			Label: day, Value: "Physical cash count unrecorded",
 			Facts: []Fact{
-				{"Modal awal", amountOrMissing(d.opening, !d.countedOK)}, {"Tunai bon", money(d.bon)},
-				{"Penjualan tunai lain", money(d.sales)}, {"Tambahan tunai", money(d.in)},
-				{"Pengeluaran tunai", money(d.out)}, {"Setoran dari laci", money(d.deposit)},
-				{"Saldo kas menurut catatan", amountOrMissing(expectedClose, !d.countedOK)},
-				{"Uang fisik dihitung", amountOrMissing(d.counted, !d.countedOK)},
-				{"Selisih fisik − catatan", amountOrMissing(d.counted-expectedClose, !d.countedOK)},
+				{"Opening cash", amountOrMissing(d.opening, !d.countedOK)}, {"Bon cash", money(d.bon)},
+				{"Other cash sales", money(d.sales)}, {"Cash inflows", money(d.in)},
+				{"Cash expenses", money(d.out)}, {"Till deposits", money(d.deposit)},
+				{"Recorded cash balance", amountOrMissing(expectedClose, !d.countedOK)},
+				{"Cash counted", amountOrMissing(d.counted, !d.countedOK)},
+				{"Count less recorded amount", amountOrMissing(d.counted-expectedClose, !d.countedOK)},
 			},
 		}
 		if d.countedOK {
 			countedDays++
 			if d.counted != expectedClose {
 				differences++
-				row.Value = "Selisih " + money(d.counted-expectedClose)
+				row.Value = "Difference " + money(d.counted-expectedClose)
 			} else {
-				row.Value = "Kas cocok"
+				row.Value = "Cash matched"
 			}
-			row.Note = "Bukti hitung: " + d.source
+			row.Note = "Count evidence: " + d.source
 		}
 		till.Rows = append(till.Rows, row)
 	}
@@ -148,19 +148,19 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 	}
 	bank, matched, exceptions := tillBank(p, expected, entries)
 	return Report{
-		Description: "Saldo per laci dan hari. Transfer bon masuk langsung ke bank; setoran tunai mengurangi isi laci. Pencocokan bank memakai referensi pasangan dan nominal.",
+		Description: "Balances by till and date. Bon transfers go directly to the bank and cash deposits reduce till cash. Bank matching uses references and amounts.",
 		Totals: []Fact{
-			{"Penerimaan tunai tercatat", money(receiptTotal)},
-			{"Hari dengan hitung fisik", fmt.Sprintf("%d dari %d", countedDays, len(days))},
-			{"Hari berselisih dari yang dihitung", fmt.Sprint(differences)},
-			{"Entri bank cocok", fmt.Sprint(matched)}, {"Pengecualian bank", fmt.Sprint(exceptions)},
+			{"Recorded cash receipts", money(receiptTotal)},
+			{"Days with physical counts", fmt.Sprintf("%d of %d", countedDays, len(days))},
+			{"Counted days with differences", fmt.Sprint(differences)},
+			{"Matched bank entries", fmt.Sprint(matched)}, {"Bank exceptions", fmt.Sprint(exceptions)},
 		},
 		Sections: []Section{till, bank, records},
 	}, nil
 }
 
 func tillBank(p Period, expected []bankMatch, entries []bankEntry) (Section, int, int) {
-	report := Section{Title: "Transfer bon dan setoran tunai ke bank", Empty: "Tidak ada transfer, setoran, atau bukti bank yang tercatat untuk periode ini."}
+	report := Section{Title: "Bon transfers and cash deposits to bank", Empty: "No transfers, deposits or bank evidence recorded this period."}
 	type key struct{ kind, ref string }
 	byRef, used := make(map[key]bankEntry), make(map[string]bool)
 	for _, bank := range entries {
@@ -174,28 +174,28 @@ func tillBank(p Period, expected []bankMatch, entries []bankEntry) (Section, int
 		if !p.includes(item.day) && (!found || !p.includes(entry.day)) {
 			continue
 		}
-		label := "Transfer bon"
+		label := "Bon transfer"
 		if item.kind == "cash" {
-			label = "Setoran tunai"
+			label = "Cash deposits"
 		}
-		row := Row{Label: item.day + " · " + label + " · " + item.ref, Value: "Bukti bank belum ada",
-			Facts: []Fact{{"Nominal di catatan", money(item.amount)}}}
+		row := Row{Label: item.day + " · " + label + " · " + item.ref, Value: "Bank evidence missing",
+			Facts: []Fact{{"Recorded amount", money(item.amount)}}}
 		if found {
 			used[entry.ref] = true
-			row.Facts = append(row.Facts, Fact{"Nominal di bank", money(entry.amount)}, Fact{"Entri bank", entry.day + " · " + entry.ref})
-			row.Note = "Bukti bank: " + entry.source
+			row.Facts = append(row.Facts, Fact{"Amount at bank", money(entry.amount)}, Fact{"Bank entry", entry.day + " · " + entry.ref})
+			row.Note = "Bank evidence: " + entry.source
 			switch {
 			case entry.amount != item.amount:
-				row.Value = "Nominal berbeda"
-				row.Facts = append(row.Facts, Fact{"Selisih bank − catatan", money(entry.amount - item.amount)})
+				row.Value = "Amount mismatch"
+				row.Facts = append(row.Facts, Fact{"Bank less recorded amount", money(entry.amount - item.amount)})
 			case item.kind == "cash" && entry.day < item.day:
-				row.Value = "Bank tercatat sebelum setoran"
+				row.Value = "Bank entry predates deposit"
 			default:
-				row.Value = "Cocok"
+				row.Value = "Matched"
 				matched++
 			}
 		}
-		if row.Value != "Cocok" {
+		if row.Value != "Matched" {
 			exceptions++
 		}
 		report.Rows = append(report.Rows, row)
@@ -203,9 +203,9 @@ func tillBank(p Period, expected []bankMatch, entries []bankEntry) (Section, int
 	for _, entry := range entries {
 		if p.includes(entry.day) && !used[entry.ref] {
 			report.Rows = append(report.Rows, Row{
-				Label: entry.day + " · Bank · " + entry.ref, Value: "Pasangan belum ditemukan",
-				Note:  "Bukti bank: " + entry.source,
-				Facts: []Fact{{"Nominal bank", money(entry.amount)}, {"Referensi pasangan", textOrMissing(entry.counterpart)}},
+				Label: entry.day + " · Bank · " + entry.ref, Value: "No match found",
+				Note:  "Bank evidence: " + entry.source,
+				Facts: []Fact{{"Bank amount", money(entry.amount)}, {"Matching reference", textOrMissing(entry.counterpart)}},
 			})
 			exceptions++
 		}

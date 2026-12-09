@@ -1,18 +1,18 @@
 {{define "buku-tax-profile"}}
 <section class="buku-section" id="profil-pajak" aria-labelledby="judul-profil-pajak">
-<h3 id="judul-profil-pajak">Profil pajak Narita</h3>
+<h3 id="judul-profil-pajak">Narita tax profile</h3>
 {{range .Ledger.TaxProfile.Periods}}
 <details class="buku-detail" open>
-<summary><span>{{.From}}{{if ne .From .Through}} – {{.Through}}{{end}}</span><strong>{{if .Profile.ID}}Berlaku sejak {{.Profile.EffectiveOn}}{{else}}Belum ada profil{{end}}</strong></summary>
+<summary><span>{{.From}}{{if ne .From .Through}} – {{.Through}}{{end}}</span><strong>{{if .Profile.ID}}Effective since {{.Profile.EffectiveOn}}{{else}}No tax profile{{end}}</strong></summary>
 <div class="buku-evidence">
 {{if .Profile.ID}}
 {{template "buku-tax-profile-record" .Profile}}
 {{if .Corrections}}
-<details class="buku-detail"><summary>Riwayat koreksi tanggal ini</summary><div class="buku-evidence">
+<details class="buku-detail"><summary>Correction history for this date</summary><div class="buku-evidence">
 {{range .Corrections}}{{template "buku-tax-profile-record" .}}{{end}}
 </div></details>
 {{end}}
-{{else}}<p>Profil untuk bagian periode ini belum diketahui.</p>{{end}}
+{{else}}<p>The tax profile for this part of the period is unknown.</p>{{end}}
 </div></details>
 {{end}}
 {{$latest := .Ledger.TaxProfile.Latest}}
@@ -22,31 +22,31 @@
 {{$version := printf "%d" $latest.ID}}
 {{if $editing}}{{$values = .Values}}{{$date = $values.Get "effective_on"}}{{$version = $values.Get "version"}}{{end}}
 <details class="buku-detail"{{if $editing}} open{{end}}>
-<summary>Atur profil pajak</summary>
+<summary>Set tax profile</summary>
 <div class="buku-evidence">
-<p>Isi yang sudah diketahui. Biarkan tanggal opsional kosong jika belum diketahui.</p>
-{{if $latest.ID}}<p>Formulir memakai profil terakhir yang berlaku sejak {{$latest.EffectiveOn}}. Pilih tanggal sesudahnya untuk perubahan atau gunakan tanggal yang sama untuk koreksi. Riwayat koreksi tetap tersimpan.</p>{{end}}
-{{if $editing}}<p><a href="?dari={{.From}}&amp;sampai={{.Through}}#profil-pajak">Muat ulang dari profil terakhir</a></p>{{end}}
+<p>Enter what you know. Leave optional dates blank if unknown.</p>
+{{if $latest.ID}}<p>The form uses the latest profile, effective since {{$latest.EffectiveOn}}. Choose a later date for a change or use the same date for a correction. The correction history is preserved.</p>{{end}}
+{{if $editing}}<p><a href="?dari={{.From}}&amp;sampai={{.Through}}#profil-pajak">Reload the latest profile</a></p>{{end}}
 <form class="buku-entry" method="post" action="/admin/buku/pajak/profil#hasil-buku">
 {{template "buku-ledger-fields" .}}
 <input type="hidden" name="version" value="{{$version}}">
-<label>Tanggal mulai berlaku profil (WIB)<input name="effective_on" type="date" min="{{if $latest.ID}}{{$latest.EffectiveOn}}{{else}}2000-01-01{{end}}" max="{{.Today}}" value="{{$date}}" required></label>
+<label>Profile effective date (WIB)<input name="effective_on" type="date" min="{{if $latest.ID}}{{$latest.EffectiveOn}}{{else}}2000-01-01{{end}}" max="{{.Today}}" value="{{$date}}" required></label>
 {{range .TaxProfileChoices}}
 {{$value := $values.Get .Name}}
-<label>{{.Label}}<select name="{{.Name}}"><option value="">Belum diketahui</option>
+<label>{{.Label}}<select name="{{.Name}}"><option value="">Unknown</option>
 {{range .Options}}<option value="{{.Value}}"{{if eq $value .Value}} selected{{end}}>{{.Label}}</option>{{end}}
 </select></label>
 {{end}}
 {{range .TaxProfileDates}}
-<label>{{.Label}} (opsional)<input name="{{.Name}}" type="date" min="2000-01-01" max="{{$.Today}}" value="{{$values.Get .Name}}"></label>
+<label>{{.Label}} (optional)<input name="{{.Name}}" type="date" min="2000-01-01" max="{{$.Today}}" value="{{$values.Get .Name}}"></label>
 {{end}}
-<button>Simpan profil pajak</button>
+<button>Save tax profile</button>
 </form>
 </div></details>
 </section>
 {{end}}
 
 {{define "buku-tax-profile-record"}}
-<p class="buku-note">Catatan #{{.ID}} · {{.Recorded}} WIB · Akun Narita #{{.Actor}}</p>
+<p class="buku-note">Record #{{.ID}} · {{.Recorded}} WIB · Narita account #{{.Actor}}</p>
 <dl>{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
 {{end}}

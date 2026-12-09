@@ -53,10 +53,6 @@ func TestSharedNavigation(t *testing.T) {
 		{"/blog/asal-usul-kerupuk-atom", "Masuk", "Kembali ke Blog Narita", `aria-current="location">Blog</a>`, false, false},
 		{legacy, "Masuk", "Masuk dengan email", `aria-current="page">Masuk</a>`, false, true},
 		{"/orders", "Akun", "Pesanan saya", `aria-current="location">Akun</a>`, true, true},
-		{"/admin/orders?lang=en", "Akun", "Pesanan toko", `aria-current="location">Akun</a>`, true, true},
-		{"/admin/stok?lang=en", "Akun", `<button type="submit">Simpan</button>`, `aria-current="location">Akun</a>`, true, true},
-		{"/admin/buku?lang=en", "Akun", `aria-label="Laporan keuangan"`, `aria-current="location">Akun</a>`, true, true},
-		{"/admin/buku/kas", "Akun", `class="buku-period"`, `aria-current="location">Akun</a>`, true, true},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := get(tc.path, tc.signedIn)
@@ -99,10 +95,10 @@ func TestSharedNavigation(t *testing.T) {
 		t.Errorf("guest Buku request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
 	}
 	buku := get("/admin/buku/kas", true).Body.String()
-	if !strings.Contains(buku, `data-layout="buku" lang="id" data-private-navigation`) ||
+	if !strings.Contains(buku, `data-layout="buku" lang="en" data-private-navigation`) ||
 		!strings.Contains(buku, `id="konten-utama" tabindex="-1" hx-boost:inherited="false"`) ||
-		!strings.Contains(buku, `aria-current="page">Tutup kas</a>`) ||
-		!strings.Contains(buku, `>Tinjauan pajak</a>`) {
+		!strings.Contains(buku, `aria-current="page">Cash close</a>`) ||
+		!strings.Contains(buku, `>Tax review</a>`) {
 		t.Error("Buku lost its private layout, native forms, current report marker or role-specific reports")
 	}
 }
@@ -121,7 +117,7 @@ func TestBrowserErrorsInIndonesian(t *testing.T) {
 		{guest, "POST", "/blog?lang=en", "Metode permintaan tidak diizinkan.", "GET, HEAD", 405},
 		{customer, "GET", "/checkout/quotes/retired?lang=en", "Halaman tidak ditemukan.", "", 404},
 		{customer, "GET", "/orders/999?lang=en", "Halaman tidak ditemukan.", "", 404},
-		{customer, "GET", "/admin/buku?lang=en", "Halaman ini hanya untuk pemilik terverifikasi.", "", 403},
+		{customer, "GET", "/admin/buku?lang=en", "Verified owner access is required.", "", 403},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := tc.visitor.request(tc.method, tc.path, nil)

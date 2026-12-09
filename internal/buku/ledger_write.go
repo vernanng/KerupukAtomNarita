@@ -16,16 +16,16 @@ import (
 const JournalLineCount = 4
 
 var LedgerAccounts = []Option{
-	{"cash", "Kas"}, {"bank", "Bank"}, {"clearing", "Dana dalam penyelesaian"},
-	{"receivables", "Piutang"}, {"inventory", "Persediaan"},
-	{"raw_oil", "Persediaan minyak"}, {"finished_goods", "Persediaan barang jadi"},
-	{"other_assets", "Aset lain"},
-	{"payables", "Utang usaha"}, {"other_liabilities", "Liabilitas lain"}, {"equity", "Ekuitas"},
-	{"sales", "Penjualan"}, {"other_income", "Penghasilan lain"}, {"cogs", "Harga pokok penjualan"},
-	{"expense", "Beban"},
+	{"cash", "Cash"}, {"bank", "Bank"}, {"clearing", "Funds in settlement"},
+	{"receivables", "Receivables"}, {"inventory", "Inventory"},
+	{"raw_oil", "Oil inventory"}, {"finished_goods", "Finished goods inventory"},
+	{"other_assets", "Other assets"},
+	{"payables", "Trade payables"}, {"other_liabilities", "Other liabilities"}, {"equity", "Equity"},
+	{"sales", "Sales"}, {"other_income", "Other income"}, {"cogs", "Cost of goods sold"},
+	{"expense", "Expenses"},
 }
 
-var ErrLedgerAccess = errors.New("Akses Buku keuangan sudah berubah.")
+var ErrLedgerAccess = errors.New("Financial ledger access has changed.")
 
 type ledgerLine struct {
 	Account, Side string
@@ -84,7 +84,7 @@ func SaveLedger(ctx context.Context, db *sql.DB, session []byte, action string, 
 		id, parseErr := strconv.ParseInt(fields.Get("id"), 10, 64)
 		note := ledgerText(fields.Get("note"), 240)
 		if parseErr != nil || id <= 0 || note == "" {
-			return ledgerInvalid("Isi referensi dan alasan atau catatan pemeriksaan.")
+			return ledgerInvalid("Enter a reference and a reason or review note.")
 		}
 		switch action {
 		case "jurnal":
@@ -93,7 +93,7 @@ func SaveLedger(ctx context.Context, db *sql.DB, session []byte, action string, 
 				return err
 			}
 			if dokuDocument {
-				return ledgerInvalid("Poskan jurnal DOKU dari halaman rekonsiliasi DOKU.")
+				return ledgerInvalid("Post the DOKU journal entry from the DOKU reconciliation page.")
 			}
 			err = postLedgerJournal(ctx, tx, actor, id, note, fields, now)
 		case "kembalikan":
@@ -104,7 +104,7 @@ func SaveLedger(ctx context.Context, db *sql.DB, session []byte, action string, 
 			err = annotateLedgerTax(ctx, tx, actor, id, note, fields, now)
 		}
 	default:
-		return ledgerInvalid("Tindakan tidak dikenal.")
+		return ledgerInvalid("Unknown action.")
 	}
 	if err != nil {
 		return err
@@ -118,10 +118,10 @@ func submitLedgerDocument(ctx context.Context, tx *sql.Tx, actor int64, fields u
 	day := fields.Get("day")
 	amount, amountOK := ledgerAmount(fields.Get("amount"), 0)
 	if ref == "" || source == "" || !amountOK {
-		return ledgerInvalid("Isi referensi unik, lokasi dokumen dan nominal rupiah yang tertera.")
+		return ledgerInvalid("Enter a unique reference, document location and documented rupiah amount.")
 	}
 	if _, err := ParsePeriod(day, day, now); day == "" || err != nil {
-		return ledgerInvalid("Isi tanggal bukti yang valid.")
+		return ledgerInvalid("Enter a valid evidence date.")
 	}
 	origin := fields.Get("origin")
 	originRef := ledgerText(fields.Get("origin_reference"), 128)
@@ -129,31 +129,31 @@ func submitLedgerDocument(ctx context.Context, tx *sql.Tx, actor int64, fields u
 	switch origin {
 	case "document":
 		if fields.Get("origin_reference") != "" {
-			return ledgerInvalid("Pilih jenis sumber Buku untuk menautkan referensinya.")
+			return ledgerInvalid("Select a ledger source type to link its reference.")
 		}
 	case "cash", "batch", "bon":
 		if originRef == "" {
-			return ledgerInvalid("Isi referensi sumber dari laporan Buku.")
+			return ledgerInvalid("Enter the source reference from the ledger report.")
 		}
 		actualDay, actualAmount, actualSource, err := findLedgerOrigin(ctx, tx, origin, originRef)
 		if errors.Is(err, sql.ErrNoRows) {
-			return ledgerInvalid("Sumber tidak ditemukan atau tanggal sumber belum terbukti.")
+			return ledgerInvalid("The source could not be found or its date is unconfirmed.")
 		}
 		if err != nil {
 			return err
 		}
 		if actualDay != day || actualAmount != amount {
-			return ledgerInvalid("Tanggal dan nominal harus sama dengan sumber Buku yang dipilih.")
+			return ledgerInvalid("The date and amount must match the selected ledger source.")
 		}
 		originSource = actualSource
 	default:
-		return ledgerInvalid("Pilih jenis sumber bukti.")
+		return ledgerInvalid("Select an evidence source type.")
 	}
 	var replaces any
 	if raw := fields.Get("replaces"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id <= 0 {
-			return ledgerInvalid("Isi nomor bukti yang dikembalikan.")
+			return ledgerInvalid("Enter the returned evidence number.")
 		}
 		replaces = id
 	}
@@ -166,7 +166,7 @@ func submitLedgerDocument(ctx context.Context, tx *sql.Tx, actor int64, fields u
 			AND NOT EXISTS(SELECT 1 FROM buku_document_returns r WHERE r.document_id=d.id)))
 		ON CONFLICT DO NOTHING`, day, ref, source, amount, origin, originRef, originSource, actor, replaces,
 		replaces, replaces, actor, origin, origin, originRef)
-	return ledgerChanged(res, err, "Referensi atau sumber sudah diajukan, atau bukti yang dipilih belum dapat diganti.")
+	return ledgerChanged(res, err, "The reference or source has already been submitted, or the selected evidence cannot be replaced yet.")
 }
 
 func findLedgerOrigin(ctx context.Context, tx *sql.Tx, origin, ref string) (day string, amount int64, source string, err error) {
@@ -208,7 +208,7 @@ func returnLedgerDocument(ctx context.Context, tx *sql.Tx, actor, id int64, note
 	res, err := tx.ExecContext(ctx, `INSERT INTO buku_document_returns(document_id,reason,actor_id)
 		SELECT d.id,?,? FROM buku_documents d WHERE d.id=? AND NOT `+ledgerActive+`
 		AND NOT EXISTS(SELECT 1 FROM doku_journal_documents WHERE document_id=d.id) ON CONFLICT DO NOTHING`, note, actor, id)
-	return ledgerChanged(res, err, "Bukti sudah dikembalikan, tidak tersedia, atau masih memiliki jurnal aktif.")
+	return ledgerChanged(res, err, "The evidence has been returned, is unavailable or has an active journal entry.")
 }
 
 func parseLedgerLines(fields url.Values) ([]ledgerLine, error) {
@@ -223,7 +223,7 @@ func parseLedgerLines(fields url.Values) ([]ledgerLine, error) {
 		}
 		amount, valid := ledgerAmount(raw, 1)
 		if !valid || ledgerAccountLabel(account) == "" || (side != "D" && side != "K") || used[account] {
-			return nil, ledgerInvalid("Lengkapi akun, sisi dan nominal positif pada setiap baris. Gunakan setiap akun satu kali.")
+			return nil, ledgerInvalid("Enter an account, a side and a positive amount on each line. Use each account once.")
 		}
 		used[account] = true
 		lines = append(lines, ledgerLine{account, side, amount})
@@ -234,7 +234,7 @@ func parseLedgerLines(fields url.Values) ([]ledgerLine, error) {
 		}
 	}
 	if debit == 0 || debit != credit {
-		return nil, ledgerInvalid("Jumlah debit dan kredit harus sama dan lebih dari nol.")
+		return nil, ledgerInvalid("Total debits and credits must be equal and greater than zero.")
 	}
 	return lines, nil
 }
@@ -251,7 +251,7 @@ func ledgerAccountLabel(account string) string {
 func postLedgerJournal(ctx context.Context, tx *sql.Tx, actor, id int64, note string, fields url.Values, now time.Time) error {
 	day := fields.Get("day")
 	if _, err := ParsePeriod(day, day, now); day == "" || err != nil {
-		return ledgerInvalid("Isi tanggal jurnal yang valid.")
+		return ledgerInvalid("Enter a valid journal date.")
 	}
 	lines, err := parseLedgerLines(fields)
 	if err != nil {
@@ -264,7 +264,7 @@ func postLedgerJournal(ctx context.Context, tx *sql.Tx, actor, id int64, note st
 		AND NOT EXISTS(SELECT 1 FROM buku_journals r WHERE r.document_id=d.id AND r.reverses IS NOT NULL AND r.day>?)
 		RETURNING id`, day, note, actor, id, day, day).Scan(&journal)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ledgerConflict("Bukti tidak tersedia atau sudah diproses, atau tanggal mendahului bukti atau jurnal pembalik.")
+		return ledgerConflict("The evidence is unavailable or already processed, or the date precedes the evidence or reversal.")
 	}
 	if err != nil {
 		return err
@@ -279,14 +279,14 @@ func postLedgerJournal(ctx context.Context, tx *sql.Tx, actor, id int64, note st
 
 func reverseLedgerJournal(ctx context.Context, tx *sql.Tx, actor, id int64, note, day string, now time.Time) error {
 	if _, err := ParsePeriod(day, day, now); day == "" || err != nil {
-		return ledgerInvalid("Isi tanggal jurnal pembalik yang valid.")
+		return ledgerInvalid("Enter a valid reversal date.")
 	}
 	var journal int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO buku_journals(document_id,day,note,reverses,actor_id)
 		SELECT document_id,?,?,id,? FROM buku_journals WHERE id=? AND reverses IS NULL AND day<=?
 		ON CONFLICT(reverses) DO NOTHING RETURNING id`, day, note, actor, id, day).Scan(&journal)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ledgerConflict("Jurnal tidak tersedia, sudah dibalik, atau tanggal pembalik mendahului jurnal asal.")
+		return ledgerConflict("The entry is unavailable, already reversed or dated after the proposed reversal.")
 	}
 	if err != nil {
 		return err
@@ -299,7 +299,7 @@ func reverseLedgerJournal(ctx context.Context, tx *sql.Tx, actor, id int64, note
 func annotateLedgerTax(ctx context.Context, tx *sql.Tx, actor, id int64, note string, fields url.Values, now time.Time) error {
 	version, err := strconv.ParseInt(fields.Get("version"), 10, 64)
 	if err != nil || version < 0 {
-		return ledgerInvalid("Buka kembali halaman untuk memperoleh versi telaah.")
+		return ledgerInvalid("Reopen the page to load the current review version.")
 	}
 	category := fields.Get("category")
 	var gross, fiscalDay any
@@ -308,23 +308,23 @@ func annotateLedgerTax(ctx context.Context, tx *sql.Tx, actor, id int64, note st
 	case "gross":
 		amount, valid := ledgerAmount(fields.Get("gross"), 0)
 		if !valid {
-			return ledgerInvalid("Isi omzet bruto dari bukti sebelum potongan.")
+			return ledgerInvalid("Enter gross turnover before deductions from the supporting evidence.")
 		}
 		if _, err := ParsePeriod(day, day, now); day == "" || err != nil {
-			return ledgerInvalid("Isi tanggal omzet berdasarkan bukti pajak.")
+			return ledgerInvalid("Enter the turnover date from tax evidence.")
 		}
 		gross, fiscalDay = amount, day
 	case "outside", "pending":
 		if fields.Get("gross") != "" || day != "" {
-			return ledgerInvalid("Kosongkan tanggal omzet dan nominal jika bukti belum mendukung klasifikasi omzet.")
+			return ledgerInvalid("Leave the turnover date and amount blank when the evidence does not support a turnover classification.")
 		}
 	default:
-		return ledgerInvalid("Pilih klasifikasi pemeriksaan pajak.")
+		return ledgerInvalid("Select a tax review classification.")
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO buku_tax_annotations(journal_id,category,fiscal_day,gross,note,actor_id)
 		SELECT j.id,?,?,?,?,? FROM buku_journals j WHERE j.id=? AND j.reverses IS NULL
 		AND NOT EXISTS(SELECT 1 FROM buku_journals r WHERE r.reverses=j.id)
 		AND COALESCE((SELECT MAX(a.id) FROM buku_tax_annotations a WHERE a.journal_id=j.id),0)=?`,
 		category, fiscalDay, gross, note, actor, id, version)
-	return ledgerChanged(res, err, "Jurnal sudah dibalik atau telaah sudah berubah. Buka kembali laporan.")
+	return ledgerChanged(res, err, "The entry has been reversed or the review has changed. Reopen the report.")
 }

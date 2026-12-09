@@ -13,25 +13,25 @@ func TestUMKMPeriodEligibility(t *testing.T) {
 		name, month, form, registered, rule, issue string
 		modern                                     bool
 	}{
-		{"old OP", "2024-04", "individual", "2017-06-01", "dan 69", "", false},
+		{"old OP", "2024-04", "individual", "2017-06-01", "and 69", "", false},
 		{"OP extension first year", "2025-02", "individual", "2018-06-01", "huruf a", "", false},
 		{"OP extension second year", "2026-02", "individual", "2018-06-01", "huruf a", "", false},
-		{"OP uses current law", "2026-06", "individual", "2022-12-27", "sebagaimana diubah", "", true},
-		{"OP uses both in April", "2026-04", "individual", "2022-12-27", "dan 69 · PP 55", "", true},
+		{"OP uses current law", "2026-06", "individual", "2022-12-27", "as amended", "", true},
+		{"OP uses both in April", "2026-04", "individual", "2022-12-27", "and 69 · PP 55", "", true},
 		{"individual company extension", "2026-02", "individual_company", "2022-06-01", "huruf a", "", false},
-		{"individual company after change", "2026-06", "individual_company", "2026-04-22", "sebagaimana diubah", "", true},
-		{"older ordinary PT expired", "2026-02", "limited_company", "2023-05-01", "dan 69", "telah berakhir", false},
+		{"individual company after change", "2026-06", "individual_company", "2026-04-22", "as amended", "", true},
+		{"older ordinary PT expired", "2026-02", "limited_company", "2023-05-01", "and 69", "has ended", false},
 		{"CV at transition", "2026-04", "cv", "2023-01-01", "huruf e", "", false},
 		{"CV in transition", "2026-10", "cv", "2023-01-01", "huruf e", "", false},
-		{"CV after transition", "2027-01", "cv", "2023-01-01", "sebagaimana diubah", "masa peralihannya tidak tersedia", true},
-		{"new CV", "2026-09", "cv", "2026-04-22", "sebagaimana diubah", "masa peralihannya tidak tersedia", true},
+		{"CV after transition", "2027-01", "cv", "2023-01-01", "as amended", "no supported transition period", true},
+		{"new CV", "2026-09", "cv", "2026-04-22", "as amended", "no supported transition period", true},
 		{"old coop restored", "2025-06", "cooperative", "2021-01-01", "huruf b", "", false},
 		{"old coop through 2029", "2029-12", "cooperative", "2023-06-01", "huruf b", "", false},
-		{"old coop after 2029", "2030-01", "cooperative", "2023-06-01", "sebagaimana diubah", "telah berakhir", true},
-		{"new coop fourth year", "2029-06", "cooperative", "2026-08-01", "sebagaimana diubah", "", true},
-		{"new coop expired", "2030-01", "cooperative", "2026-08-01", "sebagaimana diubah", "telah berakhir", true},
-		{"unknown form", "2026-06", "", "2023-01-01", "sebagaimana diubah", "Lengkapi bentuk hukum", true},
-		{"partial month", "2026-06", "individual", "2026-06-13", "sebagaimana diubah", "di tengah bulan", true},
+		{"old coop after 2029", "2030-01", "cooperative", "2023-06-01", "as amended", "has ended", true},
+		{"new coop fourth year", "2029-06", "cooperative", "2026-08-01", "as amended", "", true},
+		{"new coop expired", "2030-01", "cooperative", "2026-08-01", "as amended", "has ended", true},
+		{"unknown form", "2026-06", "", "2023-01-01", "as amended", "Complete the legal form", true},
+		{"partial month", "2026-06", "individual", "2026-06-13", "as amended", "mid-month", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,7 +59,7 @@ func TestUMKMBoundariesAndSettlement(t *testing.T) {
 	}{
 		{"OP below band", "individual", "Rp 0", "Rp 0,000", "Rp 0,000", 0, 499_999_999, 0, 0, false, false},
 		{"OP exactly 500m", "individual", "Rp 0", "Rp 0,000", "Rp 0,000", 490_000_000, 10_000_000, 0, 0, false, false},
-		{"OP one IDR above band", "individual", "Rp 1", "Rp 0,005", "Perlu rekonsiliasi pembulatan", 490_000_000, 10_000_001, 0, 0, false, false},
+		{"OP one IDR above band", "individual", "Rp 1", "Rp 0,005", "Reconcile rounding", 490_000_000, 10_000_001, 0, 0, false, false},
 		{"company no OP band", "individual_company", "Rp 500.000.000", "Rp 2.500.000,000", "Rp 2.500.000,000", 0, 500_000_000, 0, 0, false, false},
 		{"prior year exact limit", "individual", "Rp 100.000", "Rp 500,000", "Rp 500,000", 510_000_000, 100_000, 4_800_000_000, 0, false, false},
 		{"prior year over limit", "individual", "", "", "", 510_000_000, 100_000, 4_800_000_001, 0, true, false},
@@ -75,7 +75,7 @@ func TestUMKMBoundariesAndSettlement(t *testing.T) {
 				ReviewedBefore: tc.before, ReviewedMonth: tc.gross, Reviews: []umkmReview{r}}
 			m.calculate()
 			if tc.block {
-				if len(m.Result) != 0 || len(m.Pending) != 1 || m.Pending[0].Label != "Batas tahun lalu" {
+				if len(m.Result) != 0 || len(m.Pending) != 1 || m.Pending[0].Label != "Prior-year threshold" {
 					t.Fatalf("unexpected result for over-limit eligibility: %+v", m)
 				}
 				return

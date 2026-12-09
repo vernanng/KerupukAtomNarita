@@ -27,7 +27,7 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		}
 	}
 	accessCode(t, customer.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"closed-online"}}), 403, "Pengajuan bon baru ditutup")
-	accessCode(t, owner.request("POST", "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "Pengajuan bon baru ditutup")
+	accessCode(t, owner.request("POST", "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "New Bon requests are closed")
 	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 	accessCode(t, customer.request("GET", cart, nil), 200, `formaction="/bon"`)
 	accessCode(t, customer.request("GET", "/bon?bulat=2", nil), 200, `name="bulat" value="2"`)
@@ -67,7 +67,7 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		checkBon(id, "requested", tc.kg, 0, stock, 0)
 		accessCode(t, customer.request("GET", path, nil), 200, "Menunggu izin pemilik")
 		accessCode(t, stranger.request("GET", path, nil), 404, "")
-		accessCode(t, owner.request("GET", path, nil), 200, "Akun Narita #1 · Dewi Pelanggan")
+		accessCode(t, owner.request("GET", path, nil), 200, "Narita account #1 · Dewi Pelanggan")
 		staffPage := staff.request("GET", path, nil).Body.String()
 		for _, hidden := range []string{"Dewi Pelanggan", "/setujui", "/serahkan"} {
 			if strings.Contains(staffPage, hidden) {
@@ -85,5 +85,5 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		expectRedirect(t, owner.request("POST", manage+"/serahkan", handover), path)
 		checkBon(id, "collected", tc.kg, tc.kg*80_000-50_000, 8, 1)
 	}
-	accessCode(t, owner.request("GET", "/admin/bon", nil), 200, "Akun Narita #1 · Dewi Pelanggan")
+	accessCode(t, owner.request("GET", "/admin/bon", nil), 200, "Narita account #1 · Dewi Pelanggan")
 }

@@ -111,8 +111,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		"dokuPayoutPost": func(token, reference, kind string) map[string]string {
 			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
-		"productName":   productName,
-		"deliveryLabel": deliveryLabel,
+		"productName":        productName,
+		"deliveryLabel":      deliveryLabel,
+		"adminDeliveryLabel": adminDeliveryLabel,
+		"adminPaymentTime":   adminPaymentTime,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
 			account := "/masuk"
 			if len(destinations) != 0 {
@@ -196,14 +198,15 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			}
 			if !owner {
 				if _, _, signedIn := currentAccount(store, r); signedIn {
-					http.Error(w, "Halaman ini hanya untuk pemilik terverifikasi.", http.StatusForbidden)
+					http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 				} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
 					loginRedirect(w, r, r.URL.RequestURI(), "")
 				} else {
-					http.Error(w, "Masuk untuk melanjutkan.", http.StatusUnauthorized)
+					http.Error(w, "Sign in to continue.", http.StatusUnauthorized)
 				}
 				return
 			}
+			w.Header().Set("Content-Language", "en")
 		}
 		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
 			provider.previewCallback(w, r)

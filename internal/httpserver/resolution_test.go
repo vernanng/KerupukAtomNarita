@@ -35,18 +35,18 @@ func TestReplacementStock(t *testing.T) {
 	accessCode(t, formerStaff.request(http.MethodGet, path, nil), 404, "")
 	accessCode(t, formerStaff.request(http.MethodPost, path, offer), 404, "")
 	expectRedirect(t, staff.request(http.MethodPost, path, offer), path)
-	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
+	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, "Check the selected action, date and stock availability.")
 	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {offered.AddDate(0, 0, 1).Format(time.DateOnly)}}), http.StatusConflict, conflict)
 	expectRedirect(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {day}}), path)
-	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Sisihkan stok pengganti")
+	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Allocate replacement stock")
 	accessCode(t, customer.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
-	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
+	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, "Check the selected action, date and stock availability.")
 	if _, err := store.Exec("UPDATE online_stock SET kg=45 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
 	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
 	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
-	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Stok pengganti sudah disisihkan")
+	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Replacement stock is reserved")
 	var kg int
 	var status string
 	if err := store.QueryRow("SELECT kg,(SELECT status FROM orders WHERE id=1) FROM online_stock WHERE variant='bulat'").Scan(&kg, &status); err != nil || kg != 25 || status != "paid" {
@@ -68,11 +68,11 @@ func TestHistoricalRefundRemainsReadOnly(t *testing.T) {
 	}
 	const path = "/orders/1/resolution"
 	page := staff.request(http.MethodGet, path, nil)
-	accessCode(t, page, http.StatusOK, "Pengembalian dana gagal.")
+	accessCode(t, page, http.StatusOK, "The refund failed")
 	if strings.Contains(page.Body.String(), `value="reconcile"`) {
 		t.Fatal("staff still see the historical refund check")
 	}
-	accessCode(t, staff.request(http.MethodPost, path, url.Values{"action": {"reconcile"}}), http.StatusConflict, "Hubungi toko")
+	accessCode(t, staff.request(http.MethodPost, path, url.Values{"action": {"reconcile"}}), http.StatusConflict, "Review the order")
 	var ref, refundID, state, status string
 	var submitted int
 	if err := store.QueryRow(`SELECT r.provider_reference,r.refund_id,r.refund_state,r.submitted_at,o.status

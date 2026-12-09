@@ -205,8 +205,8 @@ func TestGuestCheckout(t *testing.T) {
 		accessCode(t, rec, 200, "")
 	}
 	check(guest, "GET", order, nil, 200, "Lunas")
-	queue := check(staff, "GET", "/admin/orders", nil, 200, "Tamu · Tamu Contoh")
-	accessCode(t, queue, 200, "Antar di Moro · Alamat Moro lama")
+	queue := check(staff, "GET", "/admin/orders", nil, 200, "Guest · Tamu Contoh")
+	accessCode(t, queue, 200, "Moro delivery · Alamat Moro lama")
 	check(staff, "POST", "/admin/orders/3/fulfill", url.Values{"action": {"pickup_ready"}}, 303, "")
 	check(guest, "GET", order, nil, 200, "Siap diambil")
 	check(staff, "POST", "/admin/orders/2/fulfill", url.Values{"action": {"dispatched"}}, 303, "")

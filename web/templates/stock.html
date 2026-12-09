@@ -1,10 +1,10 @@
 {{define "stock"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}
-<title>Stok online · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
-<h1 id="stock-title">Stok online</h1>
-<p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
-{{if .Saved}}<p role="status">Stok online tersimpan.</p>{{end}}
+<html lang="en"><head>{{template "page-head"}}
+<title>Online stock · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
+<h1 id="stock-title">Online stock</h1>
+<p>Enter the stock available for new online orders. Exclude store stock and reserved quantities.</p>
+{{if .Saved}}<p role="status">Online stock saved.</p>{{end}}
 {{if .Error}}<p role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
 <form class="stock-form" method="post" action="/admin/stok" aria-labelledby="stock-title">
 {{range .Lines}}<div class="stock-field">
@@ -13,6 +13,6 @@
 <input id="stock-{{.Key}}" name="{{.Key}}" type="number" min="0" max="{{.Max}}" step="1" inputmode="numeric" required value="{{.Value}}"{{if .Error}} aria-invalid="true" aria-describedby="stock-error-{{.Key}}"{{end}}>
 {{if .Error}}<p id="stock-error-{{.Key}}">{{.Error}}</p>{{end}}
 </div>{{end}}
-<button type="submit">Simpan</button>
+<button type="submit">Save</button>
 </form>
 </section></main>{{template "page-end"}}</body></html>{{end}}

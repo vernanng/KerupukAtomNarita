@@ -73,12 +73,12 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
 				loginRedirect(w, r, r.URL.RequestURI(), "")
 			} else {
-				http.Error(w, "Masuk sebagai staf untuk mencatat bukti.", http.StatusUnauthorized)
+				http.Error(w, "Sign in as the verified owner to record evidence.", http.StatusUnauthorized)
 			}
 			return
 		}
 		if role != "staff" && role != "owner" {
-			http.Error(w, "Akses staf diperlukan.", http.StatusForbidden)
+			http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 			return
 		}
 		if ledger != "" {
@@ -92,7 +92,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Formulir bukti tidak valid.", http.StatusBadRequest)
+				http.Error(w, "The evidence form is invalid.", http.StatusBadRequest)
 				return
 			}
 			data.Values = r.PostForm
@@ -121,16 +121,16 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 					status, data.Error = http.StatusBadRequest, err.Error()
 				default:
 					log.Printf("buku write: %v", err)
-					http.Error(w, "Bukti belum dapat disimpan.", http.StatusInternalServerError)
+					http.Error(w, "Could not save evidence.", http.StatusInternalServerError)
 					return
 				}
 			} else if query.Get("tersimpan") == "1" {
-				data.Message = "Bukti disimpan. Gunakan filter tanggal untuk melihatnya jika berada di luar periode ini."
+				data.Message = "Evidence saved. Adjust the date filter if it falls outside this period."
 			}
 			data.Report, err = buku.Read(r.Context(), store.DB, id, period)
 			if err != nil {
 				log.Printf("buku report: %v", err)
-				http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
+				http.Error(w, "Could not open the report.", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -165,7 +165,7 @@ func renderBuku(w http.ResponseWriter, views *template.Template, status int, dat
 	var rendered bytes.Buffer
 	if err := views.ExecuteTemplate(&rendered, "buku", data); err != nil {
 		log.Printf("buku template: %v", err)
-		http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
+		http.Error(w, "Could not open the report.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

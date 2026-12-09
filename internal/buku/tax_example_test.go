@@ -13,9 +13,9 @@ func TestFinalTaxIllustration(t *testing.T) {
 		name, month, previous, before, current, basis, tax, rule string
 		crossed, ineligible, invalid                             bool
 	}{
-		{name: "exemption exact", month: "2025-03", previous: "400000000", before: "490000000", current: "10000000", basis: "Rp 0", tax: "Rp 0,000", rule: "PP 55/2022 (Pasal"},
+		{name: "exemption exact", month: "2025-03", previous: "400000000", before: "490000000", current: "10000000", basis: "Rp 0", tax: "Rp 0,000", rule: "PP 55/2022 (Articles"},
 		{name: "crosses exemption", month: "2026-04", previous: "700000000", before: "490000000", current: "30000000", basis: "Rp 20.000.000", tax: "Rp 100.000,000", rule: "22 April 2026"},
-		{name: "exact fractional rupiah", month: "2026-05", previous: "700000000", before: "500000000", current: "1", basis: "Rp 1", tax: "Rp 0,005", rule: "sebagaimana diubah PP 20/2026"},
+		{name: "exact fractional rupiah", month: "2026-05", previous: "700000000", before: "500000000", current: "1", basis: "Rp 1", tax: "Rp 0,005", rule: "as amended by PP 20/2026"},
 		{name: "equal previous limit", month: "2026-06", previous: "4800000000", before: "4790000000", current: "10000000", basis: "Rp 10.000.000", tax: "Rp 50.000,000"},
 		{name: "exceeds current limit", month: "2026-06", previous: "4800000000", before: "4790000000", current: "20000000", basis: "Rp 20.000.000", tax: "Rp 100.000,000", crossed: true},
 		{name: "exceeds previous limit", month: "2026-06", previous: "4800000001", before: "0", current: "510000000", ineligible: true},

@@ -119,7 +119,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	// while leaving both quantities affected by the reservation untouched.
 	var panjang int
 	conflict := checkPage(staff.request("POST", stockPath, stockForm(beforeReserve, [4]string{"5", "7", "0", "4"})), 409,
-		"Perubahan Anda belum disimpan", `name="previous-warna-warni-bulat" value="2"`)
+		"Your changes were not saved", `name="previous-warna-warni-bulat" value="2"`)
 	if strings.Contains(conflict, `value="7"`) {
 		t.Fatal("recovery page did not show the persisted Panjang quantity")
 	}
@@ -283,7 +283,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	// DOKU callback and idempotency are exercised by their end-to-end fixtures.
 	exec("UPDATE orders SET status='paid' WHERE id=1")
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Lunas")
-	assertPage(owner.request("GET", "/admin/orders", nil), 200, "Akun Narita #1 · Agus Prabayar")
+	assertPage(owner.request("GET", "/admin/orders", nil), 200, "Narita account #1 · Agus Prabayar")
 	if strings.Contains(staff.request("GET", "/admin/orders", nil).Body.String(), "Agus Prabayar") {
 		t.Fatal("staff saw the owner-only registered name")
 	}

@@ -68,8 +68,8 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		verifyResponse(guest.request("POST", bukuPath+write, nil), 401)
 		verifyResponse(customer.request("POST", bukuPath+write, nil), 403)
 	}
-	verifyResponse(owner.request("GET", bukuPath+"/hpp"+span, nil), 200, "Belum ada data batch", "Belum diketahui")
-	verifyResponse(owner.request("GET", bukuPath+"/bon?dari=2025-02-14&sampai=2025-02-13", nil), 400, "rentang WIB")
+	verifyResponse(owner.request("GET", bukuPath+"/hpp"+span, nil), 200, "No production batches", "Unknown")
+	verifyResponse(owner.request("GET", bukuPath+"/bon?dari=2025-02-14&sampai=2025-02-13", nil), 400, "WIB date range")
 	req := httptest.NewRequest("POST", testOrigin+bukuPath+"/kas/count", nil)
 	req.AddCookie(staff.cookies[sessionCookie])
 	req.Header.Set("Origin", "https://unrelated.invalid")
@@ -96,9 +96,9 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		(2,30000,'transfer','handover:2',1,?),(2,15000,'doku','bon-payment',NULL,?),
 		(2,7000,'cash','manual:tomorrow',1,?)`, start-500, start, start, end-1, end)
 	verifyResponse(owner.request("GET", bukuPath+"/bon"+span, nil), 200,
-		"<dt>Saldo awal</dt><dd>Rp 70.000</dd>", "<dt>Barang diserahkan</dt><dd>Rp 100.000</dd>",
-		"<dt>Pembayaran diterima</dt><dd>Rp 65.000</dd>", "<dt>Saldo akhir</dt><dd>Rp 105.000</dd>",
-		"<dt>Sisa tagihan di Bon saya saat ini</dt><dd>Rp 98.000</dd>", "Akun Narita #2")
+		"<dt>Opening balance</dt><dd>Rp 70.000</dd>", "<dt>Goods handed over</dt><dd>Rp 100.000</dd>",
+		"<dt>Payments received</dt><dd>Rp 65.000</dd>", "<dt>Closing balance</dt><dd>Rp 105.000</dd>",
+		"<dt>Current My Bon balance</dt><dd>Rp 98.000</dd>", "Narita account #2")
 	verifyResponse(customer.request("GET", "/bon", nil), 200, "<dd>Rp 98.000</dd>")
 	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at)
 		VALUES(3,4,'legacy','counter','requested',1,40000,?),(4,4,'reserved','online','requested',1,90000,?)`, start-2, start)
@@ -107,8 +107,8 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		UPDATE bon_pickups SET state='collected' WHERE id=3`)
 	exec("UPDATE buku_bon_handover SET happened_at=NULL,known_by=? WHERE pickup_id=3", end+5)
 	verifyResponse(owner.request("GET", bukuPath+"/bon"+span, nil), 200,
-		"<dt>Saldo akhir</dt><dd>Belum diketahui</dd>", "Tanggal serah terima lama tidak tercatat",
-		"<dt>Sisa tagihan di Bon saya saat ini</dt><dd>Rp 138.000</dd>")
+		"<dt>Closing balance</dt><dd>Unknown</dd>", "historical handover date was unrecorded",
+		"<dt>Current My Bon balance</dt><dd>Rp 138.000</dd>")
 
 	post := func(b *authBrowser, path, values string, code int, want ...string) {
 		t.Helper()
@@ -129,8 +129,8 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 		}
 	}
 	post(owner, "/kas/count", "opening=50000&counted=95000", 303)
-	post(owner, "/kas/count", "opening=1&counted=2", 409, "sudah tercatat", `value="2"`)
-	post(owner, "/kas/count", "opening=&counted=2", 400, "isi Modal awal")
+	post(owner, "/kas/count", "opening=1&counted=2", 409, "already recorded", `value="2"`)
+	post(owner, "/kas/count", "opening=&counted=2", 400, "Opening cash")
 	for _, values := range []string{
 		"reference=cash-sale&kind=sale&amount=40000", "reference=extra&kind=in&amount=5000",
 		"reference=supplies&kind=out&amount=8000", "reference=deposit-1&kind=deposit&amount=10000",
@@ -143,26 +143,26 @@ func TestBukuReportsFromPersistedEvidence(t *testing.T) {
 	post(owner, "/kas/bank", "reference=bank-duplicate&kind=bon&counterpart=handover%3A2&amount=30000", 409)
 	post(owner, "/kas/bank", "reference=bank-orphan&kind=bon&amount=18000", 303)
 	verifyResponse(owner.request("GET", bukuPath+"/kas"+span, nil), 200,
-		"<dt>Penerimaan tunai tercatat</dt><dd>Rp 60.000</dd>",
-		"<dt>Saldo kas menurut catatan</dt><dd>Rp 97.000</dd>", "<dt>Uang fisik dihitung</dt><dd>Rp 95.000</dd>",
-		"Selisih −Rp 2.000", "Nominal berbeda", "−Rp 1.000", "Pasangan belum ditemukan", "2025-02-15 · bank-cash", "Slip setoran")
+		"<dt>Recorded cash receipts</dt><dd>Rp 60.000</dd>",
+		"<dt>Recorded cash balance</dt><dd>Rp 97.000</dd>", "<dt>Cash counted</dt><dd>Rp 95.000</dd>",
+		"Difference −Rp 2.000", "Amount mismatch", "−Rp 1.000", "No match found", "2025-02-15 · bank-cash", "Slip setoran")
 	verifyResponse(owner.request("GET", bukuPath+"/kas?dari=2025-02-15&sampai=2025-02-15", nil), 200,
-		"Hitung fisik belum dicatat", "<dt>Saldo kas menurut catatan</dt><dd>Belum diketahui</dd>", "Rp 7.000")
+		"Physical cash count unrecorded", "<dt>Recorded cash balance</dt><dd>Unknown</dd>", "Rp 7.000")
 
 	costs := "&ingredients=30000&oil=10000&packaging=5000&labour=20000&other=5000"
 	post(owner, "/hpp/batch", "reference=batch-1&name=Bulat&grams=3500"+costs, 303)
 	post(owner, "/hpp/batch", "reference=unsold&name=Titip&grams=2000"+costs, 303)
-	post(owner, "/hpp/batch", "reference=incomplete&name=Bulat&grams=3500&ingredients=30000&oil=10000&packaging=5000&labour=20000", 400, "isi Biaya lain")
+	post(owner, "/hpp/batch", "reference=incomplete&name=Bulat&grams=3500&ingredients=30000&oil=10000&packaging=5000&labour=20000", 400, "Other costs")
 	post(owner, "/hpp/sale", "reference=invoice-a&batch=batch-1&grams=120&amount=10000", 303)
 	post(owner, "/hpp/sale", "reference=invoice-b&batch=batch-1&grams=1880&amount=50000", 303)
 	post(owner, "/hpp/sale", "reference=invoice-a&batch=batch-1&grams=120&amount=10000", 409)
-	post(owner, "/hpp/sale", "reference=oversold&batch=batch-1&grams=1501&amount=60000", 409, "berat melebihi")
+	post(owner, "/hpp/sale", "reference=oversold&batch=batch-1&grams=1501&amount=60000", 409, "weight above saleable output")
 	post(owner, "/hpp/sale", "reference=before&batch=batch-1&grams=1&amount=100&day=2025-02-13", 409)
 	post(owner, "/hpp/sale", "reference=later&batch=batch-1&grams=100&amount=9000&day=2025-02-15", 303)
 	verifyResponse(owner.request("GET", bukuPath+"/hpp"+span, nil), 200,
-		"<dt>HPP per kg</dt><dd>Rp 20.000</dd>", "<dt>Harga jual aktual rata-rata per kg</dt><dd>Rp 30.000</dd>",
-		"<dt>HPP barang terjual tercatat</dt><dd>Rp 40.000</dd>", "<dt>Laba kotor tercatat</dt><dd>Rp 20.000</dd>",
-		"<dt>Margin kotor tercatat</dt><dd>33,33%</dd>", "<dt>Harga jual aktual per kg</dt><dd>Belum diketahui</dd>")
+		"<dt>HPP per kg</dt><dd>Rp 20.000</dd>", "<dt>Actual average selling price per kg</dt><dd>Rp 30.000</dd>",
+		"<dt>Recorded cost of goods sold</dt><dd>Rp 40.000</dd>", "<dt>Recorded gross profit</dt><dd>Rp 20.000</dd>",
+		"<dt>Recorded gross margin</dt><dd>33,33%</dd>", "<dt>Actual selling price per kg</dt><dd>Unknown</dd>")
 
 	for _, check := range []struct {
 		query string

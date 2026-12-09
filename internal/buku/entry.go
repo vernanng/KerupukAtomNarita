@@ -41,37 +41,37 @@ func entryGrams(label string) Field {
 }
 
 func forms() map[string]EntryForm {
-	source := entryText("source", "Bukti sumber (dokumen atau mutasi)", 240)
+	source := entryText("source", "Source evidence (document or statement)", 240)
 	ref := func(label string) Field { return entryText("reference", label, 128) }
-	bankKind := Field{Name: "kind", Label: "Jenis kredit bank", Type: "select", Options: []Option{
-		{"bon", "Transfer bon"}, {"cash", "Setoran tunai"},
+	bankKind := Field{Name: "kind", Label: "Bank credit type", Type: "select", Options: []Option{
+		{"bon", "Bon transfer"}, {"cash", "Cash deposits"},
 	}}
 	return map[string]EntryForm{
-		"count": {"count", "Catat hitung fisik",
-			"Satu hitung tutup per hari. Isi modal dan uang yang benar-benar dihitung, termasuk 0 jika hasil hitungnya nol.",
-			[]Field{entryDate("Tanggal tutup (WIB)"), entryAmount("opening", "Modal awal", 0), entryAmount("counted", "Uang fisik dihitung", 0), source}},
-		"cash": {"cash", "Catat mutasi tunai di luar bon",
-			"Gunakan bukti kas aktual dan referensi unik. Penerimaan tunai bon sudah masuk otomatis.",
-			[]Field{entryDate("Tanggal mutasi (WIB)"), ref("Referensi bukti kas"), {Name: "kind", Label: "Jenis mutasi", Type: "select", Options: []Option{
-				{"sale", "Penjualan tunai di luar bon"}, {"in", "Tambahan tunai lain"}, {"out", "Pengeluaran tunai"}, {"deposit", "Setoran tunai ke bank"},
-			}}, entryAmount("amount", "Nominal", 1), source}},
-		"bank": {"bank", "Catat kredit dari mutasi bank",
-			"Salin kredit IDR yang telah diperiksa. Gunakan referensi mutasi unik. Isi pasangan hanya bila ada bukti yang menautkan keduanya.",
-			[]Field{entryDate("Tanggal kredit (WIB)"), ref("Referensi transaksi bank"), bankKind,
-				{Name: "counterpart", Label: "Referensi penerimaan atau setoran", Type: "text", Max: 128, Optional: true},
-				entryAmount("amount", "Kredit bank", 1), source}},
-		"bank-link": {"bank-link", "Tautkan kredit bank yang belum berpasangan",
-			"Gunakan referensi pasangan yang ditunjukkan dalam laporan. Periksa bukti sumber sebelum menautkan.",
-			[]Field{ref("Referensi transaksi bank"), entryText("counterpart", "Referensi pasangan", 128), entryText("link_source", "Bukti tautan", 240)}},
-		"batch": {"batch", "Catat biaya dan hasil batch",
-			"Masukkan lima biaya aktual. Isi 0 jika bukti produksi menunjukkan biaya kategori tersebut nol.",
-			[]Field{entryDate("Tanggal produksi (WIB)"), ref("Kode batch unik"), entryText("name", "Produk", 120),
-				entryAmount("ingredients", "Bahan baku", 0), entryAmount("oil", "Minyak", 0), entryAmount("packaging", "Kemasan", 0),
-				entryAmount("labour", "Tenaga kerja", 0), entryAmount("other", "Biaya lain", 0), entryGrams("Hasil layak jual"), source}},
-		"sale": {"sale", "Catat penjualan batch",
-			"Gunakan bukti transaksi per batch. Jika satu dokumen memuat beberapa batch, gunakan nomor baris pada referensi.",
-			[]Field{entryDate("Tanggal penjualan (WIB)"), ref("Referensi bukti penjualan"), entryText("batch", "Kode batch", 128),
-				entryGrams("Berat terjual"), entryAmount("amount", "Omzet produk setelah potongan", 0), source}},
+		"count": {"count", "Record physical count",
+			"Record one closing count per day. Enter opening cash and the actual amount counted, including 0 when the count is zero.",
+			[]Field{entryDate("Close date (WIB)"), entryAmount("opening", "Opening cash", 0), entryAmount("counted", "Cash counted", 0), source}},
+		"cash": {"cash", "Record cash movement outside Bon",
+			"Use actual cash evidence and a unique reference. Bon cash receipts are included automatically.",
+			[]Field{entryDate("Movement date (WIB)"), ref("Cash evidence reference"), {Name: "kind", Label: "Movement type", Type: "select", Options: []Option{
+				{"sale", "Cash sales outside Bon"}, {"in", "Other cash inflow"}, {"out", "Cash expenses"}, {"deposit", "Cash deposit to bank"},
+			}}, entryAmount("amount", "Amount", 1), source}},
+		"bank": {"bank", "Record credit from bank statement",
+			"Copy the verified IDR credit. Use a unique statement reference. Enter a match only if the evidence links both records.",
+			[]Field{entryDate("Credit date (WIB)"), ref("Bank transaction reference"), bankKind,
+				{Name: "counterpart", Label: "Receipt or deposit reference", Type: "text", Max: 128, Optional: true},
+				entryAmount("amount", "Bank credit", 1), source}},
+		"bank-link": {"bank-link", "Match an unmatched bank credit",
+			"Use the matching reference shown in the report. Check source evidence before linking.",
+			[]Field{ref("Bank transaction reference"), entryText("counterpart", "Matching reference", 128), entryText("link_source", "Link evidence", 240)}},
+		"batch": {"batch", "Record batch costs and output",
+			"Enter all five actual costs. Enter 0 if the production evidence shows zero for a category.",
+			[]Field{entryDate("Production date (WIB)"), ref("Unique batch code"), entryText("name", "Product", 120),
+				entryAmount("ingredients", "Ingredients", 0), entryAmount("oil", "Oil", 0), entryAmount("packaging", "Packaging", 0),
+				entryAmount("labour", "Labor", 0), entryAmount("other", "Other costs", 0), entryGrams("Saleable output"), source}},
+		"sale": {"sale", "Record batch sale",
+			"Use transaction evidence for each batch. If one document covers multiple batches, include the line number in the reference.",
+			[]Field{entryDate("Sale date (WIB)"), ref("Sales evidence reference"), entryText("batch", "Batch code", 128),
+				entryGrams("Weight sold"), entryAmount("amount", "Product turnover after deductions", 0), source}},
 	}
 }
 
@@ -92,8 +92,8 @@ func Forms(report string) []EntryForm {
 	return result
 }
 
-var ErrConflict = errors.New("bukti tidak dapat ditambahkan")
-var ErrInvalid = errors.New("bukti tidak valid")
+var ErrConflict = errors.New("could not add evidence")
+var ErrInvalid = errors.New("invalid evidence")
 
 func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, values url.Values, today string) error {
 	var form EntryForm
@@ -104,7 +104,7 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 		}
 	}
 	if form.ID == "" {
-		return fmt.Errorf("%w: pilih formulir sesuai laporan", ErrInvalid)
+		return fmt.Errorf("%w: select a form for this report", ErrInvalid)
 	}
 	data := make(map[string]string)
 	number := make(map[string]int64)
@@ -117,12 +117,12 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 		case "date":
 			d, err := time.Parse(Date, raw)
 			if err != nil || d.Year() < 2000 || raw > today {
-				return fmt.Errorf("%w: periksa %s", ErrInvalid, field.Label)
+				return fmt.Errorf("%w: check %s", ErrInvalid, field.Label)
 			}
 		case "number":
 			n, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || n < field.Min || n > field.Max {
-				return fmt.Errorf("%w: periksa %s dalam bilangan bulat", ErrInvalid, field.Label)
+				return fmt.Errorf("%w: enter a whole number for %s", ErrInvalid, field.Label)
 			}
 			number[field.Name] = n
 		case "select":
@@ -131,11 +131,11 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 				valid = valid || raw == option.Value
 			}
 			if !valid {
-				return fmt.Errorf("%w: pilih %s", ErrInvalid, field.Label)
+				return fmt.Errorf("%w: select %s", ErrInvalid, field.Label)
 			}
 		default:
 			if int64(len(raw)) > field.Max || strings.ContainsFunc(raw, unicode.IsControl) {
-				return fmt.Errorf("%w: periksa %s", ErrInvalid, field.Label)
+				return fmt.Errorf("%w: check %s", ErrInvalid, field.Label)
 			}
 		}
 		data[field.Name] = raw
@@ -144,7 +144,7 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 	amount := number["amount"]
 	var query string
 	var args []any
-	conflict := "tanggal atau referensi sudah tercatat"
+	conflict := "date or reference already recorded"
 	switch id {
 	case "count":
 		query = `INSERT INTO buku_cash_closes(day,opening,counted,source,staff_id) VALUES(?,?,?,?,?)`
@@ -159,7 +159,7 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 		query = `UPDATE OR IGNORE buku_bank_entries SET counterpart=?,linked_by=?,linked_at=unixepoch(),link_source=?
 			WHERE reference=? AND counterpart='' AND kind IN ('cash','bon')`
 		args = []any{data["counterpart"], staff, data["link_source"], ref}
-		conflict = "kredit tidak ditemukan, sudah berpasangan, atau referensi pasangan sudah dipakai"
+		conflict = "credit unavailable, already matched or matching reference in use"
 	case "batch":
 		query = `INSERT INTO buku_batches(reference,day,name,ingredients,oil,packaging,labour,other,saleable_grams,source,staff_id)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?)`
@@ -169,7 +169,7 @@ func Record(ctx context.Context, db *sql.DB, staff int64, report, id string, val
 			SELECT ?,b.reference,?,?,?,?,? FROM buku_batches b WHERE b.reference=? AND b.day<=?
 			AND ?+COALESCE((SELECT SUM(grams) FROM buku_batch_sales WHERE batch_reference=b.reference),0)<=b.saleable_grams`
 		args = []any{ref, day, number["grams"], amount, source, staff, data["batch"], day, number["grams"]}
-		conflict = "referensi sudah dipakai, batch belum ada, tanggal terlalu awal, atau berat melebihi hasil layak jual"
+		conflict = "reference in use, batch missing, date too early or weight above saleable output"
 	}
 	if id != "bank-link" {
 		query += " ON CONFLICT DO NOTHING"

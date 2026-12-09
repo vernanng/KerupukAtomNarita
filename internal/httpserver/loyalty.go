@@ -15,9 +15,9 @@ func registerLoyalty(mux *http.ServeMux, views *template.Template) {
 		}
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "GET, HEAD, POST")
-			http.Error(w, "Metode tidak tersedia.", 405)
+			http.Error(w, "This method is unavailable.", 405)
 			return
 		}
-		http.Error(w, "Pengantaran di Kecamatan Moro sudah dihentikan untuk pesanan baru.", http.StatusGone)
+		http.Error(w, "Delivery in Moro is closed for new orders.", http.StatusGone)
 	})
 }

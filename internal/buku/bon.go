@@ -31,12 +31,12 @@ func amountOrMissing(amount int64, unknown bool) string {
 
 func (a bonAmounts) facts() []Fact {
 	return []Fact{
-		{"Saldo awal", amountOrMissing(a.opening, a.unknownOpening)},
-		{"Barang diserahkan", amountOrMissing(a.purchases, a.unknownPurchases)},
-		{"Pembayaran diterima", money(a.receipts)},
-		{"Saldo akhir", amountOrMissing(a.closing, a.unknownClosing)},
-		{"Sisa tagihan di Bon saya saat ini", money(a.current)},
-		{"Perubahan dari saldo akhir ke saat ini", amountOrMissing(a.current-a.closing, a.unknownClosing)},
+		{"Opening balance", amountOrMissing(a.opening, a.unknownOpening)},
+		{"Goods handed over", amountOrMissing(a.purchases, a.unknownPurchases)},
+		{"Payments received", money(a.receipts)},
+		{"Closing balance", amountOrMissing(a.closing, a.unknownClosing)},
+		{"Current My Bon balance", money(a.current)},
+		{"Change from closing to current balance", amountOrMissing(a.current-a.closing, a.unknownClosing)},
 	}
 }
 
@@ -56,8 +56,8 @@ func readBon(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 	}
 	defer rows.Close()
 
-	customers := Section{Title: "Saldo per pelanggan", Empty: "Tidak ada aktivitas atau saldo piutang pada periode ini."}
-	pickups := Section{Title: "Rincian bon", Empty: "Tidak ada pengambilan yang memengaruhi periode ini."}
+	customers := Section{Title: "Balance by customer", Empty: "No activity or receivable balance in this period."}
+	pickups := Section{Title: "Bon details", Empty: "No pickups affect this period."}
 	var totals, customer bonAmounts
 	var previous int64
 	addCustomer := func() {
@@ -65,8 +65,8 @@ func readBon(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 			return
 		}
 		customers.Rows = append(customers.Rows, Row{
-			Label: fmt.Sprintf("Akun Narita #%d", previous), Value: amountOrMissing(customer.closing, customer.unknownClosing),
-			Facts: customer.facts(), URL: fmt.Sprintf("/admin/bon?pelanggan=%d", previous), Link: "Buka Bon toko pelanggan",
+			Label: fmt.Sprintf("Narita account #%d", previous), Value: amountOrMissing(customer.closing, customer.unknownClosing),
+			Facts: customer.facts(), URL: fmt.Sprintf("/admin/bon?pelanggan=%d", previous), Link: "Open customer Bon",
 		})
 		totals.add(customer)
 	}
@@ -110,21 +110,21 @@ func readBon(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		}
 		note := "Diserahkan " + dayAt(at.Int64) + " WIB."
 		if !at.Valid {
-			note = "Tanggal serah terima lama tidak tercatat."
+			note = "The historical handover date was unrecorded."
 			if latest.Valid {
-				note += fmt.Sprintf(" Bukti menetapkan rentang %s–%s WIB.", dayAt(created), dayAt(latest.Int64))
+				note += fmt.Sprintf(" Evidence establishes a range of %s–%s WIB.", dayAt(created), dayAt(latest.Int64))
 			}
 		}
 		pickups.Rows = append(pickups.Rows, Row{
-			Label: fmt.Sprintf("Bon #%d · Akun #%d", id, account), Value: amountOrMissing(a.closing, a.unknownClosing),
-			Note: note, URL: fmt.Sprintf("/bon/%d", id), Link: "Lihat barang dan riwayat pembayaran", Facts: a.facts(),
+			Label: fmt.Sprintf("Bon #%d · Account #%d", id, account), Value: amountOrMissing(a.closing, a.unknownClosing),
+			Note: note, URL: fmt.Sprintf("/bon/%d", id), Link: "View items and payment history", Facts: a.facts(),
 		})
 	}
 	if previous != 0 {
 		addCustomer()
 	}
 	return Report{
-		Description: "Saldo awal ditambah barang yang diserahkan, dikurangi pembayaran. Bon saya menunjukkan sisa tagihan saat ini; saldo akhir mengikuti periode yang dipilih.",
+		Description: "Opening balance plus goods handed over, less payments. My Bon shows the current amount due. The closing balance reflects the selected period.",
 		Totals:      totals.facts(), Sections: []Section{customers, pickups},
 	}, rows.Err()
 }
