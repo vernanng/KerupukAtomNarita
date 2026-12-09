@@ -156,7 +156,8 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		sandbox.register(mux, views)
 	}
 
-	auth := registerAuth(mux, store, views, provider, ownerEmail)
+	includePending := sandbox != nil
+	auth := registerAuth(mux, store, views, provider, ownerEmail, includePending)
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
 	registerLoyalty(mux, store, views)
@@ -201,7 +202,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}
 	registerStorefront(mux, store, views)
 	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth)
-	registerStaffOrders(mux, store, views, sandbox != nil)
+	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
 			provider.previewCallback(w, r)
