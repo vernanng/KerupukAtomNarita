@@ -13,7 +13,10 @@
     <p>{{.Summary}}</p>
   </article>
   {{end}}
-  {{if .NextPage}}<nav class="blog-pagination" aria-label="Halaman blog"><a class="button" rel="next" href="/blog?page={{.NextPage}}">Berikutnya</a></nav>{{end}}
+  {{if or .PreviousPage .NextPage}}<nav class="blog-pagination" aria-label="Halaman blog">
+    {{if .PreviousPage}}<a class="button" rel="prev" href="/blog{{if gt .PreviousPage 1}}?page={{.PreviousPage}}{{end}}">Sebelumnya</a>{{end}}
+    {{if .NextPage}}<a class="button" rel="next" href="/blog?page={{.NextPage}}">Berikutnya</a>{{end}}
+  </nav>{{end}}
 </main></div>{{template "page-end"}}</body></html>{{end}}
 
 {{define "blog-article-start"}}{{template "blog-head" .}}

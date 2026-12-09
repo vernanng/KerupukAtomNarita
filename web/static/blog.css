@@ -40,5 +40,5 @@
   font-weight:600;
 }
 
-.blog-pagination { margin: 0 6% 24px; }
+.blog-pagination { display:flex; flex-wrap:wrap; gap:.75rem; margin: 0 6% 24px; }
 .blog-pagination a { display:inline-flex; align-items:center; min-height:44px; padding:0 1rem; border-radius:12px; background:var(--accent); color:var(--paper); font-weight:600; }
