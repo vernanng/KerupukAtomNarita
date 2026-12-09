@@ -57,12 +57,13 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	g := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
 	owner := browser()
-	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/masuk")
-	page := owner.request("GET", "/masuk?notice=session", nil)
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	expectRedirect(t, owner.request("GET", "/masuk?notice=session", nil), "/admin?notice=session")
+	page := owner.request("GET", "/admin?notice=session", nil)
 	if page.Header().Get("Content-Language") != "en" {
 		t.Fatal("owner language header")
 	}
-	for _, text := range []string{`<html lang="en">`, "Admin Console", "Needs attention", "You’re all caught up.", "Your session changed.", "Owner access", "Skip to main content", "Sign out"} {
+	for _, text := range []string{`<html lang="en">`, `class="wordmark" href="/admin"`, "Admin Console", "Needs attention", "You’re all caught up.", "Your session changed.", "Owner access", "Skip to main content", "Sign out"} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("missing %q", text)
 		}
@@ -83,12 +84,16 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 		}
 	}
 	accessExec(t, store, "ALTER TABLE bon_pickups RENAME TO unavailable_pickups")
-	page = owner.request("GET", "/masuk", nil)
+	page = owner.request("GET", "/admin", nil)
 	for _, text := range []string{"The work queue is unavailable.", "The summary is unavailable."} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("missing %q", text)
 		}
 	}
+	expectRedirect(t, browser().request("GET", "/admin", nil), "/masuk?next=%2Fadmin")
+	customer := browser()
+	legacySession(t, store, customer, 82, "customer")
+	accessCode(t, customer.request("GET", "/admin", nil), 403, "")
 	guest := browser().request("GET", "/masuk", nil)
 	if guest.Header().Get("Content-Language") != "id" || !strings.Contains(guest.Body.String(), "Masuk ke Narita") {
 		t.Fatal("guest sign-in language changed")

@@ -87,18 +87,21 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	finishGoogleCustomer(t, unverified, accessGoogle(unverified, g, "register", "owner-sub", fixtureOwner, "", false), "/masuk")
 	id := wantRole(t, unverified, store, "customer")
 	accessCode(t, unverified.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
-	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/masuk")
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 	if wantRole(t, owner, store, "owner") != id {
 		t.Fatal("Google-only account ID changed")
 	}
 	wantRole(t, unverified, store, "")
 
-	accessCode(t, owner.request(http.MethodGet, "/masuk", nil), 200, `href="/staf/akses"`)
+	accessCode(t, owner.request(http.MethodGet, "/admin", nil), 200, `href="/staf/akses"`)
 	csrf := accessToken(t, owner)
 	accessCode(t, accessPost(owner, "kata-sandi", "", ownerPasswordForm(fixtureOwnerPassword)), 403, "Buka kembali")
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, url.Values{"password": {fixtureOwnerPassword}}), 400, "pastikan kedua")
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 	local := browser()
+	landing := browser()
+	landing.loginPage("/")
+	expectRedirect(t, landing.form("/masuk/email", url.Values{"mode": {"signin"}, "next": {"/"}, "email": {fixtureOwner}, "password": {fixtureOwnerPassword}}), adminPath)
 	expectRedirect(t, signInPassword(local, strings.ToUpper(fixtureOwner), fixtureOwnerPassword), accessPath)
 	if wantRole(t, local, store, "owner") != id {
 		t.Fatal("password and Google did not return the same account")
@@ -155,7 +158,7 @@ func TestOwnerAccessPreservesPasswordAndLinkedAccountCollisions(t *testing.T) {
 		accessExec(t, store, "INSERT INTO email_credentials(email,account_id,password_hash) VALUES(?,?,?)", fixtureOwner, 15, digest)
 		accessCode(t, signInPassword(legacy, fixtureOwner, fixtureOldPassword), 303, "")
 		owner := browser()
-		expectRedirect(t, accessGoogle(owner, g, "signin", "real-owner-sub", fixtureOwner, "", true), "/masuk")
+		expectRedirect(t, accessGoogle(owner, g, "signin", "real-owner-sub", fixtureOwner, "", true), "/admin")
 		if id := wantRole(t, owner, store, "owner"); id == 15 {
 			t.Fatal("legacy email account was claimed")
 		}
@@ -190,7 +193,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	owner, staff, legacyStaff, legacyOwner := browser(), browser(), browser(), browser()
 	legacySession(t, store, legacyStaff, 30, "staff")
 	legacySession(t, store, legacyOwner, 31, "owner")
-	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/masuk")
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 	ownerID := wantRole(t, owner, store, "owner")
 	accessCode(t, legacyStaff.request(http.MethodGet, "/staf/buku", nil), 200, "")
 	accessCode(t, legacyOwner.request(http.MethodGet, accessPath, nil), 403, "")

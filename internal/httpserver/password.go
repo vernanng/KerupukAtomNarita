@@ -244,6 +244,5 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view 
 		a.passwordUnavailable(w, r, view)
 		return
 	}
-	writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
-	redirectPage(w, r, view.Next)
+	a.finishSignIn(w, r, session, view.Next)
 }
