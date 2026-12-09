@@ -210,3 +210,23 @@ func TestConfiguredAdminEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstAdminGoogleSignInSkipsCustomerName(t *testing.T) {
+	store, err := sqlite.OpenStorefront(filepath.Join(t.TempDir(), "admin.sqlite"), fixtureAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	handler, err := newServer(store, g.googleProvider, store.AdminEmail())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &authBrowser{t: t, handler: handler, cookies: make(map[string]*http.Cookie)}
+	callback := accessGoogle(b, g, "signin", "first-owner", fixtureAdmin, "workspace.example", true)
+	expectRedirect(t, callback, "/masuk")
+	wantRole(t, b, store, "owner")
+	if b.cookies[googleRegistrationCookie] != nil || strings.Contains(b.loginPage("/masuk").Body.String(), `name="customer_name"`) {
+		t.Fatal("owner entered customer name completion")
+	}
+}

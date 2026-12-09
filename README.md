@@ -141,6 +141,8 @@ sh ops/local-preview 18478
 
 The launcher builds that checkout, enables the private test Google client and uses a separate SQLite file for each storefront port. To reuse an existing preview database, pass its path as the second argument. Use a free storefront port and toolbar port for each comparison. Open the [HTTPS preview toolbar](#local-preview-toolbar) at `/masuk` and choose **Lanjutkan dengan Google**. Google opens in the top-level window and returns you to that storefront. Reopen the toolbar to continue resizing with the same session.
 
+The preview launcher passes the configured `NARITA_ADMIN_EMAIL` and legacy `NARITA_OWNER_EMAIL` from the private `.env` to the server. Start administrator sign-in at **Masuk → Lanjutkan dengan Google**. A Google-verified admin signs in without a customer name. **Daftar** and the checkout Google button start customer registration. If the customer name form is already open, start again at **Masuk** after restarting the preview.
+
 Set up the primary checkout once with the test web client's `NARITA_GOOGLE_CLIENT_ID` and `NARITA_GOOGLE_CLIENT_SECRET` in its private shell-compatible `.env` (mode 0600) and a trusted certificate/key for `127.0.0.1` at `.preview-mac/cert.pem` and `.preview-mac/key.pem`. Register `https://127.0.0.1:3000//masuk/google/callback` exactly, including the double slash. Linked worktrees use the primary checkout's settings. Keep port 3000 available for the shared callback or run a current Google-enabled Narita HTTPS preview there. Other preview ports acquire the callback listener automatically when it is free. Payment testing uses its separate sandbox setup.
 
 ## View on your phone

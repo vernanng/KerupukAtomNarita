@@ -8,6 +8,8 @@ export NARITA_PREVIEW_HOME="$tmp"
 mkdir "$tmp/bin"
 export PATH="$tmp/bin:$PATH"
 cat > "$tmp/.env" <<'ENV'
+NARITA_ADMIN_EMAIL=admin@example.test
+NARITA_OWNER_EMAIL=owner@example.test
 NARITA_GOOGLE_CLIENT_ID=example
 NARITA_GOOGLE_CLIENT_SECRET=example
 export NARITA_DOKU_MODE=production
@@ -26,7 +28,12 @@ cat > "$3" <<'SERVER'
 #!/bin/sh
 set -eu
 [ -z "${DOKU_PRODUCTION_CLIENT_ID:-}${DOKU_PRODUCTION_SECRET_KEY:-}${DOKU_PRODUCTION_CALLBACK_READY:-}" ]
-[ "$1 $2 $3" = '-addr 127.0.0.1:19982 -db' ]
+[ "$1 $3" = '-addr -db' ]
+case "$2" in
+ 127.0.0.1:19982) [ "${NARITA_ADMIN_EMAIL:-}:${NARITA_OWNER_EMAIL:-}" = admin@example.test:owner@example.test ] ;;
+ 127.0.0.1:19984) [ -z "${NARITA_ADMIN_EMAIL:-}${NARITA_OWNER_EMAIL:-}" ] ;;
+ *) exit 1 ;;
+esac
 case "$4" in
  */doku-sandbox.db)
   [ "$NARITA_DOKU_MODE:$DOKU_SANDBOX_CLIENT_ID:$DOKU_SANDBOX_SECRET_KEY" = sandbox:sandbox-example:example ]
@@ -43,3 +50,8 @@ chmod 700 "$tmp/bin/go"
 launcher=$(dirname "$0")/local-preview
 sh "$launcher" --doku-sandbox 19982
 sh "$launcher" 19982
+
+# Both mailbox settings are optional for a customer-only preview.
+sed -e '/^NARITA_ADMIN_EMAIL=/d' -e '/^NARITA_OWNER_EMAIL=/d' "$tmp/.env" > "$tmp/no-admin.env"
+mv "$tmp/no-admin.env" "$tmp/.env"
+sh "$launcher" 19984
