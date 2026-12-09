@@ -30,16 +30,16 @@
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
 {{if $en}}
-<li><a href="/masuk" aria-current="page">Admin Console</a></li>
 <li><a href="/staff/orders">Prepare orders</a></li>
-<li><a href="/staf/stok">Online stock</a></li>
 <li><a href="/staf/bon">Customer Bon</a></li>
-<li><a href="/staf/buku">Financial ledger</a></li>
+<li><a href="/staff/delivery">Moro deliveries</a></li>
+<li><a href="/staf/stok">Online stock</a></li>
+<li><a href="/masuk" aria-current="page">Admin Console</a></li>
+<li class="menu-divider"><a href="/staf/buku">Financial ledger</a></li>
 <li><a href="/staf/buku/jurnal">Journal and balances</a></li>
 <li><a href="/staf/buku/pajak">Tax review</a></li>
-<li><a href="/staff/delivery">Moro deliveries</a></li>
 <li><a href="/staf/akses">Owner access</a></li>
-<li><a href="/orders">My orders</a></li>
+<li class="menu-divider"><a href="/orders">My orders</a></li>
 <li><a href="/bon">My Bon</a></li>
 {{end}}
 <li><a href="/#produk">{{if $en}}Products{{else}}Produk{{end}}</a></li>
