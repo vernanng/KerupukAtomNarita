@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -50,8 +51,23 @@ func TestBlogArticles(t *testing.T) {
 		t.Fatalf("GET /blog returned %d", index.Code)
 	}
 	const articleCountMarker = `<article class="blog-entry">`
-	if count := strings.Count(index.Body.String(), articleCountMarker); count != len(articles) {
-		t.Errorf("Blog index has %d articles, want %d", count, len(articles))
+	var lists []string
+	for n, want := range []int{5, 5, 1} {
+		path := "/blog?page=" + strconv.Itoa(n+1)
+		res := get(path)
+		body := res.Body.String()
+		if res.Code != 200 || strings.Count(body, articleCountMarker) != want {
+			t.Fatalf("wrong article count on %s", path)
+		}
+		if strings.Contains(body, `rel="next"`) != (n < 2) || n < 2 && !strings.Contains(body, `href="/blog?page=`+strconv.Itoa(n+2)+`">Berikutnya</a>`) {
+			t.Fatal("wrong next link on " + path)
+		}
+		lists = append(lists, body)
+	}
+	for _, page := range []string{"0", "4", "bad", "9999999999999999999999"} {
+		if get("/blog?page="+page).Code != 404 {
+			t.Fatal("accepted invalid page " + page)
+		}
 	}
 	checkBlogLocalURLs(t, index.Body.String())
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
@@ -60,11 +76,11 @@ func TestBlogArticles(t *testing.T) {
 		}
 	}
 
-	for _, article := range articles {
+	for i, article := range articles {
 		t.Run(article.slug, func(t *testing.T) {
 			path := "/blog/" + article.slug
 			link := `href="` + html.EscapeString(path) + `">` + article.title + `</a>`
-			if !strings.Contains(index.Body.String(), link) {
+			if !strings.Contains(lists[i/blogPageSize], link) {
 				t.Errorf("Blog index is missing %s", link)
 			}
 

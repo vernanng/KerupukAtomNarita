@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -46,7 +47,18 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 	return func(w http.ResponseWriter, r *http.Request) {
 		if origin != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			if slices.Contains(paths, r.URL.Path) {
-				w.Header().Set("Link", "<"+origin+r.URL.Path+">; rel=\"canonical\"")
+				path := r.URL.Path
+				if path == "/blog" {
+					page, valid := blogPage(r)
+					if !valid {
+						w.Header().Set("X-Robots-Tag", "noindex")
+						return
+					}
+					if page > 1 {
+						path += "?page=" + strconv.Itoa(page)
+					}
+				}
+				w.Header().Set("Link", "<"+origin+path+">; rel=\"canonical\"")
 				return
 			}
 			if strings.HasPrefix(r.URL.Path, "/static/") {

@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"strconv"
 
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
@@ -76,6 +77,17 @@ var blogArticles = []blogArticle{
 	},
 }
 
+const blogPageSize = 5
+
+func blogPage(r *http.Request) (int, bool) {
+	value := r.URL.Query().Get("page")
+	if value == "" {
+		return 1, true
+	}
+	n, err := strconv.Atoi(value)
+	return n, err == nil && n >= 1 && n <= (len(blogArticles)+blogPageSize-1)/blogPageSize
+}
+
 func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
 	type entry struct {
 		URL, Title, Summary string
@@ -83,29 +95,41 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 	type page struct {
 		SignedIn           bool
 		Title, Description string
+		NextPage           int
 		Body               template.HTML
 		Entries            []entry
 	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML) {
+	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML, nextPage int) {
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, page{
 			SignedIn: signedIn,
 			Title:    title, Description: description,
-			Entries: entries, Body: body,
+			Entries: entries, Body: body, NextPage: nextPage,
 		})
 	}
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
-		entries := make([]entry, 0, len(blogArticles))
-		for _, article := range blogArticles {
+		number, valid := blogPage(r)
+		if !valid {
+			http.NotFound(w, r)
+			return
+		}
+		start := (number - 1) * blogPageSize
+		end := min(start+blogPageSize, len(blogArticles))
+		nextPage := 0
+		if end < len(blogArticles) {
+			nextPage = number + 1
+		}
+		entries := make([]entry, 0, end-start)
+		for _, article := range blogArticles[start:end] {
 			entries = append(entries, entry{
 				URL:     "/blog/" + article.slug,
 				Title:   article.title,
 				Summary: article.summary,
 			})
 		}
-		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "")
+		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "", nextPage)
 	})
 	renderMarkdown := blogMarkdownRenderer()
 	for _, article := range blogArticles {
@@ -118,7 +142,7 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			return fmt.Errorf("blog %s: %w", article.slug, err)
 		}
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, "blog-article", article.title, article.summary, nil, body)
+			render(w, r, "blog-article", article.title, article.summary, nil, body, 0)
 		})
 	}
 	return nil
