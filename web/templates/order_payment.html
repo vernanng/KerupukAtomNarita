@@ -1,4 +1,4 @@
-{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay" target="_top" hx-boost="false"><button class="button" type="submit">Bayar dengan DOKU Sandbox</button></form>{{end}}
+{{define "order-payment"}}<form method="post" action="/orders/{{.ID}}/pay" target="_top" hx-boost="false"><button class="button" type="submit">Bayar dengan {{dokuName}}</button></form>{{end}}
 {{define "payment-details"}}
 <dl class="checkout-costs">
 <div><dt>Metode</dt><dd>{{.Provider}}{{if .Channel}} · {{.Channel}}{{end}}</dd></div>

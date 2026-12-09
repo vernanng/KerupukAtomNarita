@@ -191,6 +191,8 @@ The standard job checks the application and its tests against the [Go vulnerabil
 
 ## Paying for a reserved order
 
+The same reservation, signed Checkout request, merchant return, notification and status-inquiry handlers serve both DOKU environments. The Mac launcher supports Sandbox. A live service requires explicit [DOKU production configuration](ops/README.md#doku-production-configuration) and its own database. Production buttons and receipts are labeled **DOKU**.
+
 Open the reservation from **Akun → Pesanan saya** or from the guest order link in the original browser. Choose **Bayar dengan DOKU Sandbox** during the 15-minute hold. The hosted checkout uses the saved total including delivery. For both orders and Bon installments, a second click while a checkout link is being created is blocked for 60 seconds. If the provider response is lost, retry after 60 seconds to reuse the same invoice and request ID. Once a link is saved, the payment button reopens it. Returning to Narita shows the saved status. After DOKU verifies payment, the status is **Lunas**. A verified late payment uses the available stock or opens a stock exception for the shop.
 
 If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU** from the Bon detail. Once DOKU confirms expiration for the matching installment, **Bayar lewat DOKU Sandbox** creates a new payment attempt. The expired attempt leaves the balance unchanged.

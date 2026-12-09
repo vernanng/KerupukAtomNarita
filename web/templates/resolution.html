@@ -7,7 +7,7 @@
 {{else if eq .Status "paid"}}<p>Stok pengganti sudah disisihkan untuk pesanan ini.</p>
 {{else if eq .Choice "refund"}}<p>Pelanggan memilih pengembalian dana penuh.</p>
 {{if eq .RefundState "FAILED"}}<p>Pengembalian dana gagal. Toko akan menindaklanjuti pembayaran ini.</p>{{else}}<p>Menunggu konfirmasi pengembalian dana.</p>{{end}}
-{{if and .Staff .Sandbox .Reference}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal DOKU Sandbox yang memenuhi syarat. Simpan referensi bukti di Buku.</p><form method="post"><button name="action" value="reconcile">Periksa pengembalian dana di DOKU</button></form>
+{{if and .Staff .Sandbox .Reference}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal {{dokuName}} yang memenuhi syarat. Simpan referensi bukti di Buku.</p><form method="post"><button name="action" value="reconcile">Periksa pengembalian dana di DOKU</button></form>
 {{else if not .Reference}}<p>Hubungi toko untuk menindaklanjuti pesanan ini.</p>{{end}}
 {{else if eq .Choice "wait"}}<p>Pelanggan setuju menunggu sampai <time>{{.OfferedDate}}</time>.</p>
 {{if and .Staff .Reference}}<form method="post"><button name="action" value="allocate">Sisihkan stok pengganti</button></form>{{end}}

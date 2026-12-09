@@ -52,7 +52,10 @@ func fixtureDokuSign(secret, merchant, id, clock, target string, raw []byte, res
 	return "HMACSHA256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func TestDokuSandboxWorkedExample(t *testing.T) {
+func TestDokuSandboxWorkedExample(t *testing.T) { testDokuWorkedExample(t, false) }
+func TestDokuProductionOffline(t *testing.T)    { testDokuWorkedExample(t, true) }
+
+func testDokuWorkedExample(t *testing.T, production bool) {
 	s, err := sqlite.Open(filepath.Join(t.TempDir(), "worked-example.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +88,12 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	const merchant = "fixture-merchant"
-	const sandboxLink = "https://staging.doku.com/checkout-link-v2/fixture"
+	link := "https://staging.doku.com/checkout-link-v2/fixture"
+	apiHost := "api-sandbox.doku.com"
+	if production {
+		link = "https://jokul.doku.com/checkout/link/fixture"
+		apiHost = "api.doku.com"
+	}
 	var creations, statusChecks int
 	type attempt struct {
 		doku.Order
@@ -95,9 +103,10 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	var doubleClick func()
 	var wrongStatusInvoice bool
 	p := &dokuPayments{store: s, origin: "https://fixture.example.test", ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
+	p.client.Production = production
 	p.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Host != "api-sandbox.doku.com" || r.URL.Scheme != "https" {
-			t.Fatal("checkout attempted a non-sandbox endpoint")
+		if r.URL.Host != apiHost || r.URL.Scheme != "https" {
+			t.Fatal("unexpected provider endpoint")
 		}
 		id, stamp := r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp")
 		var raw, signed []byte
@@ -138,7 +147,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 			}
 			attempts[req.Order.Return] = attempt{req.Order.Order, id}
 			creations++
-			raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": req.Order.Order, "payment": map[string]string{"url": sandboxLink}}})
+			raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": req.Order.Order, "payment": map[string]string{"url": link}}})
 			signed = raw
 		case "GET":
 			statusChecks++
@@ -231,8 +240,8 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	doubleClick = func() { check(customer, "POST", "/orders/1/pay", nil, 409, "") }
 	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/bon/1/bayar", "/orders/2/pay"} {
 		res := check(customer, "POST", path, url.Values{"amount": {"100000"}}, 303, "")
-		if res.Header().Get("Location") != sandboxLink {
-			t.Fatal("checkout did not redirect to sandbox")
+		if res.Header().Get("Location") != link {
+			t.Fatal("checkout redirect did not match the selected environment")
 		}
 	}
 	if creations != 3 {
@@ -314,6 +323,18 @@ func TestDokuSandboxWorkedExample(t *testing.T) {
 	number(10, "SELECT kg FROM online_stock WHERE variant='bulat'")
 	check(customer, "GET", "/bon/1", nil, 200, "Rp 200.000")
 	check(staff, "GET", "/staff/orders", nil, 200, order.Reference)
+
+	if production {
+		action(owner, "import", nil, 403)
+		page := check(customer, "GET", "/orders/1", nil, 200, "Lunas")
+		if strings.Contains(page.Body.String(), "DOKU Sandbox") {
+			t.Fatal("production receipt labeled Sandbox")
+		}
+		if _, err := serverWithDoku(s, nil, "", &dokuPayments{store: s}); err == nil {
+			t.Fatal("accepted sandbox on a production database")
+		}
+		return
+	}
 
 	fee, zero := int64(3000), int64(0)
 	batch := buku.DokuBatch{Reference: "fixture-payout", Day: "2025-08-19", Source: "Simulated settlement, worked example", EvidenceKind: "fixture", Items: []buku.DokuItem{
@@ -609,10 +630,10 @@ func dokuTestEvent(invoice, original, status, typ string, amount int64, currency
 	return raw
 }
 
-func TestDokuRejectsProductionConfiguration(t *testing.T) {
+func TestDokuRejectsIncompleteAndMixedConfiguration(t *testing.T) {
 	t.Setenv("NARITA_DOKU_MODE", "production")
 	if _, err := configuredDoku(nil); err == nil {
-		t.Fatal("production mode accepted")
+		t.Fatal("production mode accepted without credentials and callbacks")
 	}
 	t.Setenv("NARITA_DOKU_MODE", "sandbox")
 	t.Setenv("DOKU_API_BASE_URL", "https://api.doku.com")
@@ -621,7 +642,7 @@ func TestDokuRejectsProductionConfiguration(t *testing.T) {
 	}
 	for _, raw := range []string{"https://checkout.doku.com/checkout-link-v2/pay", "https://sandbox.doku.com.evil.test/checkout-link-v2/pay",
 		"https://sandbox.doku.com@evil.test/checkout-link-v2/pay", "https://sandbox.doku.com/other/pay"} {
-		if doku.CheckoutURL(raw) {
+		if (doku.Client{}).CheckoutURL(raw) {
 			t.Errorf("unsafe Checkout URL accepted: %s", raw)
 		}
 	}
@@ -672,5 +693,37 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 	t.Setenv("DOKU_SANDBOX_RETURN_ORIGIN", "http://merchant.example.test")
 	if _, err := configuredDoku(nil); err == nil {
 		t.Fatal("accepted insecure external return origin")
+	}
+}
+
+func TestDokuProductionSettingsAndLinks(t *testing.T) {
+	t.Setenv("NARITA_DOKU_MODE", "production")
+	t.Setenv("DOKU_PRODUCTION_CLIENT_ID", "offline-merchant")
+	t.Setenv("DOKU_PRODUCTION_SECRET_KEY", "offline-secret")
+	t.Setenv("NARITA_PUBLIC_URL", "https://merchant.example.test")
+	t.Setenv("DOKU_PRODUCTION_CALLBACK_READY", "true")
+	p, err := configuredDoku(nil)
+	if err != nil || !p.ready || !p.client.Production || p.privateInquiry {
+		t.Fatalf("production configuration: %v", err)
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"NARITA_PUBLIC_URL", "https://127.0.0.1"}, {"NARITA_PUBLIC_URL", "http://merchant.example.test"},
+		{"DOKU_PRODUCTION_CLIENT_ID", ""}, {"DOKU_PRODUCTION_CALLBACK_READY", "false"},
+		{"DOKU_SANDBOX_CLIENT_ID", "sandbox-merchant"}, {"DOKU_API_BASE_URL", "https://api-sandbox.doku.com"},
+	} {
+		t.Run(tc.key+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := configuredDoku(nil); err == nil {
+				t.Fatal("invalid production configuration accepted")
+			}
+		})
+	}
+	for _, link := range []string{"https://sandbox.doku.com/checkout-link-v2/abc", "https://staging.doku.com/checkout-link-v2/abc", "https://jokul.doku.com.example.test/checkout/link/abc", "https://jokul.doku.com/checkout/link/../other", "https://jokul.doku.com/checkout/link/abc?next=elsewhere", "https://jokul.doku.com:8443/checkout/link/abc", "https://jokul.doku.com/checkout/link/%2fabc"} {
+		if p.client.CheckoutURL(link) {
+			t.Errorf("accepted unexpected production link %q", link)
+		}
+	}
+	if (doku.Client{}).CheckoutURL("https://jokul.doku.com/checkout/link/fixture") {
+		t.Fatal("sandbox accepted a production checkout link")
 	}
 }

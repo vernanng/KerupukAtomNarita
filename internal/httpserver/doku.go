@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -38,15 +39,29 @@ func ValidateDokuConfiguration() error {
 
 func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 	mode := os.Getenv("NARITA_DOKU_MODE")
-	endpoint := os.Getenv("DOKU_API_BASE_URL")
-	if endpoint != "" && endpoint != doku.APIOrigin {
-		return nil, errors.New("DOKU_API_BASE_URL must be the official DOKU sandbox origin")
+	c := doku.Client{Production: mode == "production"}
+	if endpoint := os.Getenv("DOKU_API_BASE_URL"); endpoint != "" && endpoint != c.APIOrigin() {
+		return nil, errors.New("DOKU_API_BASE_URL does not match the selected environment")
 	}
 	if mode == "" {
 		return nil, nil
 	}
-	if mode != "sandbox" {
-		return nil, errors.New("NARITA_DOKU_MODE only accepts sandbox")
+	if mode != "sandbox" && !c.Production {
+		return nil, errors.New("unknown NARITA_DOKU_MODE")
+	}
+	if c.Production {
+		c.Merchant, c.Secret = os.Getenv("DOKU_PRODUCTION_CLIENT_ID"), os.Getenv("DOKU_PRODUCTION_SECRET_KEY")
+		if !c.Configured() || os.Getenv("DOKU_SANDBOX_CLIENT_ID") != "" || os.Getenv("DOKU_SANDBOX_SECRET_KEY") != "" || os.Getenv("DOKU_SANDBOX_RETURN_ORIGIN") != "" || os.Getenv("DOKU_SANDBOX_PRIVATE_INQUIRY") == "true" || os.Getenv("DOKU_SANDBOX_CALLBACK_READY") == "true" {
+			return nil, errors.New("production requires dedicated DOKU credentials and no sandbox configuration")
+		}
+		origin, err := canonicalGoogleOrigin(os.Getenv("NARITA_PUBLIC_URL"))
+		if err != nil || origin.Scheme != "https" || net.ParseIP(origin.Hostname()) != nil || !strings.Contains(origin.Hostname(), ".") || strings.HasSuffix(strings.ToLower(origin.Hostname()), ".localhost") || origin.Port() != "" || os.Getenv("DOKU_PRODUCTION_CALLBACK_READY") != "true" {
+			return nil, errors.New("production requires a canonical public HTTPS origin and configured DOKU notifications")
+		}
+		return &dokuPayments{store: store, client: c, origin: origin.String(), ready: true}, nil
+	}
+	if os.Getenv("DOKU_PRODUCTION_CLIENT_ID") != "" || os.Getenv("DOKU_PRODUCTION_SECRET_KEY") != "" || os.Getenv("DOKU_PRODUCTION_CALLBACK_READY") == "true" {
+		return nil, errors.New("sandbox cannot use production settings")
 	}
 	origin := strings.TrimRight(os.Getenv("DOKU_SANDBOX_RETURN_ORIGIN"), "/")
 	localReturn := false
@@ -60,7 +75,7 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 			return nil, errors.New("DOKU_SANDBOX_RETURN_ORIGIN must be HTTPS or a loopback HTTP origin")
 		}
 	}
-	c := doku.Client{Merchant: os.Getenv("DOKU_SANDBOX_CLIENT_ID"), Secret: os.Getenv("DOKU_SANDBOX_SECRET_KEY")}
+	c.Merchant, c.Secret = os.Getenv("DOKU_SANDBOX_CLIENT_ID"), os.Getenv("DOKU_SANDBOX_SECRET_KEY")
 	if (c.Merchant != "" || c.Secret != "") && !c.Configured() {
 		return nil, errors.New("DOKU sandbox credential configuration is incomplete or invalid")
 	}
@@ -98,7 +113,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		return
 	}
 	if !p.ready {
-		http.Error(w, "Pembayaran DOKU Sandbox belum tersedia.", 503)
+		http.Error(w, "Pembayaran DOKU belum tersedia.", 503)
 		return
 	}
 	var amount int64
@@ -147,8 +162,8 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 			return
 		}
 	}
-	if !doku.CheckoutURL(a.URL) {
-		http.Error(w, "Tautan DOKU Sandbox tidak valid.", 502)
+	if !p.client.CheckoutURL(a.URL) {
+		http.Error(w, "Tautan DOKU tidak valid.", 502)
 		return
 	}
 	http.Redirect(w, r, a.URL, 303)

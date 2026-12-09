@@ -1,22 +1,22 @@
 {{define "buku-doku"}}<!doctype html>
-<html lang="id"><head>{{template "layout-head" "buku"}}<title>DOKU Sandbox · Buku keuangan Narita</title></head>
+<html lang="id"><head>{{template "layout-head" "buku"}}<title>{{dokuName}} · Buku keuangan Narita</title></head>
 <body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="id" data-private-navigation>
 {{template "masthead" true}}
 <main class="buku-main" id="konten-utama" tabindex="-1" hx-boost:inherited="false">
 <div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
 <div class="buku-layout">
-<nav class="buku-nav" aria-label="Buku keuangan"><a href="/staf/buku">Laporan Buku</a><a href="/staf/buku/doku" aria-current="page">DOKU Sandbox</a>{{if .Admin}}<a href="/staf/buku/jurnal">Jurnal dan saldo</a>{{end}}</nav>
+<nav class="buku-nav" aria-label="Buku keuangan"><a href="/staf/buku">Laporan Buku</a><a href="/staf/buku/doku" aria-current="page">{{dokuName}}</a>{{if .Admin}}<a href="/staf/buku/jurnal">Jurnal dan saldo</a>{{end}}</nav>
 <article class="buku-sheet">
-<h2>Pembayaran DOKU Sandbox</h2>
+<h2>Pembayaran {{dokuName}}</h2>
 {{if .Message}}<p class="buku-status" role="status">{{.Message}}</p>{{end}}
-{{if .Admin}}{{template "doku-payouts" .}}<h3>Pembayaran dan bukti transaksi</h3>{{end}}
+{{if and .Admin (not .Production)}}{{template "doku-payouts" .}}<h3>Pembayaran dan bukti transaksi</h3>{{end}}
 <form method="get" action="/staf/buku/doku" class="buku-entry">
 <label>Referensi pembayaran <input name="ref" maxlength="128" value="{{.Reference}}"></label>
 <label>Status <select name="status"><option value="">Semua</option><option value="pending"{{if eq .Filter "pending"}} selected{{end}}>Menunggu verifikasi</option><option value="unmatched"{{if eq .Filter "unmatched"}} selected{{end}}>Belum cocok</option><option value="amount_mismatch"{{if eq .Filter "amount_mismatch"}} selected{{end}}>Nominal berbeda</option></select></label><button>Cari pembayaran</button>
 </form>
 <section class="buku-section"><h3>Pesanan dan cicilan Bon</h3>
 {{range .Payments}}<details class="buku-detail"><summary><span>{{.Entity}} · {{.Reference}}</span><strong>{{.Verification}}</strong></summary><div class="buku-evidence">
-<dl><div><dt>Metode</dt><dd>DOKU Sandbox {{.Channel}}</dd></div><div><dt>Referensi aktivitas</dt><dd>{{.ProviderReference}}</dd></div>
+<dl><div><dt>Metode</dt><dd>{{dokuName}} {{.Channel}}</dd></div><div><dt>Referensi aktivitas</dt><dd>{{.ProviderReference}}</dd></div>
 <div><dt>Nominal</dt><dd>{{rupiah .Amount}}</dd></div><div><dt>Waktu</dt><dd>{{wibPaymentTime .At}}</dd></div>
 {{if .Pickup}}<div><dt>Sisa Bon</dt><dd>{{rupiah .Due}}</dd></div>{{end}}
 {{if $.Admin}}<div><dt>Pencairan</dt><dd>{{if .Payout}}<a href="/staf/buku/doku?batch={{.Payout}}#pencairan">{{.Payout}}</a>{{else}}Belum diketahui{{end}}</dd></div>{{end}}</dl>
@@ -31,7 +31,7 @@
 </section>
 <section class="buku-section"><h3>Perlu ditelusuri</h3>
 {{range .Events}}<details class="buku-detail"><summary><span>{{.Reference}} · {{.Entity}}</span><strong>{{dokuOutcome .Outcome}}</strong></summary><div class="buku-evidence">
-<p>DOKU Sandbox · {{.ProviderReference}} · {{.Status}} · {{rupiah .Amount}} {{.Currency}} · Diterima {{wibPaymentTime .At}}{{if .Pickup}} · Sisa Bon {{rupiah .Due}}{{end}}</p>
+<p>{{dokuName}} · {{.ProviderReference}} · {{.Status}} · {{rupiah .Amount}} {{.Currency}} · Diterima {{wibPaymentTime .At}}{{if .Pickup}} · Sisa Bon {{rupiah .Due}}{{end}}</p>
 {{template "doku-evidence-form" (dokuEvidenceForm $.Token .Reference)}}
 </div></details>{{else}}<p>Belum ada perbedaan pada pencarian ini.</p>{{end}}
 </section>

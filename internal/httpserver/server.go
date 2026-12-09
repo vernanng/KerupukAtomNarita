@@ -93,7 +93,27 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 }
 
 func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
+	if sandbox != nil {
+		mode := "sandbox"
+		if sandbox.client.Production {
+			mode = "production"
+		}
+		var bound string
+		err := store.QueryRow(`INSERT INTO doku_environment(id,mode) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET mode=doku_environment.mode RETURNING mode`, mode).Scan(&bound)
+		if err != nil {
+			return nil, err
+		}
+		if bound != mode {
+			return nil, errors.New("this SQLite database belongs to another DOKU environment")
+		}
+	}
 	views := template.Must(template.New("").Funcs(template.FuncMap{
+		"dokuName": func() string {
+			if sandbox != nil && sandbox.client.Production {
+				return "DOKU"
+			}
+			return "DOKU Sandbox"
+		},
 		"rupiah":         rupiah,
 		"wibPaymentTime": wibPaymentTime,
 		"dokuOutcome":    dokuOutcome,
@@ -122,7 +142,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
-	searchHeaders, err := registerSearch(mux, sandbox != nil)
+	searchHeaders, err := registerSearch(mux, sandbox != nil && !sandbox.client.Production)
 	if err != nil {
 		return nil, err
 	}

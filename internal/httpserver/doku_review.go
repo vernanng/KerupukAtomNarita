@@ -19,7 +19,7 @@ const dokuReviewPath = "/staf/buku/doku"
 
 type dokuReviewPage struct {
 	Reference, Filter, Batch, Token, Message  string
-	Admin                                     bool
+	Admin, Production                         bool
 	Payments                                  []dokuReviewPayment
 	Events                                    []dokuReviewEvent
 	Evidence                                  []dokuEvidenceNote
@@ -54,9 +54,13 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 		}
 		now := time.Now()
 		session := readCookieToken(r, sessionCookie)
-		data := dokuReviewPage{Admin: mayAdministerLedger(p.store, r, role, now), Token: ledgerFormToken(session)}
+		data := dokuReviewPage{Production: p.client.Production, Admin: mayAdministerLedger(p.store, r, role, now), Token: ledgerFormToken(session)}
 		if r.Method == http.MethodPost {
 			action := r.PathValue("form")
+			if data.Production && action != "recheck" && action != "evidence" && action != "review" {
+				http.Error(w, "Bukti pencairan simulasi hanya tersedia dalam mode Sandbox.", 403)
+				return
+			}
 			if action != "recheck" && action != "evidence" && !data.Admin {
 				http.Error(w, "Sesi pemilik terverifikasi diperlukan.", 403)
 				return

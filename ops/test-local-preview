@@ -10,7 +10,10 @@ export PATH="$tmp/bin:$PATH"
 cat > "$tmp/.env" <<'ENV'
 NARITA_GOOGLE_CLIENT_ID=example
 NARITA_GOOGLE_CLIENT_SECRET=example
-export NARITA_DOKU_MODE=sandbox
+export NARITA_DOKU_MODE=production
+export DOKU_PRODUCTION_CLIENT_ID=do-not-export
+export DOKU_PRODUCTION_SECRET_KEY=do-not-export
+export DOKU_PRODUCTION_CALLBACK_READY=true
 export DOKU_SANDBOX_CLIENT_ID=sandbox-example
 export DOKU_SANDBOX_SECRET_KEY=example
 export DOKU_SANDBOX_CALLBACK_READY=true
@@ -22,6 +25,7 @@ set -eu
 cat > "$3" <<'SERVER'
 #!/bin/sh
 set -eu
+[ -z "${DOKU_PRODUCTION_CLIENT_ID:-}${DOKU_PRODUCTION_SECRET_KEY:-}${DOKU_PRODUCTION_CALLBACK_READY:-}" ]
 [ "$1 $2 $3" = '-addr 127.0.0.1:19982 -db' ]
 case "$4" in
  */doku-sandbox.db)

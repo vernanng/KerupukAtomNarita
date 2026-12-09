@@ -7,7 +7,7 @@
 <div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
 <div class="buku-layout">
 <nav class="buku-nav" aria-label="Laporan keuangan">
-{{if .DokuSandbox}}<a href="/staf/buku/doku">DOKU Sandbox</a>{{end}}
+{{if .DokuSandbox}}<a href="/staf/buku/doku">{{dokuName}}</a>{{end}}
 {{range .Links}}<a href="{{.URL}}"{{if eq .ID $.ID}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 </nav>
 <article class="buku-sheet" aria-labelledby="judul-laporan">

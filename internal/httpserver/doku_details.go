@@ -13,7 +13,7 @@ type paymentDetails struct {
 	Amount, Time                         int64
 }
 
-const dokuDetailFields = `'DOKU Sandbox',a.reference,a.state,COALESCE(d.channel,''),a.amount,COALESCE(d.happened_at,0)`
+const dokuDetailFields = `CASE WHEN EXISTS (SELECT 1 FROM doku_environment WHERE mode='production') THEN 'DOKU' ELSE 'DOKU Sandbox' END,a.reference,a.state,COALESCE(d.channel,''),a.amount,COALESCE(d.happened_at,0)`
 
 func orderPaymentDetails(ctx context.Context, store *sqlite.Store, id int64) (paymentDetails, error) {
 	var p paymentDetails

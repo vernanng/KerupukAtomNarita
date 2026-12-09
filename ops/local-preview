@@ -27,6 +27,7 @@ exec env -i PATH="$PATH" sh -eu -c '
  sandbox=$3
  shift 3
  . "$private/.env"
+ unset DOKU_PRODUCTION_CLIENT_ID DOKU_PRODUCTION_SECRET_KEY DOKU_PRODUCTION_CALLBACK_READY
  : "${NARITA_GOOGLE_CLIENT_ID:?missing preview Google client ID}" "${NARITA_GOOGLE_CLIENT_SECRET:?missing preview Google client secret}"
  export NARITA_GOOGLE_CLIENT_ID NARITA_GOOGLE_CLIENT_SECRET
  export NARITA_GOOGLE_LOGIN_ENABLED=true NARITA_PUBLIC_URL="https://127.0.0.1:$port"

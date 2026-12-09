@@ -190,6 +190,25 @@ Leave the notification readiness setting unset while using private inquiry. A fu
 
 To roll back sandbox activation, move `zz-doku-sandbox.conf` out of the unit's drop-in directory, run `sudo systemctl daemon-reload` and `sudo systemctl restart narita-local.service`, then check `/checkout` over private HTTPS and confirm the effective SQLite path is `/var/lib/go-web-app/notes.db`. Keep the disposable database and protected sandbox environment file for evidence or reactivation.
 
+## DOKU production configuration
+
+Activate DOKU Checkout and the intended Non-SNAP payment channels in the production merchant dashboard. Configure the notification URL for each enabled channel to the public storefront’s HTTPS origin plus `/webhooks/doku`. The route must accept DOKU’s POST with its signature headers and original body. The storefront’s shopper return goes to the saved order or Bon. Only verified provider evidence changes payment status. [Dashboard setup](https://docs.doku.com/get-started/manage-business/set-up-integration/webhook-payment-notification) · [Notification requirements](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url)
+
+Run the standard server with a dedicated production SQLite file and a private service environment (mode 0600). Set these values only in that environment:
+
+| Setting | Value |
+| --- | --- |
+| `NARITA_DOKU_MODE` | `production` |
+| `DOKU_PRODUCTION_CLIENT_ID`, `DOKU_PRODUCTION_SECRET_KEY` | Matched Non-SNAP credentials issued by the production merchant dashboard |
+| `NARITA_PUBLIC_URL` | The canonical public HTTPS storefront origin, without a path or explicit port |
+| `DOKU_PRODUCTION_CALLBACK_READY` | `true` after the public route and merchant notification settings are in place |
+
+Leave Sandbox settings empty or disabled. Omit `DOKU_API_BASE_URL`; if set, it must match the selected fixed API origin. Production sends Checkout and status requests to `api.doku.com`. The application checks the provider signature, merchant, request ID, invoice, IDR and saved amount. It follows hosted Checkout links only on the selected environment’s allowlist. Production accepts HTTPS on `jokul.doku.com`, with one token under `/checkout/link/` or `/checkout-link-v2/`. An unfamiliar hosted origin requires verification with DOKU before use. [Checkout API](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/backend-integration) · [Hosted checkout](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/frontend-integration) · [Signed status inquiry](https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap)
+
+Each enabled database is bound to its payment environment. Upgrades classify historical DOKU attempts as Sandbox. Keep separate databases and backups. To suspend new online payments, stop the payment-enabled service and restart with payment mode and the API override unset. Reconcile pending attempts in their original environment. Restore production only with a production-capable binary. The Mac launcher strips live credentials and supports only disabled payments or Sandbox.
+
+Production supports signed payment inquiries and payment/refund evidence review. Buku’s simulated payout import and bank-credit workflows are Sandbox-only. Live merchant activation, notification delivery, channel availability, and the merchant’s actual hosted redirect require a production commissioning check.
+
 ## DOKU Sandbox preview
 
 For the MacBook HTTPS toolbar, run `sh ops/local-preview --doku-sandbox 19982` from the checkout. Supply the Sandbox client ID and secret in the primary checkout’s mode-0600 preview `.env`. This uses `.preview-local-19982/doku-sandbox.db`, a loopback merchant return and private signed inquiry. An optional second positional argument after the port selects an existing disposable database.

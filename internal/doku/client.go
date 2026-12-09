@@ -1,4 +1,4 @@
-// Package doku implements the Non-SNAP DOKU Checkout sandbox protocol.
+// Package doku implements the Non-SNAP DOKU Checkout protocol.
 package doku
 
 import (
@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	APIOrigin        = "https://api-sandbox.doku.com"
+	sandboxOrigin    = "https://api-sandbox.doku.com"
 	NotificationPath = "/webhooks/doku"
 	checkoutPath     = "/checkout/v1/payment"
 )
@@ -31,8 +31,16 @@ var referencePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 func ValidReference(s string) bool { return referencePattern.MatchString(s) }
 
 type Client struct {
+	Production       bool
 	Merchant, Secret string
 	Transport        http.RoundTripper
+}
+
+func (c Client) APIOrigin() string {
+	if c.Production {
+		return "https://api.doku.com"
+	}
+	return sandboxOrigin
 }
 
 func (c Client) Configured() bool { return ValidReference(c.Merchant) && c.Secret != "" }
@@ -100,13 +108,13 @@ type Event struct {
 	} `json:"channel"`
 }
 
-var errResponse = errors.New("DOKU sandbox response could not be verified")
+var errResponse = errors.New("DOKU response could not be verified")
 
 func (c Client) request(ctx context.Context, method, path, id string, body []byte) ([]byte, error) {
 	if !c.Configured() {
 		return nil, errResponse
 	}
-	r, err := http.NewRequestWithContext(ctx, method, APIOrigin+path, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(ctx, method, c.APIOrigin()+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, errResponse
 	}
@@ -179,16 +187,27 @@ func (c Client) Checkout(ctx context.Context, order Order, id, returnURL string,
 			} `json:"payment"`
 		} `json:"response"`
 	}
-	if json.Unmarshal(raw, &result) != nil || result.Response.Order != order || !CheckoutURL(result.Response.Payment.URL) {
+	if json.Unmarshal(raw, &result) != nil || result.Response.Order != order || !c.CheckoutURL(result.Response.Payment.URL) {
 		return "", errResponse
 	}
 	return result.Response.Payment.URL, nil
 }
 
-func CheckoutURL(raw string) bool {
+func (c Client) CheckoutURL(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && (u.Host == "sandbox.doku.com" || u.Host == "staging.doku.com") && u.User == nil &&
-		strings.HasPrefix(u.EscapedPath(), "/checkout-link-v2/") && u.Fragment == ""
+	if err != nil || u.Scheme != "https" || u.User != nil || strings.ContainsAny(raw, "?#") {
+		return false
+	}
+	path := u.EscapedPath()
+	if c.Production {
+		return u.Host == "jokul.doku.com" && (checkoutToken(path, "/checkout/link/") || checkoutToken(path, "/checkout-link-v2/"))
+	}
+	return (u.Host == "sandbox.doku.com" || u.Host == "staging.doku.com") && checkoutToken(path, "/checkout-link-v2/")
+}
+
+func checkoutToken(path, prefix string) bool {
+	token, ok := strings.CutPrefix(path, prefix)
+	return ok && ValidReference(token)
 }
 
 func (c Client) Status(ctx context.Context, reference, id string) (Event, error) {

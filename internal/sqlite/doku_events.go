@@ -47,9 +47,10 @@ func (s *Store) RecordDokuEvent(ctx context.Context, event doku.Event, source, r
 func applyDokuEvent(ctx context.Context, tx *sql.Tx, event doku.Event, source string) (string, error) {
 	ref := event.Order.Reference
 	var requestID, currencyExpected, state, checkoutURL string
+	var production bool
 	var order, pickup, amount int64
-	err := tx.QueryRowContext(ctx, `SELECT request_id,currency,state,checkout_url,COALESCE(order_id,0),COALESCE(pickup_id,0),amount
-		FROM doku_attempts WHERE reference=?`, ref).Scan(&requestID, &currencyExpected, &state, &checkoutURL, &order, &pickup, &amount)
+	err := tx.QueryRowContext(ctx, `SELECT request_id,currency,state,checkout_url,COALESCE(order_id,0),COALESCE(pickup_id,0),amount,EXISTS(SELECT 1 FROM doku_environment WHERE mode='production')
+		FROM doku_attempts WHERE reference=?`, ref).Scan(&requestID, &currencyExpected, &state, &checkoutURL, &order, &pickup, &amount, &production)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "unmatched", nil
 	}
@@ -62,7 +63,7 @@ func applyDokuEvent(ctx context.Context, tx *sql.Tx, event doku.Event, source st
 	if currency == "" && source == "status" &&
 		(event.Transaction.Status == "SUCCESS" || event.Transaction.Status == "EXPIRED") &&
 		event.Service.ID == "VIRTUAL_ACCOUNT" && event.Channel.ID == "VIRTUAL_ACCOUNT_DOKU" &&
-		currencyExpected == "IDR" && doku.CheckoutURL(checkoutURL) {
+		currencyExpected == "IDR" && (doku.Client{Production: production}).CheckoutURL(checkoutURL) {
 		currency = currencyExpected
 	}
 	if currency == "" {
