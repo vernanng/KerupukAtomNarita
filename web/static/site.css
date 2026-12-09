@@ -10,6 +10,7 @@ body { margin: 0; overflow-wrap: anywhere; }
 a { color: inherit; text-underline-offset: .22em; }
 a:hover { text-decoration-thickness: 2px; }
 .storefront, .sheet { width: min(900px, calc(100% - 2rem)); margin-inline: auto; }
+.local-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .local-nav a { display: inline-flex; min-height: 3rem; align-items: center; }
 h1, h2, legend { font-family: var(--heading-font); color:var(--accent); font-weight: 400; line-height: 1.08; }
 h1 { margin: 0 0 1rem; font-size: clamp(2.35rem, 4vw, 3.75rem); }
