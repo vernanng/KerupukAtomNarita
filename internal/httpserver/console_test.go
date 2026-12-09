@@ -74,6 +74,9 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !found || !closed || !strings.Contains(body, "owner-masthead") {
 		t.Fatal("missing owner menu")
 	}
+	if !strings.Contains(menu, `href="/staff/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/staff/orders">Moro deliveries <b>`) {
+		t.Fatal("Moro policy and delivery queue must have distinct labels and destinations")
+	}
 	if strings.Count(menu, "href=") != 8 || strings.Count(menu, "action=") != 1 {
 		t.Fatal("expected only eight admin links and the sign-out action")
 	}
