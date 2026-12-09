@@ -62,6 +62,10 @@ func TestBlogArticles(t *testing.T) {
 		if strings.Contains(body, `rel="next"`) != (n < 2) || n < 2 && !strings.Contains(body, `href="/blog?page=`+strconv.Itoa(n+2)+`">Berikutnya</a>`) {
 			t.Fatal("wrong next link on " + path)
 		}
+		previous := []string{"", "/blog", "/blog?page=2"}[n]
+		if strings.Contains(body, `rel="prev"`) != (n > 0) || n > 0 && !strings.Contains(body, `rel="prev" href="`+previous+`">Sebelumnya</a>`) {
+			t.Fatal("wrong previous link on " + path)
+		}
 		lists = append(lists, body)
 	}
 	for _, page := range []string{"0", "4", "bad", "9999999999999999999999"} {
