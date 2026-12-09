@@ -66,7 +66,7 @@ func readBon(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		}
 		customers.Rows = append(customers.Rows, Row{
 			Label: fmt.Sprintf("Akun Narita #%d", previous), Value: amountOrMissing(customer.closing, customer.unknownClosing),
-			Facts: customer.facts(), URL: fmt.Sprintf("/staf/bon?pelanggan=%d", previous), Link: "Buka Bon toko pelanggan",
+			Facts: customer.facts(), URL: fmt.Sprintf("/admin/bon?pelanggan=%d", previous), Link: "Buka Bon toko pelanggan",
 		})
 		totals.add(customer)
 	}

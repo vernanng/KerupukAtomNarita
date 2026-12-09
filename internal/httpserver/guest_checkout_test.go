@@ -19,7 +19,8 @@ func TestGuestCheckout(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest, other, customer, staff := browser(), browser(), browser(), browser()
 	legacySession(t, store, customer, 31, "customer")
-	legacySession(t, store, staff, 32, "staff")
+	legacySession(t, store, staff, 32, "owner")
+	grantOwnerFixture(t, store, 32, staff.cookies[sessionCookie].Value)
 	exec := func(q string) {
 		t.Helper()
 		if _, err := store.Exec(q); err != nil {
@@ -204,11 +205,11 @@ func TestGuestCheckout(t *testing.T) {
 		accessCode(t, rec, 200, "")
 	}
 	check(guest, "GET", order, nil, 200, "Lunas")
-	queue := check(staff, "GET", "/staff/orders", nil, 200, "Tamu · Tamu Contoh")
+	queue := check(staff, "GET", "/admin/orders", nil, 200, "Tamu · Tamu Contoh")
 	accessCode(t, queue, 200, "Antar di Moro · Alamat Moro lama")
-	check(staff, "POST", "/staff/orders/3/fulfill", url.Values{"action": {"pickup_ready"}}, 303, "")
+	check(staff, "POST", "/admin/orders/3/fulfill", url.Values{"action": {"pickup_ready"}}, 303, "")
 	check(guest, "GET", order, nil, 200, "Siap diambil")
-	check(staff, "POST", "/staff/orders/2/fulfill", url.Values{"action": {"dispatched"}}, 303, "")
+	check(staff, "POST", "/admin/orders/2/fulfill", url.Values{"action": {"dispatched"}}, 303, "")
 	check(customer, "GET", "/orders/1", nil, 200, "Rp 1.730.000")
 	history := check(customer, "GET", "/orders/2", nil, 200, "Antar di Kecamatan Moro · Alamat Moro lama")
 	accessCode(t, history, 200, "Rp 480.000")

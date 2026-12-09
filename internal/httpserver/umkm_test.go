@@ -50,7 +50,7 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 				"day=2025-01-10&reference=JAN-1&amount=490000000&origin=document&source=Jan",
 				"day=2025-02-10&reference=FEB-1&amount=19000000&origin=document&source=Feb",
 			} {
-				post(signed, bukuPath+"/bukti/bukti", fields(q), 303, "")
+				post(owner, bukuPath+"/bukti/bukti", fields(q), 303, "")
 			}
 		}
 	}
@@ -72,7 +72,7 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 	amountForm := func(m, q string) url.Values {
 		t.Helper()
 		body := get(m)
-		start := strings.Index(body, `action="/staf/buku/pajak/umkm#pph-umkm"`)
+		start := strings.Index(body, `action="/admin/buku/pajak/umkm#pph-umkm"`)
 		if start < 0 {
 			t.Fatal("monthly form missing")
 		}

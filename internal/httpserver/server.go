@@ -160,7 +160,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	auth := registerAuth(mux, store, views, provider, ownerEmail, includePending)
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
-	registerLoyalty(mux, store, views)
+	registerLoyalty(mux, views)
 	// Embedded files have no modification time. Hash each once at startup so
 	// net/http can answer conditional requests across restarts and releases.
 	tags := make(map[string]string)
@@ -204,6 +204,29 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth)
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		if path == "/staff" || path == "/staf" || strings.HasPrefix(path, "/staff/") || strings.HasPrefix(path, "/staf/") {
+			pageNotFound(w)
+			return
+		}
+		if strings.HasPrefix(path, adminPath+"/") {
+			w.Header().Set("Cache-Control", "no-store")
+			owner, err := verifiedOwner(store, r)
+			if err != nil {
+				authUnavailable(w)
+				return
+			}
+			if !owner {
+				if _, _, signedIn := currentAccount(store, r); signedIn {
+					http.Error(w, "Halaman ini hanya untuk pemilik terverifikasi.", http.StatusForbidden)
+				} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
+					loginRedirect(w, r, r.URL.RequestURI(), "")
+				} else {
+					http.Error(w, "Masuk untuk melanjutkan.", http.StatusUnauthorized)
+				}
+				return
+			}
+		}
 		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
 			provider.previewCallback(w, r)
 			return

@@ -6,7 +6,7 @@
 <p>Isi jumlah yang tersedia untuk pesanan online baru. Pisahkan stok toko dan barang yang sudah dipesan.</p>
 {{if .Saved}}<p role="status">Stok online tersimpan.</p>{{end}}
 {{if .Error}}<p role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
-<form class="stock-form" method="post" action="/staf/stok" aria-labelledby="stock-title">
+<form class="stock-form" method="post" action="/admin/stok" aria-labelledby="stock-title">
 {{range .Lines}}<div class="stock-field">
 <label for="stock-{{.Key}}">{{.Name}} (kg)</label>
 <input type="hidden" name="previous-{{.Key}}" value="{{.Previous}}">

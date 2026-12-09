@@ -56,32 +56,30 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 		}
 	}
 	staffCookie := staff.cookies[sessionCookie].Value
-	staffToken := ledgerFormToken(staffCookie)
+
 	ownerToken := ledgerFormToken(owner.cookies[sessionCookie].Value)
-	otherToken := ledgerFormToken(otherStaff.cookies[sessionCookie].Value)
-	accessCode(t, owner.request("GET", accessPath, nil), 200, "/staf/buku/pajak")
-	if body := get(staff, "bukti", jan, 200, "Pengajuan saya"); strings.Contains(body, "/staf/buku/jurnal") {
-		t.Fatal("staff sees owner navigation")
-	}
+
+	accessCode(t, owner.request("GET", accessPath, nil), 200, "/admin/buku/pajak")
+	get(staff, "bukti", jan, 403, "terverifikasi")
 	submit(guest, "bukti/bukti", "", "", 401, "")
 	submit(customer, "bukti/bukti", "", "", 403, "")
-	submit(staff, "bukti/bukti", "", ownerToken, 403, "Buka kembali")
-	submit(staff, "bukti/bukti", "day=2025-01-15&reference=DOC-1&amount=100000&origin=document", staffToken, 400, "lokasi dokumen")
+	submit(staff, "bukti/bukti", "", ownerToken, 403, "terverifikasi")
+	submit(owner, "bukti/bukti", "day=2025-01-15&reference=DOC-1&amount=100000&origin=document", ownerToken, 400, "lokasi dokumen")
 
 	accessExec(t, store, "INSERT INTO buku_cash_movements(reference,day,kind,amount,source,staff_id) VALUES('KAS-71','2025-01-15','sale',100000,'Arsip kas 71',101)")
 	accessExec(t, store, "INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at) VALUES(7,103,'old','counter','requested',1,100000,1)")
 	accessExec(t, store, "INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(7,?)", ownerID)
 	accessExec(t, store, "UPDATE bon_pickups SET state='reserved',approved_by=? WHERE id=7", ownerID)
 	accessExec(t, store, "UPDATE bon_pickups SET state='collected' WHERE id=7; UPDATE buku_bon_handover SET happened_at=NULL,known_by=2 WHERE pickup_id=7")
-	submit(staff, "bukti/bukti", "day=2025-01-15&reference=BON-7&amount=100000&origin=bon&origin_reference=7&source=arsip", staffToken, 400, "tanggal sumber belum terbukti")
+	submit(owner, "bukti/bukti", "day=2025-01-15&reference=BON-7&amount=100000&origin=bon&origin_reference=7&source=arsip", ownerToken, 400, "tanggal sumber belum terbukti")
 	cashDoc := "day=2025-01-15&reference=DOC-1&amount=100000&origin=cash&origin_reference=KAS-71&source=Arsip+Narita+71"
-	submit(staff, "bukti/bukti", strings.Replace(cashDoc, "100000", "99999", 1), staffToken, 400, "harus sama")
-	submit(staff, "bukti/bukti", cashDoc, staffToken, 303, "")
-	submit(staff, "bukti/bukti", strings.Replace(cashDoc, "DOC-1", "doc-1", 1), staffToken, 409, "sudah diajukan")
-	submit(staff, "bukti/bukti", strings.Replace(cashDoc, "DOC-1", "DOC-2", 1), staffToken, 409, "sudah diajukan")
-	get(staff, "bukti", jan, 200, "Menunggu pemeriksaan")
+	submit(owner, "bukti/bukti", strings.Replace(cashDoc, "100000", "99999", 1), ownerToken, 400, "harus sama")
+	submit(owner, "bukti/bukti", cashDoc, ownerToken, 303, "")
+	submit(owner, "bukti/bukti", strings.Replace(cashDoc, "DOC-1", "doc-1", 1), ownerToken, 409, "sudah diajukan")
+	submit(owner, "bukti/bukti", strings.Replace(cashDoc, "DOC-1", "DOC-2", 1), ownerToken, 409, "sudah diajukan")
+	get(owner, "bukti", jan, 200, "Menunggu pemeriksaan")
 	get(owner, "bukti", jan, 200, "Arsip kas 71")
-	if body := get(otherStaff, "bukti", jan, 200, "Belum ada pengajuan"); strings.Contains(body, "DOC-1") {
+	if body := get(otherStaff, "bukti", jan, 403, "terverifikasi"); strings.Contains(body, "DOC-1") {
 		t.Fatal("staff sees another person's submission")
 	}
 	get(owner, "pajak", jan, 200, "Belum ada omzet bruto yang ditelaah")
@@ -94,7 +92,7 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 	}
 	submit(owner, "bukti/jurnal", post, ownerToken, 303, "")
 	submit(owner, "bukti/jurnal", post, ownerToken, 409, "sudah diproses")
-	get(staff, "bukti", jan, 200, "Dijurnal")
+	get(owner, "bukti", jan, 200, "Dijurnal")
 	get(owner, "jurnal", jan, 200, "Rp 120.000")
 	var debit, credit, cash, expense int64
 	if err := store.QueryRow(`SELECT SUM(amount) FILTER (WHERE side='D'),SUM(amount) FILTER (WHERE side='K'),
@@ -128,16 +126,16 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 		t.Fatalf("stored reversal mismatches=%d actor=%d err=%v", mismatch, reverser, err)
 	}
 	submit(owner, "bukti/kembalikan", "id=1&note=Lengkapi+dokumen", ownerToken, 303, "")
-	get(staff, "bukti", jan, 200, "Lengkapi dokumen")
+	get(owner, "bukti", jan, 200, "Lengkapi dokumen")
 	replacement := strings.Replace(cashDoc, "DOC-1", "DOC-1-R1", 1) + "&replaces=1"
-	submit(otherStaff, "bukti/bukti", replacement, otherToken, 409, "belum dapat diganti")
-	submit(staff, "bukti/bukti", replacement, staffToken, 303, "")
-	get(staff, "bukti", jan, 200, "Menggantikan bukti")
+	submit(otherStaff, "bukti/bukti", replacement, ownerToken, 403, "terverifikasi")
+	submit(owner, "bukti/bukti", replacement, ownerToken, 303, "")
+	get(owner, "bukti", jan, 200, "Menggantikan bukti")
 	get(owner, "pajak", jan, 200, "<dt>Bukti belum dijurnal</dt><dd>1</dd>")
 
 	accessExec(t, store, "DELETE FROM managed_access_sessions WHERE token_hash=?", hash(owner.cookies[sessionCookie].Value))
 	submit(owner, "bukti/jurnal", strings.Replace(post, "id=1", "id=2", 1), ownerToken, 403, "")
 	get(owner, "pajak", jan, 403, "")
 	accessExec(t, store, "DELETE FROM sessions WHERE token_hash=?", hash(staffCookie))
-	submit(staff, "bukti/bukti", "id="+strconv.Itoa(2), staffToken, 401, "")
+	submit(staff, "bukti/bukti", "id="+strconv.Itoa(2), ownerToken, 401, "")
 }

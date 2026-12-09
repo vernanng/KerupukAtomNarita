@@ -37,7 +37,7 @@ type loginView struct {
 	RegistrationPhoneError                 string
 	CustomerName                           string
 	CustomerNameInvalid, NeedsName         bool
-	SignedIn, Staff, ManageDelivery        bool
+	SignedIn, Staff                        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
 	AccessAdmin, Managed, Exclusive        bool
 	Invalid                                bool
@@ -165,17 +165,13 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	data.Staff = role == "owner" || role == "staff"
 	var err error
 	if ok {
-		data.ManageDelivery, err = canManageDelivery(r.Context(), a.store, account, role)
-		if err == nil {
-			err = a.store.QueryRowContext(r.Context(), `SELECT
+		err = a.store.QueryRowContext(r.Context(), `SELECT
 				EXISTS(SELECT 1 FROM google_identities WHERE account_id=?),
 				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?),
 				r.managed,a.customer_name FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account).
-				Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
-		}
-		if err == nil && data.Managed && role == "owner" {
-			now := time.Now()
-			data.AccessAdmin, _, err = a.store.OwnerAccess(r.Context(), hash(readCookieToken(r, sessionCookie)), now.Unix(), now.Unix())
+			Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
+		if err == nil && role == "owner" {
+			data.AccessAdmin, err = verifiedOwner(a.store, r)
 		}
 		if err != nil {
 			authUnavailable(w)

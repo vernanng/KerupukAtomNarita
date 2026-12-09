@@ -33,6 +33,7 @@ func staffFixture(t *testing.T) (*sqlite.Store, http.Handler) {
 			t.Fatal(err)
 		}
 	}
+	grantOwnerFixture(t, store, 101, strings.Repeat("a", 64))
 	h, err := New(store)
 	if err != nil {
 		t.Fatal(err)
@@ -56,14 +57,14 @@ func staffRequest(h http.Handler, method, path, session string, form url.Values)
 func TestStaffPreparationList(t *testing.T) {
 	store, h := staffFixture(t)
 	for _, s := range []string{"", "b"} {
-		if code := staffRequest(h, "GET", "/staff/orders", s, nil).Code; code != 403 {
+		if code := staffRequest(h, "GET", "/admin/orders", s, nil).Code; code != 403 && !(s == "" && code == 303) {
 			t.Fatalf("non-staff access: %d", code)
 		}
 	}
 	if _, err := store.Exec("UPDATE orders SET status='paid' WHERE id=41; UPDATE order_alerts SET state='unknown' WHERE order_id=41 AND kind='paid'"); err != nil {
 		t.Fatal(err)
 	}
-	w := staffRequest(h, "GET", "/staff/orders", "a", nil)
+	w := staffRequest(h, "GET", "/admin/orders", "a", nil)
 	for _, want := range []string{"Pesanan #41", "Bulat · 2 kg", "Antar ke alamat di Batam", "1.730.000", "628123456781", "belum terkonfirmasi"} {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s: %s", want, w.Body.String())
@@ -104,27 +105,27 @@ func TestStaffOrderPages(t *testing.T) {
 			}
 		}
 	}
-	get("/staff/orders", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`, "Bulat · 1 kg", "Panjang · 1 kg"}, []string{`id="pesanan-148"`, `id="pesanan-122"`})
-	get("/staff/orders?sebelum=123", 25, []string{`id="pesanan-122"`, `id="pesanan-101"`, `?sesudah=122`, "Tindak lanjuti pembayaran"}, []string{`id="pesanan-123"`, `id="pesanan-100"`, "Pesanan lebih lama"})
-	get("/staff/orders?sesudah=122", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`}, []string{`id="pesanan-122"`, "Pesanan lebih baru"})
-	get("/staff/orders?riwayat=1", 25, []string{`id="pesanan-160"`, `id="pesanan-136"`, `?riwayat=1&amp;sebelum=136`, "Dikirim"}, []string{`id="pesanan-135"`})
-	get("/staff/orders?pesanan=160", 1, []string{`id="pesanan-160"`, "Dikirim"}, []string{`id="pesanan-159"`})
-	for _, path := range []string{"/staff/orders?sebelum=abc", "/staff/orders?sebelum=123&sesudah=122", "/staff/orders?pesanan=160&pesanan=159"} {
+	get("/admin/orders", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`, "Bulat · 1 kg", "Panjang · 1 kg"}, []string{`id="pesanan-148"`, `id="pesanan-122"`})
+	get("/admin/orders?sebelum=123", 25, []string{`id="pesanan-122"`, `id="pesanan-101"`, `?sesudah=122`, "Tindak lanjuti pembayaran"}, []string{`id="pesanan-123"`, `id="pesanan-100"`, "Pesanan lebih lama"})
+	get("/admin/orders?sesudah=122", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`}, []string{`id="pesanan-122"`, "Pesanan lebih baru"})
+	get("/admin/orders?riwayat=1", 25, []string{`id="pesanan-160"`, `id="pesanan-136"`, `?riwayat=1&amp;sebelum=136`, "Dikirim"}, []string{`id="pesanan-135"`})
+	get("/admin/orders?pesanan=160", 1, []string{`id="pesanan-160"`, "Dikirim"}, []string{`id="pesanan-159"`})
+	for _, path := range []string{"/admin/orders?sebelum=abc", "/admin/orders?sebelum=123&sesudah=122", "/admin/orders?pesanan=160&pesanan=159"} {
 		if got := staffRequest(h, "GET", path, "a", nil).Code; got != 400 {
 			t.Errorf("%s: HTTP %d, want 400", path, got)
 		}
 	}
-	if got := staffRequest(h, "GET", "/staff/orders?pesanan=160", "b", nil).Code; got != 403 {
+	if got := staffRequest(h, "GET", "/admin/orders?pesanan=160", "b", nil).Code; got != 403 {
 		t.Errorf("direct order exposed to non-staff: HTTP %d", got)
 	}
-	if got := staffRequest(h, "GET", "/staff/orders?pesanan=100", "a", nil).Code; got != 404 {
+	if got := staffRequest(h, "GET", "/admin/orders?pesanan=100", "a", nil).Code; got != 404 {
 		t.Errorf("pending online order is visible outside sandbox: HTTP %d", got)
 	}
 	sandbox, err := serverWithDoku(store, nil, "", &dokuPayments{store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := staffRequest(sandbox, "GET", "/staff/orders?sebelum=123", "a", nil)
+	res := staffRequest(sandbox, "GET", "/admin/orders?sebelum=123", "a", nil)
 	if res.Code != 200 || !strings.Contains(res.Body.String(), `id="pesanan-100"`) {
 		t.Fatal("pending sandbox order is missing from actionable pages")
 	}

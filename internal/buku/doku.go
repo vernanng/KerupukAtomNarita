@@ -61,7 +61,7 @@ func (j DokuJournal) URL() string {
 	if id == 0 {
 		id = j.ReversedID
 	}
-	return fmt.Sprintf("/staf/buku/jurnal?dari=%s&sampai=%s#jurnal-%d", j.Day, j.Day, id)
+	return fmt.Sprintf("/admin/buku/jurnal?dari=%s&sampai=%s#jurnal-%d", j.Day, j.Day, id)
 }
 
 type DokuPayout struct {

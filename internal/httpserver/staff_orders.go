@@ -44,7 +44,7 @@ type staffOrdersPage struct {
 }
 
 func staffOrderURL(id int64) string {
-	return fmt.Sprintf("/staff/orders?pesanan=%d#pesanan-%d", id, id)
+	return fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", id, id)
 }
 
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (int64, string) {
@@ -58,7 +58,7 @@ func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Stor
 }
 
 func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
-	mux.HandleFunc("POST /staff/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /admin/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
 		actor, role := staffOrderAccess(w, r, store)
 		if role == "" {
 			return
@@ -112,7 +112,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		}
 		redirectPage(w, r, staffOrderURL(id))
 	})
-	mux.HandleFunc("GET /staff/orders", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /admin/orders", func(w http.ResponseWriter, r *http.Request) {
 		_, role := staffOrderAccess(w, r, store)
 		if role == "" {
 			return
@@ -227,7 +227,7 @@ func (p *staffOrdersPage) setLinks(orders []prepOrder, before, after int64) {
 		if id > 0 {
 			q.Set(key, strconv.FormatInt(id, 10))
 		}
-		return (&url.URL{Path: "/staff/orders", RawQuery: q.Encode()}).String()
+		return (&url.URL{Path: "/admin/orders", RawQuery: q.Encode()}).String()
 	}
 	more := len(orders) > staffOrderPageSize
 	if len(orders) == 0 {

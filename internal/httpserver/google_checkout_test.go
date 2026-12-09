@@ -124,7 +124,7 @@ func TestCheckoutGoogleCustomerResumesCartWithoutClaimingAccess(t *testing.T) {
 	if wantRole(t, after, store, "customer") != original {
 		t.Fatal("explicit link did not retain the original email account")
 	}
-	if res := after.request(http.MethodGet, "/staf/buku/jurnal", nil); res.Code != 403 {
+	if res := after.request(http.MethodGet, "/admin/buku/jurnal", nil); res.Code != 403 {
 		t.Fatal("customer reached owner journal")
 	}
 }

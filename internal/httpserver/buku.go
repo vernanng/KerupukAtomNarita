@@ -13,7 +13,7 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const bukuPath = "/staf/buku"
+const bukuPath = "/admin/buku"
 
 type bukuLink struct {
 	ID, Label, URL string

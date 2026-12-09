@@ -76,10 +76,10 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		b := browser()
 		b.cookies[sessionCookie] = old.cookies[sessionCookie]
 		wantRole(t, b, store, "customer")
-		for _, path := range []string{accessPath, "/staf/buku", "/staf/stok", "/staf/bon", "/staff/orders", "/staff/delivery", dokuReviewPath} {
+		for _, path := range []string{accessPath, "/admin/buku", "/admin/stok", "/admin/bon", "/admin/orders", "/admin/delivery", dokuReviewPath} {
 			accessCode(t, b.request(http.MethodGet, path, nil), 403, "")
 		}
-		for _, path := range []string{"/staf/buku/jurnal/jurnal", "/staf/stok", "/staff/orders/1/fulfill", dokuReviewPath + "/import", accessPath + "/kata-sandi"} {
+		for _, path := range []string{"/admin/buku/jurnal/jurnal", "/admin/stok", "/admin/orders/1/fulfill", dokuReviewPath + "/import", accessPath + "/kata-sandi"} {
 			accessCode(t, b.request(http.MethodPost, path, nil), 403, "")
 		}
 		accessCode(t, b.request(http.MethodGet, "/orders", nil), 200, "")
@@ -107,7 +107,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		t.Fatal("trusted admin should preserve the Google-only account ID")
 	}
 	wantRole(t, unverified, store, "")
-	for _, path := range []string{accessPath, "/staf/buku", "/staf/buku/jurnal", "/staf/stok", "/staf/bon", "/staff/orders", "/staff/delivery", dokuReviewPath} {
+	for _, path := range []string{accessPath, "/admin/buku", "/admin/buku/jurnal", "/admin/stok", "/admin/bon", "/admin/orders", "/admin/delivery", dokuReviewPath} {
 		accessCode(t, admin.request(http.MethodGet, path, nil), 200, "")
 	}
 	page := admin.request(http.MethodGet, accessPath, nil)
@@ -116,7 +116,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	}
 	formToken := accessFormToken(admin.cookies[sessionCookie].Value)
 	ledgerToken := ledgerFormToken(admin.cookies[sessionCookie].Value)
-	accessCode(t, admin.request(http.MethodPost, "/staf/buku/bukti/bukti", url.Values{
+	accessCode(t, admin.request(http.MethodPost, "/admin/buku/bukti/bukti", url.Values{
 		"form_token": {ledgerToken}, "day": {time.Now().In(buku.WIB).Format(buku.Date)},
 		"reference": {"admin-evidence"}, "source": {"fixture"}, "amount": {"125000"}, "origin": {"document"},
 	}), 303, "")
@@ -127,7 +127,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	accessCode(t, admin.request(http.MethodPost, dokuReviewPath+"/import", url.Values{"form_token": {ledgerToken}}), 400, "belum valid")
 	accessCode(t, accessPost(admin, "tambah", formToken, url.Values{"email": {"extra@gmail.com"}}), 403, "")
 	accessCode(t, accessPost(admin, "cabut", formToken, url.Values{"id": {"1"}, "kind": {"email"}}), 403, "")
-	accessCode(t, admin.request(http.MethodPost, "/staff/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 410, "")
+	accessCode(t, admin.request(http.MethodPost, "/admin/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 410, "")
 	accessCode(t, accessPost(admin, "kata-sandi", formToken, ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 	password := browser()
 	expectRedirect(t, signInPassword(password, fixtureAdmin, fixtureOwnerPassword), accessPath)

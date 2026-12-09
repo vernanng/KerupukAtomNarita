@@ -30,7 +30,7 @@ func (d LedgerDocument) OriginURL() string {
 	default:
 		return ""
 	}
-	return fmt.Sprintf("/staf/buku/%s?dari=%s&sampai=%s", report, d.OriginDay, d.OriginDay)
+	return fmt.Sprintf("/admin/buku/%s?dari=%s&sampai=%s", report, d.OriginDay, d.OriginDay)
 }
 
 type Journal struct {
@@ -325,9 +325,9 @@ func (result *LedgerPage) taxSummary(ctx context.Context, tx *sql.Tx, p Period) 
 func dokuJournalSource(kind, reference string) string {
 	switch kind {
 	case "payment", "refund":
-		return "/staf/buku/doku?ref=" + url.QueryEscape(reference)
+		return "/admin/buku/doku?ref=" + url.QueryEscape(reference)
 	case "fee", "payout":
-		return "/staf/buku/doku?batch=" + url.QueryEscape(reference) + "#pencairan"
+		return "/admin/buku/doku?batch=" + url.QueryEscape(reference) + "#pencairan"
 	default:
 		return ""
 	}

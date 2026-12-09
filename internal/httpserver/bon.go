@@ -57,14 +57,14 @@ func registerBon(mux *http.ServeMux, db *sqlite.Store, views *template.Template,
 	b.route(mux, "GET /bon", false, b.customer)
 	b.route(mux, "POST /bon", false, b.online)
 	b.route(mux, "GET /bon/{id}", false, b.detail)
-	b.route(mux, "GET /staf/bon", true, b.staff)
-	b.route(mux, "POST /staf/bon/pelanggan", true, b.findCustomer)
-	b.route(mux, "POST /staf/bon/izin", true, b.authorization)
-	b.route(mux, "POST /staf/bon", true, b.counter)
-	b.route(mux, "POST /staf/bon/{id}/setujui", true, b.approve)
-	b.route(mux, "POST /staf/bon/{id}/batal", true, b.cancel)
-	b.route(mux, "POST /staf/bon/{id}/serahkan", true, b.handover)
-	b.route(mux, "POST /staf/bon/{id}/cicilan", true, b.repay)
+	b.route(mux, "GET /admin/bon", true, b.staff)
+	b.route(mux, "POST /admin/bon/pelanggan", true, b.findCustomer)
+	b.route(mux, "POST /admin/bon/izin", true, b.authorization)
+	b.route(mux, "POST /admin/bon", true, b.counter)
+	b.route(mux, "POST /admin/bon/{id}/setujui", true, b.approve)
+	b.route(mux, "POST /admin/bon/{id}/batal", true, b.cancel)
+	b.route(mux, "POST /admin/bon/{id}/serahkan", true, b.handover)
+	b.route(mux, "POST /admin/bon/{id}/cicilan", true, b.repay)
 }
 
 func (b bonHTTP) route(mux *http.ServeMux, pattern string, staff bool, handler bonHandler) {
@@ -219,7 +219,7 @@ func (b bonHTTP) findCustomer(w http.ResponseWriter, r *http.Request, _ int64, _
 	if err != nil {
 		return err
 	}
-	http.Redirect(w, r, fmt.Sprintf("/staf/bon?pelanggan=%d", id), 303)
+	http.Redirect(w, r, fmt.Sprintf("/admin/bon?pelanggan=%d", id), 303)
 	return nil
 }
 func (b bonHTTP) authorization(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
@@ -242,7 +242,7 @@ func (b bonHTTP) authorization(w http.ResponseWriter, r *http.Request, actor int
 	if err != nil {
 		return err
 	}
-	http.Redirect(w, r, fmt.Sprintf("/staf/bon?pelanggan=%d", customer), 303)
+	http.Redirect(w, r, fmt.Sprintf("/admin/bon?pelanggan=%d", customer), 303)
 	return nil
 }
 func (b bonHTTP) counter(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
@@ -281,12 +281,16 @@ func (b bonHTTP) request(w http.ResponseWriter, r *http.Request, actor, customer
 	}
 	return err
 }
-func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, role string) error {
+func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, _ string) error {
 	id, err := bonID(r)
 	if err != nil {
 		return err
 	}
-	data := bonPage{Staff: role == "staff" || role == "owner", Owner: role == "owner"}
+	owner, err := verifiedOwner(b.db, r)
+	if err != nil {
+		return err
+	}
+	data := bonPage{Staff: owner, Owner: owner}
 	data.Pickup, err = b.ledger.Pickup(r.Context(), id)
 	if err != nil {
 		return err

@@ -14,19 +14,20 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 	legacySession(t, store, customer, 1, "customer")
 	legacySession(t, store, staff, 2, "staff")
 	legacySession(t, store, owner, 3, "owner")
+	grantOwnerFixture(t, store, 3, owner.cookies[sessionCookie].Value)
 	legacySession(t, store, stranger, 4, "customer")
 	accessExec(t, store, `UPDATE accounts SET customer_name='Dewi Pelanggan' WHERE id=1;
 		UPDATE online_stock SET kg=10 WHERE variant='bulat';
 		INSERT INTO bon_limits(account_id,limit_kg,once_kg,approved_by) VALUES(1,8,4,3)`)
 	const cart = "/pesan/keranjang?bulat=2"
 	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "")
-	for _, page := range []string{customer.request("GET", cart, nil).Body.String(), customer.request("GET", "/bon", nil).Body.String(), staff.request("GET", "/staf/bon?pelanggan=1", nil).Body.String()} {
+	for _, page := range []string{customer.request("GET", cart, nil).Body.String(), customer.request("GET", "/bon", nil).Body.String(), staff.request("GET", "/admin/bon?pelanggan=1", nil).Body.String()} {
 		if strings.Contains(page, `formaction="/bon"`) || strings.Contains(page, "Catat permintaan pengambilan") {
 			t.Fatal("closed Bon form is still visible")
 		}
 	}
 	accessCode(t, customer.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"closed-online"}}), 403, "Pengajuan bon baru ditutup")
-	accessCode(t, staff.request("POST", "/staf/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "Pengajuan bon baru ditutup")
+	accessCode(t, owner.request("POST", "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "Pengajuan bon baru ditutup")
 	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 	accessCode(t, customer.request("GET", cart, nil), 200, `formaction="/bon"`)
 	accessCode(t, customer.request("GET", "/bon?bulat=2", nil), 200, `name="bulat" value="2"`)
@@ -50,11 +51,11 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		id, kg int
 	}{
 		{customer, "/bon", url.Values{"bulat": {"2"}, "key": {"online"}}, 1, 2},
-		{staff, "/staf/bon", url.Values{"customer": {"1"}, "bulat": {"3"}, "key": {"counter"}}, 2, 3},
+		{owner, "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"3"}, "key": {"counter"}}, 2, 3},
 	} {
 		id := tc.id
 		path := fmt.Sprintf("/bon/%d", id)
-		manage := "/staf" + path
+		manage := "/admin" + path
 		t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
 		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
 		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
@@ -77,12 +78,12 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 		handover := url.Values{"paid": {"50000"}, "channel": {"cash"}}
 		accessCode(t, staff.request("POST", manage+"/setujui", approve), http.StatusForbidden, "")
 		accessCode(t, customer.request("POST", manage+"/setujui", approve), http.StatusForbidden, "")
-		accessCode(t, staff.request("POST", manage+"/serahkan", handover), http.StatusConflict, "")
+		accessCode(t, owner.request("POST", manage+"/serahkan", handover), http.StatusConflict, "")
 		expectRedirect(t, owner.request("POST", manage+"/setujui", approve), path)
 		expectRedirect(t, owner.request("POST", manage+"/setujui", approve), path)
 		checkBon(id, "reserved", tc.kg, 0, 8, 1)
-		expectRedirect(t, staff.request("POST", manage+"/serahkan", handover), path)
+		expectRedirect(t, owner.request("POST", manage+"/serahkan", handover), path)
 		checkBon(id, "collected", tc.kg, tc.kg*80_000-50_000, 8, 1)
 	}
-	accessCode(t, owner.request("GET", "/staf/bon", nil), 200, "Akun Narita #1 · Dewi Pelanggan")
+	accessCode(t, owner.request("GET", "/admin/bon", nil), 200, "Akun Narita #1 · Dewi Pelanggan")
 }

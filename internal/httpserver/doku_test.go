@@ -228,9 +228,9 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		form.Set("dari", "2025-08-17")
 		form.Set("sampai", "2025-08-21")
 		form.Set("form_token", ledgerFormToken(who.cookies[sessionCookie].Value))
-		check(who, "POST", "/staf/buku/"+path, form, code, "")
+		check(who, "POST", "/admin/buku/"+path, form, code, "")
 	}
-	ledger(staff, "bukti/bukti", url.Values{"reference": {"FIXTURE-OPENING-BON"}, "source": {"Simulated Bon handover evidence"},
+	ledger(owner, "bukti/bukti", url.Values{"reference": {"FIXTURE-OPENING-BON"}, "source": {"Simulated Bon handover evidence"},
 		"day": {"2025-08-17"}, "amount": {"300000"}, "origin": {"bon"}, "origin_reference": {"1"}}, 303)
 	ledger(owner, "bukti/jurnal", url.Values{"id": {"1"}, "day": {"2025-08-17"}, "note": {"Opening Bon receivable"},
 		"account1": {"receivables"}, "side1": {"D"}, "amount1": {"300000"}, "account2": {"sales"}, "side2": {"K"}, "amount2": {"300000"}}, 303)
@@ -285,24 +285,24 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	notify(attempt{doku.Order{Reference: "missing-invoice"}, "not-found"}, "unmatched", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	status(1, "pending")
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
-	check(staff, "POST", "/staf/bon/1/cicilan", url.Values{"channel": {"cash"}, "amount": {"210000"}, "key": {"cash-conflict"}}, 409, "")
+	check(owner, "POST", "/admin/bon/1/cicilan", url.Values{"channel": {"cash"}, "amount": {"210000"}, "key": {"cash-conflict"}}, 409, "")
 	check(customer, "GET", dokuReviewPath, nil, 403, "")
-	check(staff, "GET", dokuReviewPath+"?status=amount_mismatch", nil, 200, "Nominal berbeda")
-	check(staff, "GET", dokuReviewPath+"?status=unmatched", nil, 200, "missing-invoice")
+	check(owner, "GET", dokuReviewPath+"?status=amount_mismatch", nil, 200, "Nominal berbeda")
+	check(owner, "GET", dokuReviewPath+"?status=unmatched", nil, 200, "missing-invoice")
 	action(staff, "post", nil, 403)
 	action(staff, "review", nil, 403)
-	action(staff, "verify", nil, 404)
-	action(staff, "evidence", url.Values{"reference": {order.Reference}, "note": {"Fixture amount dispute"}}, 303)
+	action(staff, "verify", nil, 403)
+	action(owner, "evidence", url.Values{"reference": {order.Reference}, "note": {"Fixture amount dispute"}}, 303)
 	action(owner, "review", url.Values{"id": {"1"}, "note": {"Evidence reviewed independently"}}, 303)
 	exec("UPDATE doku_attempts SET created_at=?", unix-61)
 	wrongStatusInvoice = true
-	action(staff, "recheck", url.Values{"reference": {order.Reference}}, 502)
+	action(owner, "recheck", url.Values{"reference": {order.Reference}}, 502)
 	status(1, "pending")
 	status(2, "pending")
 	number(0, "SELECT COUNT(*) FROM doku_activity")
 	wrongStatusInvoice = false
 	exec("UPDATE doku_attempts SET checked_at=NULL WHERE reference=?", order.Reference)
-	action(staff, "recheck", url.Values{"reference": {order.Reference}}, 303)
+	action(owner, "recheck", url.Values{"reference": {order.Reference}}, 303)
 	status(1, "paid")
 	// Checkout has returned a signed IDR link. It cannot prove the currency
 	// of this currency-less notification, even when the latter is replayed.
@@ -310,8 +310,9 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	notify(bon, "bon-success", merchant, "SUCCESS", "", "", 100000, example, false)
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
 	number(1, "SELECT COUNT(*) FROM doku_events WHERE outcome='currency_unconfirmed'")
-	check(staff, "GET", dokuReviewPath+"?ref="+bon.Reference, nil, 200, "Mata uang belum terkonfirmasi")
-	action(staff, "recheck", url.Values{"reference": {bon.Reference}}, 303)
+	check(owner, "GET", dokuReviewPath+"?ref="+bon.Reference, nil, 200, "Mata uang belum terkonfirmasi")
+	check(staff, "POST", "/bon/1/periksa", nil, 404, "")
+	action(owner, "recheck", url.Values{"reference": {bon.Reference}}, 303)
 	notify(order, "order-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	notify(bon, "bon-confirmed", merchant, "SUCCESS", "", "IDR", 100000, example, false)
 	notify(bon, "old-failed", merchant, "FAILED", "", "IDR", 100000, example.Add(-time.Minute), false)
@@ -322,7 +323,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(1, "SELECT COUNT(*) FROM order_alerts WHERE order_id=1 AND kind='paid'")
 	number(10, "SELECT kg FROM online_stock WHERE variant='bulat'")
 	check(customer, "GET", "/bon/1", nil, 200, "Rp 200.000")
-	check(staff, "GET", "/staff/orders", nil, 200, order.Reference)
+	check(owner, "GET", "/admin/orders", nil, 200, order.Reference)
 
 	if production {
 		action(owner, "import", nil, 403)
@@ -540,9 +541,9 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		t.Fatalf("read unconfirmed refund event: %v", err)
 	}
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
-	check(staff, "GET", "/orders/2/resolution", nil, 200, "Periksa pengembalian dana di DOKU")
+	check(owner, "GET", "/orders/2/resolution", nil, 200, "Periksa pengembalian dana di DOKU")
 	beforeRefundCheck := statusChecks
-	check(staff, "POST", "/orders/2/resolution", url.Values{"action": {"reconcile"}}, 303, "")
+	check(owner, "POST", "/orders/2/resolution", url.Values{"action": {"reconcile"}}, 303, "")
 	if statusChecks != beforeRefundCheck+1 {
 		t.Fatal("DOKU refund check did not query the provider")
 	}
@@ -612,8 +613,8 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(2,3);
 		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=2;
 		UPDATE bon_pickups SET state='collected' WHERE id=2`)
-	check(staff, "POST", "/staf/bon/2/cicilan", url.Values{"channel": {"cash"}, "amount": {"20000"}, "key": {"fixture-cash"}}, 303, "")
-	check(staff, "POST", "/staf/bon/2/cicilan", url.Values{"channel": {"transfer"}, "amount": {"30000"}, "key": {"fixture-transfer"}}, 303, "")
+	check(owner, "POST", "/admin/bon/2/cicilan", url.Values{"channel": {"cash"}, "amount": {"20000"}, "key": {"fixture-cash"}}, 303, "")
+	check(owner, "POST", "/admin/bon/2/cicilan", url.Values{"channel": {"transfer"}, "amount": {"30000"}, "key": {"fixture-transfer"}}, 303, "")
 	number(30000, "SELECT due FROM bon_balances WHERE id=2")
 	number(2, "SELECT COUNT(DISTINCT channel) FROM bon_receipts WHERE pickup_id=2 AND channel IN ('cash','transfer')")
 

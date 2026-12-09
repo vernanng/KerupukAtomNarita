@@ -13,6 +13,7 @@ func TestHistoricalPaymentHolds(t *testing.T) {
 	customer, owner := browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
 	legacySession(t, store, owner, 2, "owner")
+	grantOwnerFixture(t, store, 2, owner.cookies[sessionCookie].Value)
 	if _, err := store.Exec(`
 		UPDATE online_stock SET kg=9 WHERE variant='bulat';
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
@@ -40,13 +41,13 @@ func TestHistoricalPaymentHolds(t *testing.T) {
 			t.Fatalf("retired control is visible at %s", path)
 		}
 	}
-	noRetiredUI(owner, "/staf/buku", "Piutang bon", "")
+	noRetiredUI(owner, "/admin/buku", "Piutang bon", "")
 	noRetiredUI(customer, "/orders/1", "memeriksa pembayaran sebelumnya", `action="/orders/1/pay"`)
 	noRetiredUI(customer, "/bon/1", "Rp 140.000", `action="/bon/1/bayar"`)
 	accessCode(t, customer.request("GET", "/bon/1", nil), http.StatusOK, "Hubungi toko untuk memeriksa cicilan sebelumnya.")
 	accessCode(t, customer.request("POST", "/orders/1/pay", nil), http.StatusConflict, "")
 	accessCode(t, customer.request("POST", "/bon/1/bayar", url.Values{"amount": {"140000"}}), http.StatusConflict, "")
-	accessCode(t, owner.request("POST", "/staf/bon/1/cicilan", url.Values{
+	accessCode(t, owner.request("POST", "/admin/bon/1/cicilan", url.Values{
 		"channel": {"cash"}, "amount": {"50000"}, "key": {"fixture-cash"},
 	}), http.StatusConflict, "")
 

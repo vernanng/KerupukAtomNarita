@@ -66,6 +66,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	customer, owner := browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
 	legacySession(t, store, owner, 2, "owner")
+	grantOwnerFixture(t, store, 2, owner.cookies[sessionCookie].Value)
 	for _, statement := range []string{
 		"UPDATE online_stock SET kg=10 WHERE variant='bulat'",
 		"INSERT INTO bon_limits(account_id,limit_kg,approved_by) VALUES(1,10,2)",
@@ -134,16 +135,16 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Bayar online</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", "Pembayaran online belum tersedia.", `action="/orders/1/pay"`},
-		{customer, "/bon?bulat=2", `action="/bon"`, `action="/staf/bon"`},
+		{customer, "/bon?bulat=2", `action="/bon"`, `action="/admin/bon"`},
 		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
-		{owner, "/staf/bon?pelanggan=1", `action="/staf/bon"`, `action="/bon"`},
+		{owner, "/admin/bon?pelanggan=1", `action="/admin/bon"`, `action="/bon"`},
 	} {
 		w := tc.visitor.request("GET", tc.path, nil)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), tc.want) || strings.Contains(w.Body.String(), tc.gone) {
 			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
 		}
 	}
-	const staffBon = "/staf/bon"
+	const staffBon = "/admin/bon"
 	form := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&panjang=1&warna-warni-panjang=", nil)
 	for _, field := range []string{`name="bulat" value="2"`, `name="panjang" value="1"`, `name="warna-warni-panjang" value="0"`, `name="warna-warni-bulat" value="0"`, `Warna Warni Bulat (kg)`} {
 		if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), field) {

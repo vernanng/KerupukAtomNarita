@@ -15,7 +15,7 @@ import (
 	"example.com/go-web-app/internal/doku"
 )
 
-const dokuReviewPath = "/staf/buku/doku"
+const dokuReviewPath = "/admin/buku/doku"
 
 type dokuReviewPage struct {
 	Reference, Filter, Batch, Token, Message  string

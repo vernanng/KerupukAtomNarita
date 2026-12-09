@@ -133,7 +133,7 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 			}
 			target := bukuURL(id, period) + "&tersimpan=" + action + "#hasil-buku"
 			if action == buku.UMKMAction {
-				target = "/staf/buku/pajak?masa=" + month.From()[:7] + "&tersimpan=" + action + "#pph-umkm"
+				target = "/admin/buku/pajak?masa=" + month.From()[:7] + "&tersimpan=" + action + "#pph-umkm"
 			}
 			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
