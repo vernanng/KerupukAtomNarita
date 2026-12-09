@@ -129,3 +129,20 @@ func checkBlogLocalURLs(t *testing.T, body string) {
 		}
 	}
 }
+
+func TestBlogMarkdownPolicy(t *testing.T) {
+	body, err := blogMarkdownRenderer()([]byte("## Section\n\n**Bold** [local](/blog) [external](https://outside.example) ![external](//outside.example/image)\n\n<script>alert(1)</script>\n\n<p onclick=\"alert(2)\">Text</p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<h2>Section</h2>", "<strong>Bold</strong>", `href="/blog"`, "<p>Text</p>"} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, bad := range []string{"outside.example", "onclick", "<script", "alert("} {
+		if strings.Contains(string(body), bad) {
+			t.Errorf("unexpected %s", bad)
+		}
+	}
+}

@@ -78,6 +78,11 @@ Select **Blog** in the main navigation and open any of the eleven Indonesian art
 
 **Kembali ke Blog Narita** returns to the index. Select **Produk** to return to the showcase. An unknown article URL returns HTTP 404 with `Halaman tidak ditemukan.`
 
+Edit article bodies in `web/posts/<slug>.md`. Use Markdown paragraphs and `##` section headings. Follow an existing post for a local WebP figure with its dimensions, alt text and caption, or a source paragraph with a cited title. Keep citations as plain text and article links within the site. To add a post, add its slug, title and summary to `blogArticles` in `internal/httpserver/blog.go` at the desired index position, then rebuild. The server embeds the files, renders Markdown and sanitizes the resulting HTML at startup.
+
+Article and return links use the shared HTMX navigation shell. The server returns the same complete document for direct requests and boosted requests. HTMX selects `#narita-page` for the swap and updates the title and URL. Browser history reloads the destination. Ordinary links work with JavaScript disabled.
+
+
 ## Kartu admin console and order pages
 
 Open **Akun** as the verified owner to see **Menunggu tindakan**, **Alat toko**, and **Ringkasan hari ini**. Select **Persetujuan Bon** for the full queue, or a customer name to review that specific request. Up to three pending requests appear, oldest first. Opening a request leaves approval to the owner. An empty queue shows zero counts. An unavailable queue displays a status message.

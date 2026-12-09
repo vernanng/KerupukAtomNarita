@@ -1,10 +1,17 @@
 package httpserver
 
 import (
+	"bytes"
+	"fmt"
 	"html/template"
 	"net/http"
+	"regexp"
 
 	"example.com/go-web-app/internal/sqlite"
+	"example.com/go-web-app/web"
+	"github.com/microcosm-cc/bluemonday"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/renderer/html"
 )
 
 type blogArticle struct {
@@ -69,23 +76,24 @@ var blogArticles = []blogArticle{
 	},
 }
 
-func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
+func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
 	type entry struct {
 		URL, Title, Summary string
 	}
 	type page struct {
 		SignedIn           bool
 		Title, Description string
+		Body               template.HTML
 		Entries            []entry
 	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry) {
+	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML) {
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, page{
 			SignedIn: signedIn,
 			Title:    title, Description: description,
-			Entries: entries,
+			Entries: entries, Body: body,
 		})
 	}
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
@@ -97,11 +105,44 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 				Summary: article.summary,
 			})
 		}
-		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries)
+		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "")
 	})
+	renderMarkdown := blogMarkdownRenderer()
 	for _, article := range blogArticles {
+		source, err := web.Files.ReadFile("posts/" + article.slug + ".md")
+		if err != nil {
+			return err
+		}
+		body, err := renderMarkdown(source)
+		if err != nil {
+			return fmt.Errorf("blog %s: %w", article.slug, err)
+		}
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, article.slug, article.title, article.summary, nil)
+			render(w, r, "blog-article", article.title, article.summary, nil, body)
 		})
+	}
+	return nil
+}
+
+// Markdown can include semantic figures and citations. Only this editorial
+// markup and site-local URLs may cross the template.HTML boundary.
+func blogMarkdownRenderer() func([]byte) (template.HTML, error) {
+	markdown := goldmark.New(goldmark.WithRendererOptions(html.WithUnsafe()))
+	policy := bluemonday.NewPolicy()
+	policy.AllowElements("p", "h2", "h3", "em", "strong", "i", "cite", "figure", "figcaption", "ul", "ol", "li")
+	policy.AllowAttrs("class").Matching(regexp.MustCompile("^blog-source$")).OnElements("p")
+	local := regexp.MustCompile("^/[A-Za-z0-9_-][A-Za-z0-9_./#-]*$")
+	policy.AllowAttrs("href").Matching(local).OnElements("a")
+	policy.AllowAttrs("src").Matching(regexp.MustCompile("^/static/[A-Za-z0-9_-]+[.]webp$")).OnElements("img")
+	policy.AllowAttrs("width", "height").Matching(regexp.MustCompile("^[0-9]+$")).OnElements("img")
+	policy.AllowAttrs("alt").OnElements("img")
+	policy.AllowAttrs("aria-label").OnElements("a")
+	policy.AllowAttrs("hx-boost").Matching(regexp.MustCompile("^false$")).OnElements("a")
+	return func(source []byte) (template.HTML, error) {
+		var buf bytes.Buffer
+		if err := markdown.Convert(source, &buf); err != nil {
+			return "", err
+		}
+		return template.HTML(policy.SanitizeBytes(buf.Bytes())), nil
 	}
 }

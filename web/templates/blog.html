@@ -15,13 +15,12 @@
   {{end}}
 </main></div>{{template "page-end"}}</body></html>{{end}}
 
-{{define "blog-article-start"}}{{template "blog-head" .}}
+{{define "blog-article"}}{{template "blog-head" .}}
 <article class="blog-article" itemscope itemtype="https://schema.org/BlogPosting">
   <div class="blog-article-heading">
     <a href="/blog">Kembali ke Blog Narita</a>
     <h1 itemprop="headline">{{.Title}}</h1>
   </div>
-{{end}}
-
-{{define "blog-article-end"}}</article>
+  {{.Body}}
+</article>
 </main></div>{{template "page-end"}}</body></html>{{end}}

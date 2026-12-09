@@ -146,7 +146,9 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if err != nil {
 		return nil, err
 	}
-	registerBlog(mux, store, views)
+	if err := registerBlog(mux, store, views); err != nil {
+		return nil, err
+	}
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)
