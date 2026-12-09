@@ -85,7 +85,7 @@ Article and return links use the shared HTMX navigation shell. The server return
 
 ## Kartu admin console and order pages
 
-Signing in with Google or a password as a verified owner opens the English **Admin Console** at `/admin`. The Narita wordmark returns to the console. Existing owner visits to `/masuk` redirect there, and sign-ins started from a specific protected page return to that page. **Needs attention** lists order, Bon and delivery queues. **Menu** puts order preparation, Bon approvals, Moro deliveries and online stock first. Finance tools, owner access and **Sign out** follow. **Today’s summary** shows orders, paid product sales and stock. Customer accounts and the linked operations pages use Indonesian.
+Signing in with Google or a password as a verified owner opens the English **Admin Console** at `/admin`. The Narita wordmark returns to the console. Existing owner visits to `/masuk` redirect there, and sign-ins started from a specific protected page return to that page. **Needs attention** lists order, Bon and delivery queues. **Menu** puts order preparation, Bon approvals, **Moro delivery policy** and online stock first. The policy page is read-only. Select **Moro deliveries** under **Needs attention** to open the staff order list. Finance tools, owner access and **Sign out** follow. **Today’s summary** shows orders, paid product sales and stock. Customer accounts and the linked operations pages use Indonesian.
 
 **Store orders** counts all active preparation cards across pages, including ready pickups until collection or cancellation. Pending payments count only when shown in the active staff list. Dispatched orders and history are excluded.
 
