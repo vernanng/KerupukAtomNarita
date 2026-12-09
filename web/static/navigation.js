@@ -5,6 +5,27 @@
   let request;
   let nativeSubmissions = new WeakSet();
 
+  // Only public Blog locations are shared with the loopback preview toolbar.
+  if (parent !== window && location.hostname === '127.0.0.1') {
+    let toolbarOrigin;
+    function reportArticle() {
+      if (toolbarOrigin && /^\/blog(?:\/[a-z0-9-]+)?$/.test(location.pathname)) {
+        parent.postMessage({ naritaBlogURL: location.href }, toolbarOrigin);
+      }
+    }
+    window.addEventListener('message', event => {
+      if (event.source !== parent || event.data !== 'narita-preview-location' || event.origin === 'null') return;
+      const origin = new URL(event.origin);
+      if (origin.hostname !== location.hostname || origin.protocol !== location.protocol) return;
+      toolbarOrigin = event.origin;
+      reportArticle();
+    });
+    document.addEventListener('htmx:after:history:update', reportArticle);
+    window.addEventListener('pageshow', reportArticle);
+    window.addEventListener('popstate', reportArticle);
+    window.addEventListener('hashchange', reportArticle);
+  }
+
   function fitHeader(row) {
     const header = row.closest('.masthead');
     const menu = row.querySelector('.site-menu');

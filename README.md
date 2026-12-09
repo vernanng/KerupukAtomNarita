@@ -126,7 +126,7 @@ private=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 go run ./ops/preview-width -site-port 18478 -port 18498 -tls-cert "$private/.preview-mac/cert.pem" -tls-key "$private/.preview-mac/key.pem"
 ```
 
-Use the storefront’s actual port for `-site-port`. Open [the resizable storefront](https://127.0.0.1:18498/) or [Pesan in the toolbar](https://127.0.0.1:18498/pesan). Other paths and query strings work the same way. Drag **Lebar pratinjau** while using the site, or use the arrow keys for one-pixel adjustments. Check each task on both sides of a layout change. Reuse the running toolbar for that storefront. For concurrent previews use a separate port pair and database per option.
+Use the storefront’s actual port for `-site-port`. Open [the resizable storefront](https://127.0.0.1:18498/) or [Pesan in the toolbar](https://127.0.0.1:18498/pesan). Other paths and query strings work the same way. While reading Blog, copy the toolbar address to share the current article on this Mac. Refresh reopens it at that address, and Back and Forward follow your reading history. Drag **Lebar pratinjau** while using the site, or use the arrow keys for one-pixel adjustments. Check each task on both sides of a layout change. Reuse the running toolbar for that storefront. For concurrent previews use a separate port pair and database per option.
 
 For an HTTPS storefront, pass its trusted local certificate and key using `-tls-cert` and `-tls-key`, and open the HTTPS toolbar URL. External providers that require a top-level browser window may need their own tab.
 
