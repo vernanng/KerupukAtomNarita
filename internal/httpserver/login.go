@@ -56,6 +56,19 @@ var loginMessages = map[string]string{
 	"recovery-conflict":  "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
 }
 
+var ownerLoginMessages = map[string]string{
+	"google-unavailable": "Google sign-in is unavailable. You can still use email.",
+	"expired":            "This sign-in request expired. Please start again.",
+	"canceled":           "Google sign-in was canceled. You can try again.",
+	"unavailable":        "Sign-in could not be completed. Please try again.",
+	"session":            "Your session changed. Reopen your account to continue.",
+	"conflict":           "This sign-in method is already in use.",
+	"access-conflict":    "This access is linked to another Google account. Contact Narita for review.",
+	"email-linked":       "Sign in with your email and password, then link Google from your Narita account.",
+	"linked":             "Sign-in method added.",
+	"recovery-conflict":  "Account recovery is unavailable. Contact Narita or sign in if your account is already linked.",
+}
+
 func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) *authHTTP {
 	a := &authHTTP{store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
@@ -146,6 +159,14 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			return
 		}
 		if data.AccessAdmin {
+			w.Header().Set("Content-Language", "en")
+			if data.Message != "" {
+				if notice := ownerLoginMessages[r.URL.Query().Get("notice")]; r.Method == http.MethodGet && notice != "" {
+					data.Message = notice
+				} else {
+					data.Message = "The account request could not be completed. Please try again."
+				}
+			}
 			data.Console = readConsole(r.Context(), a.store)
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""

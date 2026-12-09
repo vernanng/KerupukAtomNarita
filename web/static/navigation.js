@@ -75,6 +75,7 @@
 
   function syncPage() {
     const { layout } = page().dataset;
+    document.documentElement.lang = page().lang;
     document.body.classList.toggle('showcase', layout === 'showcase');
     document.body.classList.toggle('blog-page', layout === 'blog-page');
     for (const style of styles) {
@@ -111,6 +112,9 @@
   }
 
   function requestError(method) {
+    if (page().lang === 'en') return method === 'GET'
+      ? 'This page could not be loaded. Please try again.'
+      : 'Check the latest status before submitting again.';
     if (method === 'GET') {
       return 'Halaman belum dapat dimuat. Silakan coba lagi.';
     }
@@ -138,7 +142,10 @@
     sourceElement.closest('.site-menu[popover]')?.hidePopover();
     ctx.request.form?.setAttribute('aria-busy', 'true');
     delete status.dataset.cartUpdate;
-    status.textContent = ctx.request.method === 'GET' ? 'Memuat halaman…' : 'Mengirim perubahan…';
+    const loading = ctx.request.method === 'GET';
+    status.textContent = page().lang === 'en'
+      ? (loading ? 'Loading page…' : 'Submitting changes…')
+      : (loading ? 'Memuat halaman…' : 'Mengirim perubahan…');
   });
 
   // htmx dispatches the final event on document after removing its source.

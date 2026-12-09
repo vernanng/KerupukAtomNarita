@@ -1,35 +1,35 @@
 {{define "login"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}
-<title>{{if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account")}}
+<html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
+<title>{{if .AccessAdmin}}Admin console{{else if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
+<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account")}}{{end}}
 {{if .AccessAdmin}}<main id="konten-utama" class="design console" tabindex="-1">
-<header class="folio"><h1>Konsol admin</h1></header>
+<header class="folio"><h1>Admin console</h1></header>
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-<section><h2>Menunggu tindakan</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Bon .Console.Delivery)}}<p role="status">Semua pekerjaan sudah selesai.</p>{{end}}
+<section><h2>Needs attention</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Bon .Console.Delivery)}}<p role="status">You’re all caught up.</p>{{end}}
 <div class="worklist">
 <article>
-<h3><a href="/staff/orders">Pesanan toko <b>{{.Console.Orders}}</b></a></h3></article>
+<h3><a href="/staff/orders">Store orders <b>{{.Console.Orders}}</b></a></h3></article>
 
 <article>
-<h3><a href="/staf/bon">Persetujuan Bon <b>{{.Console.Bon}}</b></a></h3>
+<h3><a href="/staf/bon">Bon approvals <b>{{.Console.Bon}}</b></a></h3>
 {{range .Console.Requests}}<a class="request" href="/bon/{{.ID}}">{{.Name}} <small>Bon #{{.ID}}</small></a>{{end}}</article>
 
 <article>
-<h3><a href="/staff/orders">Pengiriman di Moro <b>{{.Console.Delivery}}</b></a></h3></article>
+<h3><a href="/staff/orders">Moro deliveries <b>{{.Console.Delivery}}</b></a></h3></article>
 
-</div>{{else}}<p role="status">Daftar pekerjaan belum tersedia.</p>{{end}}</section>
-<section><h2>Alat toko</h2>
-<nav class="tools" aria-label="Alat toko"><a href="/staff/orders">Siapkan pesanan</a>
-<a href="/staf/stok">Stok online</a>
-<a href="/staf/bon">Bon pelanggan</a>
-<a href="/staf/buku">Buku keuangan</a>
-<a href="/staf/buku/jurnal">Jurnal dan saldo</a>
-<a href="/staf/buku/pajak">Tinjauan pajak</a>
-<a href="/staff/delivery">Pengiriman di Moro</a>
-<a href="/staf/akses">Akses pemilik</a></nav>
+</div>{{else}}<p role="status">The work queue is unavailable.</p>{{end}}</section>
+<section><h2>Store tools</h2>
+<nav class="tools" aria-label="Store tools"><a href="/staff/orders">Prepare orders</a>
+<a href="/staf/stok">Online stock</a>
+<a href="/staf/bon">Customer Bon</a>
+<a href="/staf/buku">Financial ledger</a>
+<a href="/staf/buku/jurnal">Journal and balances</a>
+<a href="/staf/buku/pajak">Tax review</a>
+<a href="/staff/delivery">Moro deliveries</a>
+<a href="/staf/akses">Owner access</a></nav>
 </section>
-<section><h2>Ringkasan hari ini</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Pesanan masuk</dt><dd>{{.Console.Today}}</dd></div><div><dt>Nilai produk · pesanan lunas</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Stok online saat ini</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>Ringkasan belum tersedia.</p>{{end}}</section>
-<footer><h2>Akun Narita</h2><p>Nomor akun Narita: {{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}</p><a href="/orders">Pesanan saya</a> · <a href="/pesan">Pesan produk</a> · <a href="/bon">Bon saya</a> · <a href="{{.Next}}">Lanjutkan</a><form method="post" action="/keluar"><button>Keluar</button></form></footer></main>{{else if .SignedIn}}
+<section><h2>Today’s summary</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Orders received</dt><dd>{{.Console.Today}}</dd></div><div><dt>Product sales on paid orders</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Current online stock</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>The summary is unavailable.</p>{{end}}</section>
+<footer><h2>Narita account</h2><p>Account number: {{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}</p><div class="console-links"><a href="/orders">My orders</a> <a href="/pesan">Order products</a> <a href="/bon">My Bon</a> <a href="{{.Next}}">Continue</a></div><form method="post" action="/keluar"><button>Sign out</button></form></footer></main>{{else if .SignedIn}}
 <main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
 <h1>Akun Narita</h1>
 <p>Nomor akun Narita: {{.AccountID}}</p>

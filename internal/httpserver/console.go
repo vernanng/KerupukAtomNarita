@@ -30,7 +30,7 @@ func readConsole(ctx context.Context, s *sqlite.Store) (c consoleView) {
 	if err != nil {
 		return
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.id,coalesce(nullif(a.customer_name,''),'Akun #'||a.id) FROM bon_pickups p JOIN accounts a ON a.id=p.account_id WHERE state='requested' ORDER BY p.created_at,p.id LIMIT 3`)
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,coalesce(nullif(a.customer_name,''),'Account #'||a.id) FROM bon_pickups p JOIN accounts a ON a.id=p.account_id WHERE state='requested' ORDER BY p.created_at,p.id LIMIT 3`)
 	if err != nil {
 		return
 	}
