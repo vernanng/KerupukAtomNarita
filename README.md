@@ -251,7 +251,7 @@ After signing in to a staff or owner account, open **Akun → Kelola stok online
 
 New online and counter Bon requests are closed by default, including submissions from previously opened forms. Owners can still approve or cancel existing requests, staff can complete handovers, and customers can repay existing balances. To reopen both intake paths, set `NARITA_BON_REQUESTS_ENABLED=true` and restart the server.
 
-Sign in and open **Akun → Bon saya** to see existing pickups, limits, installment history and outstanding rupiah. Owners and staff use `/staf/bon` to find an account by Narita account number or legacy WhatsApp number and manage existing pickups.
+Sign in and open **Akun → Bon saya** to see existing pickups, limits, installment history and outstanding rupiah. The **Pembayaran DOKU** and **Daftar bon toko** links wrap onto separate rows when space is tight. Owners and staff use `/staf/bon` to find an account by Narita account number or legacy WhatsApp number and manage existing pickups.
 
 When new requests are enabled, find the customer and enter whole kilograms for each variant under **Pengambilan langsung di toko**. Leave unselected variants at zero, then choose **Catat permintaan pengambilan** to open the saved Bon. Warna Warni Bulat uses the same Rp 80.000 per kg counter price as the existing variants. For example, 2 kg of Bulat and 1 kg of Panjang total Rp 240.000. An all-zero submission is rejected before any pickup is saved.
 
