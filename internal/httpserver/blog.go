@@ -93,20 +93,20 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		URL, Title, Summary string
 	}
 	type page struct {
-		SignedIn           bool
-		Title, Description string
-		NextPage           int
-		Body               template.HTML
-		Entries            []entry
+		SignedIn               bool
+		Title, Description     string
+		PreviousPage, NextPage int
+		Body                   template.HTML
+		Entries                []entry
 	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML, nextPage int) {
+	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML, previousPage, nextPage int) {
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, name, page{
 			SignedIn: signedIn,
 			Title:    title, Description: description,
-			Entries: entries, Body: body, NextPage: nextPage,
+			Entries: entries, Body: body, PreviousPage: previousPage, NextPage: nextPage,
 		})
 	}
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +129,7 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 				Summary: article.summary,
 			})
 		}
-		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "", nextPage)
+		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "", number-1, nextPage)
 	})
 	renderMarkdown := blogMarkdownRenderer()
 	for _, article := range blogArticles {
@@ -142,7 +142,7 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 			return fmt.Errorf("blog %s: %w", article.slug, err)
 		}
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, "blog-article", article.title, article.summary, nil, body, 0)
+			render(w, r, "blog-article", article.title, article.summary, nil, body, 0, 0)
 		})
 	}
 	return nil
