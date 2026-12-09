@@ -27,7 +27,7 @@
 <p>Isi yang sudah diketahui. Biarkan tanggal opsional kosong jika belum diketahui.</p>
 {{if $latest.ID}}<p>Formulir memakai profil terakhir yang berlaku sejak {{$latest.EffectiveOn}}. Pilih tanggal sesudahnya untuk perubahan atau gunakan tanggal yang sama untuk koreksi. Riwayat koreksi tetap tersimpan.</p>{{end}}
 {{if $editing}}<p><a href="?dari={{.From}}&amp;sampai={{.Through}}#profil-pajak">Muat ulang dari profil terakhir</a></p>{{end}}
-<form class="buku-entry" method="post" action="/staf/buku/pajak/profil#hasil-buku">
+<form class="buku-entry" method="post" action="/admin/buku/pajak/profil#hasil-buku">
 {{template "buku-ledger-fields" .}}
 <input type="hidden" name="version" value="{{$version}}">
 <label>Tanggal mulai berlaku profil (WIB)<input name="effective_on" type="date" min="{{if $latest.ID}}{{$latest.EffectiveOn}}{{else}}2000-01-01{{end}}" max="{{.Today}}" value="{{$date}}" required></label>

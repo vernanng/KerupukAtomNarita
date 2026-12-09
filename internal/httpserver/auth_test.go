@@ -506,7 +506,7 @@ func TestLoginRejectsCrossOriginAndOpenRedirects(t *testing.T) {
 	}
 	for raw, want := range map[string]string{
 		"/?lang=en#produk": "/#produk",
-		"/staf/bon?pelanggan=42&lang=en&lang=id#konten-utama": "/staf/bon?pelanggan=42#konten-utama",
+		"/admin/bon?pelanggan=42&lang=en&lang=id#konten-utama": "/admin/bon?pelanggan=42#konten-utama",
 	} {
 		if got := localNext(raw); got != want {
 			t.Errorf("localNext(%q) = %q, want %q", raw, got, want)
@@ -587,4 +587,11 @@ func TestGoogleFlowReplacementInsertFailure(t *testing.T) {
 	if g.exchanges != 1 {
 		t.Fatalf("Google exchanges=%d, want 1", g.exchanges)
 	}
+}
+
+// grantOwnerFixture binds an existing test account and session as the verified owner.
+func grantOwnerFixture(t *testing.T, store *sqlite.Store, id int64, session string) {
+	t.Helper()
+	accessExec(t, store, "INSERT OR IGNORE INTO owner_access(id,email,subject,account_id) VALUES(1,?,?,?)", fixtureOwner, "fixture-owner", id)
+	accessExec(t, store, "INSERT INTO managed_access_sessions VALUES(?,unixepoch())", hash(session))
 }

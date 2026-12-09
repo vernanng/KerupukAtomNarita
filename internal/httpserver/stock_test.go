@@ -47,6 +47,7 @@ func TestStaffStock(t *testing.T) {
 		}
 	}
 
+	grantOwnerFixture(t, s, 2, sessions["owner"])
 	call := func(role, method, path, origin string, values url.Values) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, testOrigin+path, strings.NewReader(values.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -78,16 +79,16 @@ func TestStaffStock(t *testing.T) {
 
 	zero := [4]string{"0", "0", "0", "0"}
 	first := [4]string{"10", "8", "6", "4"}
-	for _, role := range []string{"", "customer"} {
+	for _, role := range []string{"customer", "staff"} {
 		accessCode(t, call(role, http.MethodGet, stockPath, "", nil), 403, "")
 		accessCode(t, post(role, stockForm(zero, first)), 403, "")
 	}
 	accessCode(t, call("staff", http.MethodPost, stockPath, "https://unrelated.invalid", stockForm(zero, first)), 403, "")
 	checkStock([4]int{})
 
-	expectRedirect(t, post("staff", stockForm(zero, first)), stockSavedPath)
+	expectRedirect(t, post("owner", stockForm(zero, first)), stockSavedPath)
 	checkStock([4]int{10, 8, 6, 4})
-	accessCode(t, call("staff", http.MethodGet, stockSavedPath, "", nil), 200, `role="status">Stok online tersimpan.`)
+	accessCode(t, call("owner", http.MethodGet, stockSavedPath, "", nil), 200, `role="status">Stok online tersimpan.`)
 
 	for name, breakForm := range map[string]func(url.Values){
 		"missing quantity":   func(f url.Values) { f.Del("warna-warni-bulat") },
@@ -129,7 +130,7 @@ func TestStaffStock(t *testing.T) {
 	results := make(chan attempt, 2)
 	go func() {
 		<-start
-		w := post("staff", stockForm(first, [4]string{"11", "8", "6", "7"}))
+		w := post("owner", stockForm(first, [4]string{"11", "8", "6", "7"}))
 		results <- attempt{amounts: [4]int{11, 8, 6, 7}, status: w.Code}
 	}()
 	go func() {

@@ -61,10 +61,12 @@ func TestMoroEligibility(t *testing.T) {
 		exec("INSERT INTO sessions VALUES(?,?,?)", hash(key), id, time.Now().Unix()+900)
 		cookies[id] = key
 	}
+	grantOwnerFixture(t, s, 2, cookies[2])
+	exec("INSERT INTO moro_delivery_delegates VALUES(3)")
 	post := func(id int, action, phone string, want int) {
 		t.Helper()
 		v := url.Values{"action": {action}, "phone": {phone}}
-		r := httptest.NewRequest("POST", "/staff/delivery", strings.NewReader(v.Encode()))
+		r := httptest.NewRequest("POST", "/admin/delivery", strings.NewReader(v.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookies[id]})
 		w := httptest.NewRecorder()
@@ -80,7 +82,7 @@ func TestMoroEligibility(t *testing.T) {
 	post(2, "approve", "628111111114", 410)
 	assertEligible(4, false)
 
-	r := httptest.NewRequest("GET", "/staff/delivery", nil)
+	r := httptest.NewRequest("GET", "/admin/delivery", nil)
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookies[2]})
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)

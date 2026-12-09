@@ -12,7 +12,7 @@
 <p class="buku-note">Ajukan bukti transaksi Kerupuk Atom Narita. Simpan dokumen asli di arsip toko dan isi lokasi arsip. Gunakan satu pengajuan untuk satu transaksi, meskipun muncul di beberapa laporan Buku.</p>
 <section class="buku-section">
 <h3>Ajukan bukti</h3>
-<form method="post" class="buku-entry" action="/staf/buku/bukti/bukti">
+<form method="post" class="buku-entry" action="/admin/buku/bukti/bukti">
 {{template "buku-ledger-fields" .}}
 <label>Tanggal bukti (WIB)<input type="date" name="day" min="2000-01-01" max="{{.Today}}" value="{{if eq .OpenForm "bukti"}}{{.Values.Get "day"}}{{else}}{{.Today}}{{end}}" required></label>
 <label>Nomor dokumen atau baris<input name="reference" value="{{.Values.Get "reference"}}" maxlength="128" required></label>
@@ -45,7 +45,7 @@
 {{if and $.LedgerAdmin .CanPost}}
 <details class="buku-detail"{{if and $row (eq $.OpenForm "jurnal")}} open{{end}}><summary>Catat jurnal</summary>
 <p>Periksa dokumen asli dan pastikan transaksi belum dicatat. Jika jumlah jurnal berbeda dari nominal tertera, jelaskan selisihnya.</p>
-<form method="post" action="/staf/buku/bukti/jurnal">
+<form method="post" action="/admin/buku/bukti/jurnal">
 {{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
 <div class="buku-entry">
 <label>Tanggal jurnal (WIB)<input type="date" name="day" min="{{.Day}}" max="{{$.Today}}" value="{{if and $row (eq $.OpenForm "jurnal")}}{{$.Values.Get "day"}}{{else if eq .Status "Dibalik · periksa ulang"}}{{$.Today}}{{else}}{{.Day}}{{end}}" required></label>
@@ -66,7 +66,7 @@
 <button>Simpan jurnal</button>
 </form></details>
 <details class="buku-detail"{{if and $row (eq $.OpenForm "kembalikan")}} open{{end}}><summary>Kembalikan bukti</summary>
-<form method="post" class="buku-entry" action="/staf/buku/bukti/kembalikan">
+<form method="post" class="buku-entry" action="/admin/buku/bukti/kembalikan">
 {{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
 <label>Alasan untuk pengaju<input name="note" maxlength="240" value="{{if and $row (eq $.OpenForm "kembalikan")}}{{$.Values.Get "note"}}{{end}}" required></label>
 <button>Kembalikan bukti</button></form></details>
@@ -94,14 +94,14 @@
 <dl>{{range .Lines}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
 {{if not (or .Reverses .ReversedBy)}}
 <details class="buku-detail"{{if $row}} open{{end}}><summary>Buat jurnal pembalik</summary>
-<form class="buku-entry" method="post" action="/staf/buku/jurnal/balik">
+<form class="buku-entry" method="post" action="/admin/buku/jurnal/balik">
 {{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
 <label>Tanggal pembalik (WIB)<input type="date" name="day" min="{{.Day}}" max="{{$.Today}}" value="{{if $row}}{{$.Values.Get "day"}}{{else}}{{$.Today}}{{end}}" required></label>
 <label>Alasan pembalikan<input name="note" value="{{if $row}}{{$.Values.Get "note"}}{{end}}" maxlength="240" required></label>
 <button>Simpan jurnal pembalik</button></form></details>
 {{end}}
 </div></details>
-{{else}}<p>Belum ada jurnal pada periode ini. <a href="/staf/buku/bukti">Periksa pengajuan bukti</a>.</p>{{end}}
+{{else}}<p>Belum ada jurnal pada periode ini. <a href="/admin/buku/bukti">Periksa pengajuan bukti</a>.</p>{{end}}
 </section>
 {{else if eq .ID "pajak"}}
 {{template "buku-tax" .}}
@@ -110,7 +110,7 @@
 
 {{define "buku-journal-source"}}
 <p>{{.Note}} · Akun Narita #{{.Actor}}</p>
-<p><a href="/staf/buku/bukti?dari={{.DocumentDay}}&amp;sampai={{.DocumentDay}}#bukti-{{.DocumentID}}">Bukti #{{.DocumentID}} · {{.Reference}}</a> · {{.Source}}</p>
+<p><a href="/admin/buku/bukti?dari={{.DocumentDay}}&amp;sampai={{.DocumentDay}}#bukti-{{.DocumentID}}">Bukti #{{.DocumentID}} · {{.Reference}}</a> · {{.Source}}</p>
 {{if .DokuURL}}<p><a href="{{.DokuURL}}">Buka bukti rekonsiliasi DOKU</a></p>{{end}}
 {{if .ReversedOn}}<p>Tanggal pembalik (WIB) {{.ReversedOn}}.</p>{{end}}
 {{end}}
@@ -146,7 +146,7 @@
 {{if or .Reverses .ReversedBy}}
 <p>{{if .Reverses}}Pembalik jurnal #{{.Reverses}}.{{else}}Dibalik oleh jurnal #{{.ReversedBy}}.{{end}} Periksa dampaknya pada masa asal dan masa pembalik. Baris ini dikeluarkan dari jumlah omzet ditelaah.</p>
 {{else}}
-<form class="buku-entry" method="post" action="/staf/buku/pajak/tinjau">
+<form class="buku-entry" method="post" action="/admin/buku/pajak/tinjau">
 {{template "buku-ledger-fields" $}}<input type="hidden" name="id" value="{{.ID}}">
 <input type="hidden" name="version" value="{{.TaxVersion}}">
 <label>Klasifikasi bukti<select name="category" required>
@@ -161,11 +161,11 @@
 <button>Simpan telaah</button></form>
 {{end}}
 </div></details>
-{{else}}<p>Belum ada jurnal atau telaah omzet pada periode ini. <a href="/staf/buku/bukti">Periksa bukti akuntansi</a>.</p>{{end}}
+{{else}}<p>Belum ada jurnal atau telaah omzet pada periode ini. <a href="/admin/buku/bukti">Periksa bukti akuntansi</a>.</p>{{end}}
 </section>
 <section class="buku-section" id="simulasi"><h3>Simulasi PPh final orang pribadi</h3>
 <p>Gunakan angka fiktif untuk wajib pajak orang pribadi dalam negeri yang memenuhi syarat, bertahun pajak kalender dan hanya mempunyai omzet usaha yang memenuhi syarat dalam contoh. Hasil ilustrasi tidak disimpan dan tidak menentukan pajak Narita.</p>
-<form class="buku-entry" method="get" action="/staf/buku/pajak#simulasi">
+<form class="buku-entry" method="get" action="/admin/buku/pajak#simulasi">
 {{template "buku-ledger-period" .}}
 <input type="hidden" name="simulasi" value="1">
 <label>Bulan contoh <span class="buku-note">Januari 2023–Desember 2026</span><input type="month" name="bulan" min="2023-01" max="2026-12" value="{{.Values.Get "bulan"}}" required></label>

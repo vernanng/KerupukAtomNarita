@@ -7,14 +7,14 @@
 <div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
 <div class="buku-layout">
 <nav class="buku-nav" aria-label="Laporan keuangan">
-{{if .DokuSandbox}}<a href="/staf/buku/doku">DOKU Sandbox</a>{{end}}
+{{if .DokuSandbox}}<a href="/admin/buku/doku">DOKU Sandbox</a>{{end}}
 {{range .Links}}<a href="{{.URL}}"{{if eq .ID $.ID}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 </nav>
 <article class="buku-sheet" aria-labelledby="judul-laporan">
 <h2 id="judul-laporan">{{.Title}}</h2>
 {{if .Description}}<p class="buku-note">{{.Description}}</p>{{end}}
 {{if and (eq .ID "pajak") .Ledger}}{{template "buku-spt" .}}{{end}}
-<form class="buku-period" action="/staf/buku/{{.ID}}" method="get">
+<form class="buku-period" action="/admin/buku/{{.ID}}" method="get">
 <label>Dari tanggal <input type="date" name="dari" min="2000-01-01" max="{{.Today}}" value="{{.From}}" required></label>
 <label>Sampai tanggal <input type="date" name="sampai" min="2000-01-01" max="{{.Today}}" value="{{.Through}}" required></label>
 <button>Tampilkan</button>
@@ -38,7 +38,7 @@
 <details class="buku-detail"{{if $keep}} open{{end}}><summary>{{.Title}}</summary>
 <div class="buku-evidence">
 <p>{{.Note}}</p>
-<form class="buku-entry" method="post" action="/staf/buku/{{$.ID}}/{{.ID}}">
+<form class="buku-entry" method="post" action="/admin/buku/{{$.ID}}/{{.ID}}">
 <input type="hidden" name="dari" value="{{$.From}}"><input type="hidden" name="sampai" value="{{$.Through}}">
 {{range .Fields}}{{$val := ""}}{{if $keep}}{{$val = $.Values.Get .Name}}{{else if eq .Type "date"}}{{$val = $.Through}}{{end}}
 <label>{{.Label}}{{if .Optional}} (opsional){{end}}

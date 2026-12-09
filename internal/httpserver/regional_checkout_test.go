@@ -44,7 +44,8 @@ func TestRegionalCheckoutPersistsShipping(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	shopper, staff := browser(), browser()
 	legacySession(t, store, shopper, 1, "customer")
-	legacySession(t, store, staff, 2, "staff")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 	if _, err := store.Exec("UPDATE online_stock SET kg=200"); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestRegionalCheckoutPersistsShipping(t *testing.T) {
 				if _, err := store.Exec("UPDATE orders SET status='paid' WHERE id=?", i+1); err != nil {
 					t.Fatal(err)
 				}
-				expectRedirect(t, staff.request("POST", fmt.Sprintf("/staff/orders/%d/fulfill", i+1), url.Values{"action": {"dispatched"}}), fmt.Sprintf("/staff/orders?pesanan=%d#pesanan-%d", i+1, i+1))
+				expectRedirect(t, staff.request("POST", fmt.Sprintf("/admin/orders/%d/fulfill", i+1), url.Values{"action": {"dispatched"}}), fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", i+1, i+1))
 				expectCheckoutPage(t, shopper.request("GET", order, nil), http.StatusOK, tc.label, "Dikirim")
 			}
 		})
@@ -114,7 +115,8 @@ func TestMoroPayAtPickup(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	shopper, staff, guest := browser(), browser(), browser()
 	legacySession(t, store, shopper, 1, "customer")
-	legacySession(t, store, staff, 2, "staff")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 	if _, err := store.Exec("UPDATE online_stock SET kg=10 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,15 +156,15 @@ func TestMoroPayAtPickup(t *testing.T) {
 	if strings.Contains(view.Body.String(), `action="/orders/1/pay"`) {
 		t.Fatal("pickup order exposes a hosted payment form")
 	}
-	expectCheckoutPage(t, staff.request("GET", "/staff/orders", nil), http.StatusOK, "Belum dibayar", "Catat pembayaran dan pengambilan")
-	fulfill := "/staff/orders/1/fulfill"
+	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Belum dibayar", "Catat pembayaran dan pengambilan")
+	fulfill := "/admin/orders/1/fulfill"
 	action := url.Values{"action": {"pickup_ready"}}
-	expectRedirect(t, staff.request("POST", fulfill, action), "/staff/orders?pesanan=1#pesanan-1")
+	expectRedirect(t, staff.request("POST", fulfill, action), "/admin/orders?pesanan=1#pesanan-1")
 	expectCheckoutPage(t, shopper.request("GET", "/orders/1", nil), http.StatusOK, "Belum dibayar", "Siap diambil")
 	action.Set("action", "pickup_paid")
-	expectCheckoutPage(t, shopper.request("POST", fulfill, action), http.StatusForbidden, "Akses staf diperlukan")
+	expectCheckoutPage(t, shopper.request("POST", fulfill, action), http.StatusForbidden, "Halaman ini hanya untuk pemilik terverifikasi")
 	for range 2 {
-		expectRedirect(t, staff.request("POST", fulfill, action), "/staff/orders?pesanan=1#pesanan-1")
+		expectRedirect(t, staff.request("POST", fulfill, action), "/admin/orders?pesanan=1#pesanan-1")
 	}
 	checkNumber("SELECT COUNT(*) FROM orders WHERE id=1 AND status='paid' AND pickup_paid_by=2", 1)
 	checkNumber("SELECT COUNT(*) FROM buku_order_events WHERE order_id=1 AND kind='payment'", 1)
@@ -174,10 +176,10 @@ func TestMoroPayAtPickup(t *testing.T) {
 	makeOrder(guest, 2, 2)
 	checkNumber("SELECT COUNT(*) FROM orders WHERE id=2 AND account_id IS NULL AND length(guest_browser_hash)=32 AND status='pickup_unpaid' AND total=160000", 1)
 	expectCheckoutPage(t, shopper.request("GET", "/orders/2", nil), http.StatusNotFound)
-	expectCheckoutPage(t, staff.request("GET", "/staff/orders", nil), http.StatusOK, "Tamu Uji", "Belum dibayar")
+	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Tamu Uji", "Belum dibayar")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 5)
 	for range 2 {
-		expectRedirect(t, staff.request("POST", "/staff/orders/2/fulfill", action), "/staff/orders?pesanan=2#pesanan-2")
+		expectRedirect(t, staff.request("POST", "/admin/orders/2/fulfill", action), "/admin/orders?pesanan=2#pesanan-2")
 	}
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 7)
 	expectCheckoutPage(t, guest.request("GET", "/orders/2", nil), http.StatusOK, "Dibatalkan")

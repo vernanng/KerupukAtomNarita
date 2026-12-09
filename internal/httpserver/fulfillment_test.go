@@ -19,7 +19,7 @@ func TestFulfillmentTransitions(t *testing.T) {
 		id     int
 		action string
 	}{{41, "pickup_ready"}, {42, "dispatched"}, {43, "dispatched"}} {
-		path := fmt.Sprintf("/staff/orders/%d/fulfill", tc.id)
+		path := fmt.Sprintf("/admin/orders/%d/fulfill", tc.id)
 		form := url.Values{"action": {tc.action}}
 		if res := staffRequest(h, "POST", path, "b", form); res.Code != 403 {
 			t.Fatal(res.Code)
@@ -31,7 +31,7 @@ func TestFulfillmentTransitions(t *testing.T) {
 		if res := staffRequest(h, "POST", path, "a", url.Values{"action": {wrong}}); res.Code != 409 {
 			t.Fatal(res.Code)
 		}
-		anchor := fmt.Sprintf("/staff/orders?pesanan=%d#pesanan-%d", tc.id, tc.id)
+		anchor := fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", tc.id, tc.id)
 		expectRedirect(t, staffRequest(h, "POST", path, "a", form), anchor)
 		res := staffRequest(boosted, "POST", path, "a", form)
 		var destination map[string]string
@@ -56,29 +56,29 @@ func TestFulfillmentTransitions(t *testing.T) {
 
 func TestPrepaidPickupCollection(t *testing.T) {
 	store, h := staffFixture(t)
-	if _, err := store.Exec(`UPDATE online_stock SET kg=8 WHERE variant='bulat';
-		INSERT INTO accounts(id,role) VALUES(103,'staff')`); err != nil {
+	if _, err := store.Exec(`UPDATE online_stock SET kg=8 WHERE variant='bulat';`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Exec("INSERT INTO sessions VALUES(?,103,unixepoch()+300)", hash(strings.Repeat("c", 64))); err != nil {
+	if _, err := store.Exec("INSERT INTO sessions VALUES(?,101,unixepoch()+300)", hash(strings.Repeat("c", 64))); err != nil {
 		t.Fatal(err)
 	}
-	const path = "/staff/orders/41/fulfill"
+	grantOwnerFixture(t, store, 101, strings.Repeat("c", 64))
+	const path = "/admin/orders/41/fulfill"
 	collect := url.Values{"action": {"pickup_collected"}}
 	if got := staffRequest(h, "POST", path, "b", collect).Code; got != 403 {
 		t.Fatalf("customer collected: HTTP %d", got)
 	}
-	for _, invalid := range []string{path, "/staff/orders/42/fulfill"} {
+	for _, invalid := range []string{path, "/admin/orders/42/fulfill"} {
 		if got := staffRequest(h, "POST", invalid, "a", collect).Code; got != 409 {
 			t.Fatalf("unready or delivery collection: HTTP %d", got)
 		}
 	}
-	expectRedirect(t, staffRequest(h, "POST", path, "a", url.Values{"action": {"pickup_ready"}}), "/staff/orders?pesanan=41#pesanan-41")
-	ready := staffRequest(h, "GET", "/staff/orders", "a", nil)
+	expectRedirect(t, staffRequest(h, "POST", path, "a", url.Values{"action": {"pickup_ready"}}), "/admin/orders?pesanan=41#pesanan-41")
+	ready := staffRequest(h, "GET", "/admin/orders", "a", nil)
 	if ready.Code != 200 || !strings.Contains(ready.Body.String(), "Catat pengambilan") {
 		t.Fatal("ready prepaid order has no collection action")
 	}
-	expectRedirect(t, staffRequest(h, "POST", path, "a", collect), "/staff/orders?pesanan=41#pesanan-41")
+	expectRedirect(t, staffRequest(h, "POST", path, "a", collect), "/admin/orders?pesanan=41#pesanan-41")
 	boosted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Set("HX-Request", "true")
 		h.ServeHTTP(w, r)
@@ -86,7 +86,7 @@ func TestPrepaidPickupCollection(t *testing.T) {
 	if got := staffRequest(boosted, "POST", path, "c", collect).Code; got != 204 {
 		t.Fatalf("repeat collection: HTTP %d", got)
 	}
-	for _, page := range []struct{ path, session string }{{"/staff/orders?pesanan=41", "a"}, {"/staff/orders?riwayat=1", "a"}, {"/orders/41", "b"}} {
+	for _, page := range []struct{ path, session string }{{"/admin/orders?pesanan=41", "a"}, {"/admin/orders?riwayat=1", "a"}, {"/orders/41", "b"}} {
 		res := staffRequest(h, "GET", page.path, page.session, nil)
 		if res.Code != 200 || !strings.Contains(res.Body.String(), "Sudah diambil") || strings.Contains(res.Body.String(), "Catat pengambilan") {
 			t.Fatalf("%s did not show the collected result", page.path)

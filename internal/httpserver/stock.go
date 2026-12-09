@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	stockPath         = "/staf/stok"
+	stockPath         = "/admin/stok"
 	stockSavedPath    = stockPath + "?simpan=1"
 	invalidStockForm  = "Formulir stok tidak lengkap. Isi ulang jumlah dan coba lagi."
 	conflictStockForm = "Stok berubah sejak formulir dibuka. Perubahan Anda belum disimpan. Periksa jumlah terbaru di bawah sebelum mengisi dan menyimpan kembali."

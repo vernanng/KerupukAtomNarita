@@ -39,7 +39,8 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest, customer, staff := browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
-	legacySession(t, store, staff, 2, "staff")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 
 	checkPage := func(w *httptest.ResponseRecorder, status int, want ...string) string {
 		t.Helper()
@@ -70,7 +71,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	beforeColor := [4]string{"5", "0", "0", "0"}
 	expectRedirect(t, staff.request("POST", stockPath, stockForm(initial, beforeColor)), stockSavedPath)
 	checkStock(5, 0, 0)
-	checkPage(staff.request("GET", "/staf/stok", nil), 200, "Warna Warni Bulat", `id="stock-warna-warni-bulat" name="warna-warni-bulat"`)
+	checkPage(staff.request("GET", "/admin/stok", nil), 200, "Warna Warni Bulat", `id="stock-warna-warni-bulat" name="warna-warni-bulat"`)
 	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Stok online habis</p>")
 	for _, invalid := range []string{"-1", "1.5", "1&warna-warni-bulat=2", "4294967296"} {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
@@ -153,6 +154,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	legacySession(t, store, customer, 1, "customer")
 	legacySession(t, store, stranger, 2, "customer")
 	legacySession(t, store, owner, 3, "owner")
+	grantOwnerFixture(t, store, 3, owner.cookies[sessionCookie].Value)
 	legacySession(t, store, staff, 4, "staff")
 	exec := func(q string) {
 		t.Helper()
@@ -276,16 +278,16 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	assertPage(stranger.request("GET", "/orders/1", nil), 404)
 
 	fulfillment := url.Values{"action": {"dispatched"}}
-	assertPage(staff.request("POST", "/staff/orders/1/fulfill", fulfillment), 409)
+	assertPage(staff.request("POST", "/admin/orders/1/fulfill", fulfillment), 403)
 	// This test starts at cart review and exercises staff fulfillment. The
 	// DOKU callback and idempotency are exercised by their end-to-end fixtures.
 	exec("UPDATE orders SET status='paid' WHERE id=1")
 	assertPage(customer.request("GET", "/orders/1", nil), 200, "Lunas")
-	assertPage(owner.request("GET", "/staff/orders", nil), 200, "Akun Narita #1 · Agus Prabayar")
-	if strings.Contains(staff.request("GET", "/staff/orders", nil).Body.String(), "Agus Prabayar") {
+	assertPage(owner.request("GET", "/admin/orders", nil), 200, "Akun Narita #1 · Agus Prabayar")
+	if strings.Contains(staff.request("GET", "/admin/orders", nil).Body.String(), "Agus Prabayar") {
 		t.Fatal("staff saw the owner-only registered name")
 	}
-	expectRedirect(t, staff.request("POST", "/staff/orders/1/fulfill", fulfillment), "/staff/orders?pesanan=1#pesanan-1")
+	expectRedirect(t, owner.request("POST", "/admin/orders/1/fulfill", fulfillment), "/admin/orders?pesanan=1#pesanan-1")
 	checkNumber("SELECT count(*) FROM order_alerts WHERE order_id=1 AND kind='dispatched'", 1)
 	checkNumber("SELECT count(*) FROM bon_pickup_approvals", 0)
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)

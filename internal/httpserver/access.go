@@ -12,7 +12,7 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const accessPath = "/staf/akses"
+const accessPath = "/admin/akses"
 const ownerVerificationLifetime = 10 * time.Minute
 
 type accessPage struct {
@@ -33,6 +33,12 @@ func (a *authHTTP) registerAccess(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+accessPath+"/tambah", authHeaders(a.inviteStaff))
 	mux.HandleFunc("POST "+accessPath+"/cabut", authHeaders(a.revokeStaff))
 	mux.HandleFunc("POST "+accessPath+"/kata-sandi", authHeaders(a.ownerPassword))
+}
+
+func verifiedOwner(store *sqlite.Store, r *http.Request) (bool, error) {
+	now := time.Now().Unix()
+	owner, _, err := store.OwnerAccess(r.Context(), hash(readCookieToken(r, sessionCookie)), now, now)
+	return owner, err
 }
 
 func accessFormToken(session string) string {

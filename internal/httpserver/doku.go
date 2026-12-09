@@ -206,7 +206,7 @@ func (p *dokuPayments) recheck(ctx context.Context, ref string) error {
 }
 
 func (p *dokuPayments) checkBon(w http.ResponseWriter, r *http.Request) {
-	account, role, ok := currentAccount(p.store, r)
+	account, _, ok := currentAccount(p.store, r)
 	if !ok {
 		http.Error(w, "Masuk untuk memeriksa cicilan.", 401)
 		return
@@ -216,9 +216,14 @@ func (p *dokuPayments) checkBon(w http.ResponseWriter, r *http.Request) {
 		bonError(w, err)
 		return
 	}
+	owner, err := verifiedOwner(p.store, r)
+	if err != nil {
+		bonError(w, err)
+		return
+	}
 	var ref string
 	err = p.store.QueryRowContext(r.Context(), `SELECT a.reference FROM doku_attempts a JOIN bon_pickups b ON b.id=a.pickup_id
-		WHERE b.id=? AND (b.account_id=? OR ? IN ('staff','owner')) AND a.state='pending'`, id, account, role).Scan(&ref)
+		WHERE b.id=? AND (b.account_id=? OR ?) AND a.state='pending'`, id, account, owner).Scan(&ref)
 	if err == nil {
 		err = p.recheck(r.Context(), ref)
 	}

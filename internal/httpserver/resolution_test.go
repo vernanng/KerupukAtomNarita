@@ -10,9 +10,11 @@ import (
 
 func TestReplacementStock(t *testing.T) {
 	store, browser := authFixture(t, nil)
-	customer, staff := browser(), browser()
+	customer, staff, formerStaff := browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
-	legacySession(t, store, staff, 2, "staff")
+	legacySession(t, store, formerStaff, 3, "staff")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 	if _, err := store.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'batam','Batam Kota',1600000,40000,1640000,20,1000,1900,'late-stock','late_paid');
 		INSERT INTO order_lines VALUES(1,'bulat',20,80000);
@@ -30,6 +32,8 @@ func TestReplacementStock(t *testing.T) {
 	allocate := url.Values{"action": {"allocate"}}
 	accessCode(t, browser().request(http.MethodGet, path, nil), http.StatusUnauthorized, "Masuk untuk melihat pesanan.")
 	accessCode(t, customer.request(http.MethodPost, path, offer), http.StatusConflict, conflict)
+	accessCode(t, formerStaff.request(http.MethodGet, path, nil), 404, "")
+	accessCode(t, formerStaff.request(http.MethodPost, path, offer), 404, "")
 	expectRedirect(t, staff.request(http.MethodPost, path, offer), path)
 	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
 	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {offered.AddDate(0, 0, 1).Format(time.DateOnly)}}), http.StatusConflict, conflict)
@@ -53,7 +57,8 @@ func TestReplacementStock(t *testing.T) {
 func TestHistoricalRefundRemainsReadOnly(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	staff := browser()
-	legacySession(t, store, staff, 2, "staff")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 	if _, err := store.Exec(`INSERT INTO accounts(id,role) VALUES(1,'customer');
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'pickup','',80000,0,80000,1,1000,1900,'late-order','late_paid');

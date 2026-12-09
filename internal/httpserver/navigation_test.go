@@ -24,6 +24,7 @@ func TestSharedNavigation(t *testing.T) {
 	if _, err := store.Exec("INSERT INTO sessions(token_hash,account_id,expires_at) VALUES (?,1,unixepoch()+3600)", hash(session)); err != nil {
 		t.Fatal(err)
 	}
+	grantOwnerFixture(t, store, 1, session)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)
@@ -51,12 +52,11 @@ func TestSharedNavigation(t *testing.T) {
 		{"/blog?lang=en", "Akun", "Blog Narita", `aria-current="page">Blog</a>`, true, false},
 		{"/blog/asal-usul-kerupuk-atom", "Masuk", "Kembali ke Blog Narita", `aria-current="location">Blog</a>`, false, false},
 		{legacy, "Masuk", "Masuk dengan email", `aria-current="page">Masuk</a>`, false, true},
-		{legacy, "Akun", "Pesanan saya", `aria-current="page">Akun</a>`, true, true},
 		{"/orders", "Akun", "Pesanan saya", `aria-current="location">Akun</a>`, true, true},
-		{"/staff/orders?lang=en", "Akun", "Pesanan toko", `aria-current="location">Akun</a>`, true, true},
-		{"/staf/stok?lang=en", "Akun", `<button type="submit">Simpan</button>`, `aria-current="location">Akun</a>`, true, true},
-		{"/staf/buku?lang=en", "Akun", `aria-label="Laporan keuangan"`, `aria-current="location">Akun</a>`, true, true},
-		{"/staf/buku/kas", "Akun", `class="buku-period"`, `aria-current="location">Akun</a>`, true, true},
+		{"/admin/orders?lang=en", "Akun", "Pesanan toko", `aria-current="location">Akun</a>`, true, true},
+		{"/admin/stok?lang=en", "Akun", `<button type="submit">Simpan</button>`, `aria-current="location">Akun</a>`, true, true},
+		{"/admin/buku?lang=en", "Akun", `aria-label="Laporan keuangan"`, `aria-current="location">Akun</a>`, true, true},
+		{"/admin/buku/kas", "Akun", `class="buku-period"`, `aria-current="location">Akun</a>`, true, true},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := get(tc.path, tc.signedIn)
@@ -95,14 +95,14 @@ func TestSharedNavigation(t *testing.T) {
 	if w := get("/orders", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Forders" {
 		t.Errorf("guest orders request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
 	}
-	if w := get("/staf/buku", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Fstaf%2Fbuku" {
+	if w := get("/admin/buku", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Fadmin%2Fbuku" {
 		t.Errorf("guest Buku request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
 	}
-	buku := get("/staf/buku/kas", true).Body.String()
+	buku := get("/admin/buku/kas", true).Body.String()
 	if !strings.Contains(buku, `data-layout="buku" lang="id" data-private-navigation`) ||
 		!strings.Contains(buku, `id="konten-utama" tabindex="-1" hx-boost:inherited="false"`) ||
 		!strings.Contains(buku, `aria-current="page">Tutup kas</a>`) ||
-		strings.Contains(buku, `>Tinjauan pajak</a>`) {
+		!strings.Contains(buku, `>Tinjauan pajak</a>`) {
 		t.Error("Buku lost its private layout, native forms, current report marker or role-specific reports")
 	}
 }
@@ -121,7 +121,7 @@ func TestBrowserErrorsInIndonesian(t *testing.T) {
 		{guest, "POST", "/blog?lang=en", "Metode permintaan tidak diizinkan.", "GET, HEAD", 405},
 		{customer, "GET", "/checkout/quotes/retired?lang=en", "Halaman tidak ditemukan.", "", 404},
 		{customer, "GET", "/orders/999?lang=en", "Halaman tidak ditemukan.", "", 404},
-		{customer, "GET", "/staf/buku?lang=en", "Akses staf diperlukan.", "", 403},
+		{customer, "GET", "/admin/buku?lang=en", "Halaman ini hanya untuk pemilik terverifikasi.", "", 403},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := tc.visitor.request(tc.method, tc.path, nil)
