@@ -5,22 +5,39 @@ umask 077
 root=$(cd "$(dirname "$0")/.." && pwd)
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
 private=${NARITA_PREVIEW_HOME:-${common%/.git}}
+sandbox=false
+if [ "${1:-}" = --doku-sandbox ]; then
+ sandbox=true
+ shift
+fi
 port=${1:-18478}
 case "$port" in ''|*[!0-9]*) exit 2;; esac
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || exit 2
 runtime="$private/.preview-local-$port"
 mkdir -p "$runtime"
 db=${2:-"$runtime/preview.db"}
+if [ "$sandbox" = true ] && [ -z "${2:-}" ]; then
+ db="$runtime/doku-sandbox.db"
+fi
 ( cd "$root" && go build -o "$runtime/narita" ./cmd/server )
 # Read private shell assignments inside a clean environment, keeping secrets out of argv.
 exec env -i PATH="$PATH" sh -eu -c '
  private=$1
  port=$2
- shift 2
+ sandbox=$3
+ shift 3
  . "$private/.env"
  : "${NARITA_GOOGLE_CLIENT_ID:?missing preview Google client ID}" "${NARITA_GOOGLE_CLIENT_SECRET:?missing preview Google client secret}"
  export NARITA_GOOGLE_CLIENT_ID NARITA_GOOGLE_CLIENT_SECRET
  export NARITA_GOOGLE_LOGIN_ENABLED=true NARITA_PUBLIC_URL="https://127.0.0.1:$port"
+ if [ "$sandbox" = true ]; then
+  : "${DOKU_SANDBOX_CLIENT_ID:?missing sandbox client ID}" "${DOKU_SANDBOX_SECRET_KEY:?missing sandbox secret key}"
+  export DOKU_SANDBOX_CLIENT_ID DOKU_SANDBOX_SECRET_KEY NARITA_DOKU_MODE=sandbox
+  export DOKU_SANDBOX_RETURN_ORIGIN="$NARITA_PUBLIC_URL" DOKU_SANDBOX_PRIVATE_INQUIRY=true
+  unset DOKU_SANDBOX_CALLBACK_READY
+ else
+  unset NARITA_DOKU_MODE DOKU_SANDBOX_CLIENT_ID DOKU_SANDBOX_SECRET_KEY DOKU_SANDBOX_RETURN_ORIGIN DOKU_SANDBOX_PRIVATE_INQUIRY DOKU_SANDBOX_CALLBACK_READY
+ fi
  exec "$@"
-' sh "$private" "$port" "$runtime/narita" -addr "127.0.0.1:$port" -db "$db" \
+' sh "$private" "$port" "$sandbox" "$runtime/narita" -addr "127.0.0.1:$port" -db "$db" \
  -tls-cert "$private/.preview-mac/cert.pem" -tls-key "$private/.preview-mac/key.pem"

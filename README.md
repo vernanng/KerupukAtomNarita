@@ -197,6 +197,8 @@ If a DOKU Virtual Account installment expires, select **Periksa pembayaran DOKU*
 
 For both orders and Bon installments, hosted Checkout opens in the current browser tab, including from the preview toolbar. On DOKU’s result page, retry or choose another method when available, or use the return button to reopen the same order or installment in Narita.
 
+On the Mac, run `sh ops/local-preview --doku-sandbox 19982` and point the local toolbar at port 19982. The launcher reads Sandbox credentials from the private preview `.env` and uses its own disposable database. From the 5 kg order review, **Bayar online** opens hosted DOKU Checkout for the reserved total.
+
 To rehearse an order or an installment, use the [local DOKU Sandbox preview and simulator guide](ops/README.md#doku-sandbox-preview).
 
 ## Staff preparation list

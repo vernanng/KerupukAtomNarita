@@ -192,6 +192,8 @@ To roll back sandbox activation, move `zz-doku-sandbox.conf` out of the unit's d
 
 ## DOKU Sandbox preview
 
+For the MacBook HTTPS toolbar, run `sh ops/local-preview --doku-sandbox 19982` from the checkout. Supply the Sandbox client ID and secret in the primary checkout’s mode-0600 preview `.env`. This uses `.preview-local-19982/doku-sandbox.db`, a loopback merchant return and private signed inquiry. An optional second positional argument after the port selects an existing disposable database.
+
 The Indonesian storefront server has an opt-in DOKU Sandbox mode. Run it on loopback with a disposable SQLite file. Use synthetic accounts and stock. Start from a clean environment independently of the GTA service. In sandbox mode, the storefront server skips the outgoing order-alert worker. Keep any test sign-in or callback proxy credentials in private configuration.
 
 ```sh

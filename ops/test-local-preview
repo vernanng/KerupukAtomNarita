@@ -1,0 +1,41 @@
+#!/bin/sh
+# Exercise launcher settings without a provider call or merchant credentials.
+set -eu
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export NARITA_PREVIEW_HOME="$tmp"
+mkdir "$tmp/bin"
+export PATH="$tmp/bin:$PATH"
+cat > "$tmp/.env" <<'ENV'
+NARITA_GOOGLE_CLIENT_ID=example
+NARITA_GOOGLE_CLIENT_SECRET=example
+export NARITA_DOKU_MODE=sandbox
+export DOKU_SANDBOX_CLIENT_ID=sandbox-example
+export DOKU_SANDBOX_SECRET_KEY=example
+export DOKU_SANDBOX_CALLBACK_READY=true
+ENV
+cat > "$tmp/bin/go" <<'BUILD'
+#!/bin/sh
+set -eu
+[ "$1 $2 $4" = 'build -o ./cmd/server' ]
+cat > "$3" <<'SERVER'
+#!/bin/sh
+set -eu
+[ "$1 $2 $3" = '-addr 127.0.0.1:19982 -db' ]
+case "$4" in
+ */doku-sandbox.db)
+  [ "$NARITA_DOKU_MODE:$DOKU_SANDBOX_CLIENT_ID:$DOKU_SANDBOX_SECRET_KEY" = sandbox:sandbox-example:example ]
+  [ "$DOKU_SANDBOX_RETURN_ORIGIN:$DOKU_SANDBOX_PRIVATE_INQUIRY" = https://127.0.0.1:19982:true ]
+  [ -z "${DOKU_SANDBOX_CALLBACK_READY:-}" ] ;;
+ */preview.db)
+  [ -z "${NARITA_DOKU_MODE:-}${DOKU_SANDBOX_CLIENT_ID:-}${DOKU_SANDBOX_SECRET_KEY:-}" ] ;;
+ *) exit 1 ;;
+esac
+SERVER
+chmod 700 "$3"
+BUILD
+chmod 700 "$tmp/bin/go"
+launcher=$(dirname "$0")/local-preview
+sh "$launcher" --doku-sandbox 19982
+sh "$launcher" 19982
