@@ -27,7 +27,7 @@ func TestBatamCheckout(t *testing.T) {
 	}
 
 	const formPath = "/checkout/quotes"
-	const reserveButton = "Buat pesanan</button>"
+	const reserveButton = "Bayar online</button>"
 	const unavailable = "Pengiriman ke Batam belum tersedia untuk keranjang ini."
 	const rule = "Ongkir Batam Rp 40.000 per 20 kg. Total berat semua varian di keranjang harus tepat 20 kg, 40 kg, 60 kg, dan seterusnya."
 	keyPattern := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`)

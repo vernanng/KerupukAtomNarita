@@ -109,6 +109,8 @@ type checkoutPage struct {
 	Google             loginView
 }
 
+func (line cartLine) CanAddFive() bool { return line.Kg <= 4294967295-5 && line.Available-line.Kg >= 5 }
+
 func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
 func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }
 func (line cartLine) AvailablePrice() int64 { return line.Available * pricePerKg }
@@ -162,6 +164,7 @@ func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("POST /checkout/quotes", c.createQuote)
 	mux.HandleFunc("GET /checkout/quotes/{key}", c.showQuote)
 	mux.HandleFunc("POST /checkout/quotes/{key}/reserve", c.reserve)
+	mux.HandleFunc("POST /checkout/quotes/{key}/reserve/pay", c.reserve)
 }
 
 func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPage) {
@@ -247,11 +250,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		// The installed GTA health check expects 200 from /checkout without a cart.
 		p.Step, p.Title = "shop", "Pesan Kerupuk Atom"
 	}
-	if p.Step == "shop" || p.Step == "cart" {
-		if err := c.readStock(r, &p.Cart); err != nil {
-			http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
-			return
-		}
+	if err := c.readStock(r, &p.Cart); err != nil {
+		http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
+		return
 	}
 	for _, line := range p.Cart.Lines {
 		if line.Kg > line.Available {
@@ -310,7 +311,23 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The server calculates totals even if a client supplies one.
-	basket := readCart(r.PostForm, "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total")
+	adjust := r.PostForm.Get("adjust")
+	if adjust != "" {
+		key, step, ok := strings.Cut(adjust, ":")
+		quantity, e := strconv.ParseUint(r.PostForm.Get(key), 10, 32)
+		if !ok || !catalog.ValidStorageKey(catalog.StorageKey(key)) || (step != "5" && step != "-5") || e != nil || len(r.PostForm[key]) != 1 || len(r.PostForm["adjust"]) != 1 {
+			http.Error(w, invalidVariant, 400)
+			return
+		}
+		kg := int64(quantity)
+		if step == "5" {
+			kg = min(kg+5, 4294967295)
+		} else {
+			kg = max(kg-5, 0)
+		}
+		r.PostForm.Set(key, strconv.FormatInt(kg, 10))
+	}
+	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total")
 	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -344,6 +361,41 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
 		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
+	if stockErr := c.readStock(r, &p.Cart); stockErr != nil {
+		authUnavailable(w)
+		return
+	}
+	for _, line := range p.Cart.Lines {
+		if adjust != "" && line.Kg > line.Available {
+			p.Error = fmt.Sprintf("%s: %d kg diminta, %d kg tersedia.", line.Name, line.Kg, line.Available)
+			err = errors.New(p.Error)
+			break
+		}
+	}
+	if adjust != "" {
+		fresh, keyErr := checkoutKey()
+		if keyErr != nil {
+			authUnavailable(w)
+			return
+		}
+		q.ID, p.Quote.ID = fresh, fresh
+		if r.PostForm.Get("review") != "1" || err != nil {
+			p.Quote.ContactPhone, p.Quote.Address = rawPhone, address
+			if basket.Error != "" {
+				p.Error = basket.Error
+			}
+			if basket.Weight == 0 {
+				p.Error = "Keranjang kosong. Pilih produk untuk melanjutkan."
+			}
+			if method != "" && method != "pickup" && options.BatamFee == 0 {
+				p.Quote.Method = ""
+				p.Error = "Berat berubah. Pilih kembali cara menerima pesanan."
+			}
+			w.Header().Set("HX-Push-Url", "false")
+			c.renderDelivery(w, r, http.StatusOK, p)
+			return
+		}
+	}
 	if err != nil {
 		p.Quote.ContactPhone = rawPhone
 		if method != "moro" {
@@ -434,8 +486,12 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 	deliveryIssue := savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	edit := queryValues.Get("ubah") == "1"
-	if !edit && order.Valid && (q.Method == "moro" || q.ContactPhone == "") {
+	if order.Valid {
 		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
+		return
+	}
+	if err := c.readStock(r, &p.Cart); err != nil {
+		authUnavailable(w)
 		return
 	}
 	missingContact := q.ContactPhone == ""
@@ -557,6 +613,10 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		log.Printf("checkout reservation: %v", err)
 		http.Error(w, "Stok belum dapat disisihkan.", http.StatusInternalServerError)
 	default:
+		if strings.HasSuffix(r.URL.Path, "/reserve/pay") {
+			http.Redirect(w, r, fmt.Sprintf("/orders/%d/pay", id), http.StatusTemporaryRedirect)
+			return
+		}
 		redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
 	}
 }

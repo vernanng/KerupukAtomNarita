@@ -148,3 +148,14 @@ func savedDeliveryIssue(method string, kg, fee int64) string {
 	}
 	return ""
 }
+
+func (p checkoutPage) PreviewFee(method string) int64 {
+	if method == "batam" {
+		return batamShippingFee(p.Cart.Weight)
+	}
+	if p.Cart.Weight%shippingBlockKg == 0 {
+		return p.Cart.Weight / shippingBlockKg * portShippingRate(method)
+	}
+	return 0
+}
+func (p checkoutPage) PreviewTotal() int64 { return p.Cart.Total + p.PreviewFee(p.Quote.Method) }

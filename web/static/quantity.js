@@ -34,9 +34,9 @@
     const form = document.getElementById('edit-cart');
     const button = restoreFocus && form && actionButton(form, value);
     const item = document.getElementById('product-' + key);
-    if (button) button.focus({ preventScroll: true });
+    if (button && !button.disabled) button.focus({ preventScroll: true });
     if (item) {
-      if (!button) {
+      if (!button || button.disabled) {
         item.tabIndex = -1;
         item.focus({ preventScroll: true });
       }
@@ -51,10 +51,20 @@
     while (form && pending.length) {
       const action = pending.shift();
       const button = actionButton(form, action);
-      if (button) {
+      if (button && !button.disabled) {
         setTimeout(() => form.requestSubmit(button), 0);
         break;
       }
     }
   });
 })();
+
+document.addEventListener('change', event => {
+  if (!event.target.matches('.checkout-delivery input[name="method"]')) return;
+  const total = document.querySelector('[data-review-total]');
+  if (!total) return;
+  const fee = Number(event.target.dataset.fee);
+  const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+  document.querySelector('[data-review-fee]').textContent = rupiah(fee);
+  total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+});

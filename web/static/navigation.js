@@ -160,6 +160,7 @@
     const main = document.getElementById('konten-utama');
     if (!main) return;
     const alert = ctx.response.status >= 400 && main.querySelector('[role="alert"]');
+    if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
     const anchor = anchorTarget();
     const focus = alert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;

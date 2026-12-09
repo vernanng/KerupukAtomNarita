@@ -127,7 +127,7 @@ func TestGuestCheckout(t *testing.T) {
 	}
 	for b, staleQuote := range map[*authBrowser]string{guest: "/checkout/quotes/guest-moro", customer: "/checkout/quotes/prior-moro"} {
 		review := check(b, "GET", staleQuote, nil, 200, moroDeliveryError)
-		if strings.Contains(review.Body.String(), "Buat pesanan</button>") {
+		if strings.Contains(review.Body.String(), "Bayar online</button>") {
 			t.Fatal("an unreserved Moro quote offers order creation")
 		}
 		if strings.Contains(review.Body.String(), "<h2>Pembayaran</h2>") {
@@ -166,7 +166,7 @@ func TestGuestCheckout(t *testing.T) {
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 	review := check(guest, "GET", quote, nil, 200, "Rp 480.000")
-	accessCode(t, review, 200, "<h2>Pembayaran</h2><p>Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>")
+	accessCode(t, review, 200, "<h2>Pembayaran</h2><p>Pilih Bayar online untuk melanjutkan ke DOKU. Stok disisihkan selama 15 menit.</p>")
 	check(other, "GET", quote, nil, 404, "")
 	check(other, "POST", quote+"/reserve", nil, 404, "")
 	for range 2 {

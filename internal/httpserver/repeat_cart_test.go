@@ -21,6 +21,8 @@ func TestRepeatGuestCart(t *testing.T) {
 		return guest.request("POST", "/pesan/keranjang", extra)
 	}
 	edit("panjang:5", nil)
+	edit("panjang:-5", nil)
+	edit("panjang:5", nil)
 	edit("panjang:5", nil)
 	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">10 kg</output>`)
 	picker := guest.request("GET", "/pesan", nil).Body.String()

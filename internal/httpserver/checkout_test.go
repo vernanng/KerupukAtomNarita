@@ -225,7 +225,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	expectRedirect(t, customer.request("POST", "/checkout/quotes", payload), endpoint)
 	checkNumber("SELECT count(*) FROM delivery_quotes WHERE cart='bulat=19&panjang=1'", 1)
 	checkNumber("SELECT count(*) FROM delivery_quotes", 1)
-	assertPage(customer.request("GET", endpoint, nil), 200, "Batam Kota", "Rp 1.640.000", "Buat pesanan")
+	assertPage(customer.request("GET", endpoint, nil), 200, "Batam Kota", "Rp 1.640.000", "Bayar online")
 	edit := customer.request("GET", endpoint+"?ubah=1", nil)
 	assertPage(edit, 200, "Batam Kota", `aria-describedby="batam-delivery-rule" checked`)
 	if formKey(edit) == payload.Get("key") {
@@ -246,7 +246,7 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM orders", 0)
 
 	exec("UPDATE online_stock SET kg=0 WHERE variant='panjang'")
-	assertPage(customer.request("POST", endpoint+"/reserve", nil), 409, "Stok tidak cukup untuk Panjang", "Kurangi Panjang satu kilogram")
+	assertPage(customer.request("POST", endpoint+"/reserve", nil), 409, "Stok tidak cukup untuk Panjang", "Kurangi 5 kg Panjang")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 30)
 	checkNumber("SELECT count(*) FROM orders", 0)
 	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")
@@ -291,4 +291,66 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	checkNumber("SELECT count(*) FROM orders WHERE status='paid'", 1)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 11)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='panjang'", 4)
+}
+
+func TestFiveKgReviewEditsAndReservation(t *testing.T) {
+	configureDokuCheckoutFixture(t)
+	store, browser := authFixture(t, nil)
+	buyer := browser()
+	if _, err := store.Exec("UPDATE online_stock SET kg=25 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	initial := buyer.request("GET", "/pesan/checkout?bulat=15", nil)
+	keyPattern := regexp.MustCompile(`name="key" value="([0-9a-f]{32})"`)
+	keyFrom := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		match := keyPattern.FindStringSubmatch(w.Body.String())
+		if len(match) != 2 {
+			t.Fatal("missing checkout form key")
+		}
+		return match[1]
+	}
+	form := url.Values{"key": {keyFrom(initial)}, "bulat": {"15"}, "guest_name": {"Tamu"}, "contact_phone": {"081234567890"}, "method": {"pickup"}, "payment_method": {"online"}, "adjust": {"bulat:5"}}
+	post := func() *httptest.ResponseRecorder { return buyer.request("POST", "/checkout/quotes", form) }
+	shipping := post()
+	accessCode(t, shipping, 200, "Antar ke alamat di Batam · Rp 40.000")
+	form.Set("key", keyFrom(shipping))
+	form.Set("bulat", "20")
+	form.Set("method", "batam")
+	form.Set("address", "Batam Kota")
+	form.Del("adjust")
+	first := "/checkout/quotes/" + form.Get("key")
+	expectRedirect(t, post(), first)
+	accessCode(t, buyer.request("GET", first, nil), 200, "Rp 1.640.000")
+	form.Set("review", "1")
+	form.Set("adjust", "bulat:-5")
+	reselect := post()
+	accessCode(t, reselect, 200, "Berat berubah. Pilih kembali")
+	if strings.Contains(reselect.Body.String(), `name="method" value="batam"`) {
+		t.Fatal("Batam remained selectable")
+	}
+	form.Set("method", "pickup")
+	form.Set("bulat", "15")
+	form.Set("key", keyFrom(reselect))
+	form.Del("review")
+	form.Del("adjust")
+	last := "/checkout/quotes/" + form.Get("key")
+	expectRedirect(t, post(), last)
+	form.Set("review", "1")
+	form.Set("adjust", "bulat:5")
+	edited := post()
+	last = edited.Header().Get("Location")
+	if edited.Code != 303 || last == first {
+		t.Fatalf("review adjustment: %d %s", edited.Code, last)
+	}
+	accessCode(t, buyer.request("GET", last, nil), 200, "Rp 1.600.000")
+	handoff := buyer.request("POST", last+"/reserve/pay", nil)
+	if handoff.Code != 307 || handoff.Header().Get("Location") != "/orders/1/pay" {
+		t.Fatalf("handoff: %d %s", handoff.Code, handoff.Header().Get("Location"))
+	}
+	var kg, fee, total, stock int
+	if err := store.QueryRow("SELECT total_kg,shipping_fee,total,(SELECT kg FROM online_stock WHERE variant='bulat') FROM orders WHERE id=1").Scan(&kg, &fee, &total, &stock); err != nil || kg != 20 || fee != 0 || total != 20*80000 || stock != 25-20 {
+		t.Fatalf("reserved kg=%d fee=%d total=%d stock=%d err=%v", kg, fee, total, stock, err)
+	}
+	expectRedirect(t, buyer.request("GET", last, nil), "/orders/1")
 }

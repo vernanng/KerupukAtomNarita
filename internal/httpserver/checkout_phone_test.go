@@ -15,7 +15,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 	const contact = "6281234567890"
 	const savedPhone = "6281122201"
 	const formPath = "/checkout/quotes"
-	const reserveButton = "Buat pesanan</button>"
+	const reserveButton = "Bayar online</button>"
 	const stock = 50
 	keyPattern := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`)
 	for _, tc := range []struct {

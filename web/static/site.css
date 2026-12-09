@@ -296,7 +296,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 
 .quantity-stepper { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; max-width: 100%; }
 .quantity-step { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid transparent; border-radius: 50%; color: white; font: 600 1.35rem/1 var(--body-font); text-decoration: none; }
-.quantity-step[aria-disabled="true"] { background: var(--muted); cursor: default; }
+.quantity-step:disabled { background: var(--muted); cursor: default; }
 .quantity-stepper output { min-width: 3.4ch; text-align: center; font-variant-numeric: tabular-nums; }
 .checkout-product h2 { scroll-margin-top: 6rem; }
 @media (max-width: 380px) {
@@ -322,7 +322,6 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
   .item-actions { grid-column: 2; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
 }
 
-.quantity-five { width: auto; min-width: 3.5rem; border-radius: 1.5rem; font-size: .9375rem; }
 
 .checkout-steps { gap: .25rem .5rem; margin-bottom: 1rem; border: 0; }
 .checkout-steps li { border-bottom: 3px solid var(--line); flex: 1 1 auto; }
@@ -330,7 +329,7 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .checkout-steps a { width: 100%; }
 .checkout :is(.button, .quantity-step) { font-family: inherit; }
 .checkout .quantity-step { border-radius: .8rem; color: var(--ink); background: var(--gray-1); }
-.checkout .quantity-step[aria-disabled="true"] { color: var(--muted); background: var(--surface); }
+.checkout .quantity-step:disabled { color: var(--muted); background: var(--surface); }
 .checkout .quantity-step:active { background: var(--line); }
 .checkout :is(.checkout-costs dd, .basket-bar strong) { font-variant-numeric: tabular-nums; }
 .checkout .checkout-total { font-size: 1.25rem; }
@@ -451,3 +450,12 @@ body:has(.design.checkout) { background:var(--paper); }
   .auth:has(#registration-phone) .auth-google { margin-inline: -.75rem; }
   .auth:has(#registration-phone) .auth-google button { font-size: .875rem; }
 }
+
+.checkout .quantity-step {
+  width: auto;
+  min-width: 3.5rem;
+  padding-inline: .6rem;
+  font-size: 1rem;
+}
+.checkout-summary-items li { flex-wrap: wrap; }
+.checkout-summary-items .quantity-stepper { flex-basis: 100%; }

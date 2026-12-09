@@ -15,10 +15,10 @@
 <li>Pembayaran</li>
 </ol>
 <p class="step-direction">
-{{if eq .Step "shop"}}<strong>1 dari 5 · Pilih produk</strong>Gunakan + atau +5 kg untuk menambah jumlah. Pilih Lihat keranjang jika sudah selesai.
+{{if eq .Step "shop"}}<strong>1 dari 5 · Pilih produk</strong>Tambah atau kurangi 5 kg per ketukan. Pilih Lihat keranjang jika sudah selesai.
 {{else if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
 {{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>Pilih cara menerima dan membayar pesanan, lalu pilih Lihat Pesanan.
-{{else}}<strong>4 dari 5 · Tinjau pesanan</strong>{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total. Pilih Buat pesanan untuk mendapatkan nomor pesanan.{{end}}
+{{else}}<strong>4 dari 5 · Tinjau pesanan</strong>{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total. Periksa jumlah dan total sebelum melanjutkan.{{end}}
 {{end}}</p>
 {{if .Error}}<p class="checkout-notice" role="alert" tabindex="-1"{{if .ErrorField}} autofocus{{end}}>{{if .ErrorField}}<a href="#{{.ErrorField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}
 {{if not .Ready}}<p class="checkout-notice">Pembayaran online sementara tidak tersedia. Pesan untuk diambil dan dibayar di toko Narita, Moro.</p>{{end}}
@@ -49,6 +49,7 @@
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
 <p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>
+<p><strong>{{rupiah $.UnitPrice}}</strong> / kg</p>
 {{template "product-stepper" .}}
 </div></div>
 {{end}}
@@ -96,19 +97,19 @@
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
-{{if and (not .Error) (eq .Quote.PaymentMethod "at_pickup")}}<h2>Pembayaran</h2><p>Bayar saat ambil di toko Narita, Moro.</p>{{else}}{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>Bayar total dari halaman pesanan. Setelah pesanan dibuat, stok disisihkan selama 15 menit.</p>{{end}}{{end}}
+{{if and (not .Error) (eq .Quote.PaymentMethod "at_pickup")}}<h2>Pembayaran</h2><p>Bayar saat ambil di toko Narita, Moro.</p>{{else}}{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>Pilih Bayar online untuk melanjutkan ke DOKU. Stok disisihkan selama 15 menit.</p>{{end}}{{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>
 {{end}}
 </section>
-{{if .Cart.Weight}}{{template "checkout-summary" .}}{{end}}
+{{if .Quote.ID}}{{template "checkout-summary" .}}{{end}}
 </div>
 {{end}}
 </main>{{template "page-end"}}</body></html>{{end}}
 
 {{define "checkout-delivery"}}
-<form class="checkout-delivery" method="post" action="/checkout/quotes">
+<form id="delivery-form" class="checkout-delivery" method="post" action="/checkout/quotes">
 <input type="hidden" name="key" value="{{.Quote.ID}}">
-{{range .Cart.Lines}}{{if .Kg}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}{{end}}
+{{range .Cart.Lines}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}
 <fieldset><legend>Kontak pesanan</legend>
 {{if not .SignedIn}}
 <label for="guest-name">Nama penerima</label>
@@ -122,12 +123,12 @@
 </fieldset>
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
-<label><input id="delivery-method" type="radio" name="method" value="pickup" required{{if or (eq .Quote.Method "pickup") (eq .Quote.Method "")}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
+<label><input id="delivery-method" type="radio" data-fee="{{.PreviewFee "pickup"}}" name="method" value="pickup" required{{if eq .Quote.Method "pickup"}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
 {{if and .Ready .Delivery.BatamFee}}
-<label><input type="radio" name="method" value="karimun"{{if eq .Quote.Method "karimun"}} checked{{end}}> Ambil di pelabuhan tujuan, Kabupaten Karimun (di luar Tanjung Batu dan Moro) · Rp 30.000 per 20 kg</label>
-<label><input type="radio" name="method" value="tanjung_batu"{{if eq .Quote.Method "tanjung_batu"}} checked{{end}}> Ambil di pelabuhan Tanjung Batu · Rp 20.000 per 20 kg</label>
+<label><input type="radio" data-fee="{{.PreviewFee "karimun"}}" name="method" value="karimun"{{if eq .Quote.Method "karimun"}} checked{{end}}> Ambil di pelabuhan tujuan, Kabupaten Karimun (di luar Tanjung Batu dan Moro) · Rp 30.000 per 20 kg</label>
+<label><input type="radio" data-fee="{{.PreviewFee "tanjung_batu"}}" name="method" value="tanjung_batu"{{if eq .Quote.Method "tanjung_batu"}} checked{{end}}> Ambil di pelabuhan Tanjung Batu · Rp 20.000 per 20 kg</label>
 {{end}}
-{{if and .Ready .Delivery.BatamFee}}<label><input type="radio" name="method" value="batam" aria-describedby="batam-delivery-rule"{{if eq .Quote.Method "batam"}} checked{{end}}> Antar ke alamat di Batam · {{rupiah .Delivery.BatamFee}}</label>
+{{if and .Ready .Delivery.BatamFee}}<label><input type="radio" data-fee="{{.PreviewFee "batam"}}" name="method" value="batam" aria-describedby="batam-delivery-rule"{{if eq .Quote.Method "batam"}} checked{{end}}> Antar ke alamat di Batam · {{rupiah .Delivery.BatamFee}}</label>
 {{else}}<p>Pengiriman ke Batam belum tersedia untuk keranjang ini.</p>{{end}}
 {{template "batam-delivery-rule"}}
 </fieldset>
@@ -149,32 +150,37 @@
 
 {{define "checkout-summary"}}
 <aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
+{{if eq .Step "quote"}}<form method="post" action="/checkout/quotes" id="delivery-form">
+{{range .Cart.Lines}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}
+<input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
+<input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
+<input type="hidden" name="guest_name" value="{{.Quote.GuestName}}"><input type="hidden" name="contact_phone" value="{{.Quote.ContactPhone}}">
+<input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}"></form>{{end}}
 {{template "checkout-cost-breakdown" .}}
 {{if eq .Step "delivery"}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
-{{if and (eq .Step "quote") (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button checkout-continue" type="submit">Buat pesanan</button></form>{{end}}
+{{if and (eq .Step "quote") (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}{{if eq .Quote.PaymentMethod "online"}}<form method="post" target="_top" hx-boost="false" action="/checkout/quotes/{{.Quote.ID}}/reserve/pay"><button class="button checkout-continue" type="submit">Bayar online</button></form>{{else}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button checkout-continue" type="submit">Buat pesanan</button></form>{{end}}{{end}}
 </aside>
 {{end}}
 
 {{define "checkout-cost-breakdown"}}
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <ul class="checkout-summary-items">
-{{range .Cart.Lines}}{{if .Kg}}<li><span>{{.Name}} · {{.Kg}} kg</span><strong>{{rupiah .Amount}}</strong></li>{{end}}{{end}}
+{{range .Cart.Lines}}{{if or .Kg (not $.Cart.Weight)}}<li><span>{{.Name}} · {{.Kg}} kg</span><strong>{{rupiah .Amount}}</strong><div class="quantity-stepper">
+<button class="quantity-step" form="delivery-form" formnovalidate name="adjust" value="{{.Key}}:-5" aria-label="Kurangi 5 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−5 kg</button>
+<button class="quantity-step" form="delivery-form" formnovalidate name="adjust" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5 kg</button></div></li>{{end}}{{end}}
 </ul>
 <dl class="checkout-costs">
-<div><dt>Subtotal produk</dt><dd>{{rupiah .Cart.Total}}</dd></div>
+<div><dt>Berat</dt><dd>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd>{{rupiah .Cart.Total}}</dd></div>
 {{if eq .Step "quote"}}
 <div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
-{{else}}<div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div>{{end}}
+{{else}}<div><dt>Ongkir</dt><dd data-review-fee>{{if .Quote.Method}}{{rupiah (.PreviewFee .Quote.Method)}}{{else}}Pilih cara menerima pesanan{{end}}</dd></div>
+<div class="checkout-total"><dt>Total</dt><dd data-review-total data-subtotal-value="{{.Cart.Total}}">{{if .Quote.Method}}{{rupiah .PreviewTotal}}{{else}}—{{end}}</dd></div>{{end}}
 </dl>
 {{end}}
 
 {{define "product-stepper"}}
-<div class="quantity-stepper" data-quantity-stepper>
-<input type="hidden" name="{{.Key}}" value="{{.Kg}}">
-<button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi {{.Name}} satu kilogram" aria-disabled="{{eq .Kg 0}}">−</button>
+<div class="quantity-stepper"><input type="hidden" name="{{.Key}}" value="{{.Kg}}">
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-5" aria-label="Kurangi 5 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−5 kg</button>
 <output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
-<button class="quantity-step" type="submit" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="Tambah {{.Name}} satu kilogram">+</button>
-<button class="quantity-step quantity-five" type="submit" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}">+5 kg</button>
-</div>
-{{end}}
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5 kg</button></div>{{end}}

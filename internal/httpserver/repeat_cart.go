@@ -288,6 +288,8 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 				kg = line.More(1)
 			case "5":
 				kg = line.More(5)
+			case "-5":
+				kg = max(kg-5, 0)
 			case "-1":
 				kg = line.Less()
 			case "remove":

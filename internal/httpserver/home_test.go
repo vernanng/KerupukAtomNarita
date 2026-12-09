@@ -128,10 +128,10 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	}{
 		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
 		{customer, "/pesan/checkout?bulat=1", "Lihat Pesanan</button>", `value="online"`},
-		{customer, "/pesan/keranjang?bulat=2", "Lanjut ke pengiriman</button>", "Buat pesanan</button>"},
+		{customer, "/pesan/keranjang?bulat=2", "Lanjut ke pengiriman</button>", "Bayar online</button>"},
 		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "1 kg diminta, 0 kg tersedia", "Lanjut ke pengiriman</button>"},
 		{customer, "/pesan/checkout?warna-warni-bulat=1", "Lihat Pesanan</button>", `value="online"`},
-		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Buat pesanan</button>"},
+		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Bayar online</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", "Pembayaran online belum tersedia.", `action="/orders/1/pay"`},
 		{customer, "/bon?bulat=2", `action="/bon"`, `action="/staf/bon"`},
