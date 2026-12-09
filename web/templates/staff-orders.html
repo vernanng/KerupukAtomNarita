@@ -1,9 +1,9 @@
 {{define "staff-orders"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan toko · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><a href="/masuk">Konsol admin</a><h1>Pesanan toko</h1><a href="/staf/bon">Kelola bon pelanggan</a></header>
-<nav class="order-list-links" aria-label="Tampilan pesanan"><a href="/staff/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Perlu tindakan</a><a href="/staff/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Riwayat pesanan</a></nav>
+<body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><a href="/masuk">Konsol admin</a><h1>Pesanan toko</h1><a href="/admin/bon">Kelola bon pelanggan</a></header>
+<nav class="order-list-links" aria-label="Tampilan pesanan"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Perlu tindakan</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Riwayat pesanan</a></nav>
 <div class="queue">{{range .Orders}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}"{{if eq $.Selected .ID}} tabindex="-1"{{end}}>Pesanan #{{.ID}}</h2>
-{{if .Sandbox}}<p><a href="/staf/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Periksa pembayaran DOKU</a></p>{{end}}
+{{if .Sandbox}}<p><a href="/admin/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Periksa pembayaran DOKU</a></p>{{end}}
 {{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
 {{else}}<p><span class="badge">{{template "payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
 <p>{{if eq .Method "moro"}}Antar di Moro{{else}}{{deliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
@@ -14,15 +14,15 @@
 {{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Sudah diambil dan dibayar di toko</p>
 {{else if .PickupCollected}}<p>Sudah diambil</p>
 {{else if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>
-{{if eq .Status "paid"}}<form action="/staff/orders/{{.ID}}/fulfill" method="post" aria-labelledby="pesanan-{{.ID}}">
+{{if eq .Status "paid"}}<form action="/admin/orders/{{.ID}}/fulfill" method="post" aria-labelledby="pesanan-{{.ID}}">
 <button type="submit" name="action" value="pickup_collected">Catat pengambilan</button>
 </form>{{end}}
 {{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
-<form action="/staff/orders/{{.ID}}/fulfill" method="post">
+<form action="/admin/orders/{{.ID}}/fulfill" method="post">
 {{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
 </form>{{end}}{{if and (not .PickupCollected) (eq .CustomerAlert "unknown")}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
 {{if eq .Status "pickup_unpaid"}}
-<form action="/staff/orders/{{.ID}}/fulfill" method="post">
+<form action="/admin/orders/{{.ID}}/fulfill" method="post">
 <p>Catat pembayaran setelah menerima total dan menyerahkan pesanan.</p>
 <button name="action" value="pickup_paid">Catat pembayaran dan pengambilan</button>
 <button name="action" value="pickup_cancel">Batalkan pesanan</button>

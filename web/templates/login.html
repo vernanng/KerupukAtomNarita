@@ -8,14 +8,14 @@
 <section><h2>Needs attention</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Bon .Console.Delivery)}}<p role="status">You’re all caught up.</p>{{end}}
 <div class="worklist">
 <article>
-<h3><a href="/staff/orders">Store orders <b>{{.Console.Orders}}</b></a></h3></article>
+<h3><a href="/admin/orders">Store orders <b>{{.Console.Orders}}</b></a></h3></article>
 
 <article>
-<h3><a href="/staf/bon">Bon approvals <b>{{.Console.Bon}}</b></a></h3>
+<h3><a href="/admin/bon">Bon approvals <b>{{.Console.Bon}}</b></a></h3>
 {{range .Console.Requests}}<a class="request" href="/bon/{{.ID}}">{{.Name}} <small>Bon #{{.ID}}</small></a>{{end}}</article>
 
 <article>
-<h3><a href="/staff/orders">Moro deliveries <b>{{.Console.Delivery}}</b></a></h3></article>
+<h3><a href="/admin/orders">Moro deliveries <b>{{.Console.Delivery}}</b></a></h3></article>
 
 </div>{{else}}<p role="status">The work queue is unavailable.</p>{{end}}</section>
 <section><h2>Today’s summary</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Orders received</dt><dd>{{.Console.Today}}</dd></div><div><dt>Product sales on paid orders</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Current online stock</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>The summary is unavailable.</p>{{end}}</section>
@@ -26,7 +26,7 @@
 {{if .CustomerName}}<p>Nama pelanggan: {{.CustomerName}}</p>{{end}}
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 {{if .NeedsName}}<form class="auth-email" method="post" action="/masuk/nama">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button type="submit">Simpan nama</button></form>{{end}}
-<div class="account-links">{{if .AccessAdmin}}<p><a href="/staf/akses">{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p>{{if .Staff}}<p><a href="/staf/buku">Buku keuangan</a></p><p><a href="/staf/stok">Kelola stok online</a> · <a href="/staff/orders">Siapkan pesanan</a></p>{{end}}{{if .ManageDelivery}}<p><a href="/staff/delivery">Pengiriman di Moro</a></p>{{end}}</div>
+<div class="account-links">{{if .AccessAdmin}}<p><a href="/admin/akses">{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p></div>
 {{if and (not .Managed) (not .EmailLinked)}}
 {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
 {{template "email-auth-form" .}}

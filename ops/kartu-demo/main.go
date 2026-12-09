@@ -74,7 +74,7 @@ func main() {
 		}
 		if r.URL.Path == "/pratinjau" && r.Method == "GET" {
 			http.SetCookie(w, &http.Cookie{Name: "narita_session_" + port, Value: token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-			http.Redirect(w, r, "/staf/buku/kas?dari=2026-12-08&sampai=2026-12-08", 303)
+			http.Redirect(w, r, "/admin/buku/kas?dari=2026-12-08&sampai=2026-12-08", 303)
 			return
 		}
 		app.ServeHTTP(w, r)

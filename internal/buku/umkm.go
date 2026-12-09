@@ -226,11 +226,11 @@ func (m *UMKMMonth) readEvidence(ctx context.Context, tx *sql.Tx, month Period, 
 		case returned || category == "" || category == "pending":
 			gap := Row{
 				Label: reference, Link: "Periksa bukti",
-				URL: fmt.Sprintf("/staf/buku/bukti?dari=%s&sampai=%s#bukti-%d", documentDay, documentDay, doc),
+				URL: fmt.Sprintf("/admin/buku/bukti?dari=%s&sampai=%s#bukti-%d", documentDay, documentDay, doc),
 			}
 			if journal != 0 {
 				gap.Link = "Telaah jurnal"
-				gap.URL = fmt.Sprintf("/staf/buku/pajak?dari=%s&sampai=%s#telaah-%d", journalDay, journalDay, journal)
+				gap.URL = fmt.Sprintf("/admin/buku/pajak?dari=%s&sampai=%s#telaah-%d", journalDay, journalDay, journal)
 			}
 			m.Outstanding = append(m.Outstanding, gap)
 		case category == "gross" && day >= previous && day < ytd:

@@ -27,7 +27,7 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 	p := orderResolution{store: store, sandbox: sandbox}
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		b, role := requestBuyer(p.store, r)
+		b, _ := requestBuyer(p.store, r)
 		if !b.valid() {
 			http.Error(w, "Masuk untuk melihat pesanan.", 401)
 			return
@@ -37,7 +37,12 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 			pageNotFound(w)
 			return
 		}
-		v := resolution{Sandbox: p.sandbox != nil, Staff: role == "staff" || role == "owner", SignedIn: b.account > 0}
+		owner, err := verifiedOwner(p.store, r)
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
+		v := resolution{Sandbox: p.sandbox != nil, Staff: owner, SignedIn: b.account > 0}
 		err = p.store.QueryRowContext(r.Context(), `SELECT o.id,o.status,o.total,COALESCE(d.reference,''),
  COALESCE(s.offered_date,''),COALESCE(s.choice,''),COALESCE(s.refund_state,'') FROM orders o
  LEFT JOIN doku_attempts a ON a.order_id=o.id LEFT JOIN doku_activity d ON d.reference=a.reference AND d.kind='payment'

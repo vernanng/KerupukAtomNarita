@@ -18,5 +18,5 @@
 {{else}}{{if .OfferedDate}}<form method="post"><input type="hidden" name="date" value="{{.OfferedDate}}"><button name="action" value="wait">Tunggu sampai tanggal tersebut</button></form>{{end}}
 <form method="post"><button name="action" value="refund">Minta pengembalian penuh {{rupiah .Total}}</button></form>{{end}}
 {{end}}
-{{if .Staff}}<a href="/staff/orders">Kembali ke pesanan toko</a>{{else}}<a href="/orders/{{.ID}}">Kembali ke pesanan</a>{{end}}
+{{if .Staff}}<a href="/admin/orders">Kembali ke pesanan toko</a>{{else}}<a href="/orders/{{.ID}}">Kembali ke pesanan</a>{{end}}
 </div></div></main>{{template "page-end"}}</body></html>{{end}}

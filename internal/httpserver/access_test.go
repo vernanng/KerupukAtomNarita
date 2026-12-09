@@ -93,7 +93,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	}
 	wantRole(t, unverified, store, "")
 
-	accessCode(t, owner.request(http.MethodGet, "/admin", nil), 200, `href="/staf/akses"`)
+	accessCode(t, owner.request(http.MethodGet, "/admin", nil), 200, `href="/admin/akses"`)
 	csrf := accessToken(t, owner)
 	accessCode(t, accessPost(owner, "kata-sandi", "", ownerPasswordForm(fixtureOwnerPassword)), 403, "Buka kembali")
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, url.Values{"password": {fixtureOwnerPassword}}), 400, "pastikan kedua")
@@ -121,7 +121,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	wantRole(t, weak, store, "customer")
 	accessCode(t, weak.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
 
-	for _, path := range []string{"/staff/orders", "/staf/stok", "/staf/buku", "/staf/bon", "/staff/delivery"} {
+	for _, path := range []string{"/admin/orders", "/admin/stok", "/admin/buku", "/admin/bon", "/admin/delivery"} {
 		accessCode(t, local.request(http.MethodGet, path, nil), 200, "")
 	}
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOldPassword)), 303, "")
@@ -195,7 +195,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	legacySession(t, store, legacyOwner, 31, "owner")
 	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 	ownerID := wantRole(t, owner, store, "owner")
-	accessCode(t, legacyStaff.request(http.MethodGet, "/staf/buku", nil), 200, "")
+	accessCode(t, legacyStaff.request(http.MethodGet, "/admin/buku", nil), 403, "")
 	accessCode(t, legacyOwner.request(http.MethodGet, accessPath, nil), 403, "")
 	csrf := accessToken(t, owner)
 	accessCode(t, accessPost(owner, "tambah", "invalid", url.Values{"email": {fixtureStaff}}), 403, "")
@@ -222,7 +222,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	wantRole(t, wrong, store, "")
 	accessCode(t, fresh.request(http.MethodGet, accessPath, nil), 403, "")
 	accessCode(t, accessPost(fresh, "tambah", csrf, url.Values{"email": {"third@workspace.example"}}), 403, "")
-	accessCode(t, fresh.request(http.MethodGet, "/staf/buku", nil), 200, "")
+	accessCode(t, fresh.request(http.MethodGet, "/admin/buku", nil), 403, "")
 	fresh.loginPage("/masuk")
 	accessCode(t, fresh.form("/masuk/email", url.Values{
 		"mode": {"link"}, "email": {"another-login@example.test"}, "password": {fixtureOldPassword},
@@ -254,7 +254,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	}
 	accessCode(t, accessPost(owner, "cabut", csrf, url.Values{"kind": {"email"}, "id": {grantID}}), 303, "")
 	wantRole(t, fresh, store, "")
-	accessCode(t, fresh.request(http.MethodGet, "/staff/orders", nil), 403, "")
+	accessCode(t, fresh.request(http.MethodGet, "/admin/orders", nil), 303, "")
 	var delegates int
 	if err := store.QueryRow("SELECT count(*) FROM moro_delivery_delegates WHERE account_id=?", staffID).Scan(&delegates); err != nil || delegates != 0 {
 		t.Fatalf("revoked staff has delegates: %d, %v", delegates, err)

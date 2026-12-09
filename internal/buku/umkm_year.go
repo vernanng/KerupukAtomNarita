@@ -33,7 +33,7 @@ func readUMKMYear(ctx context.Context, tx *sql.Tx, selected Period, current UMKM
 				return nil, err
 			}
 		}
-		row := Row{Label: m.Month, URL: "/staf/buku/pajak?masa=" + m.Month + "#pph-umkm"}
+		row := Row{Label: m.Month, URL: "/admin/buku/pajak?masa=" + m.Month + "#pph-umkm"}
 		if len(m.Pending) > 0 {
 			row.Value = m.Pending[0].Value
 		} else if y.Calculated == len(y.Rows) && m.Latest().OutsideBefore.Int64 != outside {

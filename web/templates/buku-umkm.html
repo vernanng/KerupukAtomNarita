@@ -1,12 +1,12 @@
 {{define "buku-umkm"}}
 <section class="buku-section" id="pph-umkm">
 <h3>PPh Final UMKM bulanan</h3>
-<form class="buku-entry" method="get" action="/staf/buku/pajak#pph-umkm">
+<form class="buku-entry" method="get" action="/admin/buku/pajak#pph-umkm">
 <label>Masa pajak (WIB)<input type="month" name="masa" min="2023-01" max="{{printf "%.7s" .Today}}" value="{{with .Ledger.UMKM}}{{.Month}}{{end}}" required></label>
 <button>Buka masa pajak</button>
 </form>
 {{with .Ledger.UMKM}}
-<p>{{.Month}} · {{.Rule}}. <a href="/staf/buku/pajak?masa={{.LatestClosed}}#pph-umkm">Buka bulan terakhir yang sudah selesai</a>.</p>
+<p>{{.Month}} · {{.Rule}}. <a href="/admin/buku/pajak?masa={{.LatestClosed}}#pph-umkm">Buka bulan terakhir yang sudah selesai</a>.</p>
 <p>{{if .ReviewedMonthRecords}}Subtotal dari bukti Buku bulan ini <strong>{{rupiah .ReviewedMonth}}</strong>.{{else}}Belum ada omzet yang ditelaah di Buku untuk bulan ini.{{end}} Gunakan telaah jurnal untuk memasukkan omzet usaha yang memenuhi syarat, berdasarkan nilai sebelum diskon, biaya platform, dan potongan sejenis.</p>
 {{if .Pending}}
 <div class="buku-status">
@@ -30,7 +30,7 @@
 {{$values := $.UMKMValues}}
 <details class="buku-detail"{{if eq $.OpenForm "umkm"}} open{{end}}><summary>Rekonsiliasi dan simpan telaah masa</summary><div class="buku-evidence">
 <p>Periksa bukti semua saluran, gabungkan transaksi yang sama, dan pastikan retur, pembalikan serta tanggal omzet sudah ditelaah. Gunakan rujukan arsip internal. Kosong berarti belum diketahui. Isi 0 hanya jika bukti mendukung nihil.</p>
-<form class="buku-entry" method="post" action="/staf/buku/pajak/umkm#pph-umkm">
+<form class="buku-entry" method="post" action="/admin/buku/pajak/umkm#pph-umkm">
 {{template "buku-ledger-fields" $}}
 <input type="hidden" name="masa" value="{{.Month}}">
 <input type="hidden" name="version" value="{{.Latest.ID}}">
