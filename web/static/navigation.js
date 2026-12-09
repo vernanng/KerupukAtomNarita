@@ -57,7 +57,8 @@
   function observeHeader() {
     if (!('popover' in HTMLElement.prototype)) return;
     headerObserver.disconnect();
-    headerObserver.observe(shell.querySelector('.masthead-inner'));
+    const row = shell.querySelector('.masthead:not(.owner-masthead) .masthead-inner');
+    if (row) headerObserver.observe(row);
   }
 
   function page() {

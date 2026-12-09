@@ -376,8 +376,6 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .console .worklist,.console .tools,.console .metrics { gap:.5rem; }
 .console .worklist article,.console .tools a,.console .metrics div { padding:.375rem .75rem; }
 .console .tools { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
-.console-links { display:flex; flex-wrap:wrap; gap:0 1rem; }
-.console-links a { display:inline-flex; align-items:center; min-height:44px; }
 .console h3 { font:600 1rem/1.35 var(--body-font); margin:0; }
 .worklist,.tools,.metrics,.history .ledger { display:grid; gap:.75rem; }
 .worklist h3 a,.tools a,.request { display:flex; align-items:center; justify-content:space-between; gap:.65rem; min-height:44px; }

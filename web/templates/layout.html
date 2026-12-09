@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/static/navigation.css">
 <meta name="htmx-config" content='{"history":"reload","includeIndicatorCSS":false,"defaultTimeout":30000}'>
 <script defer src="/static/htmx.min.js?v=4.0.2" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy"></script>
-<script defer src="/static/navigation.js?v=7"></script>
+<script defer src="/static/navigation.js?v=8"></script>
 <script defer src="/static/quantity.js?v=4"></script>
 <script defer src="/static/home.js?v=4.0.2"></script>{{end}}
 
@@ -24,13 +24,28 @@
 {{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}
 
 {{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
-<header class="masthead"><div class="masthead-inner">
+<header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
 <a class="wordmark" href="/" aria-label="{{if $en}}Narita, home{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
+{{if $en}}
+<li><a href="/masuk" aria-current="page">Admin Console</a></li>
+<li><a href="/staff/orders">Prepare orders</a></li>
+<li><a href="/staf/stok">Online stock</a></li>
+<li><a href="/staf/bon">Customer Bon</a></li>
+<li><a href="/staf/buku">Financial ledger</a></li>
+<li><a href="/staf/buku/jurnal">Journal and balances</a></li>
+<li><a href="/staf/buku/pajak">Tax review</a></li>
+<li><a href="/staff/delivery">Moro deliveries</a></li>
+<li><a href="/staf/akses">Owner access</a></li>
+<li><a href="/orders">My orders</a></li>
+<li><a href="/bon">My Bon</a></li>
+{{end}}
 <li><a href="/#produk">{{if $en}}Products{{else}}Produk{{end}}</a></li>
-<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>{{if $en}}Order{{else}}Pesan{{end}}</a></li>
+<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>{{if $en}}Order products{{else}}Pesan{{end}}</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{else if eq .Section "article"}} aria-current="location"{{end}}>Blog</a></li>
-<li><a href="{{.AccountHref}}"{{if or $en (eq .Section "account")}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if $en}}Account{{else if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
-</ul></nav></div></header>{{end}}
+{{if $en}}<li><a href="{{.ContinueHref}}">Continue</a></li>
+<li><form method="post" action="/keluar"><button>Sign out</button></form></li>
+{{else}}<li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+{{end}}</ul></nav></div></header>{{end}}
