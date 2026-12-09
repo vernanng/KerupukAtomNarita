@@ -287,7 +287,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
 	check(owner, "POST", "/admin/bon/1/cicilan", url.Values{"channel": {"cash"}, "amount": {"210000"}, "key": {"cash-conflict"}}, 409, "")
 	check(customer, "GET", dokuReviewPath, nil, 403, "")
-	check(owner, "GET", dokuReviewPath+"?status=amount_mismatch", nil, 200, "Nominal berbeda")
+	check(owner, "GET", dokuReviewPath+"?status=amount_mismatch", nil, 200, "Amount mismatch")
 	check(owner, "GET", dokuReviewPath+"?status=unmatched", nil, 200, "missing-invoice")
 	action(staff, "post", nil, 403)
 	action(staff, "review", nil, 403)
@@ -310,7 +310,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	notify(bon, "bon-success", merchant, "SUCCESS", "", "", 100000, example, false)
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
 	number(1, "SELECT COUNT(*) FROM doku_events WHERE outcome='currency_unconfirmed'")
-	check(owner, "GET", dokuReviewPath+"?ref="+bon.Reference, nil, 200, "Mata uang belum terkonfirmasi")
+	check(owner, "GET", dokuReviewPath+"?ref="+bon.Reference, nil, 200, "Currency unconfirmed")
 	check(staff, "POST", "/bon/1/periksa", nil, 404, "")
 	action(owner, "recheck", url.Values{"reference": {bon.Reference}}, 303)
 	notify(order, "order-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
@@ -351,8 +351,8 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	incomplete.Items = append([]buku.DokuItem(nil), batch.Items...)
 	incomplete.Items[0].Fee = nil
 	importBatch(incomplete)
-	check(owner, "GET", dokuReviewPath, nil, 200, "Belum diketahui")
-	check(owner, "GET", dokuReviewPath, nil, 200, "Menunggu bukti")
+	check(owner, "GET", dokuReviewPath, nil, 200, "Unknown")
+	check(owner, "GET", dokuReviewPath, nil, 200, "Awaiting evidence")
 	runReconcile := func() {
 		t.Helper()
 		if err := buku.ReconcileDokuPayouts(context.Background(), s.DB, time.Now()); err != nil {
@@ -373,7 +373,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	importBatch(batch)
 	importBatch(incomplete)
 	runReconcile()
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Selisih pencairan · Rp 1")
+	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Payout discrepancy · Rp 1")
 	number(0, "SELECT COUNT(*) FROM doku_journal_documents")
 	action(owner, "post", url.Values{"kind": {"payout"}, "reference": {batch.Reference}, "note": {"Must not post a difference"}}, 409)
 	bank.Set("amount", "177000")
@@ -398,8 +398,8 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	runReconcile()
 	number(2, "SELECT COUNT(*) FROM doku_journal_documents")
 	number(2, "SELECT COUNT(*) FROM buku_journals WHERE note LIKE 'Rekonsiliasi otomatis DOKU%' AND actor_id=3")
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Terekonsiliasi")
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Riwayat koreksi kredit bank")
+	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Reconciled")
+	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Bank credit correction history")
 	bank.Set("revision", "1")
 	action(owner, "bank-correction", bank, 409)
 	postWorkedExample := func() {
@@ -483,7 +483,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(380000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='sales' AND side='K'")
 	number(177000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='bank' AND side='D'")
 	number(3000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='expense' AND side='D'")
-	for _, value := range []string{"Rp 180.000", "Rp 3.000", "Rp 177.000", "Simulated later-day bank credit", "Bukti bank simulasi"} {
+	for _, value := range []string{"Rp 180.000", "Rp 3.000", "Rp 177.000", "Simulated later-day bank credit", "Simulated bank evidence"} {
 		check(owner, "GET", dokuReviewPath+"?batch=fixture-payout", nil, 200, value)
 	}
 
@@ -541,7 +541,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		t.Fatalf("read unconfirmed refund event: %v", err)
 	}
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
-	check(owner, "GET", "/orders/2/resolution", nil, 200, "Periksa pengembalian dana di DOKU")
+	check(owner, "GET", "/orders/2/resolution", nil, 200, "Check refund with DOKU")
 	beforeRefundCheck := statusChecks
 	check(owner, "POST", "/orders/2/resolution", url.Values{"action": {"reconcile"}}, 303, "")
 	if statusChecks != beforeRefundCheck+1 {
@@ -578,7 +578,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		"amount": {"80000"}, "source": {"Simulated refund payout bank credit"}, "evidence_kind": {"fixture"}}, 303)
 	runReconcile()
 	number(0, "SELECT COUNT(*) FROM doku_journal_documents WHERE reference='fixture-refund-payout'")
-	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Bukti transaksi belum ada")
+	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Transaction evidence missing")
 	notify(offset, "offset-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	post("payment", offset.id)
 	runReconcile()
@@ -605,7 +605,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(10, "SELECT COUNT(*) FROM buku_journals")
 	ledger(owner, "jurnal/balik", url.Values{"id": {"9"}, "day": {"2025-08-21"}, "note": {"Payout reversal fixture"}}, 303)
 	runReconcile()
-	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Jurnal dibalik")
+	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Journal entry reversed")
 	number(1, "SELECT COUNT(*) FROM buku_journals WHERE reverses=9")
 	number(11, "SELECT COUNT(*) FROM buku_journals")
 

@@ -149,6 +149,22 @@ func savedDeliveryIssue(method string, kg, fee int64) string {
 	return ""
 }
 
+func adminDeliveryLabel(method string) string {
+	switch method {
+	case "pickup":
+		return "Pickup at the Narita store in Moro"
+	case "moro":
+		return "Delivery in Moro"
+	case "karimun":
+		return "Pickup at the destination port in Karimun"
+	case "tanjung_batu":
+		return "Pickup at Tanjung Batu port"
+	case "batam":
+		return "Delivery to a Batam address"
+	}
+	return ""
+}
+
 func (p checkoutPage) PreviewFee(method string) int64 {
 	if method == "batam" {
 		return batamShippingFee(p.Cart.Weight)

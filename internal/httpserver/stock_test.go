@@ -88,7 +88,7 @@ func TestStaffStock(t *testing.T) {
 
 	expectRedirect(t, post("owner", stockForm(zero, first)), stockSavedPath)
 	checkStock([4]int{10, 8, 6, 4})
-	accessCode(t, call("owner", http.MethodGet, stockSavedPath, "", nil), 200, `role="status">Stok online tersimpan.`)
+	accessCode(t, call("owner", http.MethodGet, stockSavedPath, "", nil), 200, `role="status">Online stock saved.`)
 
 	for name, breakForm := range map[string]func(url.Values){
 		"missing quantity":   func(f url.Values) { f.Del("warna-warni-bulat") },
@@ -105,12 +105,12 @@ func TestStaffStock(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			form := stockForm(first, [4]string{"12", "8", "6", "5"})
 			breakForm(form)
-			accessCode(t, post("owner", form), 400, "Formulir stok tidak lengkap")
+			accessCode(t, post("owner", form), 400, "The stock form is incomplete")
 			checkStock([4]int{10, 8, 6, 4})
 		})
 	}
-	accessCode(t, post("owner", url.Values{"variant": {"bulat"}, "previous": {"10"}, "kg": {"12"}}), 400, "Formulir stok tidak lengkap")
-	accessCode(t, call("owner", http.MethodPost, stockPath+"?bulat=12", testOrigin, stockForm(first, first)), 400, "Formulir stok tidak lengkap")
+	accessCode(t, post("owner", url.Values{"variant": {"bulat"}, "previous": {"10"}, "kg": {"12"}}), 400, "The stock form is incomplete")
+	accessCode(t, call("owner", http.MethodPost, stockPath+"?bulat=12", testOrigin, stockForm(first, first)), 400, "The stock form is incomplete")
 	for _, invalid := range []string{"", "-1", "1.5", "4294967296"} {
 		rec := post("owner", stockForm(first, [4]string{"12", "8", "6", invalid}))
 		accessCode(t, rec, 400, `aria-invalid="true" aria-describedby="stock-error-warna-warni-bulat"`)

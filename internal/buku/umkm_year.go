@@ -37,20 +37,20 @@ func readUMKMYear(ctx context.Context, tx *sql.Tx, selected Period, current UMKM
 		if len(m.Pending) > 0 {
 			row.Value = m.Pending[0].Value
 		} else if y.Calculated == len(y.Rows) && m.Latest().OutsideBefore.Int64 != outside {
-			row.Value = "Periksa omzet luar Buku kumulatif. Jumlahnya berbeda dari total bulan sebelumnya."
+			row.Value = "Check cumulative turnover outside the ledger. It differs from the previous month's total."
 		} else {
 			outside += m.Latest().OutsideMonth.Int64
 			y.Calculated++
 			y.Gross += m.Gross
 			tax += m.TaxThousandths
-			row.Note = "Omzet " + money(m.Gross) + " · PPh Final " + taxMoney(m.TaxThousandths)
+			row.Note = "Turnover " + money(m.Gross) + " · PPh Final " + taxMoney(m.TaxThousandths)
 			row.Value = m.Settlement
 			if m.DueRupiah.Valid {
 				y.Reconciled++
 				y.Due += m.DueRupiah.Int64
 				y.Paid += m.Latest().Paid.Int64
 				y.Withheld += m.Latest().Withheld.Int64
-				row.Value = "Sisa setor " + money(m.DueRupiah.Int64)
+				row.Value = "Remaining to remit " + money(m.DueRupiah.Int64)
 			}
 		}
 		y.Rows = append(y.Rows, row)

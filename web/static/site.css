@@ -153,11 +153,6 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 }
 
 .access-sheet .local-nav { margin: -.6rem 0 .5rem; }
-.access-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, .43fr);
-  gap: clamp(1.75rem, 5vw, 3.5rem);
-}
 .access-sheet h2 { font-size: 1.6rem; }
 .access-sheet section > p { margin-block: .5rem; }
 .access-add { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
@@ -176,14 +171,8 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .access-password input:not([type=hidden]) { display: block; width: min(100%, 25rem); }
 .access-password small { display: block; margin-top: .25rem; }
 .access-password button { margin-top: .9rem; }
-.access-password a, .access-tools a { display: inline-flex; align-items: center; min-height: 3rem; }
-.access-tools ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.access-tools li { border-bottom: 1px solid var(--line); }
+.access-password a { display: inline-flex; align-items: center; min-height: 3rem; }
 #hasil-akses { scroll-margin-top: 11rem; }
-@media (max-width: 42rem) {
-  .access-columns { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
-}
-
 .checkout {
   width: min(67.5rem, calc(100% - 2rem));
   margin: clamp(1.5rem, 5vw, 3.5rem) auto 4rem;

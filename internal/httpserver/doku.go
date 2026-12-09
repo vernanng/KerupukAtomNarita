@@ -236,6 +236,9 @@ func (p *dokuPayments) checkBon(w http.ResponseWriter, r *http.Request) {
 		bonError(w, err)
 		return
 	}
+	if owner {
+		w.Header().Set("Content-Language", "en")
+	}
 	var ref string
 	err = p.store.QueryRowContext(r.Context(), `SELECT a.reference FROM doku_attempts a JOIN bon_pickups b ON b.id=a.pickup_id
 		WHERE b.id=? AND (b.account_id=? OR ?) AND a.state='pending'`, id, account, owner).Scan(&ref)
@@ -264,4 +267,11 @@ func dokuEntity(order, pickup int64) string {
 		return "Pengambilan Bon #" + strconv.FormatInt(pickup, 10)
 	}
 	return "Belum cocok"
+}
+
+func adminPaymentTime(seconds int64) string {
+	if seconds == 0 {
+		return "Unknown"
+	}
+	return wibPaymentTime(seconds)
 }

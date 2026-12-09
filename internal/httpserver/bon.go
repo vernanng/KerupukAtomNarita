@@ -80,13 +80,13 @@ func (b bonHTTP) route(mux *http.ServeMux, pattern string, staff bool, handler b
 			return
 		}
 		if staff && role != "owner" && role != "staff" {
-			http.Error(w, bon.ErrPermission.Error(), 403)
+			http.Error(w, adminWording(w, bon.ErrPermission.Error(), "This account does not have permission."), 403)
 			return
 		}
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 16384)
 			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Formulir tidak valid.", 400)
+				http.Error(w, adminWording(w, "Formulir tidak valid.", "The form is invalid."), 400)
 				return
 			}
 		}
@@ -98,16 +98,31 @@ func (b bonHTTP) route(mux *http.ServeMux, pattern string, staff bool, handler b
 func bonError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		http.Error(w, "Bon atau akun tidak ditemukan.", 404)
+		http.Error(w, adminWording(w, "Bon atau akun tidak ditemukan.", "Bon or account not found."), 404)
 	case errors.Is(err, bon.ErrPermission):
-		http.Error(w, bon.ErrPermission.Error(), 403)
+		http.Error(w, adminWording(w, bon.ErrPermission.Error(), "This account does not have permission."), 403)
 	case errors.Is(err, bon.ErrInvalid):
-		http.Error(w, bon.ErrInvalid.Error(), 400)
+		http.Error(w, adminWording(w, bon.ErrInvalid.Error(), "The Bon details are invalid."), 400)
 	case errors.Is(err, bon.ErrState), errors.Is(err, bon.ErrCapacity), errors.Is(err, bon.ErrAmount), errors.Is(err, bon.ErrPending), errors.Is(err, bon.ErrStock):
-		http.Error(w, err.Error(), 409)
+		text := err.Error()
+		if w.Header().Get("Content-Language") == "en" {
+			switch {
+			case errors.Is(err, bon.ErrState):
+				text = "This action is unavailable in the current Bon state."
+			case errors.Is(err, bon.ErrCapacity):
+				text = "The customer's Bon limit is too low."
+			case errors.Is(err, bon.ErrAmount):
+				text = "The amount exceeds the available balance."
+			case errors.Is(err, bon.ErrPending):
+				text = "A previous payment is still pending."
+			case errors.Is(err, bon.ErrStock):
+				text = "There is insufficient online stock."
+			}
+		}
+		http.Error(w, text, 409)
 	default:
 		log.Printf("bon: %v", err)
-		http.Error(w, "Bon belum bisa diproses.", 500)
+		http.Error(w, adminWording(w, "Bon belum bisa diproses.", "Could not process this Bon."), 500)
 	}
 }
 func bonNumber(raw string) (int64, error) {
@@ -259,7 +274,7 @@ func (b bonHTTP) online(w http.ResponseWriter, r *http.Request, actor int64, _ s
 
 func (b bonHTTP) request(w http.ResponseWriter, r *http.Request, actor, customer int64, source string, unitPrice int64, controls ...string) error {
 	if !bonRequestsOpen() {
-		http.Error(w, "Pengajuan bon baru ditutup.", http.StatusForbidden)
+		http.Error(w, adminWording(w, "Pengajuan bon baru ditutup.", "New Bon requests are closed."), http.StatusForbidden)
 		return nil
 	}
 	if r.URL.RawQuery != "" {
@@ -289,6 +304,9 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, _ s
 	owner, err := verifiedOwner(b.db, r)
 	if err != nil {
 		return err
+	}
+	if owner {
+		w.Header().Set("Content-Language", "en")
 	}
 	data := bonPage{Staff: owner, Owner: owner}
 	data.Pickup, err = b.ledger.Pickup(r.Context(), id)

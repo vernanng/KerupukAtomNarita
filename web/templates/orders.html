@@ -47,3 +47,5 @@
 </main>{{template "page-end"}}</body></html>{{end}}
 
 {{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}
+
+{{define "admin-payment-status"}}{{if eq . "pending"}}Awaiting payment{{else if eq . "pickup_unpaid"}}Unpaid · pay at pickup{{else if eq . "cancelled"}}Cancelled{{else if eq . "expired"}}Payment window expired{{else if eq . "paid"}}Paid{{else if eq . "late_paid"}}Paid · awaiting stock resolution{{else if eq . "refunded"}}Refunded{{else}}{{.}}{{end}}{{end}}

@@ -35,34 +35,34 @@ type TaxProfileChoice struct {
 }
 
 var TaxProfileChoices = []TaxProfileChoice{
-	{"legal_form", "Bentuk hukum", []Option{
-		{"individual", "Orang pribadi"}, {"individual_company", "Perseroan perorangan"},
-		{"limited_company", "Perseroan terbatas (PT)"}, {"cv", "Persekutuan komanditer (CV)"},
-		{"partnership", "Firma"}, {"cooperative", "Koperasi"}, {"other", "Bentuk lain"},
+	{"legal_form", "Legal form", []Option{
+		{"individual", "Individual"}, {"individual_company", "Single-member company"},
+		{"limited_company", "Limited liability company (PT)"}, {"cv", "Limited partnership (CV)"},
+		{"partnership", "General partnership"}, {"cooperative", "Cooperative"}, {"other", "Other form"},
 	}},
-	{"framework", "Standar pelaporan (SAK)", []Option{
-		{"emkm", "SAK EMKM"}, {"ep", "SAK Entitas Privat"}, {"etap", "SAK ETAP"},
-		{"international", "SAK Internasional"}, {"indonesia", "SAK Indonesia"}, {"other", "Standar lain"},
+	{"framework", "Reporting standard (SAK)", []Option{
+		{"emkm", "SAK EMKM"}, {"ep", "SAK for Private Entities"}, {"etap", "SAK ETAP"},
+		{"international", "International SAK"}, {"indonesia", "SAK Indonesia"}, {"other", "Other standard"},
 	}},
-	{"tax_year_start", "Tahun pajak", []Option{
-		{"01", "Kalender (Januari–Desember)"}, {"02", "Mulai 1 Februari"}, {"03", "Mulai 1 Maret"},
-		{"04", "Mulai 1 April"}, {"05", "Mulai 1 Mei"}, {"06", "Mulai 1 Juni"}, {"07", "Mulai 1 Juli"},
-		{"08", "Mulai 1 Agustus"}, {"09", "Mulai 1 September"}, {"10", "Mulai 1 Oktober"},
-		{"11", "Mulai 1 November"}, {"12", "Mulai 1 Desember"}, {"other", "Tahun pajak lain"},
+	{"tax_year_start", "Tax year", []Option{
+		{"01", "Calendar year (January–December)"}, {"02", "Starts 1 February"}, {"03", "Starts 1 March"},
+		{"04", "Starts 1 April"}, {"05", "Starts 1 May"}, {"06", "Starts 1 June"}, {"07", "Starts 1 July"},
+		{"08", "Starts 1 August"}, {"09", "Starts 1 September"}, {"10", "Starts 1 October"},
+		{"11", "Starts 1 November"}, {"12", "Starts 1 December"}, {"other", "Other tax year"},
 	}},
-	{"pph_regime", "Rezim PPh", []Option{
-		{"final_turnover", "PPh final atas omzet tertentu"}, {"general", "Ketentuan umum PPh"}, {"other", "Rezim lain"},
+	{"pph_regime", "PPh regime", []Option{
+		{"final_turnover", "Final PPh on qualifying turnover"}, {"general", "General PPh rules"}, {"other", "Other regime"},
 	}},
-	{"pkp_status", "Status PKP", []Option{{"pkp", "PKP"}, {"non_pkp", "Non-PKP"}}},
+	{"pkp_status", "PKP status", []Option{{"pkp", "PKP"}, {"non_pkp", "Non-PKP"}}},
 }
 
 type TaxProfileDateField struct{ Name, Label, Requires string }
 
 var TaxProfileDates = []TaxProfileDateField{
-	{"registered_on", "Tanggal terdaftar wajib pajak", ""},
-	{"framework_on", "Tanggal penerapan standar", "framework"},
-	{"pph_on", "Tanggal efektif rezim PPh", "pph_regime"},
-	{"pkp_on", "Tanggal efektif status PKP", "pkp_status"},
+	{"registered_on", "Taxpayer registration date", ""},
+	{"framework_on", "Standard adoption date", "framework"},
+	{"pph_on", "PPh regime effective date", "pph_regime"},
+	{"pkp_on", "PKP effective date", "pkp_status"},
 }
 
 func (p TaxProfile) Values() url.Values {
@@ -99,11 +99,11 @@ func (p TaxProfile) Facts() []Fact {
 func saveTaxProfile(ctx context.Context, tx *sql.Tx, actor int64, fields url.Values, now time.Time) error {
 	version, err := strconv.ParseInt(fields.Get("version"), 10, 64)
 	if err != nil || version < 0 {
-		return ledgerInvalid("Buka kembali profil pajak sebelum menyimpan.")
+		return ledgerInvalid("Reopen the tax profile before saving.")
 	}
 	effective := fields.Get("effective_on")
 	if effective == "" || !validProfileDay(effective, now.In(WIB).Format(Date)) {
-		return ledgerInvalid("Isi tanggal mulai berlaku yang valid hingga hari ini (WIB).")
+		return ledgerInvalid("Enter a valid effective date through today (WIB).")
 	}
 	for _, choice := range TaxProfileChoices {
 		value := fields.Get(choice.Name)
@@ -118,7 +118,7 @@ func saveTaxProfile(ctx context.Context, tx *sql.Tx, actor int64, fields url.Val
 			}
 		}
 		if !valid {
-			return ledgerInvalid("Pilih nilai yang tersedia untuk " + choice.Label + ".")
+			return ledgerInvalid("Select a supported value for " + choice.Label + ".")
 		}
 	}
 	for _, date := range TaxProfileDates {
@@ -127,10 +127,10 @@ func saveTaxProfile(ctx context.Context, tx *sql.Tx, actor int64, fields url.Val
 			continue
 		}
 		if !validProfileDay(value, effective) {
-			return ledgerInvalid(date.Label + " harus valid dan paling lambat pada tanggal mulai berlaku profil.")
+			return ledgerInvalid(date.Label + " must be valid and on or before the profile effective date.")
 		}
 		if date.Requires != "" && fields.Get(date.Requires) == "" {
-			return ledgerInvalid(date.Label + " memerlukan pilihan yang diketahui.")
+			return ledgerInvalid(date.Label + " requires a known value.")
 		}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO buku_tax_profiles(effective_on,legal_form,registered_on,framework,framework_on,
@@ -140,7 +140,7 @@ func saveTaxProfile(ctx context.Context, tx *sql.Tx, actor int64, fields url.Val
 		effective, fields.Get("legal_form"), fields.Get("registered_on"), fields.Get("framework"), fields.Get("framework_on"),
 		fields.Get("tax_year_start"), fields.Get("pph_regime"), fields.Get("pph_on"), fields.Get("pkp_status"), fields.Get("pkp_on"), actor,
 		version, effective)
-	return ledgerChanged(res, err, "Profil sudah berubah atau tanggal mulai berlaku mendahului profil terakhir. Muat ulang profil dan periksa tanggalnya.")
+	return ledgerChanged(res, err, "The profile changed or the effective date precedes the latest profile. Reload the profile and check the date.")
 }
 
 func validProfileDay(value, through string) bool {

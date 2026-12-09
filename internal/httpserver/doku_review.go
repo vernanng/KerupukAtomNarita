@@ -49,7 +49,7 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 		w.Header().Set("Referrer-Policy", "same-origin")
 		_, role, ok := currentAccount(p.store, r)
 		if !ok || (role != "staff" && role != "owner") {
-			http.Error(w, "Akses staf diperlukan.", 403)
+			http.Error(w, "Verified owner access is required.", 403)
 			return
 		}
 		now := time.Now()
@@ -62,17 +62,17 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 				return
 			}
 			if action != "recheck" && action != "evidence" && !data.Admin {
-				http.Error(w, "Sesi pemilik terverifikasi diperlukan.", 403)
+				http.Error(w, "Verified owner access is required.", 403)
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Bukti tidak valid.", 400)
+				http.Error(w, "Evidence is invalid.", 400)
 				return
 			}
 			if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
 				subtle.ConstantTimeCompare([]byte(data.Token), []byte(r.PostForm.Get("form_token"))) != 1 {
-				http.Error(w, "Buka kembali Buku dan coba lagi.", 403)
+				http.Error(w, "Reopen the ledger and try again.", 403)
 				return
 			}
 			var err error
@@ -95,28 +95,28 @@ func (p *dokuPayments) registerReview(mux *http.ServeMux, views *template.Templa
 			case errors.Is(err, buku.ErrLedgerAccess):
 				http.Error(w, err.Error(), 403)
 			case errors.Is(err, buku.ErrInvalid), errors.Is(err, bon.ErrInvalid):
-				http.Error(w, "Referensi atau bukti belum valid.", 400)
+				http.Error(w, "The reference or evidence is invalid.", 400)
 			case errors.Is(err, buku.ErrConflict), errors.Is(err, bon.ErrPending):
 				http.Error(w, err.Error(), 409)
 			default:
-				http.Error(w, "Bukti DOKU belum dapat diproses.", 502)
+				http.Error(w, "Could not process DOKU evidence.", 502)
 			}
 			return
 		}
 		data.Reference, data.Filter, data.Batch = r.URL.Query().Get("ref"), r.URL.Query().Get("status"), r.URL.Query().Get("batch")
 		if (data.Reference != "" && !doku.ValidReference(data.Reference)) || (data.Batch != "" && !doku.ValidReference(data.Batch)) {
-			http.Error(w, "Referensi tidak valid.", 400)
+			http.Error(w, "The reference is invalid.", 400)
 			return
 		}
 		data.Message = map[string]string{
-			"recheck": "Hasil pemeriksaan DOKU diperbarui.", "evidence": "Bukti diajukan ke pemilik.",
-			"review": "Telaah bukti disimpan.", "import": "Impor diproses. Pencairan yang cocok dijurnal otomatis.",
-			"bank": "Bukti bank diproses. Pencairan yang cocok dijurnal otomatis.", "post": "Jurnal ditinjau dan diposkan.",
-			"bank-correction": "Koreksi bukti bank disimpan dalam riwayat.",
-			"conflict":        "Telaah konflik disimpan.",
+			"recheck": "DOKU verification updated.", "evidence": "Evidence submitted for owner review.",
+			"review": "Evidence review saved.", "import": "Import processed. Matching payouts are posted automatically.",
+			"bank": "Bank evidence processed. Matching payouts are posted automatically.", "post": "Journal entry reviewed and posted.",
+			"bank-correction": "Bank evidence correction saved to history.",
+			"conflict":        "Conflict review saved.",
 		}[r.URL.Query().Get("saved")]
 		if err := p.readReview(r, &data); err != nil {
-			http.Error(w, "Laporan DOKU belum dapat dibuka.", 500)
+			http.Error(w, "Could not open the DOKU report.", 500)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -247,21 +247,21 @@ func (p dokuReviewPayment) Verification() string {
 	case p.State == "expired":
 		return "Kedaluwarsa"
 	default:
-		return "Menunggu verifikasi"
+		return "Awaiting verification"
 	}
 }
 func dokuOutcome(code string) string {
-	if label := map[string]string{"unmatched": "Referensi belum cocok", "amount_mismatch": "Nominal berbeda",
-		"currency_unconfirmed": "Mata uang belum terkonfirmasi", "currency_mismatch": "Mata uang berbeda", "reference_mismatch": "Referensi DOKU berbeda", "request_conflict": "Isi notifikasi berbeda",
-		"balance_mismatch": "Sisa Bon tidak mencukupi", "state_mismatch": "Status pesanan berbeda", "refund_unconfirmed": "Pengembalian penuh belum terbukti",
-		"unsupported_activity": "Jenis aktivitas perlu diperiksa", "time_missing": "Waktu DOKU belum diketahui", "channel_missing": "Kanal belum diketahui"}[code]; label != "" {
+	if label := map[string]string{"unmatched": "Unmatched reference", "amount_mismatch": "Amount mismatch",
+		"currency_unconfirmed": "Currency unconfirmed", "currency_mismatch": "Mata uang berbeda", "reference_mismatch": "Referensi DOKU berbeda", "request_conflict": "Isi notifikasi berbeda",
+		"balance_mismatch": "Insufficient Bon balance", "state_mismatch": "Order status mismatch", "refund_unconfirmed": "Full refund unconfirmed",
+		"unsupported_activity": "Jenis aktivitas perlu diperiksa", "time_missing": "Unknown DOKU time", "channel_missing": "Unknown channel"}[code]; label != "" {
 		return label
 	}
 	return code
 }
 func knownRupiah(amount sql.NullInt64) string {
 	if !amount.Valid {
-		return "Belum diketahui"
+		return "Unknown"
 	}
 	return rupiah(amount.Int64)
 }

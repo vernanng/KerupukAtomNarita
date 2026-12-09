@@ -8,3 +8,13 @@
 <div><dt>Waktu pembayaran</dt><dd>{{wibPaymentTime .Time}}</dd></div>
 </dl>
 {{end}}
+
+{{define "admin-payment-details"}}
+<dl class="checkout-costs">
+<div><dt>Method</dt><dd>{{.Provider}}{{if .Channel}} · {{.Channel}}{{end}}</dd></div>
+<div><dt>Reference</dt><dd>{{.Reference}}</dd></div>
+<div><dt>Amount</dt><dd>{{rupiah .Amount}}</dd></div>
+<div><dt>Verification</dt><dd>{{if eq .Status "paid"}}Verified{{else if eq .Status "refunded"}}Refund verified{{else if eq .Status "expired"}}Expired{{else}}Awaiting verification{{end}}</dd></div>
+<div><dt>Payment time</dt><dd>{{adminPaymentTime .Time}}</dd></div>
+</dl>
+{{end}}

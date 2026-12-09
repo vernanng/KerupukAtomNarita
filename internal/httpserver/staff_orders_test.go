@@ -65,12 +65,12 @@ func TestStaffPreparationList(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := staffRequest(h, "GET", "/admin/orders", "a", nil)
-	for _, want := range []string{"Pesanan #41", "Bulat · 2 kg", "Antar ke alamat di Batam", "1.730.000", "628123456781", "belum terkonfirmasi"} {
+	for _, want := range []string{"Order #41", "Bulat · 2 kg", "Delivery to a Batam address", "1.730.000", "628123456781", "unconfirmed"} {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s: %s", want, w.Body.String())
 		}
 	}
-	if strings.Count(w.Body.String(), "Pesanan #41") != 1 {
+	if strings.Count(w.Body.String(), "Order #41") != 1 {
 		t.Fatal("duplicate preparation entry")
 	}
 }
@@ -106,10 +106,10 @@ func TestStaffOrderPages(t *testing.T) {
 		}
 	}
 	get("/admin/orders", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`, "Bulat · 1 kg", "Panjang · 1 kg"}, []string{`id="pesanan-148"`, `id="pesanan-122"`})
-	get("/admin/orders?sebelum=123", 25, []string{`id="pesanan-122"`, `id="pesanan-101"`, `?sesudah=122`, "Tindak lanjuti pembayaran"}, []string{`id="pesanan-123"`, `id="pesanan-100"`, "Pesanan lebih lama"})
-	get("/admin/orders?sesudah=122", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`}, []string{`id="pesanan-122"`, "Pesanan lebih baru"})
-	get("/admin/orders?riwayat=1", 25, []string{`id="pesanan-160"`, `id="pesanan-136"`, `?riwayat=1&amp;sebelum=136`, "Dikirim"}, []string{`id="pesanan-135"`})
-	get("/admin/orders?pesanan=160", 1, []string{`id="pesanan-160"`, "Dikirim"}, []string{`id="pesanan-159"`})
+	get("/admin/orders?sebelum=123", 25, []string{`id="pesanan-122"`, `id="pesanan-101"`, `?sesudah=122`, "Resolve payment"}, []string{`id="pesanan-123"`, `id="pesanan-100"`, "Older orders"})
+	get("/admin/orders?sesudah=122", 25, []string{`id="pesanan-147"`, `id="pesanan-123"`, `?sebelum=123`}, []string{`id="pesanan-122"`, "Newer orders"})
+	get("/admin/orders?riwayat=1", 25, []string{`id="pesanan-160"`, `id="pesanan-136"`, `?riwayat=1&amp;sebelum=136`, "Dispatched"}, []string{`id="pesanan-135"`})
+	get("/admin/orders?pesanan=160", 1, []string{`id="pesanan-160"`, "Dispatched"}, []string{`id="pesanan-159"`})
 	for _, path := range []string{"/admin/orders?sebelum=abc", "/admin/orders?sebelum=123&sesudah=122", "/admin/orders?pesanan=160&pesanan=159"} {
 		if got := staffRequest(h, "GET", path, "a", nil).Code; got != 400 {
 			t.Errorf("%s: HTTP %d, want 400", path, got)

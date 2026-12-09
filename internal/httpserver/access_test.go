@@ -36,7 +36,7 @@ var adminFormMarker = regexp.MustCompile(`name="form_token" value="([a-f0-9]{64}
 func accessToken(t *testing.T, b *authBrowser) string {
 	t.Helper()
 	p := b.request(http.MethodGet, accessPath, nil)
-	accessCode(t, p, 200, "Kelola akses staf")
+	accessCode(t, p, 200, "Manage staff access")
 	m := adminFormMarker.FindStringSubmatch(p.Body.String())
 	if len(m) != 2 {
 		t.Fatal("admin form token unavailable")
@@ -86,7 +86,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	// A signed token without verified email can create only an ordinary account.
 	finishGoogleCustomer(t, unverified, accessGoogle(unverified, g, "register", "owner-sub", fixtureOwner, "", false), "/masuk")
 	id := wantRole(t, unverified, store, "customer")
-	accessCode(t, unverified.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
+	accessCode(t, unverified.request(http.MethodGet, accessPath, nil), 403, "Verified owner access is required")
 	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 	if wantRole(t, owner, store, "owner") != id {
 		t.Fatal("Google-only account ID changed")
@@ -95,8 +95,8 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 
 	accessCode(t, owner.request(http.MethodGet, "/admin", nil), 200, `href="/admin/akses"`)
 	csrf := accessToken(t, owner)
-	accessCode(t, accessPost(owner, "kata-sandi", "", ownerPasswordForm(fixtureOwnerPassword)), 403, "Buka kembali")
-	accessCode(t, accessPost(owner, "kata-sandi", csrf, url.Values{"password": {fixtureOwnerPassword}}), 400, "pastikan kedua")
+	accessCode(t, accessPost(owner, "kata-sandi", "", ownerPasswordForm(fixtureOwnerPassword)), 403, "Reopen")
+	accessCode(t, accessPost(owner, "kata-sandi", csrf, url.Values{"password": {fixtureOwnerPassword}}), 400, "make sure both passwords match")
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 	local := browser()
 	landing := browser()
@@ -106,8 +106,8 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	if wantRole(t, local, store, "owner") != id {
 		t.Fatal("password and Google did not return the same account")
 	}
-	accessCode(t, accessPost(local, "kata-sandi", accessToken(t, local), ownerPasswordForm(fixtureOldPassword)), 403, "Masuk kembali")
-	accessCode(t, accessPost(local, "tambah", csrf, url.Values{"email": {fixtureStaff}}), 403, "Buka kembali")
+	accessCode(t, accessPost(local, "kata-sandi", accessToken(t, local), ownerPasswordForm(fixtureOldPassword)), 403, "Sign in again")
+	accessCode(t, accessPost(local, "tambah", csrf, url.Values{"email": {fixtureStaff}}), 403, "Reopen")
 
 	// Session provenance is enforced even for a session minted on that account
 	// by a previous binary.
@@ -119,7 +119,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	accessExec(t, store, "INSERT INTO sessions VALUES(?,?,?)", hash(value), id, time.Now().Add(time.Hour).Unix())
 	weak.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: value}
 	wantRole(t, weak, store, "customer")
-	accessCode(t, weak.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
+	accessCode(t, weak.request(http.MethodGet, accessPath, nil), 403, "Verified owner access is required")
 
 	for _, path := range []string{"/admin/orders", "/admin/stok", "/admin/buku", "/admin/bon", "/admin/delivery"} {
 		accessCode(t, local.request(http.MethodGet, path, nil), 200, "")
@@ -136,7 +136,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 
 	accessExec(t, store, "UPDATE managed_access_sessions SET google_verified_at=? WHERE token_hash=?",
 		time.Now().Add(-time.Hour).Unix(), hash(owner.cookies[sessionCookie].Value))
-	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOwnerPassword)), 403, "Masuk kembali")
+	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOwnerPassword)), 403, "Sign in again")
 
 	accessExec(t, store, "UPDATE google_identities SET subject='replacement-owner-sub' WHERE account_id=?", id)
 	replacement := browser()
@@ -162,7 +162,7 @@ func TestOwnerAccessPreservesPasswordAndLinkedAccountCollisions(t *testing.T) {
 		if id := wantRole(t, owner, store, "owner"); id == 15 {
 			t.Fatal("legacy email account was claimed")
 		}
-		accessCode(t, accessPost(owner, "kata-sandi", accessToken(t, owner), ownerPasswordForm(fixtureOwnerPassword)), 409, "pemulihan akses")
+		accessCode(t, accessPost(owner, "kata-sandi", accessToken(t, owner), ownerPasswordForm(fixtureOwnerPassword)), 409, "recover access")
 		if wantRole(t, legacy, store, "customer") != 15 {
 			t.Fatal("legacy session changed")
 		}
@@ -179,7 +179,7 @@ func TestOwnerAccessPreservesPasswordAndLinkedAccountCollisions(t *testing.T) {
 		if wantRole(t, old, store, "customer") != 42 || wantRole(t, claimant, store, "customer") != 42 {
 			t.Fatal("legacy account ID changed")
 		}
-		accessCode(t, claimant.request(http.MethodGet, accessPath, nil), 403, "hanya untuk pemilik")
+		accessCode(t, claimant.request(http.MethodGet, accessPath, nil), 403, "Verified owner access is required")
 		var owners int
 		if err := store.QueryRow("SELECT count(*) FROM owner_access").Scan(&owners); err != nil || owners != 0 {
 			t.Fatalf("unexpected owner binding: %d, %v", owners, err)
@@ -203,7 +203,7 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {fixtureOwner}}), 409, "")
 	accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {strings.ToUpper(fixtureStaff)}}), 303, "")
 	accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {fixtureStaff}}), 409, "")
-	accessCode(t, owner.request(http.MethodGet, accessPath, nil), 200, "Menunggu verifikasi")
+	accessCode(t, owner.request(http.MethodGet, accessPath, nil), 200, "Awaiting verification")
 
 	// Verified third-party email and an unrelated hosted domain both fail to
 	// prove this mailbox. They can still sign in to their ordinary account.
@@ -266,5 +266,5 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	}
 	accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {fixtureStaff}}), 303, "")
 	accessCode(t, accessPost(owner, "cabut", csrf, url.Values{"kind": {"email"}, "id": {grantID}}), 409, "")
-	accessCode(t, owner.request(http.MethodGet, accessPath, nil), 200, "Menunggu verifikasi")
+	accessCode(t, owner.request(http.MethodGet, accessPath, nil), 200, "Awaiting verification")
 }

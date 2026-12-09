@@ -29,7 +29,7 @@ func ParsePeriod(from, through string, now time.Time) (Period, error) {
 	end := last.AddDate(0, 0, 1)
 	if e1 != nil || e2 != nil || start.Year() < 2000 || last.Before(start) ||
 		end.After(start.AddDate(0, 0, 366)) || through > today {
-		return Period{}, errors.New("Pilih rentang WIB yang valid hingga hari ini, maksimal 366 hari.")
+		return Period{}, errors.New("Select a valid WIB date range through today, up to 366 days.")
 	}
 	return Period{Start: start, End: end}, nil
 }
@@ -54,7 +54,7 @@ func money(amount int64) string {
 	return "Rp " + digits
 }
 
-const missing = "Belum diketahui"
+const missing = "Unknown"
 
 type Fact struct{ Label, Value string }
 
@@ -78,11 +78,11 @@ type Report struct {
 func Title(id string) string {
 	switch id {
 	case "bon":
-		return "Piutang bon"
+		return "Bon receivables"
 	case "kas":
-		return "Tutup kas"
+		return "Cash close"
 	case "hpp":
-		return "HPP produksi"
+		return "Production cost (HPP)"
 	}
 	return ""
 }
@@ -102,7 +102,7 @@ func Read(ctx context.Context, db *sql.DB, id string, period Period) (Report, er
 	case "hpp":
 		report, err = readBatches(ctx, tx, period)
 	default:
-		return Report{}, fmt.Errorf("laporan tidak dikenal: %q", id)
+		return Report{}, fmt.Errorf("unknown report: %q", id)
 	}
 	report.Title = Title(id)
 	return report, err

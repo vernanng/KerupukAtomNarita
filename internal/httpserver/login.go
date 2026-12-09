@@ -96,7 +96,7 @@ func authHeaders(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func authUnavailable(w http.ResponseWriter) {
-	http.Error(w, "Masuk sementara tidak tersedia. Silakan coba lagi.", http.StatusServiceUnavailable)
+	http.Error(w, adminWording(w, "Masuk sementara tidak tersedia. Silakan coba lagi.", "Sign-in is temporarily unavailable. Try again."), http.StatusServiceUnavailable)
 }
 
 func loginRedirect(w http.ResponseWriter, r *http.Request, next, notice string) {

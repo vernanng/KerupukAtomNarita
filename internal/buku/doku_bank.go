@@ -23,10 +23,10 @@ func checkDokuBank(ctx context.Context, tx *sql.Tx, b DokuBank) error {
 		return err
 	}
 	if sameSource {
-		return ledgerConflict("Gunakan sumber mutasi bank yang terpisah dari ekspor DOKU.")
+		return ledgerConflict("Use a bank statement source separate from the DOKU export.")
 	}
 	if referenceUsed {
-		return ledgerConflict("Referensi kredit bank sudah digunakan. Periksa bukti sebelum mengoreksi.")
+		return ledgerConflict("The bank credit reference is already in use. Check the evidence before correcting it.")
 	}
 	return nil
 }
@@ -56,7 +56,7 @@ func correctDokuBank(ctx context.Context, tx *sql.Tx, actor int64, b DokuBank, v
 		WHERE payout=? AND (SELECT count(*) FROM doku_bank_credit_history WHERE payout=c.payout)=?
 		AND NOT EXISTS(SELECT 1 FROM doku_journal_documents WHERE kind IN ('fee','payout') AND reference=c.payout)`,
 		version, actor, reason, b.Payout, version)
-	if err := ledgerChanged(result, err, "Bukti sudah berubah atau pencairan sudah memiliki jurnal. Buka ulang Buku dan periksa riwayat."); err != nil {
+	if err := ledgerChanged(result, err, "Evidence changed or the payout already has an entry. Reopen the ledger and check its history."); err != nil {
 		return err
 	}
 	if err := checkDokuBank(ctx, tx, b); err != nil {

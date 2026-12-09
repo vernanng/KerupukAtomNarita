@@ -80,13 +80,28 @@ type DokuPayout struct {
 
 func (c DokuConflict) Summary() string {
 	summary, _, _ := strings.Cut(c.Reason, " · ")
+	switch summary {
+	case "Aktivitas sudah ditautkan ke pencairan lain":
+		return "Activity linked to another payout"
+	case "Tanggal atau jenis bukti pencairan berbeda":
+		return "Payout date or evidence type differs"
+	case "Daftar aktivitas berbeda":
+		return "Activity list differs"
+	case "Rincian aktivitas berbeda":
+		return "Activity details differ"
+	case "Biaya terdokumentasi berbeda":
+		return "Documented fees differ"
+	}
+	if rest, ok := strings.CutPrefix(summary, "Bukti kredit bank berbeda"); ok {
+		return "Bank credit evidence differs" + rest
+	}
 	return summary
 }
 
 const (
-	dokuMatchOK        = "Cocok"
-	dokuMatchMissing   = "Bukti transaksi belum ada"
-	dokuMatchDifferent = "Bukti transaksi berbeda"
+	dokuMatchOK        = "Matched"
+	dokuMatchMissing   = "Transaction evidence missing"
+	dokuMatchDifferent = "Transaction evidence mismatch"
 )
 
 func dokuJournalReference(kind, ref string) string {
@@ -142,7 +157,7 @@ func SaveDoku(ctx context.Context, db *sql.DB, session []byte, action string, fi
 		res, saveErr := tx.ExecContext(ctx, `UPDATE doku_reconciliation_conflicts SET review=?,reviewed_by=?,reviewed_at=unixepoch()
 			WHERE payout=? AND related_payout=? AND reference=? AND reason=? AND reviewed_by IS NULL`,
 			note, actor, fields.Get("payout"), fields.Get("related"), fields.Get("reference"), fields.Get("reason"))
-		err = ledgerChanged(res, saveErr, "Konflik sudah ditinjau atau tidak tersedia.")
+		err = ledgerChanged(res, saveErr, "Conflict already reviewed or unavailable.")
 	case "post":
 		err = postDoku(ctx, tx, actor, fields, now)
 	default:
@@ -166,7 +181,7 @@ func saveDokuReview(ctx context.Context, tx *sql.Tx, actor int64, action string,
 		}
 		res, err := tx.ExecContext(ctx, `UPDATE doku_review_evidence SET review=?,reviewed_by=?,reviewed_at=unixepoch()
 			WHERE id=? AND reviewed_by IS NULL`, note, actor, id)
-		return ledgerChanged(res, err, "Bukti sudah ditinjau atau tidak tersedia.")
+		return ledgerChanged(res, err, "Evidence already reviewed or unavailable.")
 	}
 	ref := fields.Get("reference")
 	if !doku.ValidReference(ref) {
@@ -175,7 +190,7 @@ func saveDokuReview(ctx context.Context, tx *sql.Tx, actor int64, action string,
 	res, err := tx.ExecContext(ctx, `INSERT INTO doku_review_evidence(reference,evidence,actor_id)
 		SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM doku_attempts WHERE reference=?) OR EXISTS(SELECT 1 FROM doku_events WHERE reference=?)
 		ON CONFLICT DO NOTHING`, ref, note, actor, ref, ref)
-	return ledgerChanged(res, err, "Bukti sudah diajukan atau referensi tidak tersedia.")
+	return ledgerChanged(res, err, "Evidence already submitted or reference unavailable.")
 }
 
 func importDokuBatch(ctx context.Context, tx *sql.Tx, actor int64, raw string, now time.Time) error {
@@ -546,7 +561,7 @@ func postDoku(ctx context.Context, tx *sql.Tx, actor int64, f url.Values, now ti
 			return err
 		}
 		if !b.Ready {
-			return ledgerConflict("Bukti pencairan belum cocok atau belum lengkap.")
+			return ledgerConflict("Payout evidence is unmatched or incomplete.")
 		}
 		day, source = b.Day, b.Source
 		if kind == "fee" {

@@ -16,8 +16,8 @@ import (
 const (
 	stockPath         = "/admin/stok"
 	stockSavedPath    = stockPath + "?simpan=1"
-	invalidStockForm  = "Formulir stok tidak lengkap. Isi ulang jumlah dan coba lagi."
-	conflictStockForm = "Stok berubah sejak formulir dibuka. Perubahan Anda belum disimpan. Periksa jumlah terbaru di bawah sebelum mengisi dan menyimpan kembali."
+	invalidStockForm  = "The stock form is incomplete. Enter the quantities and try again."
+	conflictStockForm = "Stock changed while this form was open. Your changes were not saved. Check the latest quantities below before trying again."
 )
 
 type stockLine struct {
@@ -53,8 +53,8 @@ func parseStockForm(form url.Values) ([]stockLine, []sqlite.StockEdit, string) {
 		line := newStockLine(variant, int64(previous), desired[0])
 		kg, err := strconv.ParseUint(line.Value, 10, 63)
 		if err != nil || int64(kg) > line.Max {
-			line.Error = fmt.Sprintf("Masukkan kilogram bulat antara 0 dan %d.", line.Max)
-			message = "Periksa jumlah yang ditandai. Perubahan Anda belum disimpan."
+			line.Error = fmt.Sprintf("Enter a whole number of kilograms between 0 and %d.", line.Max)
+			message = "Check the highlighted quantities. Your changes were not saved."
 		} else if kg != previous {
 			edits = append(edits, sqlite.StockEdit{
 				Variant: catalog.StorageKey(variant.Key), Previous: int64(previous), Desired: int64(kg),
@@ -71,14 +71,14 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			available, err := store.OnlineStock(r.Context())
 			if err != nil {
 				log.Printf("read online stock: %v", err)
-				http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
+				http.Error(w, "Could not load stock.", http.StatusInternalServerError)
 				return
 			}
 			for _, variant := range products {
 				kg, ok := available[catalog.StorageKey(variant.Key)]
 				if !ok {
 					log.Printf("missing online stock for %s", variant.Key)
-					http.Error(w, "Stok tidak dapat dimuat.", http.StatusInternalServerError)
+					http.Error(w, "Could not load stock.", http.StatusInternalServerError)
 					return
 				}
 				lines = append(lines, newStockLine(variant, kg, strconv.FormatInt(kg, 10)))
@@ -101,7 +101,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		w.Header().Set("Cache-Control", "private, no-store")
 		_, role, ok := currentAccount(store, r)
 		if !ok || (role != "staff" && role != "owner") {
-			http.Error(w, "Halaman ini untuk staf toko.", http.StatusForbidden)
+			http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -131,7 +131,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 				return
 			}
 			log.Printf("save online stock: %v", err)
-			http.Error(w, "Stok belum bisa disimpan. Periksa jumlah terbaru sebelum mencoba lagi.", http.StatusInternalServerError)
+			http.Error(w, "Could not save stock. Check the latest quantities before trying again.", http.StatusInternalServerError)
 			return
 		}
 		http.Redirect(w, r, stockSavedPath, http.StatusSeeOther)

@@ -17,11 +17,11 @@ import (
 func ledgerTitle(id string) string {
 	switch id {
 	case "bukti":
-		return "Bukti akuntansi"
+		return "Accounting evidence"
 	case "jurnal":
-		return "Jurnal dan saldo"
+		return "Journal and balances"
 	case "pajak":
-		return "Tinjauan pajak"
+		return "Tax review"
 	default:
 		return ""
 	}
@@ -51,7 +51,7 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 	now := time.Now()
 	admin := mayAdministerLedger(store, r, role, now)
 	if id != "bukti" && !admin {
-		http.Error(w, "Halaman ini memerlukan sesi pemilik terverifikasi.", http.StatusForbidden)
+		http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 		return
 	}
 	w.Header().Set("Referrer-Policy", "same-origin")
@@ -63,10 +63,10 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 		FormToken: ledgerFormToken(session), Report: buku.Report{Title: title},
 	}
 	if id == "jurnal" {
-		data.Description = "Pembukuan belum lengkap. Saldo hanya mencakup jurnal yang dimasukkan di Buku. Saldo awal resmi, rekonsiliasi dan standar pelaporan Narita masih perlu dikonfirmasi."
+		data.Description = "The ledger is incomplete. Balances include the journal entries recorded here. Narita still needs to confirm opening balances, reconciliations and reporting standards."
 	}
 	if id == "pajak" {
-		data.Description = "Kerupuk Atom Narita adalah UMKM keluarga. Gunakan profil dan bukti masa pajak untuk meninjau PPh Final UMKM."
+		data.Description = "Kerupuk Atom Narita is a family-run UMKM. Use the tax profile and supporting records to review final PPh for UMKM."
 	}
 	for i := 1; i <= buku.JournalLineCount; i++ {
 		data.LineNumbers = append(data.LineNumbers, i)
@@ -79,17 +79,17 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 			return
 		}
 		if action != "bukti" && !admin {
-			http.Error(w, "Tindakan ini memerlukan sesi pemilik terverifikasi.", http.StatusForbidden)
+			http.Error(w, "This action requires verified owner access.", http.StatusForbidden)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+			http.Error(w, "The form is invalid.", http.StatusBadRequest)
 			return
 		}
 		if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
 			subtle.ConstantTimeCompare([]byte(data.FormToken), []byte(r.PostForm.Get("form_token"))) != 1 {
-			http.Error(w, "Buka kembali halaman Buku keuangan dan coba lagi.", http.StatusForbidden)
+			http.Error(w, "Reopen the financial ledger and try again.", http.StatusForbidden)
 			return
 		}
 		query, data.Values = r.PostForm, r.PostForm
@@ -149,20 +149,20 @@ func serveLedger(w http.ResponseWriter, r *http.Request, store *sqlite.Store, vi
 			}
 		default:
 			log.Printf("buku ledger write: %v", err)
-			http.Error(w, "Catatan belum dapat disimpan.", http.StatusInternalServerError)
+			http.Error(w, "Could not save the record.", http.StatusInternalServerError)
 			return
 		}
 	} else {
 		data.Message = map[string]string{
-			"bukti": "Bukti diajukan.", "jurnal": "Jurnal disimpan.", "kembalikan": "Bukti dikembalikan.",
-			"balik": "Jurnal pembalik disimpan.", "tinjau": "Telaah pajak disimpan.",
-			buku.TaxProfileAction: "Profil pajak disimpan.", buku.UMKMAction: "Telaah PPh Final UMKM disimpan.",
+			"bukti": "Evidence submitted.", "jurnal": "Journal entry saved.", "kembalikan": "Evidence returned.",
+			"balik": "Reversal saved.", "tinjau": "Tax review saved.",
+			buku.TaxProfileAction: "Tax profile saved.", buku.UMKMAction: "Final PPh review for UMKM saved.",
 		}[query.Get("tersimpan")]
 	}
 	result, err := buku.ReadLedger(r.Context(), store.DB, id, actor, admin, period, month, now)
 	if err != nil {
 		log.Printf("buku ledger read: %v", err)
-		http.Error(w, "Laporan belum dapat dibuka.", http.StatusInternalServerError)
+		http.Error(w, "Could not open the report.", http.StatusInternalServerError)
 		return
 	}
 	if id == "pajak" && r.Method != http.MethodPost && query.Get("simulasi") == "1" {

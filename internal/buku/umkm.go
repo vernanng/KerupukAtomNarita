@@ -79,15 +79,15 @@ func (m UMKMMonth) Latest() umkmReview {
 
 func (r umkmReview) Facts() []Fact {
 	values := r.Values()
-	label := map[string]string{"eligible": "Memenuhi syarat", "ineligible": "Tidak memenuhi syarat", "manual": "Kasus khusus"}[r.Eligibility]
+	label := map[string]string{"eligible": "Eligible", "ineligible": "Ineligible", "manual": "Kasus khusus"}[r.Eligibility]
 	facts := []Fact{
-		{"Hasil telaah kelayakan", valueOrMissing(label)},
+		{"Eligibility review result", valueOrMissing(label)},
 		{"Rujukan kelayakan", valueOrMissing(r.EligibilityRef)},
-		{"Rujukan rekonsiliasi omzet", valueOrMissing(r.TurnoverRef)},
-		{"Rujukan potong dan setor", valueOrMissing(r.SettlementRef)},
+		{"Turnover reconciliation references", valueOrMissing(r.TurnoverRef)},
+		{"Withholding and remittance references", valueOrMissing(r.SettlementRef)},
 	}
 	if r.Complete {
-		facts = append(facts, Fact{"Cakupan omzet", "Dikonfirmasi lengkap"})
+		facts = append(facts, Fact{"Turnover coverage", "Dikonfirmasi lengkap"})
 	}
 	for _, field := range UMKMAmounts {
 		v := missing
@@ -107,12 +107,12 @@ func valueOrMissing(value string) string {
 }
 
 var UMKMAmounts = []struct{ Name, Label string }{
-	{"previous_year", "Total omzet untuk uji batas tahun lalu"},
-	{"outside_before", "Omzet usaha di luar Buku sejak Januari sampai sebelum bulan ini"},
-	{"outside_month", "Omzet usaha di luar Buku pada bulan ini"},
-	{"other_aggregate", "Tambahan omzet untuk uji agregat tahun berjalan hingga akhir bulan"},
-	{"withheld", "PPh final dipotong atau dipungut pihak lain untuk masa ini"},
-	{"paid", "PPh final disetor sendiri untuk masa ini"},
+	{"previous_year", "Total turnover for the prior-year threshold test"},
+	{"outside_before", "Business turnover outside the ledger from January through the preceding month"},
+	{"outside_month", "Business turnover outside the ledger this month"},
+	{"other_aggregate", "Additional turnover for the current-year aggregate test through month-end"},
+	{"withheld", "Final PPh withheld or collected by others for this period"},
+	{"paid", "Final PPh remitted directly for this period"},
 }
 
 // UMKMPeriod selects the month whose evidence is being reconciled.
@@ -120,7 +120,7 @@ var UMKMAmounts = []struct{ Name, Label string }{
 func UMKMPeriod(raw string, now time.Time) (Period, error) {
 	month, err := time.ParseInLocation("2006-01", raw, WIB)
 	if err != nil || raw < "2023-01" || raw > now.In(WIB).Format("2006-01") {
-		return Period{}, ledgerInvalid("Pilih bulan WIB sejak Januari 2023 yang sudah dimulai.")
+		return Period{}, ledgerInvalid("Select a WIB month that has started, from January 2023 onward.")
 	}
 	return Period{Start: month, End: month.AddDate(0, 1, 0)}, nil
 }
@@ -143,13 +143,13 @@ func readUMKMMonth(ctx context.Context, tx *sql.Tx, month Period, now time.Time)
 	m.Profile = profiles.Periods[first].Profile
 	m.Rule, m.Modern, m.EligibilityIssue = umkmRule(month, profiles.Periods[first:])
 	if m.EligibilityIssue == "" && umkmTaxpayerChanged(m.Profile, profiles.Periods[:first]) {
-		m.EligibilityIssue = "Profil mencatat perubahan wajib pajak, tahun pajak, atau rezim sebelumnya pada tahun ini. Rekonsiliasi per bagian tahun secara manual."
+		m.EligibilityIssue = "The profile records a change in taxpayer, tax year or earlier tax regime this year. Reconcile each part of the year manually."
 	}
-	m.PreviousBasis = "Jumlah omzet usaha semua cabang, termasuk penggabungan keluarga bila berlaku. Untuk Pasal II PP 20/2026, periksa juga setiap tahun yang disyaratkan dalam peralihan."
+	m.PreviousBasis = "Total business turnover from all branches, including family aggregation where applicable. For Article II of PP 20/2026, also check each year required by the transition rules."
 	if m.Modern {
-		m.PreviousBasis = "Jumlah omzet usaha dan pekerjaan bebas, final dan nonfinal, dalam dan luar negeri. Gabungkan omzet keluarga dan perseroan perorangan terkait jika diwajibkan Pasal 57–58."
+		m.PreviousBasis = "Total domestic and foreign business and independent-work turnover, subject to final and nonfinal rules. Include related family and single-member company turnover when required by Articles 57–58."
 		if m.Month == "2026-04" {
-			m.PreviousBasis += " Untuk April, total ini harus mencakup dasar kedua aturan dan rujukan harus mengonfirmasi kelayakan sebelum dan sejak 22 April."
+			m.PreviousBasis += " For April, this total must cover both rules and the reference must confirm eligibility before and from 22 April."
 		}
 	}
 	if err := m.readEvidence(ctx, tx, month, profiles.Periods); err != nil {
@@ -225,11 +225,11 @@ func (m *UMKMMonth) readEvidence(ctx context.Context, tx *sql.Tx, month Period, 
 		switch {
 		case returned || category == "" || category == "pending":
 			gap := Row{
-				Label: reference, Link: "Periksa bukti",
+				Label: reference, Link: "Review evidence",
 				URL: fmt.Sprintf("/admin/buku/bukti?dari=%s&sampai=%s#bukti-%d", documentDay, documentDay, doc),
 			}
 			if journal != 0 {
-				gap.Link = "Telaah jurnal"
+				gap.Link = "Journal review"
 				gap.URL = fmt.Sprintf("/admin/buku/pajak?dari=%s&sampai=%s#telaah-%d", journalDay, journalDay, journal)
 			}
 			m.Outstanding = append(m.Outstanding, gap)
@@ -283,35 +283,35 @@ func (m *UMKMMonth) calculate() {
 	add := func(label, message string) { m.Pending = append(m.Pending, Fact{label, message}) }
 	r := m.Latest()
 	if !m.Closed {
-		add("Masa WIB", "Menunggu akhir bulan.")
+		add("WIB period", "Awaiting month-end.")
 	}
 	if m.EligibilityIssue != "" {
-		add("Profil atau ketentuan", m.EligibilityIssue)
+		add("Profile or eligibility rules", m.EligibilityIssue)
 	}
 	if r.Eligibility != "eligible" {
-		message := "Pemilik perlu menelaah dan mencatat syarat wajib pajak beserta rujukannya."
+		message := "Review and record taxpayer eligibility and its supporting references."
 		switch r.Eligibility {
 		case "ineligible":
-			message = "Pemilik mencatat bahwa masa ini tidak memenuhi syarat PPh Final UMKM."
+			message = "The owner recorded this period as ineligible for final PPh for UMKM."
 		case "manual":
-			message = "Pemilik menandai kasus khusus untuk telaah di luar penghitungan Buku."
+			message = "The owner marked a special case for review outside this calculation."
 		}
 		add("Kelayakan", message)
 	}
 	if r.ID != 0 && r.EvidenceVersion != m.EvidenceVersion {
-		add("Telaah sebelumnya", "Profil atau bukti berubah. Rekonsiliasi dan simpan ulang sebelum menggunakan hasil.")
+		add("Previous review", "The profile or evidence changed. Reconcile and save again before using the result.")
 	}
 	if len(m.Outstanding) != 0 {
-		add("Bukti Buku", fmt.Sprintf("%d bukti belum tuntas dari awal tahun lalu hingga akhir masa ini. Periksa pengajuan, pembalikan dan klasifikasi.", len(m.Outstanding)))
+		add("Ledger evidence", fmt.Sprintf("%d evidence records remain unresolved from the start of last year through this period. Review submissions, reversals and classifications.", len(m.Outstanding)))
 	}
 	if !r.Complete || !r.PreviousYear.Valid || !r.OutsideBefore.Valid || !r.OutsideMonth.Valid || (m.Modern && !r.OtherAggregate.Valid) {
-		add("Rekonsiliasi omzet", "Konfirmasi kelengkapan dan isi total tahun lalu serta omzet di luar Buku. Masukkan 0 jika dokumen mendukung nol.")
+		add("Turnover reconciliation", "Confirm completeness and enter the prior-year total and turnover outside the ledger. Enter 0 when supported by the documents.")
 	} else if r.OutsideBefore.Int64 < m.EarlierOutside {
-		add("Rekonsiliasi kumulatif", "Omzet di luar Buku lebih kecil dari telaah bulan sebelumnya. Periksa atau koreksi masa sebelumnya.")
+		add("Rekonsiliasi kumulatif", "Turnover outside the ledger is lower than the prior month's review. Check or correct the prior period.")
 	} else if r.PreviousYear.Int64 < m.ReviewedPrevious {
-		add("Rekonsiliasi tahun lalu", "Total setahun lebih kecil dari omzet yang telah ditelaah di Buku.")
+		add("Prior-year reconciliation", "The annual total is below the turnover reviewed in the ledger.")
 	} else if r.PreviousYear.Int64 > finalTaxLimit {
-		add("Batas tahun lalu", "Omzet melebihi Rp 4,8 miliar. Penghitungan standar PPh Final tidak berlaku untuk masa ini.")
+		add("Prior-year threshold", "Turnover exceeded Rp 4.8 billion. The standard final PPh calculation is unavailable for this period.")
 	}
 	if len(m.Pending) != 0 {
 		return
@@ -332,26 +332,26 @@ func (m *UMKMMonth) calculate() {
 	tax := basis * 5 // Thousandths of an IDR at 0.5%.
 	m.Gross, m.TaxThousandths = gross, tax
 	m.Result = []Fact{
-		{"Total uji batas tahun lalu", money(r.PreviousYear.Int64)},
-		{"Omzet usaha kumulatif sebelum bulan ini", money(before)},
-		{"Omzet usaha bulan ini sebelum potongan", money(gross)},
-		{"Omzet usaha kumulatif termasuk bulan ini", money(yearToDate)},
-		{"Total uji batas tahun berjalan", money(aggregate)},
-		{"Dasar pengenaan bulan ini", money(basis)},
-		{"PPh Final bruto bulan ini (0,5%)", taxMoney(tax)},
+		{"Prior-year threshold test total", money(r.PreviousYear.Int64)},
+		{"Cumulative business turnover before this month", money(before)},
+		{"Business turnover this month before deductions", money(gross)},
+		{"Cumulative business turnover including this month", money(yearToDate)},
+		{"Current-year threshold test total", money(aggregate)},
+		{"Taxable base this month", money(basis)},
+		{"Gross final PPh this month (0.5%)", taxMoney(tax)},
 	}
 	if !r.Paid.Valid || !r.Withheld.Valid || r.SettlementRef == "" {
-		m.Settlement = "Belum diketahui. Lengkapi bukti potong atau pungut dan setor untuk masa ini, termasuk konfirmasi bila nihil."
+		m.Settlement = "Unknown. Complete the withholding, collection and remittance evidence for this period, including confirmation of zero where applicable."
 		return
 	}
-	m.Result = append(m.Result, Fact{"PPh Final dipotong atau dipungut", money(r.Withheld.Int64)}, Fact{"PPh Final disetor sendiri", money(r.Paid.Int64)})
+	m.Result = append(m.Result, Fact{"Final PPh withheld or collected", money(r.Withheld.Int64)}, Fact{"Final PPh paid directly", money(r.Paid.Int64)})
 	settled := (r.Paid.Int64 + r.Withheld.Int64) * 1000
 	if tax%1000 != 0 && settled <= tax {
-		m.Settlement = "Perlu rekonsiliasi pembulatan atas bukti potong dan setor sebelum menetapkan sisa."
+		m.Settlement = "Reconcile rounding in the withholding and remittance evidence before determining the balance."
 		return
 	}
 	if settled > tax {
-		m.Settlement = "Perlu rekonsiliasi. Jumlah bukti potong dan setor melebihi hasil PPh Final bruto."
+		m.Settlement = "Reconciliation required. Documented withholding and remittance exceed gross final PPh."
 		return
 	}
 	m.DueRupiah = sql.NullInt64{Int64: (tax - settled) / 1000, Valid: true}
@@ -368,22 +368,22 @@ func saveUMKMMonth(ctx context.Context, tx *sql.Tx, actor int64, fields url.Valu
 		return err
 	}
 	if !m.Closed {
-		return ledgerInvalid("Simpan telaah setelah bulan WIB selesai.")
+		return ledgerInvalid("Save the review after the WIB month ends.")
 	}
 	if fields.Get("version") != strconv.FormatInt(m.Latest().ID, 10) || fields.Get("evidence_version") != m.EvidenceVersion {
-		return ledgerConflict("Telaah, profil, atau bukti sudah berubah. Buka kembali masa ini dan periksa angka sebelum menyimpan.")
+		return ledgerConflict("The review, profile or evidence changed. Reopen this period and check the figures before saving.")
 	}
 	r := umkmReview{Eligibility: fields.Get("eligibility"), Complete: fields.Get("complete") == "ya"}
 	switch r.Eligibility {
 	case "", "eligible", "ineligible", "manual":
 	default:
-		return ledgerInvalid("Pilih hasil telaah kelayakan yang tersedia.")
+		return ledgerInvalid("Select an eligibility review result.")
 	}
 	for _, input := range r.amounts() {
 		if raw := fields.Get(input.name); raw != "" {
 			n, ok := ledgerAmount(raw, 0)
 			if !ok {
-				return ledgerInvalid("Isi nominal dalam rupiah bulat antara 0 dan 10 miliar.")
+				return ledgerInvalid("Enter a whole-rupiah amount from 0 to 10 billion.")
 			}
 			*input.value = sql.NullInt64{Int64: n, Valid: true}
 		}
@@ -395,16 +395,16 @@ func saveUMKMMonth(ctx context.Context, tx *sql.Tx, actor int64, fields url.Valu
 		if raw := fields.Get(ref.name); raw != "" {
 			*ref.dest = ledgerText(raw, 240)
 			if *ref.dest == "" {
-				return ledgerInvalid("Gunakan rujukan arsip yang valid hingga 240 karakter.")
+				return ledgerInvalid("Enter a valid archive reference of up to 240 characters.")
 			}
 		}
 	}
 	if (r.Eligibility != "" && r.EligibilityRef == "") || (r.Complete && r.TurnoverRef == "") ||
 		((r.Withheld.Valid || r.Paid.Valid) && r.SettlementRef == "") {
-		return ledgerInvalid("Isi rujukan arsip untuk setiap konfirmasi kelayakan, kelengkapan omzet dan bukti pelunasan.")
+		return ledgerInvalid("Enter archive references for eligibility, turnover completeness and payment evidence.")
 	}
 	if period.Start.Month() == time.January && r.OutsideBefore.Int64 != 0 {
-		return ledgerInvalid("Omzet kumulatif sebelum Januari harus 0 untuk tahun pajak kalender.")
+		return ledgerInvalid("Cumulative turnover before January must be 0 for a calendar tax year.")
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO buku_umkm_month_reviews
 		(month,actor_id,evidence_version,eligibility,eligibility_ref,turnover_complete,turnover_ref,

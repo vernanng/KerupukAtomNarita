@@ -111,7 +111,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		accessCode(t, admin.request(http.MethodGet, path, nil), 200, "")
 	}
 	page := admin.request(http.MethodGet, accessPath, nil)
-	if strings.Contains(page.Body.String(), "Tambah staf") {
+	if strings.Contains(page.Body.String(), "Add staff") {
 		t.Fatal("sole admin was shown staff invite controls")
 	}
 	formToken := accessFormToken(admin.cookies[sessionCookie].Value)
@@ -124,7 +124,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	if err := store.QueryRow("SELECT submitted_by FROM buku_documents WHERE reference='admin-evidence'").Scan(&submittedBy); err != nil || submittedBy != adminID {
 		t.Fatal("admin evidence did not keep the verified actor", err)
 	}
-	accessCode(t, admin.request(http.MethodPost, dokuReviewPath+"/import", url.Values{"form_token": {ledgerToken}}), 400, "belum valid")
+	accessCode(t, admin.request(http.MethodPost, dokuReviewPath+"/import", url.Values{"form_token": {ledgerToken}}), 400, "is invalid")
 	accessCode(t, accessPost(admin, "tambah", formToken, url.Values{"email": {"extra@gmail.com"}}), 403, "")
 	accessCode(t, accessPost(admin, "cabut", formToken, url.Values{"id": {"1"}, "kind": {"email"}}), 403, "")
 	accessCode(t, admin.request(http.MethodPost, "/admin/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 410, "")
@@ -134,7 +134,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	if wantRole(t, password, store, "owner") != adminID {
 		t.Fatal("enrolled password did not use the verified account")
 	}
-	accessCode(t, accessPost(password, "kata-sandi", accessFormToken(password.cookies[sessionCookie].Value), ownerPasswordForm(fixtureOldPassword)), 403, "Masuk kembali")
+	accessCode(t, accessPost(password, "kata-sandi", accessFormToken(password.cookies[sessionCookie].Value), ownerPasswordForm(fixtureOldPassword)), 403, "Sign in again")
 	expectNotice(t, accessGoogle(browser(), g, "signin", "another-subject", fixtureAdmin, "workspace.example", true), "access-conflict")
 
 	for query, want := range map[string]int{
