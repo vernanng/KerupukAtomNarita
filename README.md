@@ -8,7 +8,7 @@ You can also reach the variants from **Produk** in the header. Under **Varian ke
 
 In **Pesan** and the shared picker at `/checkout`, each rectangular image frame shows the whole photo at its original proportions. The frame keeps the same shape when a longer name wraps.
 
-The storefront, Blog, account and staff pages use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
+The storefront, Blog, customer accounts and staff tools use Bahasa Indonesia, including their accessible labels and application messages. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
 The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
@@ -80,7 +80,9 @@ Select **Blog** in the main navigation and open any of the eleven Indonesian art
 
 ## Kartu admin console and order pages
 
-Open **Akun** as the verified owner to see **Menunggu tindakan**, **Alat toko**, and **Ringkasan hari ini**. Select **Persetujuan Bon** for the full queue, or a customer name to review that specific request. Up to three pending requests appear, oldest first. Opening a request leaves approval to the owner. An empty queue shows zero counts. An unavailable queue displays a status message.
+Open **Masuk** as an authorized owner to see the compact English **Admin console**. **Needs attention** lists order, Bon and delivery queues. **Store tools** opens the existing operations pages, and **Today’s summary** shows orders, paid product sales and stock. Customer accounts and the linked operations pages use Indonesian.
+
+Select **Bon approvals** for the full queue, or a customer name to review that specific request. Up to three pending requests appear, oldest first. Opening a request leaves approval to the owner. An empty queue shows zero counts. An unavailable queue displays a status message.
 
 The overview counts orders placed today in WIB, their paid product subtotal excluding shipping, and current online stock in kilograms. Staff use **Siapkan pesanan** for the preparation cards. Shoppers use **Pesan** for checkout and **Akun → Pesanan saya** to open a receipt. Pages use ordinary links and forms on phones and desktops.
 

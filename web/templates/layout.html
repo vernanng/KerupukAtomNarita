@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/static/navigation.css">
 <meta name="htmx-config" content='{"history":"reload","includeIndicatorCSS":false,"defaultTimeout":30000}'>
 <script defer src="/static/htmx.min.js?v=4.0.2" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy"></script>
-<script defer src="/static/navigation.js?v=4.0.4"></script>
+<script defer src="/static/navigation.js?v=console-en-1"></script>
 <script defer src="/static/quantity.js?v=3"></script>
 <script defer src="/static/home.js?v=4.0.2"></script>{{end}}
 
@@ -23,14 +23,14 @@
 
 {{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}
 
-{{define "site-header"}}<a class="skip-link" href="#konten-utama">Lewati ke konten utama</a>
+{{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
 <header class="masthead"><div class="masthead-inner">
-<a class="wordmark" href="/" aria-label="Narita, beranda"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
-<nav id="brand-navigation" aria-label="Navigasi utama">
+<a class="wordmark" href="/" aria-label="{{if $en}}Narita, home{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
+<nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
-<li><a href="/#produk">Produk</a></li>
-<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
+<li><a href="/#produk">{{if $en}}Products{{else}}Produk{{end}}</a></li>
+<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>{{if $en}}Order{{else}}Pesan{{end}}</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{else if eq .Section "article"}} aria-current="location"{{end}}>Blog</a></li>
-<li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+<li><a href="{{.AccountHref}}"{{if or $en (eq .Section "account")}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if $en}}Account{{else if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
 </ul></nav></div></header>{{end}}

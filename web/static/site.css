@@ -368,7 +368,15 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .design .folio,.design .checkout-heading { border-bottom:2px solid var(--accent); padding-block:1rem; margin-bottom:1.25rem; }
 .design .folio>a:first-child { font-size:.85rem; font-weight:650; color:var(--muted); }
 .design h1 { margin:.4rem 0; }
-.console section,.console footer { margin-block:2rem; }
+.console { margin-block:1rem 2rem; }
+.console .folio { margin-bottom:.75rem; padding-block:.25rem; }
+.console section,.console footer { margin-block:1rem; }
+.console h2 { margin-block:0 .5rem; }
+.console .worklist,.console .tools,.console .metrics { gap:.5rem; }
+.console .worklist article,.console .tools a,.console .metrics div { padding:.375rem .75rem; }
+.console .tools { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+.console-links { display:flex; flex-wrap:wrap; gap:0 1rem; }
+.console-links a { display:inline-flex; align-items:center; min-height:44px; }
 .console h3 { font:600 1rem/1.35 var(--body-font); margin:0; }
 .worklist,.tools,.metrics,.history .ledger { display:grid; gap:.75rem; }
 .worklist h3 a,.tools a,.request { display:flex; align-items:center; justify-content:space-between; gap:.65rem; min-height:44px; }
