@@ -360,13 +360,15 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 }
 
 .step-direction { max-width: 72ch; margin: 0 0 1.25rem; padding: .25rem 0; color: var(--muted); line-height: 1.45; }
-.step-direction strong { color: var(--ink); display: block; margin-bottom: .15rem; }
+.step-direction strong, .product-picker .step-direction h1 { color: var(--ink); display: block; margin-bottom: .15rem; }
 
 .design { width:min(72rem,calc(100% - 2rem)); margin:clamp(1.25rem,4vw,3rem) auto 5rem; }
 .design * { min-width:0; }
 .design .folio,.design .checkout-heading { border-bottom:2px solid var(--accent); padding-block:1rem; margin-bottom:1.25rem; }
 .design .folio>a:first-child { font-size:.85rem; font-weight:650; color:var(--muted); }
 .design h1 { margin:.4rem 0; }
+.design.product-picker { margin-top: .5rem; }
+.product-picker .step-direction h1 { margin: 0 0 .15rem; font: inherit; font-weight: 700; }
 .console section,.console footer { margin-block:2rem; }
 .console h3 { font:600 1rem/1.35 var(--body-font); margin:0; }
 .worklist,.tools,.metrics,.history .ledger { display:grid; gap:.75rem; }

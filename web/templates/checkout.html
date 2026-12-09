@@ -2,11 +2,8 @@
 <html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if eq .Step "shop"}}<meta name="description" content="Pilih varian Kerupuk Atom Narita dan jumlah per kilogram untuk pesanan Anda dari Moro.">{{end}}</head>
 <body>{{template "private-page-start"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .LoginURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .LoginURL)}}{{end}}
-<main id="konten-utama" class="design checkout shopping" tabindex="-1">
-<header class="checkout-heading">
-<h1>{{.Title}}</h1>
-{{if eq .Step "shop"}}<p>Harga {{rupiah .UnitPrice}} per kg.</p>{{end}}
-</header>
+<main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1">
+{{if ne .Step "shop"}}<header class="checkout-heading"><h1>{{.Title}}</h1></header>{{end}}
 <ol class="checkout-steps" aria-label="Tahap pemesanan">
 <li{{if eq .Step "shop"}} aria-current="step"{{end}}>{{if eq .Step "shop"}}Produk{{else}}<a data-cart-path="/pesan" href="{{.PickerURL}}">Produk</a>{{end}}</li>
 <li{{if eq .Step "cart"}} aria-current="step"{{end}}>{{if and (ne .Step "cart") (gt .Cart.Weight 0)}}<a data-cart-path="/pesan/keranjang" href="{{.CartURL}}">Keranjang</a>{{else}}Keranjang{{end}}</li>
@@ -14,12 +11,13 @@
 <li{{if eq .Step "quote"}} aria-current="step"{{end}}>Tinjau</li>
 <li>Pembayaran</li>
 </ol>
-<p class="step-direction">
-{{if eq .Step "shop"}}<strong>1 dari 5 · Pilih produk</strong>Tambah atau kurangi 5 kg per ketukan. Pilih Lihat keranjang jika sudah selesai.
-{{else if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
+{{if eq .Step "shop"}}
+<div class="step-direction"><h1>1 dari 5 · Pilih produk</h1>Tambah atau kurangi 5 kg per ketukan. Pilih Lihat keranjang jika sudah selesai.</div>
+{{else}}<p class="step-direction">
+{{if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
 {{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>Pilih cara menerima dan membayar pesanan, lalu pilih Lihat Pesanan.
 {{else}}<strong>4 dari 5 · Tinjau pesanan</strong>{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total. Periksa jumlah dan total sebelum melanjutkan.{{end}}
-{{end}}</p>
+{{end}}</p>{{end}}
 {{if .Error}}<p class="checkout-notice" role="alert" tabindex="-1"{{if .ErrorField}} autofocus{{end}}>{{if .ErrorField}}<a href="#{{.ErrorField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}
 {{if not .Ready}}<p class="checkout-notice">Pembayaran online sementara tidak tersedia. Pesan untuk diambil dan dibayar di toko Narita, Moro.</p>{{end}}
 {{if .Notice}}<p role="status">{{.Notice}}</p>{{end}}
