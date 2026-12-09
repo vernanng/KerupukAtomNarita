@@ -62,9 +62,21 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if page.Header().Get("Content-Language") != "en" {
 		t.Fatal("owner language header")
 	}
-	for _, text := range []string{`<html lang="en">`, "Admin console", "Needs attention", "You’re all caught up.", "Your session changed.", "Owner access", "Skip to main content", "Sign out"} {
+	for _, text := range []string{`<html lang="en">`, "Admin Console", "Needs attention", "You’re all caught up.", "Your session changed.", "Owner access", "Skip to main content", "Sign out"} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("missing %q", text)
+		}
+	}
+	body := page.Body.String()
+	_, menu, found := strings.Cut(body, `<ul id="site-menu" class="site-menu" popover>`)
+	menu, _, closed := strings.Cut(menu, "</ul>")
+	if !found || !closed || !strings.Contains(body, "owner-masthead") {
+		t.Fatal("missing owner menu")
+	}
+	for _, target := range []string{"/staff/orders", "/staf/bon", "/staff/delivery", "/staf/stok", "/masuk", "/staf/buku", "/staf/buku/jurnal", "/staf/buku/pajak", "/staf/akses", "/orders", "/bon", "/pesan", "/keluar"} {
+		_, menu, found = strings.Cut(menu, `="`+target+`"`)
+		if !found {
+			t.Errorf("missing or out-of-order owner menu destination %s", target)
 		}
 	}
 	accessExec(t, store, "ALTER TABLE bon_pickups RENAME TO unavailable_pickups")
