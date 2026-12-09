@@ -17,7 +17,7 @@ const fixtureAdmin = "admin@workspace.example"
 
 var googleIntentButton = regexp.MustCompile(`name="intent" value="([^"]+)">Lanjutkan dengan Google`)
 
-func sharedGoogle(t *testing.T, b *authBrowser, g *mockGoogle, subject, email, domain string, verified bool) {
+func sharedGoogle(t *testing.T, b *authBrowser, g *mockGoogle, subject, email, domain string, verified bool, destination string) {
 	t.Helper()
 	page := b.loginPage("/masuk")
 	body := page.Body.String()
@@ -30,7 +30,7 @@ func sharedGoogle(t *testing.T, b *authBrowser, g *mockGoogle, subject, email, d
 		finishGoogleCustomer(t, b, callback, "/masuk")
 		return
 	}
-	expectRedirect(t, callback, "/masuk")
+	expectRedirect(t, callback, destination)
 }
 
 func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
@@ -57,14 +57,14 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	}
 	legacy, oldBrowser := open("")
 	owner, staff, legacyOwner, legacyStaff := oldBrowser(), oldBrowser(), oldBrowser(), oldBrowser()
-	sharedGoogle(t, owner, g, "old-owner", fixtureOwner, "", true)
+	sharedGoogle(t, owner, g, "old-owner", fixtureOwner, "", true, adminPath)
 	ownerID := wantRole(t, owner, legacy, "owner")
 	accessCode(t, accessPost(owner, "kata-sandi", accessToken(t, owner), ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 	csrf := accessToken(t, owner)
 	for _, address := range []string{fixtureStaff, "pending@workspace.example"} {
 		accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {address}}), 303, "")
 	}
-	sharedGoogle(t, staff, g, "old-staff", fixtureStaff, "workspace.example", true)
+	sharedGoogle(t, staff, g, "old-staff", fixtureStaff, "workspace.example", true, "/masuk")
 	staffID := wantRole(t, staff, legacy, "staff")
 	accessExec(t, legacy, "INSERT INTO moro_delivery_delegates VALUES(?)", staffID)
 	legacySession(t, legacy, legacyOwner, 30, "owner")
@@ -89,19 +89,19 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 	expectRedirect(t, signInPassword(oldPassword, fixtureOwner, fixtureOwnerPassword), accessPath)
 	wantRole(t, oldPassword, store, "customer")
 	oldGoogle, pending, unverified, wrongDomain := browser(), browser(), browser(), browser()
-	sharedGoogle(t, oldGoogle, g, "old-owner", fixtureOwner, "", true)
+	sharedGoogle(t, oldGoogle, g, "old-owner", fixtureOwner, "", true, "/masuk")
 	if wantRole(t, oldGoogle, store, "customer") != ownerID {
 		t.Fatal("old owner lost their account")
 	}
-	sharedGoogle(t, pending, g, "pending", "pending@workspace.example", "workspace.example", true)
+	sharedGoogle(t, pending, g, "pending", "pending@workspace.example", "workspace.example", true, "/masuk")
 	wantRole(t, pending, store, "customer")
-	sharedGoogle(t, unverified, g, "new-admin", fixtureAdmin, "workspace.example", false)
+	sharedGoogle(t, unverified, g, "new-admin", fixtureAdmin, "workspace.example", false, "/masuk")
 	customerID := wantRole(t, unverified, store, "customer")
-	sharedGoogle(t, wrongDomain, g, "new-admin", fixtureAdmin, "unrelated.example", true)
+	sharedGoogle(t, wrongDomain, g, "new-admin", fixtureAdmin, "unrelated.example", true, "/masuk")
 	wantRole(t, wrongDomain, store, "customer")
 
 	admin := browser()
-	sharedGoogle(t, admin, g, "new-admin", fixtureAdmin, "workspace.example", true)
+	sharedGoogle(t, admin, g, "new-admin", fixtureAdmin, "workspace.example", true, adminPath)
 	adminID := wantRole(t, admin, store, "owner")
 	if adminID != customerID || adminID == ownerID {
 		t.Fatal("trusted admin should preserve the Google-only account ID")
@@ -171,7 +171,7 @@ func TestExclusiveAdminKeepsExistingBindingForSameMailbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := &authBrowser{t: t, handler: handler, cookies: make(map[string]*http.Cookie)}
-	sharedGoogle(t, owner, g, "same-owner", fixtureOwner, "", true)
+	sharedGoogle(t, owner, g, "same-owner", fixtureOwner, "", true, adminPath)
 	id := wantRole(t, owner, legacy, "owner")
 	accessCode(t, accessPost(owner, "kata-sandi", accessToken(t, owner), ownerPasswordForm(fixtureOwnerPassword)), 303, "")
 

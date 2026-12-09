@@ -15,7 +15,7 @@ func TestBukuUMKMMonthFromReviewedEvidence(t *testing.T) {
 	google := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixtureWithOwner(t, google.googleProvider, fixtureOwner)
 	guest, owner := browser(), browser()
-	expectRedirect(t, accessGoogle(owner, google, "signin", "umkm-owner", fixtureOwner, "", true), "/masuk")
+	expectRedirect(t, accessGoogle(owner, google, "signin", "umkm-owner", fixtureOwner, "", true), "/admin")
 	ownerID := wantRole(t, owner, store, "owner")
 	ownerSession := owner.cookies[sessionCookie].Value
 	const tax = bukuPath + "/pajak"

@@ -25,7 +25,7 @@
 
 {{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
 <header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
-<a class="wordmark" href="/" aria-label="{{if $en}}Narita, home{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
+<a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>

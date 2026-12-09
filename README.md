@@ -85,7 +85,7 @@ Article and return links use the shared HTMX navigation shell. The server return
 
 ## Kartu admin console and order pages
 
-Open **Masuk** as an authorized owner to see the compact English **Admin Console**. **Needs attention** lists order, Bon and delivery queues. **Menu** puts order preparation, Bon approvals, Moro deliveries and online stock first. Finance tools, owner access and **Sign out** follow. **Today’s summary** shows orders, paid product sales and stock. Customer accounts and the linked operations pages use Indonesian.
+Signing in with Google or a password as a verified owner opens the English **Admin Console** at `/admin`. The Narita wordmark returns to the console. Existing owner visits to `/masuk` redirect there, and sign-ins started from a specific protected page return to that page. **Needs attention** lists order, Bon and delivery queues. **Menu** puts order preparation, Bon approvals, Moro deliveries and online stock first. Finance tools, owner access and **Sign out** follow. **Today’s summary** shows orders, paid product sales and stock. Customer accounts and the linked operations pages use Indonesian.
 
 Select **Bon approvals** for the full queue, or a customer name to review that specific request. Up to three pending requests appear, oldest first. Opening a request leaves approval to the owner. An empty queue shows zero counts. An unavailable queue displays a status message.
 
