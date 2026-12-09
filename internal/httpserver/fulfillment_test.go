@@ -75,7 +75,7 @@ func TestPrepaidPickupCollection(t *testing.T) {
 	}
 	expectRedirect(t, staffRequest(h, "POST", path, "a", url.Values{"action": {"pickup_ready"}}), "/admin/orders?pesanan=41#pesanan-41")
 	ready := staffRequest(h, "GET", "/admin/orders", "a", nil)
-	if ready.Code != 200 || !strings.Contains(ready.Body.String(), "Catat pengambilan") {
+	if ready.Code != 200 || !strings.Contains(ready.Body.String(), "Record pickup") {
 		t.Fatal("ready prepaid order has no collection action")
 	}
 	expectRedirect(t, staffRequest(h, "POST", path, "a", collect), "/admin/orders?pesanan=41#pesanan-41")
@@ -88,7 +88,11 @@ func TestPrepaidPickupCollection(t *testing.T) {
 	}
 	for _, page := range []struct{ path, session string }{{"/admin/orders?pesanan=41", "a"}, {"/admin/orders?riwayat=1", "a"}, {"/orders/41", "b"}} {
 		res := staffRequest(h, "GET", page.path, page.session, nil)
-		if res.Code != 200 || !strings.Contains(res.Body.String(), "Sudah diambil") || strings.Contains(res.Body.String(), "Catat pengambilan") {
+		label := "Sudah diambil"
+		if strings.HasPrefix(page.path, "/admin/") {
+			label = "Picked up"
+		}
+		if res.Code != 200 || !strings.Contains(res.Body.String(), label) || strings.Contains(res.Body.String(), "Record pickup") {
 			t.Fatalf("%s did not show the collected result", page.path)
 		}
 	}

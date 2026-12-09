@@ -23,9 +23,9 @@ type accessPage struct {
 }
 
 var accessNotices = map[string]string{
-	"ditambahkan": "Email staf ditambahkan. Akses menunggu verifikasi Google.",
-	"dicabut":     "Akses staf dicabut.",
-	"disimpan":    "Kata sandi pemilik disimpan. Sesi pemilik lainnya telah diakhiri.",
+	"ditambahkan": "Staff email added. Awaiting Google verification.",
+	"dicabut":     "Staff access revoked.",
+	"disimpan":    "Owner password saved. Other owner sessions have ended.",
 }
 
 func (a *authHTTP) registerAccess(mux *http.ServeMux) {
@@ -58,18 +58,18 @@ func (a *authHTTP) requireOwnerAccess(w http.ResponseWriter, r *http.Request) (s
 		return "", false, false
 	}
 	if !admin {
-		http.Error(w, "Halaman ini hanya untuk pemilik.", http.StatusForbidden)
+		http.Error(w, "Only the verified owner can open this page.", http.StatusForbidden)
 		return "", false, false
 	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+			http.Error(w, "The form is invalid.", http.StatusBadRequest)
 			return "", false, false
 		}
 		if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
 			subtle.ConstantTimeCompare([]byte(accessFormToken(session)), []byte(r.PostForm.Get("form_token"))) != 1 {
-			http.Error(w, "Buka kembali halaman Kelola akses staf dan coba lagi.", http.StatusForbidden)
+			http.Error(w, "Reopen Owner access and try again.", http.StatusForbidden)
 			return "", false, false
 		}
 	}
@@ -109,7 +109,7 @@ func accessRedirect(w http.ResponseWriter, r *http.Request, status string) {
 
 func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
 	if a.store.AdminEmail() != "" {
-		http.Error(w, "Akses staf tidak tersedia.", http.StatusForbidden)
+		http.Error(w, "Staff access is unavailable.", http.StatusForbidden)
 		return
 	}
 	session, recent, ok := a.requireOwnerAccess(w, r)
@@ -118,13 +118,13 @@ func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
 	}
 	email := normalizedEmail(r.PostForm.Get("email"))
 	if email == "" {
-		a.renderAccess(w, r, session, recent, http.StatusBadRequest, "Masukkan alamat email staf yang valid.", "")
+		a.renderAccess(w, r, session, recent, http.StatusBadRequest, "Enter a valid staff email address.", "")
 		return
 	}
 	err := a.store.InviteStaff(r.Context(), hash(session), email, a.ownerEmail, time.Now().Unix())
 	switch {
 	case errors.Is(err, sqlite.ErrAccessDenied):
-		a.renderAccess(w, r, session, recent, http.StatusConflict, "Email ini sudah terdaftar atau tidak bisa ditambahkan sebagai staf.", email)
+		a.renderAccess(w, r, session, recent, http.StatusConflict, "This email is already registered or cannot be added.", email)
 	case err != nil:
 		authUnavailable(w)
 	default:
@@ -134,7 +134,7 @@ func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
 
 func (a *authHTTP) revokeStaff(w http.ResponseWriter, r *http.Request) {
 	if a.store.AdminEmail() != "" {
-		http.Error(w, "Akses staf tidak tersedia.", http.StatusForbidden)
+		http.Error(w, "Staff access is unavailable.", http.StatusForbidden)
 		return
 	}
 	session, recent, ok := a.requireOwnerAccess(w, r)
@@ -144,13 +144,13 @@ func (a *authHTTP) revokeStaff(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PostForm.Get("id"), 10, 64)
 	kind := r.PostForm.Get("kind")
 	if err != nil || id <= 0 || (kind != "email" && kind != "legacy") {
-		http.Error(w, "Pilihan staf tidak valid.", http.StatusBadRequest)
+		http.Error(w, "The staff selection is invalid.", http.StatusBadRequest)
 		return
 	}
 	err = a.store.RevokeStaff(r.Context(), hash(session), id, kind == "legacy", time.Now().Unix())
 	switch {
 	case errors.Is(err, sqlite.ErrAccessDenied):
-		a.renderAccess(w, r, session, recent, http.StatusConflict, "Akses staf ini sudah berubah. Periksa daftar terbaru.", "")
+		a.renderAccess(w, r, session, recent, http.StatusConflict, "This grant has changed. Check the current staff list.", "")
 	case err != nil:
 		authUnavailable(w)
 	default:
@@ -164,12 +164,12 @@ func (a *authHTTP) ownerPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !recent {
-		a.renderAccess(w, r, session, false, http.StatusForbidden, "Masuk kembali dengan Google untuk mengatur kata sandi pemilik.", "")
+		a.renderAccess(w, r, session, false, http.StatusForbidden, "Sign in again with Google to set the owner password.", "")
 		return
 	}
 	password := r.PostForm.Get("password")
 	if !utf8.ValidString(password) || len(password) > 1024 || utf8.RuneCountInString(password) < 15 || password != r.PostForm.Get("confirm_password") {
-		a.renderAccess(w, r, session, recent, http.StatusBadRequest, "Gunakan minimal 15 karakter dan pastikan kedua kata sandi sama.", "")
+		a.renderAccess(w, r, session, recent, http.StatusBadRequest, "Use at least 15 characters and make sure both passwords match.", "")
 		return
 	}
 	select {
@@ -189,9 +189,9 @@ func (a *authHTTP) ownerPassword(w http.ResponseWriter, r *http.Request) {
 	err = a.store.SetOwnerPassword(r.Context(), hash(session), digest, now.Unix(), now.Add(-ownerVerificationLifetime).Unix())
 	switch {
 	case errors.Is(err, sqlite.ErrAccessDenied):
-		a.renderAccess(w, r, session, false, http.StatusForbidden, "Masuk kembali dengan Google untuk mengatur kata sandi pemilik.", "")
+		a.renderAccess(w, r, session, false, http.StatusForbidden, "Sign in again with Google to set the owner password.", "")
 	case errors.Is(err, sqlite.ErrEmailInUse):
-		a.renderAccess(w, r, session, recent, http.StatusConflict, "Email pemilik sudah digunakan oleh akun lain. Hubungi pengelola Narita untuk pemulihan akses.", "")
+		a.renderAccess(w, r, session, recent, http.StatusConflict, "Another account is using the owner email. Contact the Narita operator to recover access.", "")
 	case err != nil:
 		authUnavailable(w)
 	default:

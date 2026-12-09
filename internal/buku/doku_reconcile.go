@@ -10,11 +10,11 @@ import (
 
 func (b *DokuPayout) classify(ctx context.Context, tx *sql.Tx, missing, different bool) error {
 	if different {
-		b.Problems = append(b.Problems, "Bandingkan invoice, referensi, jenis, nominal dan tanggal aktivitas dengan transaksi DOKU terverifikasi.")
+		b.Problems = append(b.Problems, "Compare the invoice, reference, type, amount and activity date with the verified DOKU transaction.")
 	}
 	for _, c := range b.Conflicts {
 		if c.Review == "" {
-			b.Problems = append(b.Problems, "Periksa konflik referensi di bawah dan catat bukti yang ditolak.")
+			b.Problems = append(b.Problems, "Review the reference conflicts below and record which evidence is rejected.")
 			break
 		}
 	}
@@ -33,49 +33,49 @@ func (b *DokuPayout) classify(ctx context.Context, tx *sql.Tx, missing, differen
 			return err
 		}
 		if sameSource || bank.EvidenceKind != b.EvidenceKind || bank.Day < b.Day {
-			b.Problems = append(b.Problems, "Periksa kredit dari mutasi bank terpisah dengan tanggal dan jenis bukti yang sesuai.")
+			b.Problems = append(b.Problems, "Check the credit against a separate bank statement with the right date and evidence type.")
 		}
 		if usedElsewhere {
-			b.Problems = append(b.Problems, "Referensi kredit juga dipakai di bukti lain. Periksa agar kredit tidak dibukukan dua kali.")
+			b.Problems = append(b.Problems, "Another record uses this credit reference. Check for duplicate posting.")
 		}
 	}
 	if b.Variance.Valid && b.Variance.Int64 != 0 {
-		b.Problems = append(b.Problems, "Bandingkan kredit pada mutasi bank dengan bruto dikurangi pengembalian dan biaya pada ekspor DOKU.")
+		b.Problems = append(b.Problems, "Compare the bank credit with the gross amount less refunds and fees in the DOKU export.")
 	}
 	if len(b.Problems) != 0 {
-		b.Status, b.StatusLabel = "exception", "Perlu diperiksa"
+		b.Status, b.StatusLabel = "exception", "Needs review"
 		if b.Variance.Valid && b.Variance.Int64 != 0 {
-			b.StatusLabel = "Selisih pencairan"
+			b.StatusLabel = "Payout discrepancy"
 		}
 	}
 	if missing || len(b.Items) == 0 {
-		b.Problems = append(b.Problems, "Tunggu konfirmasi pembayaran atau pengembalian di DOKU untuk aktivitas yang belum terverifikasi.")
+		b.Problems = append(b.Problems, "Wait for DOKU to confirm unverified payments or refunds.")
 	}
 	if !b.Fees.Valid {
-		b.Problems = append(b.Problems, "Impor ulang daftar aktivitas yang sama dengan biaya terdokumentasi, termasuk nol bila tercantum.")
+		b.Problems = append(b.Problems, "Import the same activity list again with documented fees, including zero if documented.")
 	}
 	if !b.Actual.Valid {
-		b.Problems = append(b.Problems, "Catat kredit dari mutasi bank saat tersedia.")
+		b.Problems = append(b.Problems, "Record the credit from the bank statement when available.")
 	}
 	if len(b.Problems) != 0 {
 		if b.Status == "" {
-			b.Status, b.StatusLabel = "pending", "Menunggu bukti"
+			b.Status, b.StatusLabel = "pending", "Awaiting evidence"
 		}
 		return nil
 	}
 	b.Ready = true
 	switch {
 	case b.PayoutJournal.ID != 0 && (b.Fees.Int64 == 0 || b.FeeJournal.ID != 0):
-		b.Status, b.StatusLabel = "history", "Terekonsiliasi"
+		b.Status, b.StatusLabel = "history", "Reconciled"
 	case b.PayoutJournal.ReversedID != 0 || b.FeeJournal.ReversedID != 0:
-		b.Status, b.StatusLabel = "exception", "Jurnal dibalik"
-		b.Problems = append(b.Problems, "Tinjau jurnal pembalik dan bukti sebelum memutuskan apakah jurnal perlu diposkan kembali.")
+		b.Status, b.StatusLabel = "exception", "Journal entry reversed"
+		b.Problems = append(b.Problems, "Review the reversal and evidence before deciding whether to repost the entry.")
 	default:
 		if !owner {
-			b.Problems = append(b.Problems, "Pemilik terverifikasi perlu meninjau jurnal karena pencatat kredit sudah tidak memiliki akses pemilik.")
+			b.Problems = append(b.Problems, "The verified owner must review this entry because the person who recorded the credit no longer has owner access.")
 		}
 		if b.Fees.Int64 > maxRupiah {
-			b.Problems = append(b.Problems, "Biaya melebihi batas satu jurnal Buku. Periksa dengan pemilik sebelum membukukannya.")
+			b.Problems = append(b.Problems, "Fees exceed the limit for one journal entry. Review them before posting.")
 		}
 		var blocked bool
 		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM buku_documents d
@@ -87,12 +87,12 @@ func (b *DokuPayout) classify(ctx context.Context, tx *sql.Tx, missing, differen
 			return err
 		}
 		if blocked {
-			b.Problems = append(b.Problems, "Referensi dokumen jurnal sudah dipakai atau buktinya dikembalikan. Periksa dokumen di Buku.")
+			b.Problems = append(b.Problems, "The journal document reference is in use or the evidence was returned. Review the ledger record.")
 		}
 		if len(b.Problems) != 0 {
-			b.Status, b.StatusLabel = "exception", "Jurnal perlu diperiksa"
+			b.Status, b.StatusLabel = "exception", "Journal entry needs review"
 		} else {
-			b.Status, b.StatusLabel = "pending", "Cocok · menunggu jurnal otomatis"
+			b.Status, b.StatusLabel = "pending", "Matched · awaiting automatic posting"
 		}
 	}
 	return nil

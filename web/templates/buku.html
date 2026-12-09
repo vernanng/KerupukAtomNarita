@@ -1,12 +1,12 @@
 {{define "buku"}}<!doctype html>
-<html lang="id"><head>{{template "layout-head" "buku"}}
-<title>{{.Title}} · Buku keuangan Narita</title></head>
-<body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="id" data-private-navigation>
-{{template "masthead" true}}
+<html lang="en"><head>{{template "layout-head" "buku"}}
+<title>{{.Title}} · Narita financial ledger</title></head>
+<body>{{template "navigation-start"}}<div id="narita-page" data-layout="buku" lang="en" data-private-navigation>
+{{template "site-header" (navigation true "console")}}
 <main class="buku-main" id="konten-utama" tabindex="-1" hx-boost:inherited="false">
-<div class="buku-mast"><h1>Buku keuangan</h1><span>Waktu Indonesia Barat (WIB)</span></div>
+<div class="buku-mast"><h1>Financial ledger</h1><span>Western Indonesia Time (WIB)</span></div>
 <div class="buku-layout">
-<nav class="buku-nav" aria-label="Laporan keuangan">
+<nav class="buku-nav" aria-label="Financial reports">
 {{if .DokuSandbox}}<a href="/admin/buku/doku">DOKU Sandbox</a>{{end}}
 {{range .Links}}<a href="{{.URL}}"{{if eq .ID $.ID}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 </nav>
@@ -15,9 +15,9 @@
 {{if .Description}}<p class="buku-note">{{.Description}}</p>{{end}}
 {{if and (eq .ID "pajak") .Ledger}}{{template "buku-spt" .}}{{end}}
 <form class="buku-period" action="/admin/buku/{{.ID}}" method="get">
-<label>Dari tanggal <input type="date" name="dari" min="2000-01-01" max="{{.Today}}" value="{{.From}}" required></label>
-<label>Sampai tanggal <input type="date" name="sampai" min="2000-01-01" max="{{.Today}}" value="{{.Through}}" required></label>
-<button>Tampilkan</button>
+<label>From date <input type="date" name="dari" min="2000-01-01" max="{{.Today}}" value="{{.From}}" required></label>
+<label>Through date <input type="date" name="sampai" min="2000-01-01" max="{{.Today}}" value="{{.Through}}" required></label>
+<button>Show</button>
 </form>
 {{if .Error}}<p id="hasil-buku" class="buku-alert" role="alert">{{.Error}}</p>{{end}}
 {{if .Message}}<p id="hasil-buku" class="buku-status" role="status">{{.Message}}</p>{{end}}
@@ -33,7 +33,7 @@
 </div></details>{{else}}<p class="buku-note">{{.Empty}}</p>{{end}}
 </section>{{end}}
 {{if .Forms}}<section class="buku-section">
-<h3>Catat bukti</h3>
+<h3>Record evidence</h3>
 {{range .Forms}}{{$keep := eq .ID $.OpenForm}}
 <details class="buku-detail"{{if $keep}} open{{end}}><summary>{{.Title}}</summary>
 <div class="buku-evidence">
@@ -41,14 +41,14 @@
 <form class="buku-entry" method="post" action="/admin/buku/{{$.ID}}/{{.ID}}">
 <input type="hidden" name="dari" value="{{$.From}}"><input type="hidden" name="sampai" value="{{$.Through}}">
 {{range .Fields}}{{$val := ""}}{{if $keep}}{{$val = $.Values.Get .Name}}{{else if eq .Type "date"}}{{$val = $.Through}}{{end}}
-<label>{{.Label}}{{if .Optional}} (opsional){{end}}
-{{if eq .Type "select"}}<select name="{{.Name}}" required><option value="">Pilih</option>{{range .Options}}
+<label>{{.Label}}{{if .Optional}} (optional){{end}}
+{{if eq .Type "select"}}<select name="{{.Name}}" required><option value="">Select</option>{{range .Options}}
 <option value="{{.Value}}"{{if eq .Value $val}} selected{{end}}>{{.Label}}</option>
 {{end}}</select>
 {{else}}<input type="{{.Type}}" name="{{.Name}}" value="{{$val}}"{{if not .Optional}} required{{end}}
 {{if eq .Type "date"}} min="2000-01-01" max="{{$.Today}}"{{else if eq .Type "number"}} min="{{.Min}}" max="{{.Max}}" step="1"{{else}} maxlength="{{.Max}}"{{end}}>{{end}}
 </label>{{end}}
-<button>Simpan bukti</button>
+<button>Save evidence</button>
 </form></div></details>{{end}}
 </section>{{end}}
 </article></div>

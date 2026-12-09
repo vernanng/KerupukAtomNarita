@@ -1,22 +1,22 @@
 {{define "order-resolution"}}<a href="/orders/{{.ID}}/resolution">Lihat pilihan penyelesaian</a>{{end}}
 {{define "resolution"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<title>Penyelesaian pesanan #{{.ID}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" .SignedIn}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>Penyelesaian pesanan #{{.ID}}</h1>
-<div class="order-layout"><p class="receipt">Pembayaran diterima setelah stok pesanan dilepas. Total pembayaran <strong>{{rupiah .Total}}</strong>, termasuk ongkir.</p><div>
-{{if eq .Status "refunded"}}<p>Pengembalian dana penuh sudah dikonfirmasi.</p>
-{{else if eq .Status "paid"}}<p>Stok pengganti sudah disisihkan untuk pesanan ini.</p>
-{{else if eq .Choice "refund"}}<p>Pelanggan memilih pengembalian dana penuh.</p>
-{{if eq .RefundState "FAILED"}}<p>Pengembalian dana gagal. Toko akan menindaklanjuti pembayaran ini.</p>{{else}}<p>Menunggu konfirmasi pengembalian dana.</p>{{end}}
-{{if and .Staff .Sandbox .Reference}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal DOKU Sandbox yang memenuhi syarat. Simpan referensi bukti di Buku.</p><form method="post"><button name="action" value="reconcile">Periksa pengembalian dana di DOKU</button></form>
-{{else if not .Reference}}<p>Hubungi toko untuk menindaklanjuti pesanan ini.</p>{{end}}
-{{else if eq .Choice "wait"}}<p>Pelanggan setuju menunggu sampai <time>{{.OfferedDate}}</time>.</p>
-{{if and .Staff .Reference}}<form method="post"><button name="action" value="allocate">Sisihkan stok pengganti</button></form>{{end}}
+<html lang="{{if .Staff}}en{{else}}id{{end}}"><head>{{template "page-head"}}<title>{{if $.Staff}}Resolve order #{{else}}Penyelesaian pesanan #{{end}}{{.ID}} · Narita</title></head>
+<body>{{if .Staff}}{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "masthead" .SignedIn}}{{end}}<main id="konten-utama" class="sheet" tabindex="-1"><h1>{{if $.Staff}}Resolve order #{{else}}Penyelesaian pesanan #{{end}}{{.ID}}</h1>
+<div class="order-layout"><p class="receipt">{{if $.Staff}}Payment arrived after the stock hold expired. Total paid{{else}}Pembayaran diterima setelah stok pesanan dilepas. Total pembayaran{{end}} <strong>{{rupiah .Total}}</strong>{{if $.Staff}}, including shipping.{{else}}, termasuk ongkir.{{end}}</p><div>
+{{if eq .Status "refunded"}}<p>{{if $.Staff}}The full refund is confirmed.{{else}}Pengembalian dana penuh sudah dikonfirmasi.{{end}}</p>
+{{else if eq .Status "paid"}}<p>{{if $.Staff}}Replacement stock is reserved for this order.{{else}}Stok pengganti sudah disisihkan untuk pesanan ini.{{end}}</p>
+{{else if eq .Choice "refund"}}<p>{{if $.Staff}}The customer requested a full refund.{{else}}Pelanggan memilih pengembalian dana penuh.{{end}}</p>
+{{if eq .RefundState "FAILED"}}<p>{{if $.Staff}}The refund failed and needs follow-up.{{else}}Pengembalian dana gagal. Toko akan menindaklanjuti pembayaran ini.{{end}}</p>{{else}}<p>{{if $.Staff}}Awaiting refund confirmation.{{else}}Menunggu konfirmasi pengembalian dana.{{end}}</p>{{end}}
+{{if and .Staff .Sandbox .Reference}}<p>Ajukan pengembalian penuh untuk transaksi ini melalui kanal DOKU Sandbox yang memenuhi syarat. Simpan referensi bukti di Buku.</p><form method="post"><button name="action" value="reconcile">Check refund with DOKU</button></form>
+{{else if not .Reference}}<p>{{if $.Staff}}Review this order before taking further action.{{else}}Hubungi toko untuk menindaklanjuti pesanan ini.{{end}}</p>{{end}}
+{{else if eq .Choice "wait"}}<p>{{if $.Staff}}The customer agreed to wait until{{else}}Pelanggan setuju menunggu sampai{{end}} <time>{{.OfferedDate}}</time>.</p>
+{{if and .Staff .Reference}}<form method="post"><button name="action" value="allocate">Allocate replacement stock</button></form>{{end}}
 {{else}}
-{{if .OfferedDate}}<p>Tanggal pemenuhan yang ditawarkan toko <strong>{{.OfferedDate}}</strong>.</p>{{else}}<p>Menunggu tanggal pemenuhan dari toko.</p>{{end}}
-{{if not .Reference}}<p>Hubungi toko untuk menindaklanjuti pesanan ini.</p>
-{{else if .Staff}}<form method="post"><label>Tanggal pemenuhan <input name="date" type="date" min="{{.Today}}" required value="{{.OfferedDate}}"></label><button name="action" value="offer">Tawarkan tanggal</button></form>
+{{if .OfferedDate}}<p>{{if $.Staff}}Proposed fulfillment date{{else}}Tanggal pemenuhan yang ditawarkan toko{{end}} <strong>{{.OfferedDate}}</strong>.</p>{{else}}<p>{{if $.Staff}}Awaiting a fulfillment date.{{else}}Menunggu tanggal pemenuhan dari toko.{{end}}</p>{{end}}
+{{if not .Reference}}<p>{{if $.Staff}}Review this order before taking further action.{{else}}Hubungi toko untuk menindaklanjuti pesanan ini.{{end}}</p>
+{{else if .Staff}}<form method="post"><label>Fulfillment date <input name="date" type="date" min="{{.Today}}" required value="{{.OfferedDate}}"></label><button name="action" value="offer">Offer date</button></form>
 {{else}}{{if .OfferedDate}}<form method="post"><input type="hidden" name="date" value="{{.OfferedDate}}"><button name="action" value="wait">Tunggu sampai tanggal tersebut</button></form>{{end}}
 <form method="post"><button name="action" value="refund">Minta pengembalian penuh {{rupiah .Total}}</button></form>{{end}}
 {{end}}
-{{if .Staff}}<a href="/admin/orders">Kembali ke pesanan toko</a>{{else}}<a href="/orders/{{.ID}}">Kembali ke pesanan</a>{{end}}
+{{if .Staff}}<a href="/admin/orders">Back to store orders</a>{{else}}<a href="/orders/{{.ID}}">Kembali ke pesanan</a>{{end}}
 </div></div></main>{{template "page-end"}}</body></html>{{end}}

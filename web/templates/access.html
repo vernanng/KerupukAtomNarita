@@ -1,86 +1,69 @@
 {{define "staff-access"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}
-<title>{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" true}}
+<html lang="en"><head>{{template "page-head"}}
+<title>{{if .Exclusive}}Owner access{{else}}Manage staff access{{end}} · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}
 <main id="konten-utama" class="sheet access-sheet" tabindex="-1">
-  <nav class="local-nav" aria-label="Akun"><a href="/masuk">Kembali ke Akun</a></nav>
-  <h1>{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</h1>
+  <nav class="local-nav" aria-label="Account"><a href="/admin">Back to Admin Console</a></nav>
+  <h1>{{if .Exclusive}}Owner access{{else}}Manage staff access{{end}}</h1>
   {{if .Message}}<p id="hasil-akses" tabindex="-1" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 
-  <div class="access-columns">
-    <div>
       {{if not .Exclusive}}<section aria-labelledby="tambah-staf">
-        <h2 id="tambah-staf">Tambah staf</h2>
-        <p id="petunjuk-staf">Gunakan alamat Gmail atau Google Workspace. Minta staf memilih <strong>Lanjutkan dengan Google</strong> dengan alamat tersebut. Google memverifikasi alamat email tersebut. Izin staf tidak membuka alat pemilik.</p>
+        <h2 id="tambah-staf">Add staff</h2>
+        <p id="petunjuk-staf">Use a Gmail or Google Workspace address. Ask staff to select <strong>Continue with Google</strong> with that address. Google verifies the address. Staff access does not grant access to owner tools.</p>
         <form method="post" action="/admin/akses/tambah" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
-          <label for="email-staf">Email staf</label>
+          <label for="email-staf">Staff email</label>
           <div class="access-add">
             <input id="email-staf" name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" value="{{.Email}}" aria-describedby="petunjuk-staf" required>
-            <button type="submit">Tambah staf</button>
+            <button type="submit">Add staff</button>
           </div>
         </form>
       </section>
 
       <section aria-labelledby="daftar-staf">
-        <h2 id="daftar-staf">Daftar staf</h2>
+        <h2 id="daftar-staf">Staff list</h2>
         {{if .Entries}}
-        <p>Mencabut akses mengakhiri sesi staf yang aktif.</p>
+        <p>Revoking access ends active staff sessions.</p>
         <ul class="access-list">
           {{range .Entries}}
           <li>
             <div>
               <strong>{{if .Email}}{{.Email}}{{else}}Akun #{{.Account}}{{end}}</strong>
               <div class="access-state">
-                <span class="badge">{{if .Active}}Aktif{{else}}Menunggu verifikasi{{end}}</span>
-                {{if .Legacy}}<span>Staf lama{{if .Email}} · Akun #{{.Account}}{{end}}</span>{{end}}
+                <span class="badge">{{if .Active}}Active{{else}}Awaiting verification{{end}}</span>
+                {{if .Legacy}}<span>Legacy staff{{if .Email}} · Akun #{{.Account}}{{end}}</span>{{end}}
               </div>
             </div>
             <form method="post" action="/admin/akses/cabut" hx-boost="false">
               <input type="hidden" name="form_token" value="{{$.FormToken}}">
               <input type="hidden" name="id" value="{{.ID}}">
               <input type="hidden" name="kind" value="{{if .Legacy}}legacy{{else}}email{{end}}">
-              <button class="access-revoke" type="submit" aria-label="Cabut akses {{if .Email}}{{.Email}}{{else}}akun #{{.Account}}{{end}}">Cabut akses</button>
+              <button class="access-revoke" type="submit" aria-label="Revoke access {{if .Email}}{{.Email}}{{else}}akun #{{.Account}}{{end}}">Revoke access</button>
             </form>
           </li>
           {{end}}
         </ul>
-        {{else}}<p>Belum ada akses staf.</p>{{end}}
+        {{else}}<p>No staff access grants.</p>{{end}}
       </section>
 
       {{end}}
 
       <section class="access-password" aria-labelledby="kata-sandi-pemilik">
-        <h2 id="kata-sandi-pemilik">Kata sandi pemilik</h2>
+        <h2 id="kata-sandi-pemilik">Owner password</h2>
         {{if .RecentGoogle}}
-        <p>Atur kata sandi untuk masuk dengan email pemilik. Menyimpannya akan mengakhiri sesi pemilik lainnya.</p>
+        <p>Set a password to sign in with the owner email. Saving it ends other owner sessions.</p>
         <form method="post" action="/admin/akses/kata-sandi" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
-          <label for="kata-sandi-baru">Kata sandi baru</label>
+          <label for="kata-sandi-baru">New password</label>
           <input id="kata-sandi-baru" name="password" type="password" autocomplete="new-password" minlength="15" aria-describedby="petunjuk-sandi" required>
-          <small id="petunjuk-sandi">Gunakan minimal 15 karakter.</small>
-          <label for="ulangi-kata-sandi">Ulangi kata sandi</label>
+          <small id="petunjuk-sandi">Use at least 15 characters.</small>
+          <label for="ulangi-kata-sandi">Confirm password</label>
           <input id="ulangi-kata-sandi" name="confirm_password" type="password" autocomplete="new-password" minlength="15" required>
-          <button type="submit">Simpan kata sandi</button>
+          <button type="submit">Save password</button>
         </form>
         {{else}}
-        <p>Untuk membuat atau mengganti kata sandi, keluar lalu masuk kembali dengan Google.</p>
-        <a href="/masuk">Buka Akun</a>
+        <p>To set or change your password, sign out and sign back in with Google.</p>
+        <a href="/admin">Open Admin Console</a>
         {{end}}
       </section>
-    </div>
-
-    <nav class="access-tools" aria-labelledby="alat-toko">
-      <h2 id="alat-toko">Alat toko</h2>
-      <ul>
-        <li><a href="/admin/orders">Siapkan pesanan</a></li>
-        <li><a href="/admin/stok">Kelola stok online</a></li>
-        <li><a href="/admin/bon">Kelola bon pelanggan</a></li>
-        <li><a href="/admin/buku">Buku keuangan</a></li>
-        <li><a href="/admin/buku/jurnal">Jurnal dan saldo</a></li>
-        <li><a href="/admin/buku/pajak">Tinjauan pajak</a></li>
-        <li><a href="/admin/delivery">Pengiriman di Moro</a></li>
-      </ul>
-    </nav>
-  </div>
 </main>{{template "page-end"}}</body></html>{{end}}

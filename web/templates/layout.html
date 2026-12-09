@@ -19,6 +19,7 @@
 {{define "navigation-start"}}<p class="navigation-status" role="status"></p>
 <div id="narita-navigation" hx-boost:inherited="true" hx-target:inherited="#narita-navigation" hx-select:inherited="#narita-page" hx-swap:inherited="innerHTML settle:0 show:none" hx-sync:inherited="drop">{{end}}
 {{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" data-private-navigation>{{end}}
+{{define "admin-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{end}}
 {{define "page-end"}}</div></div>{{end}}
 
 {{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}

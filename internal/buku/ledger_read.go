@@ -16,7 +16,7 @@ type LedgerDocument struct {
 }
 
 func (d LedgerDocument) CanPost() bool {
-	return d.DokuURL == "" && (d.Status == "Menunggu pemeriksaan" || d.Status == "Dibalik · periksa ulang")
+	return d.DokuURL == "" && (d.Status == "Awaiting review" || d.Status == "Reversed · review again")
 }
 
 func (d LedgerDocument) OriginURL() string {
@@ -57,11 +57,11 @@ type TaxAnnotation struct {
 func (a TaxAnnotation) Label() string {
 	switch a.Category {
 	case "gross":
-		return "Omzet bruto dari bukti"
+		return "Gross turnover from evidence"
 	case "outside":
-		return "Di luar dasar PPh Final UMKM"
+		return "Outside the final PPh base for UMKM"
 	default:
-		return "Perlu telaah"
+		return "Requires review"
 	}
 }
 
@@ -133,17 +133,17 @@ func ReadLedger(ctx context.Context, db *sql.DB, page string, actor int64, admin
 			}
 		}
 	default:
-		return result, fmt.Errorf("halaman Buku tidak dikenal: %q", page)
+		return result, fmt.Errorf("unknown ledger page: %q", page)
 	}
 	return result, err
 }
 
 func ledgerDocuments(ctx context.Context, tx *sql.Tx, actor int64, admin bool, p Period) ([]LedgerDocument, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT d.id,d.day,d.reference,d.source,d.amount,d.origin,d.origin_reference,d.origin_source,d.submitted_by,
-		CASE WHEN t.document_id IS NOT NULL THEN 'Dikembalikan'
-		WHEN `+ledgerActive+` THEN 'Dijurnal'
-		WHEN EXISTS(SELECT 1 FROM buku_journals j WHERE j.document_id=d.id) THEN 'Dibalik · periksa ulang'
-		ELSE 'Menunggu pemeriksaan' END,COALESCE(t.reason,''),COALESCE(d.replaces,0),COALESCE(b.day,d.day), COALESCE(dl.kind,''), COALESCE(dl.reference,'')
+		CASE WHEN t.document_id IS NOT NULL THEN 'Returned'
+		WHEN `+ledgerActive+` THEN 'Posted'
+		WHEN EXISTS(SELECT 1 FROM buku_journals j WHERE j.document_id=d.id) THEN 'Reversed · review again'
+		ELSE 'Awaiting review' END,COALESCE(t.reason,''),COALESCE(d.replaces,0),COALESCE(b.day,d.day), COALESCE(dl.kind,''), COALESCE(dl.reference,'')
 		FROM buku_documents d LEFT JOIN buku_document_returns t ON t.document_id=d.id
 		LEFT JOIN buku_batch_sales s ON d.origin='batch' AND s.reference=d.origin_reference
 		LEFT JOIN buku_batches b ON b.reference=s.batch_reference
@@ -208,9 +208,9 @@ func ledgerBalances(ctx context.Context, tx *sql.Tx, p Period) ([]AccountBalance
 		totals[5] += max(-balance.Close, 0)
 	}
 	return balances, []Fact{
-		{"Jumlah saldo awal D", money(totals[0])}, {"Jumlah saldo awal K", money(totals[1])},
+		{"Total opening debit balance", money(totals[0])}, {"Total opening credit balance", money(totals[1])},
 		{"Mutasi debit periode", money(totals[2])}, {"Mutasi kredit periode", money(totals[3])},
-		{"Jumlah saldo akhir D", money(totals[4])}, {"Jumlah saldo akhir K", money(totals[5])},
+		{"Total closing debit balance", money(totals[4])}, {"Total closing credit balance", money(totals[5])},
 	}, nil
 }
 
@@ -308,16 +308,16 @@ func (result *LedgerPage) taxSummary(ctx context.Context, tx *sql.Tx, p Period) 
 			result.DocumentedGross += j.Tax[0].Gross.Int64
 		}
 	}
-	gross := "Belum ada omzet bruto yang ditelaah"
+	gross := "No reviewed gross turnover"
 	if result.GrossRecords > 0 {
 		gross = money(result.DocumentedGross)
 	}
 	result.Totals = []Fact{
-		{"Omzet bruto dari bukti ditelaah", gross},
-		{"Bukti belum dijurnal", strconv.FormatInt(result.WaitingEvidence, 10)},
-		{"Bukti dikembalikan", strconv.FormatInt(result.Returned, 10)},
-		{"Jurnal perlu klasifikasi", strconv.FormatInt(result.Unclassified, 10)},
-		{"Baris jurnal terkait pembalikan", strconv.FormatInt(result.Reversals, 10)},
+		{"Gross turnover from reviewed evidence", gross},
+		{"Evidence awaiting journal entry", strconv.FormatInt(result.WaitingEvidence, 10)},
+		{"Returned evidence", strconv.FormatInt(result.Returned, 10)},
+		{"Journal entries awaiting classification", strconv.FormatInt(result.Unclassified, 10)},
+		{"Journal lines associated with reversals", strconv.FormatInt(result.Reversals, 10)},
 	}
 	return nil
 }

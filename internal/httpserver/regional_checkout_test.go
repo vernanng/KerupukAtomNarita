@@ -156,13 +156,13 @@ func TestMoroPayAtPickup(t *testing.T) {
 	if strings.Contains(view.Body.String(), `action="/orders/1/pay"`) {
 		t.Fatal("pickup order exposes a hosted payment form")
 	}
-	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Belum dibayar", "Catat pembayaran dan pengambilan")
+	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Unpaid", "Record payment and pickup")
 	fulfill := "/admin/orders/1/fulfill"
 	action := url.Values{"action": {"pickup_ready"}}
 	expectRedirect(t, staff.request("POST", fulfill, action), "/admin/orders?pesanan=1#pesanan-1")
 	expectCheckoutPage(t, shopper.request("GET", "/orders/1", nil), http.StatusOK, "Belum dibayar", "Siap diambil")
 	action.Set("action", "pickup_paid")
-	expectCheckoutPage(t, shopper.request("POST", fulfill, action), http.StatusForbidden, "Halaman ini hanya untuk pemilik terverifikasi")
+	expectCheckoutPage(t, shopper.request("POST", fulfill, action), http.StatusForbidden, "Verified owner access is required")
 	for range 2 {
 		expectRedirect(t, staff.request("POST", fulfill, action), "/admin/orders?pesanan=1#pesanan-1")
 	}
@@ -172,11 +172,11 @@ func TestMoroPayAtPickup(t *testing.T) {
 	checkNumber("SELECT kg FROM moro_paid_weights WHERE order_id=1", 3)
 	expectCheckoutPage(t, shopper.request("GET", "/orders/1", nil), http.StatusOK, "Lunas", "Sudah diambil")
 	action.Set("action", "pickup_cancel")
-	expectCheckoutPage(t, staff.request("POST", fulfill, action), http.StatusConflict, "Perubahan tidak sesuai")
+	expectCheckoutPage(t, staff.request("POST", fulfill, action), http.StatusConflict, "This action is unavailable")
 	makeOrder(guest, 2, 2)
 	checkNumber("SELECT COUNT(*) FROM orders WHERE id=2 AND account_id IS NULL AND length(guest_browser_hash)=32 AND status='pickup_unpaid' AND total=160000", 1)
 	expectCheckoutPage(t, shopper.request("GET", "/orders/2", nil), http.StatusNotFound)
-	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Tamu Uji", "Belum dibayar")
+	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Tamu Uji", "Unpaid")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 5)
 	for range 2 {
 		expectRedirect(t, staff.request("POST", "/admin/orders/2/fulfill", action), "/admin/orders?pesanan=2#pesanan-2")

@@ -86,7 +86,7 @@ func TestMoroEligibility(t *testing.T) {
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookies[2]})
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	accessCode(t, w, http.StatusOK, "Pengantaran di Kecamatan Moro sudah dihentikan untuk pesanan baru.")
+	accessCode(t, w, http.StatusOK, "Delivery in Moro is closed for new orders.")
 	if strings.Contains(w.Body.String(), "di atas 5 kg") {
 		t.Fatal("staff guidance still offers delivery by cart weight")
 	}

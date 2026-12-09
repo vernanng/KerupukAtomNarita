@@ -4,8 +4,8 @@ import "time"
 
 func umkmRule(month Period, periods []TaxProfilePeriod) (label string, modern bool, issue string) {
 	p := periods[0].Profile
-	const old = "PP 55/2022 Pasal 56–61 dan 69"
-	const amended = "PP 55/2022 sebagaimana diubah PP 20/2026, Pasal 56–58 dan 60–61"
+	const old = "PP 55/2022 Articles 56–61 and 69"
+	const amended = "PP 55/2022 as amended by PP 20/2026, Articles 56–58 and 60–61"
 	const transition = "PP 20/2026 Pasal II angka 1"
 	const change = "2026-04-22"
 	from, year := month.From(), month.Start.Year()
@@ -20,25 +20,25 @@ func umkmRule(month Period, periods []TaxProfilePeriod) (label string, modern bo
 		q := span.Profile
 		if p.LegalForm != q.LegalForm || p.TaxYearStart != q.TaxYearStart || p.RegisteredOn != q.RegisteredOn ||
 			p.PPhRegime != q.PPhRegime || p.PPhOn != q.PPhOn {
-			return label, modern, "Fakta PPh berubah dalam masa ini. Perlu telaah per bagian masa."
+			return label, modern, "PPh facts changed this period. Review each part separately."
 		}
 	}
 	if p.ID == 0 || p.LegalForm == "" || p.TaxYearStart == "" || p.RegisteredOn == "" || p.PPhRegime == "" {
-		return label, modern, "Lengkapi bentuk hukum, tanggal terdaftar, tahun pajak dan rezim PPh untuk seluruh masa."
+		return label, modern, "Complete the legal form, registration date, tax year and PPh regime for the full period."
 	}
 	if p.TaxYearStart != "01" {
-		return label, modern, "Buku mendukung tahun pajak kalender. Tahun buku lain perlu telaah manual."
+		return label, modern, "The ledger supports calendar tax years. Other fiscal years need manual review."
 	}
 	if p.PPhRegime != "final_turnover" {
-		return label, modern, "Profil masa ini memakai rezim di luar PPh Final UMKM."
+		return label, modern, "The profile uses a regime outside final PPh for UMKM this period."
 	}
 	if p.PPhOn == "" || p.PPhOn > from || p.RegisteredOn > from {
-		return label, modern, "Konfirmasi tanggal efektif PPh dan registrasi sejak awal masa. Masa dengan awal rezim atau registrasi di tengah bulan perlu telaah manual."
+		return label, modern, "Confirm that PPh and registration were effective at the start of the period. A regime or registration that started mid-month needs manual review."
 	}
 
 	start, parseErr := time.ParseInLocation(Date, p.RegisteredOn, WIB)
 	if parseErr != nil {
-		return label, modern, "Tanggal registrasi belum valid."
+		return label, modern, "The registration date is invalid."
 	}
 	// PP 55 Articles 59 and 69 carry over the PP 23 term for existing taxpayers.
 	termStart, duration := max(start.Year(), 2018), 4
@@ -51,7 +51,7 @@ func umkmRule(month Period, periods []TaxProfilePeriod) (label string, modern bo
 		duration = 3
 	case "cv", "partnership", "cooperative":
 	default:
-		return label, modern, "Bentuk wajib pajak ini perlu telaah manual."
+		return label, modern, "This legal form needs manual review."
 	}
 	end := termStart + duration - 1
 	switch {
@@ -64,15 +64,15 @@ func umkmRule(month Period, periods []TaxProfilePeriod) (label string, modern bo
 		if p.RegisteredOn < change && year <= end {
 			return old + " · " + transition + " huruf e", false, ""
 		}
-		return amended, true, "Bentuk ini di luar rezim reguler PP 20/2026 dan masa peralihannya tidak tersedia."
+		return amended, true, "This legal form falls outside the regular PP 20/2026 regime and has no supported transition period."
 	case modern && p.LegalForm == "cooperative" && year > start.Year()+3:
-		return amended, true, "Jangka waktu final koperasi atau masa peralihannya telah berakhir."
+		return amended, true, "The cooperative final-tax or transition period has ended."
 	case from == "2026-04-01" && year > end:
-		return label, modern, "Masa April 2026 memerlukan syarat kedua aturan, termasuk masa fasilitas PP 55/2022. Perlu telaah per bagian masa."
+		return label, modern, "April 2026 requires both sets of eligibility rules, including the PP 55/2022 relief period. Review each part separately."
 	case modern:
 		return label, true, ""
 	case year > end:
-		return label, false, "Jangka waktu PPh final untuk bentuk dan tahun pajak ini telah berakhir."
+		return label, false, "The final PPh period for this legal form and tax year has ended."
 	default:
 		return label, false, ""
 	}

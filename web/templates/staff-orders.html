@@ -1,32 +1,32 @@
 {{define "staff-orders"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<title>Pesanan toko · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><a href="/masuk">Konsol admin</a><h1>Pesanan toko</h1><a href="/admin/bon">Kelola bon pelanggan</a></header>
-<nav class="order-list-links" aria-label="Tampilan pesanan"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Perlu tindakan</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Riwayat pesanan</a></nav>
-<div class="queue">{{range .Orders}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}"{{if eq $.Selected .ID}} tabindex="-1"{{end}}>Pesanan #{{.ID}}</h2>
-{{if .Sandbox}}<p><a href="/admin/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Periksa pembayaran DOKU</a></p>{{end}}
-{{if eq .Status "late_paid"}}<p>Pembayaran terlambat. Periksa ketersediaan sebelum menyiapkan pesanan.</p><a href="/orders/{{.ID}}/resolution">Tindak lanjuti pembayaran</a>
-{{else}}<p><span class="badge">{{template "payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
-<p>{{if eq .Method "moro"}}Antar di Moro{{else}}{{deliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
-{{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
-<p>{{if .GuestName}}Tamu · {{.GuestName}}{{else}}Akun Narita #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
-{{if eq .Alert "unknown"}}<p>Pengiriman notifikasi staf belum terkonfirmasi. Periksa WhatsApp sebelum menghubungi kembali.</p>{{end}}
+<html lang="en"><head>{{template "page-head"}}<title>Store orders · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><h1>Store orders</h1><a href="/admin/bon">Manage customer Bon</a></header>
+<nav class="order-list-links" aria-label="Order views"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Needs action</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Order history</a></nav>
+<div class="queue">{{range .Orders}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}"{{if eq $.Selected .ID}} tabindex="-1"{{end}}>Order #{{.ID}}</h2>
+{{if .Sandbox}}<p><a href="/admin/buku/doku{{if eq .Payment.Provider "DOKU Sandbox"}}?ref={{.Payment.Reference}}{{end}}">Check DOKU payment</a></p>{{end}}
+{{if eq .Status "late_paid"}}<p>Payment arrived late. Check stock before preparing this order.</p><a href="/orders/{{.ID}}/resolution">Resolve payment</a>
+{{else}}<p><span class="badge">{{template "admin-payment-status" .Status}}</span> · {{rupiah .Total}}</p>{{end}}
+<p>{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+{{if .Payment.Provider}}{{template "admin-payment-details" .Payment}}{{end}}
+<p>{{if .GuestName}}Guest · {{.GuestName}}{{else}}Narita account #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}{{if .Phone}} · WhatsApp: {{.Phone}}{{else}} · Tanpa nomor WhatsApp{{end}}</p><ul>{{range .Lines}}<li>{{productName .Variant}} · {{.Kg}} kg</li>{{end}}</ul>
+{{if eq .Alert "unknown"}}<p>The staff notification is unconfirmed. Check WhatsApp before contacting the customer again.</p>{{end}}
 {{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}
-{{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Sudah diambil dan dibayar di toko</p>
-{{else if .PickupCollected}}<p>Sudah diambil</p>
-{{else if eq .Fulfillment "pickup_ready"}}<p>Siap diambil</p>
+{{if and (eq .Status "paid") (eq .PaymentMethod "at_pickup")}}<p>Picked up and paid in store</p>
+{{else if .PickupCollected}}<p>Picked up</p>
+{{else if eq .Fulfillment "pickup_ready"}}<p>Ready for pickup</p>
 {{if eq .Status "paid"}}<form action="/admin/orders/{{.ID}}/fulfill" method="post" aria-labelledby="pesanan-{{.ID}}">
-<button type="submit" name="action" value="pickup_collected">Catat pengambilan</button>
+<button type="submit" name="action" value="pickup_collected">Record pickup</button>
 </form>{{end}}
-{{else if eq .Fulfillment "dispatched"}}<p>Dikirim</p>{{else}}
+{{else if eq .Fulfillment "dispatched"}}<p>Dispatched</p>{{else}}
 <form action="/admin/orders/{{.ID}}/fulfill" method="post">
-{{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Siap diambil</button>{{else}}<button name="action" value="dispatched">Dikirim</button>{{end}}
-</form>{{end}}{{if and (not .PickupCollected) (eq .CustomerAlert "unknown")}}<p>Pengiriman pesan pelanggan belum terkonfirmasi. Periksa WhatsApp.</p>{{end}}{{end}}
+{{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Ready for pickup</button>{{else}}<button name="action" value="dispatched">Dispatched</button>{{end}}
+</form>{{end}}{{if and (not .PickupCollected) (eq .CustomerAlert "unknown")}}<p>The customer notification is unconfirmed. Check WhatsApp.</p>{{end}}{{end}}
 {{if eq .Status "pickup_unpaid"}}
 <form action="/admin/orders/{{.ID}}/fulfill" method="post">
-<p>Catat pembayaran setelah menerima total dan menyerahkan pesanan.</p>
-<button name="action" value="pickup_paid">Catat pembayaran dan pengambilan</button>
-<button name="action" value="pickup_cancel">Batalkan pesanan</button>
+<p>Record payment after receiving the full amount and handing over the order.</p>
+<button name="action" value="pickup_paid">Record payment and pickup</button>
+<button name="action" value="pickup_cancel">Cancel order</button>
 </form>{{end}}
-</section>{{else}}<p>{{if .History}}Tidak ada pesanan di halaman ini.{{else}}Belum ada pesanan untuk disiapkan.{{end}}</p>{{end}}</div>
-{{if or .Newer .Older}}<nav class="order-list-links" aria-label="Halaman pesanan">{{if .Newer}}<a href="{{.Newer}}">Pesanan lebih baru</a>{{end}}{{if .Older}}<a href="{{.Older}}">Pesanan lebih lama</a>{{end}}</nav>{{end}}
+</section>{{else}}<p>{{if .History}}There are no orders on this page.{{else}}There are no orders to prepare.{{end}}</p>{{end}}</div>
+{{if or .Newer .Older}}<nav class="order-list-links" aria-label="Order pages">{{if .Newer}}<a href="{{.Newer}}">Newer orders</a>{{end}}{{if .Older}}<a href="{{.Older}}">Older orders</a>{{end}}</nav>{{end}}
 </main>{{template "page-end"}}</body></html>{{end}}

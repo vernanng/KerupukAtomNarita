@@ -50,7 +50,7 @@ func staffOrderURL(id int64) string {
 func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (int64, string) {
 	actor, role, ok := currentAccount(store, r)
 	if !ok || (role != "owner" && role != "staff") {
-		http.Error(w, "Akses staf diperlukan.", http.StatusForbidden)
+		http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 		return 0, ""
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -75,7 +75,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			return
 		}
 		if err != nil {
-			http.Error(w, "Pesanan gagal dibaca.", 500)
+			http.Error(w, "Could not read orders.", 500)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -83,7 +83,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		switch {
 		case action == "pickup_paid" || action == "pickup_cancel":
 			if payment != payAtPickup {
-				http.Error(w, "Perubahan tidak sesuai dengan pesanan.", http.StatusConflict)
+				http.Error(w, "This action is unavailable for the order.", http.StatusConflict)
 				return
 			}
 			err = finishPickup(r.Context(), store, id, actor, action)
@@ -103,11 +103,11 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			err = errPickupState
 		}
 		if errors.Is(err, errPickupState) {
-			http.Error(w, "Perubahan tidak sesuai dengan pesanan.", http.StatusConflict)
+			http.Error(w, "This action is unavailable for the order.", http.StatusConflict)
 			return
 		}
 		if err != nil {
-			http.Error(w, "Status belum tersimpan.", 500)
+			http.Error(w, "Could not save the status.", 500)
 			return
 		}
 		redirectPage(w, r, staffOrderURL(id))
@@ -119,12 +119,12 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		}
 		q, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
-			http.Error(w, "Tautan pesanan tidak valid.", http.StatusBadRequest)
+			http.Error(w, "The order link is invalid.", http.StatusBadRequest)
 			return
 		}
 		before, after, selected := staffOrderParam(q, "sebelum"), staffOrderParam(q, "sesudah"), staffOrderParam(q, "pesanan")
 		if before < 0 || after < 0 || selected < 0 || (before > 0 && after > 0) || (selected > 0 && (before > 0 || after > 0)) {
-			http.Error(w, "Tautan pesanan tidak valid.", http.StatusBadRequest)
+			http.Error(w, "The order link is invalid.", http.StatusBadRequest)
 			return
 		}
 		page := staffOrdersPage{History: q.Get("riwayat") == "1", Selected: selected}
@@ -161,7 +161,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
    LEFT JOIN order_pickup_collections p ON p.order_id=o.id
    ORDER BY o.id`+direction+`,l.variant`, minID, maxID, sandbox, page.History || selected > 0, sandbox, staffOrderPageSize+1, role == "owner")
 		if err != nil {
-			http.Error(w, "Daftar pesanan belum tersedia.", 500)
+			http.Error(w, "The order list is unavailable.", 500)
 			return
 		}
 		defer rows.Close()
@@ -170,7 +170,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
 			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.Kg); err != nil {
-				http.Error(w, "Pesanan gagal dibaca.", 500)
+				http.Error(w, "Could not read orders.", 500)
 				return
 			}
 			if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
@@ -180,7 +180,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			latest.Lines = append(latest.Lines, l)
 		}
 		if err := rows.Err(); err != nil {
-			http.Error(w, "Pesanan gagal dibaca.", 500)
+			http.Error(w, "Could not read orders.", 500)
 			return
 		}
 		rows.Close()
@@ -196,7 +196,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for i := range orders {
 			orders[i].Payment, err = orderPaymentDetails(r.Context(), store, orders[i].ID)
 			if err != nil {
-				http.Error(w, "Rincian pembayaran belum tersedia.", 500)
+				http.Error(w, "Payment details are unavailable.", 500)
 				return
 			}
 		}
