@@ -32,9 +32,10 @@ func rupiah(amount int64) string {
 }
 
 type navigationView struct {
-	SignedIn    bool
-	Section     string
-	AccountHref string
+	SignedIn     bool
+	Section      string
+	AccountHref  string
+	ContinueHref string
 }
 
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
