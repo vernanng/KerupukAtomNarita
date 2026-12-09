@@ -15,7 +15,7 @@ func TestBukuTaxProfileHistoryAndAccess(t *testing.T) {
 	google := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, newBrowser := authFixtureWithOwner(t, google.googleProvider, fixtureOwner)
 	guest, owner := newBrowser(), newBrowser()
-	expectRedirect(t, accessGoogle(owner, google, "signin", "profile-owner", fixtureOwner, "", true), "/masuk")
+	expectRedirect(t, accessGoogle(owner, google, "signin", "profile-owner", fixtureOwner, "", true), "/admin")
 	ownerID := wantRole(t, owner, store, "owner")
 	ownerSession := owner.cookies[sessionCookie].Value
 	formToken := ledgerFormToken(ownerSession)

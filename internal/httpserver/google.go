@@ -290,9 +290,8 @@ func (a *authHTTP) callbackGoogle(w http.ResponseWriter, r *http.Request) {
 				intent == "signin", hash(session), now.Unix(), now.Add(sessionLifetime).Unix())
 		}
 		if err == nil {
-			writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
 			writeAuthCookie(w, r, googleCartCookie, "", -1)
-			http.Redirect(w, r, next, http.StatusSeeOther)
+			a.finishSignIn(w, r, session, next)
 			return
 		}
 		if errors.Is(err, sqlite.ErrCustomerNameRequired) {

@@ -14,6 +14,7 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+const adminPath = "/admin"
 const formCookie = "narita_login_form"
 const recoveryCookie = "narita_account_recovery"
 const recoveryLifetime = 24 * time.Hour
@@ -71,6 +72,7 @@ var ownerLoginMessages = map[string]string{
 
 func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string) *authHTTP {
 	a := &authHTTP{store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
+	mux.HandleFunc("GET "+adminPath, authHeaders(a.loginPage))
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))
 	mux.HandleFunc("POST /masuk/google", authHeaders(a.startGoogle))
@@ -104,6 +106,22 @@ func loginRedirect(w http.ResponseWriter, r *http.Request, next, notice string) 
 	http.Redirect(w, r, "/masuk?"+query.Encode(), http.StatusSeeOther)
 }
 
+func (a *authHTTP) finishSignIn(w http.ResponseWriter, r *http.Request, session, next string) {
+	if next == "/" || next == "/masuk" {
+		now := time.Now().Unix()
+		owner, _, err := a.store.OwnerAccess(r.Context(), hash(session), now, now)
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
+		if owner {
+			next = adminPath
+		}
+	}
+	writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
+	redirectPage(w, r, next)
+}
+
 func (a *authHTTP) loginPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	data := loginView{Next: localNext(query.Get("next")), Mode: query.Get("mode"), Message: loginMessages[query.Get("notice")]}
@@ -125,6 +143,10 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	account, role, ok := currentAccount(a.store, r)
 	if ok && data.Mode != "link" || !ok && data.Mode == "link" {
 		data.Mode = ""
+	}
+	if r.URL.Path == adminPath && !ok {
+		loginRedirect(w, r, adminPath, "")
+		return
 	}
 	data.SignedIn = ok
 	data.Exclusive = a.store.AdminEmail() != ""
@@ -159,6 +181,14 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			return
 		}
 		if data.AccessAdmin {
+			if r.URL.Path == "/masuk" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				target := adminPath
+				if notice := r.URL.Query().Get("notice"); loginMessages[notice] != "" {
+					target += "?notice=" + url.QueryEscape(notice)
+				}
+				http.Redirect(w, r, target, http.StatusSeeOther)
+				return
+			}
 			w.Header().Set("Content-Language", "en")
 			if data.Message != "" {
 				if notice := ownerLoginMessages[r.URL.Query().Get("notice")]; r.Method == http.MethodGet && notice != "" {
@@ -170,6 +200,10 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			data.Console = readConsole(r.Context(), a.store)
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
+	}
+	if r.URL.Path == adminPath && !data.AccessAdmin {
+		http.Error(w, "Halaman ini hanya untuk pemilik.", http.StatusForbidden)
+		return
 	}
 	data.FormToken, err = authFormToken(w, r, formCookie, "/masuk")
 	if err != nil {

@@ -14,7 +14,7 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 	google := newMockGoogle(t, "https://mock-google.invalid/auth")
 	store, browser := authFixtureWithOwner(t, google.googleProvider, fixtureOwner)
 	guest, owner, staff, otherStaff, customer, oldOwner := browser(), browser(), browser(), browser(), browser(), browser()
-	expectRedirect(t, accessGoogle(owner, google, "signin", "ledger-owner", fixtureOwner, "", true), "/masuk")
+	expectRedirect(t, accessGoogle(owner, google, "signin", "ledger-owner", fixtureOwner, "", true), "/admin")
 	ownerID := wantRole(t, owner, store, "owner")
 	now := time.Now().Add(time.Hour).Unix()
 	accessExec(t, store, "INSERT INTO accounts(id,role) VALUES(101,'staff'),(102,'staff'),(103,'customer'),(104,'owner')")
