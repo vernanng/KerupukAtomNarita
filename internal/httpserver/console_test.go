@@ -14,14 +14,14 @@ func TestConsoleReadStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	c := readConsole(context.Background(), db)
+	c := readConsole(context.Background(), db, false)
 	if !c.Ready || c.Orders != 0 || c.Bon != 0 || c.Delivery != 0 {
 		t.Fatalf("unexpected empty state: %+v", c)
 	}
 	if _, err = db.Exec("ALTER TABLE bon_pickups RENAME TO unavailable_pickups"); err != nil {
 		t.Fatal(err)
 	}
-	if c := readConsole(context.Background(), db); c.Ready {
+	if c := readConsole(context.Background(), db, false); c.Ready {
 		t.Fatal("failed lookup reported ready")
 	}
 }
@@ -42,7 +42,7 @@ func TestConsolePendingBon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := readConsole(context.Background(), db)
+	c := readConsole(context.Background(), db, false)
 	if !c.Ready || c.Bon != 4 || len(c.Requests) != 3 {
 		t.Fatalf("queue: %+v", c)
 	}
@@ -51,6 +51,36 @@ func TestConsolePendingBon(t *testing.T) {
 			t.Fatalf("unexpected request: %+v", c.Requests[i])
 		}
 	}
+}
+
+func TestConsoleStoreOrders(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner := browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	accessExec(t, store, `INSERT INTO accounts(id) VALUES(102);
+ INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+ (41,102,'pickup','',400000,0,400000,5,1000,0,'a','pickup_unpaid','at_pickup'),
+ (42,102,'pickup','',400000,0,400000,5,1000,1900,'b','paid','online'),
+ (43,102,'moro','Moro',400000,0,400000,5,1000,1900,'c','paid','online'),
+ (44,102,'pickup','',400000,0,400000,5,unixepoch(),unixepoch()+900,'d','pending','online');
+ INSERT INTO order_lines(order_id,variant,kg,unit_price) SELECT id,'bulat',5,80000 FROM orders;
+ INSERT INTO order_alerts(order_id,kind) VALUES(41,'pickup_ready'),(42,'pickup_ready'),(43,'dispatched')`)
+	check := func(count string, empty bool) {
+		t.Helper()
+		body := owner.request("GET", "/admin", nil).Body.String()
+		if !strings.Contains(body, "Store orders <b>"+count+"</b>") || strings.Contains(body, "You’re all caught up.") != empty {
+			t.Fatalf("expected %s actionable orders, caught up=%t", count, empty)
+		}
+	}
+	check("2", false)
+	if c := readConsole(context.Background(), store, true); !c.Ready || c.Orders != 3 {
+		t.Fatalf("including pending: %+v", c)
+	}
+	accessExec(t, store, "INSERT INTO order_pickup_collections(order_id,staff_id) VALUES(42,102)")
+	check("1", false)
+	accessExec(t, store, "UPDATE orders SET status='cancelled' WHERE id=41")
+	check("0", true)
 }
 
 func TestOwnerConsoleLanguage(t *testing.T) {
