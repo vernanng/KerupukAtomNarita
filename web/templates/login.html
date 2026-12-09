@@ -1,7 +1,7 @@
 {{define "login"}}<!doctype html>
 <html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
 <title>{{if .AccessAdmin}}Admin Console{{else if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
-<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (.ConsoleNavigation)}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account")}}{{end}}
+<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account")}}{{end}}
 {{if .AccessAdmin}}<main id="konten-utama" class="design console" tabindex="-1">
 <header class="folio"><h1>Admin Console</h1></header>
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
