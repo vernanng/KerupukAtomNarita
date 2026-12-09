@@ -84,6 +84,7 @@ html { --header-height: 4rem; scroll-padding-block-start: calc(var(--header-heig
     box-shadow: 0 .5rem 1.5rem #3c201922;
   }
   .site-menu[popover]:popover-open { display: grid; }
+  .owner-masthead .menu-divider { border-block-start: 1px solid var(--line); padding-block-start: .25rem; }
 
   @media (width > 27rem) {
     .masthead:not(.is-compact):has(.site-menu[popover]) .site-menu-toggle { display: none; }

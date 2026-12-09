@@ -73,9 +73,10 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !found || !closed || !strings.Contains(body, "owner-masthead") {
 		t.Fatal("missing owner menu")
 	}
-	for _, target := range []string{"/staff/orders", "/staf/stok", "/staf/bon", "/staf/buku", "/staf/buku/jurnal", "/staf/buku/pajak", "/staff/delivery", "/staf/akses", "/orders", "/bon", "/pesan", "/keluar"} {
-		if !strings.Contains(menu, `="`+target+`"`) {
-			t.Errorf("missing owner menu destination %s", target)
+	for _, target := range []string{"/staff/orders", "/staf/bon", "/staff/delivery", "/staf/stok", "/masuk", "/staf/buku", "/staf/buku/jurnal", "/staf/buku/pajak", "/staf/akses", "/orders", "/bon", "/pesan", "/keluar"} {
+		_, menu, found = strings.Cut(menu, `="`+target+`"`)
+		if !found {
+			t.Errorf("missing or out-of-order owner menu destination %s", target)
 		}
 	}
 	accessExec(t, store, "ALTER TABLE bon_pickups RENAME TO unavailable_pickups")
