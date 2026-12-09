@@ -9,7 +9,7 @@ Use this skill for the Narita storefront, checkout, account and staff interfaces
 
 Read the [local guide catalog](../../design-library/CATALOG.md) and [Ask Emil](../../design-library/ask-emil/SKILL.md) to find the best match. Open that guide and any relevant linked reference before recommending a direction or doing the work. Open an additional guide when it answers a separate question. Use the guides as references under the Narita rules below.
 
-Open and share all local previews through the [local preview toolbar](../../../README.md#local-preview-toolbar).
+Open and share all local previews in Codex’s built-in @Browser through the [local preview toolbar](../../../README.md#local-preview-toolbar).
 
 ## Follow the requested outcome
 

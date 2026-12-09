@@ -7,7 +7,7 @@ A plain-English request for a feature starts delivery in this chat. A named issu
 
 Run implementation, local checks, retries, and previews only on the MacBook in the current chat. GTA feature runs and deployments are retired. Follow the [local development guide](../../../README.md#develop-on-the-macbook). Run the built server for testing in a Git-ignored `.preview-*/` directory under the MacBook project root, with a dedicated loopback port and disposable SQLite database.
 
-Use the [local preview toolbar](../../../README.md#local-preview-toolbar) as the browser entry point for every local preview. Start in [@Browser](plugin://browser@openai-bundled) to preview pages, reproduce UI bugs, and verify fixes. Switch to Chrome DevTools when the investigation needs console errors, network request details, JavaScript breakpoints, or a performance trace.
+Verify visitor-facing changes in Codex’s built-in @Browser through the [local preview toolbar](../../../README.md#local-preview-toolbar). Follow that guide when a check needs additional diagnostics.
 
 For full delivery, continue from local verification through PR review, merge, and push CI verification on main. If the user asks for local-only work, stop after local verification and report the checkout, revision, and checks.
 

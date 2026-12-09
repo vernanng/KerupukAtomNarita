@@ -88,7 +88,7 @@ The overview counts orders placed today in WIB, their paid product subtotal excl
 
 Describe the behavior in a project chat, for example “Add a new product photo to the showcase.” That one request starts delivery. You can also say “Implement #42” for an existing issue. The `$feature` prefix is optional.
 
-Feature uses the MacBook for development and testing. It starts previews and UI debugging in @Browser and opens Chrome DevTools when it needs network details, breakpoints, or performance traces. Say “local only” to stop after MacBook verification.
+Feature uses the MacBook for development and testing. Follow the [local preview toolbar guidance](#local-preview-toolbar) for browser checks. Say “local only” to stop after MacBook verification.
 
 Codex reuses the matching issue and open PR, records or reuses the backlog review, then implements and tests the change. After local verification it opens or updates the linked PR, reviews and fixes the diff, and merges after required checks pass. Delivery finishes when push CI passes on the merged revision.
 
@@ -110,7 +110,11 @@ Embedded static files send content-based ETags. Browsers can revalidate scripts,
 
 ## Local preview toolbar
 
-Throughout development, the default link to open and share is the toolbar URL. With the local storefront running, start the toolbar from the same checkout:
+Use Codex’s built-in [@Browser](plugin://browser@openai-bundled) for everyday development. Open the toolbar URL there to show a preview, reproduce a UI problem, and verify the fix. For phone-width checkout, resize the toolbar and complete the shopper’s steps in that tab. A run in a separate Chromium or Playwright browser does not replace this check.
+
+Use Chrome DevTools when a specific diagnostic requires console errors, network request details, JavaScript breakpoints, or a performance trace. When the user explicitly requests @Browser, stay there. If it cannot provide a necessary diagnostic, explain what is missing and ask before switching.
+
+With the local storefront running, start the toolbar from the same checkout:
 
 ```sh
 private=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
