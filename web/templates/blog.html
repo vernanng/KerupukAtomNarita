@@ -6,7 +6,7 @@
 
 {{define "blog"}}
 {{template "blog-head" .}}
-  <h1 class="blog-title">Blog Narita</h1>
+  <h1 class="blog-index-heading">Blog Narita</h1>
   {{range .Entries}}
   <article class="blog-entry">
     <h2><a href="{{.URL}}">{{.Title}}</a></h2>
