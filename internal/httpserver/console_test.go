@@ -73,7 +73,10 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !found || !closed || !strings.Contains(body, "owner-masthead") {
 		t.Fatal("missing owner menu")
 	}
-	for _, target := range []string{"/staff/orders", "/staf/bon", "/staff/delivery", "/staf/stok", "/masuk", "/staf/buku", "/staf/buku/jurnal", "/staf/buku/pajak", "/staf/akses", "/orders", "/bon", "/pesan", "/keluar"} {
+	if strings.Count(menu, "href=") != 8 || strings.Count(menu, "action=") != 1 {
+		t.Fatal("expected only eight admin links and the sign-out action")
+	}
+	for _, target := range []string{"/staff/orders", "/staf/bon", "/staff/delivery", "/staf/stok", "/staf/buku", "/staf/buku/jurnal", "/staf/buku/pajak", "/staf/akses", "/keluar"} {
 		_, menu, found = strings.Cut(menu, `="`+target+`"`)
 		if !found {
 			t.Errorf("missing or out-of-order owner menu destination %s", target)

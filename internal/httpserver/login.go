@@ -43,10 +43,6 @@ type loginView struct {
 	Recovery, AccountID                    int64
 }
 
-func (v loginView) ConsoleNavigation() navigationView {
-	return navigationView{SignedIn: true, Section: "console", AccountHref: "/masuk", ContinueHref: v.Next}
-}
-
 var loginMessages = map[string]string{
 	"google-unavailable": "Google belum tersedia. Anda tetap bisa menggunakan email.",
 	"expired":            "Permintaan masuk kedaluwarsa. Silakan mulai lagi.",
