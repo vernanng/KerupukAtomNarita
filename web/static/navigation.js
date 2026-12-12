@@ -11,6 +11,7 @@
     };
   });
   let request;
+  let preservedScrollY = null;
   let nativeSubmissions = new WeakSet();
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
@@ -207,6 +208,7 @@
     syncJournal();
     setupPasswordToggles();
     setupStockControls();
+    setupOrderPopup();
   }
 
   function syncJournal() {
@@ -221,7 +223,164 @@
   syncJournal();
   setupPasswordToggles();
   setupStockControls();
+  setupOrderPopup();
   window.addEventListener('hashchange', syncJournal);
+
+  let activeOrderToken = 0;
+
+  function setupOrderPopup() {
+    const dialog = document.getElementById('order-popup');
+    if (!(dialog instanceof HTMLDialogElement) || dialog.dataset.popupReady === 'true') return;
+    dialog.dataset.popupReady = 'true';
+
+    const title = document.getElementById('order-popup-title');
+    const body = document.getElementById('order-popup-body');
+    const fullLink = dialog.querySelector('[data-order-popup-full]');
+
+    dialog.addEventListener('close', () => {
+      activeOrderToken++;
+      dialog.returnValue = '';
+    });
+
+    if (fullLink) {
+      fullLink.addEventListener('click', () => {
+        if (dialog.open) dialog.close();
+      });
+    }
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+      dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+    }
+
+    async function loadOrderTicket(url, token) {
+      try {
+        const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+        if (token !== activeOrderToken) return;
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        if (token !== activeOrderToken) return;
+        const ticket = doc.querySelector('.ticket');
+        if (!ticket) throw new Error('Missing ticket');
+        const imported = document.importNode(ticket, true);
+        for (const f of imported.querySelectorAll('form')) f.setAttribute('hx-boost', 'false');
+        body.replaceChildren(imported);
+      } catch {
+        if (token !== activeOrderToken) return;
+        const alert = document.createElement('p');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = 'Could not load order details. ';
+        const fallback = document.createElement('a');
+        fallback.href = url;
+        fallback.textContent = 'Open order page';
+        alert.append(fallback);
+        body.replaceChildren(alert);
+      }
+    }
+
+    async function refreshAdminConsoleInBackground() {
+      if (location.pathname !== '/admin') return;
+      try {
+        const res = await fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+        if (!res.ok) return;
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const nextKpis = doc.querySelector('.admin-kpis');
+        const curKpis = document.querySelector('.admin-kpis');
+        if (nextKpis && curKpis) curKpis.replaceWith(document.importNode(nextKpis, true));
+        const nextQueue = doc.getElementById('needs-attention');
+        const curQueue = document.getElementById('needs-attention');
+        if (nextQueue && curQueue) curQueue.replaceWith(document.importNode(nextQueue, true));
+        const nextSide = doc.querySelector('.admin-side-stack');
+        const curSide = document.querySelector('.admin-side-stack');
+        if (nextSide && curSide) curSide.replaceWith(document.importNode(nextSide, true));
+      } catch {
+        // Keep current dashboard intact if background refresh fails.
+      }
+    }
+
+    body.addEventListener('submit', async (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const actionAttr = form.getAttribute('action') || '';
+      const actionURL = new URL(actionAttr, location.href);
+      if (!/^\/admin\/orders\/\d+\/fulfill$/.test(actionURL.pathname)) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const token = activeOrderToken;
+      const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
+      const buttons = Array.from(form.querySelectorAll('button'));
+      form.setAttribute('aria-busy', 'true');
+      for (const btn of buttons) btn.disabled = true;
+
+      try {
+        const res = await fetch(actionURL.href, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString(),
+        });
+        if (token !== activeOrderToken) return;
+        if (!res.ok) {
+          const text = (await res.text()).trim();
+          throw new Error(text || 'Could not update this order.');
+        }
+        status.textContent = 'Order updated.';
+        await Promise.all([
+          loadOrderTicket(fullLink ? fullLink.href : actionURL.href, token),
+          refreshAdminConsoleInBackground(),
+        ]);
+      } catch (err) {
+        if (token !== activeOrderToken) return;
+        form.removeAttribute('aria-busy');
+        for (const btn of buttons) btn.disabled = false;
+        let alert = body.querySelector(':scope > [role="alert"]');
+        if (!alert) {
+          alert = document.createElement('p');
+          alert.setAttribute('role', 'alert');
+          body.prepend(alert);
+        }
+        alert.textContent = err?.message || 'Could not update this order.';
+      }
+    }, true);
+
+    // Delegate row clicks inside #narita-navigation so background refreshes stay wired.
+    const main = document.getElementById('konten-utama');
+    if (main && main.dataset.popupDelegated !== 'true') {
+      main.dataset.popupDelegated = 'true';
+      main.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[data-order-popup]');
+        if (!link) return;
+        const currentDialog = document.getElementById('order-popup');
+        if (!(currentDialog instanceof HTMLDialogElement)) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const token = ++activeOrderToken;
+        const orderId = link.dataset.orderPopup;
+        const currentTitle = document.getElementById('order-popup-title');
+        const currentBody = document.getElementById('order-popup-body');
+        const currentFull = currentDialog.querySelector('[data-order-popup-full]');
+        if (currentTitle) currentTitle.textContent = 'Order #' + orderId;
+        if (currentFull) currentFull.href = link.href;
+        if (currentBody) {
+          const loading = document.createElement('p');
+          loading.className = 'admin-dialog-loading';
+          loading.setAttribute('role', 'status');
+          loading.textContent = 'Loading order…';
+          currentBody.replaceChildren(loading);
+        }
+        currentDialog.showModal();
+        loadOrderTicket(link.href, token);
+      }, true);
+    }
+  }
 
   function loadStyle(style) {
     if (style.pending || !style.placeholder) return style.pending;
@@ -330,7 +489,10 @@
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
-    sourceElement.closest('.site-menu[popover]')?.hidePopover();
+    const openMenu = sourceElement.closest('.site-menu[popover]');
+    if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
+    const openDialog = sourceElement.closest('dialog[open]');
+    if (openDialog instanceof HTMLDialogElement) openDialog.close();
     ctx.request.form?.setAttribute('aria-busy', 'true');
     delete status.dataset.cartUpdate;
     const loading = ctx.request.method === 'GET';
@@ -355,7 +517,15 @@
     const type = ctx.response.headers.get('Content-Type') || '';
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
-    if (hasPage) return;
+    if (hasPage) {
+      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .order-list-links')) {
+        preservedScrollY = window.scrollY;
+        shell.style.minBlockSize = shell.offsetHeight + 'px';
+      } else {
+        preservedScrollY = null;
+      }
+      return;
+    }
     event.preventDefault();
     if (ctx.response.status === 204 || ctx.response.status === 304) return;
     const message = type.startsWith('text/plain') && ctx.response.status >= 400 ? ctx.text.trim() : '';
@@ -381,7 +551,10 @@
   document.addEventListener('htmx:after:swap', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    const savedY = preservedScrollY;
+    preservedScrollY = null;
     syncPage();
+    shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
     if (!main) return;
     const isError = ctx.response.status >= 400;
@@ -391,6 +564,12 @@
       main.querySelector('[role="alert"]')
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
+    if (!isError && savedY !== null) {
+      window.scrollTo(window.scrollX, savedY);
+      const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
+      if (currentTab) currentTab.focus({ preventScroll: true });
+      return;
+    }
     const anchor = anchorTarget();
     const focus = alert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;

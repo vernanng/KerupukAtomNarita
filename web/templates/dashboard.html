@@ -11,17 +11,17 @@
   </header>
   {{template "desk-notice" .}}
   <section class="admin-kpis" aria-label="Operational summary">
-    <a class="admin-kpi" href="/admin">
+    <a class="admin-kpi" href="/admin/orders">
       <span class="admin-kpi-label">Needs attention</span>
       <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
       <span class="admin-kpi-meta"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=pickup">
+    <a class="admin-kpi" href="/admin?view=pickup#needs-attention">
       <span class="admin-kpi-label">Store pickup</span>
       <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
       <span class="admin-kpi-meta">Moro store counter</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=shipping">
+    <a class="admin-kpi" href="/admin?view=shipping#needs-attention">
       <span class="admin-kpi-label">Delivery &amp; ports</span>
       <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
       <span class="admin-kpi-meta">Batam &amp; ports</span>
@@ -33,7 +33,7 @@
     </a>
   </section>
   <div class="desk-grid">
-    <section class="desk-card">
+    <section class="desk-card" id="needs-attention">
       <header><h2>{{template "desk-box"}}Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
       <nav class="desk-tabs" aria-label="Fulfillment">
         <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.TotalActionable}}</span>{{end}}</a>
@@ -44,7 +44,7 @@
         <p role="status">The work queue is unavailable. <a href="/admin/orders">Try again</a></p>
       {{else if .Console.Orders}}
         <ul>{{range .Console.Orders}}
-          <li><a class="desk-row" href="{{.URL}}">
+          <li><a class="desk-row" href="{{.URL}}" data-order-popup="{{.ID}}">
             <span>
               <span class="desk-row-top"><strong>Order #{{.ID}}</strong>{{if .CustomerLabel}}<span class="desk-row-customer">{{.CustomerLabel}}</span>{{end}}{{if eq .Fulfillment "pickup_ready"}}<span class="desk-pill" data-status="ready">Ready for pickup</span>{{end}}</span>
               {{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}
@@ -97,6 +97,16 @@
       </section>
     </div>
   </div>
+  <dialog id="order-popup" class="admin-dialog" closedby="any" aria-labelledby="order-popup-title">
+    <header class="admin-dialog-head">
+      <h1 id="order-popup-title">Order details</h1>
+      <div class="admin-dialog-head-actions">
+        <a class="admin-btn-secondary" data-order-popup-full href="/admin/orders">Open full page</a>
+        <form method="dialog"><button type="submit" class="admin-btn-secondary" aria-label="Close order popup">Close</button></form>
+      </div>
+    </header>
+    <div id="order-popup-body" class="admin-dialog-body" hx-boost:inherited="false"></div>
+  </dialog>
 </main>
 {{end}}
 

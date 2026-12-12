@@ -204,6 +204,8 @@ func TestConsoleSummaryAndActiveNavigation(t *testing.T) {
 	for _, want := range []string{
 		`56 kg`, `1 sold out`, `Account #201 · Toko Sari`, `Guest · Budi Tamu`, `Ready for pickup`,
 		`aria-current="page">Narita.</a>`,
+		`id="needs-attention"`, `id="order-popup"`, `data-order-popup="101"`,
+		`href="/admin/orders"`, `href="/admin?view=pickup#needs-attention"`, `href="/admin?view=shipping#needs-attention"`,
 	} {
 		accessCode(t, overview, 200, want)
 	}
