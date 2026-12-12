@@ -1,17 +1,19 @@
-# Feature workflow
+# Working on Kerupuk Atom Narita
 
-Throughout development, use Codex’s built-in @Browser to open and share every local Narita site preview through the resizable toolbar, including individual pages and each comparison option. Start or reuse a toolbar pointed at the correct storefront port and keep it available while the user works. See [Local preview toolbar](README.md#local-preview-toolbar).
+Use the MacBook checkout for development, retries, tests and previews. The release target is a verified merge to main with passing push CI. GTA deployment has been retired.
 
-For Narita UI design, usability, motion, visual review or preview requests, read the [Narita design skill](.agents/skills/narita-design/SKILL.md) automatically in English or Bahasa Indonesia. Follow the requested preview, review or delivery scope and use Feature for delivery.
+## Start a change
 
-Use the project-local [Feature skill](.agents/skills/feature/SKILL.md) when someone describes a feature in plain English or names an issue to implement. The same request covers intake, backlog review, implementation, local verification, PR review, merge and verification of push CI on main. Reuse the matching issue and open PR. Open a new implementation PR after local verification when needed. Honor explicit plan-only, backlog-only and check-only requests at their stated scope.
+Describe the visitor or staff action, the visible result and one failure case. Inspect the working tree and trace the existing route through its template and storage before editing. Follow the [Feature workflow](.agents/skills/feature/SKILL.md) for issue intake, the project board, implementation and release. Keep each operation on its own branch. Give parallel contributors separate worktrees. Honor requests limited to planning, backlog, inspection or preview.
 
-To recheck the published sources and update the skill, type `$feature Refresh Feature`.
+## Show the result
 
-- Use one chat and one feature branch per visitor or business operation. Start with a concrete action, its expected result, and a relevant failure case.
-- Check the branch and working changes, then trace the closest existing flow. Implement the feature end to end across the layers it needs.
-- Document every feature in README.md in the same change. Explain how to use it and what to expect. Update any affected setup or operations guide and verify the documented steps.
-- Use a separate worktree when independent work must proceed concurrently. Deploy each preview locally using the [MacBook preview instructions](README.md#develop-on-the-macbook).
-- Run the affected tests and `go test ./...`. For a visitor-facing change, verify the flow in @Browser through the toolbar, including ordinary navigation when the feature supports an HTMX fallback.
-- For changes to money or stock, check persisted results against an independently calculated example in a disposable database. For migrations, test upgrading an older database copy and running the previous binary against it.
-- In the PR, report the observed result, checks run, and any recovery steps. Codex decides when to merge and merges once the scoped acceptance criteria are met, required checks pass on the latest revision, and review blockers are resolved. Code, test and preview on the MacBook. Verify push CI on the merged revision. GTA deployment is retired.
+For interface work in English or Bahasa Indonesia, use the [Narita design workflow](.agents/skills/narita-design/SKILL.md). Build each preview on a dedicated port with disposable SQLite data. Open and share each page and comparison through the resizable toolbar in Codex @Browser. Leave the toolbar available for the user. See [MacBook development](README.md#develop-on-the-macbook) and the [preview toolbar](README.md#local-preview-toolbar).
+
+## Verify and release
+
+Exercise the ordinary browser path, the HTMX interaction where applicable and a failure case. Run focused checks and `go test ./...`. For stock and money, independently calculate the expected result and inspect the committed SQLite records. For migrations, upgrade a copy of an older database and exercise it with the previous binary.
+
+Document the feature in README.md and update affected operating procedures. Link the issue and record the observed results and recovery steps in the PR. Resolve review blockers and wait for required checks on the current head before merging. Verify push CI for the resulting main SHA.
+
+Use `$feature Refresh Feature` to revisit the published workflow research.
