@@ -187,6 +187,24 @@
 .variant-sheet__policies .shop-service-links a {
   font-size: .84rem;
 }
+.variant-sheet__siblings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  font-size: .88rem;
+  color: var(--muted);
+}
+.variant-sheet__siblings a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: .3em;
+}
 .variant-sheet + footer {
   width: min(100% - 2rem, 76rem);
   border-block-start: 1px solid var(--line);

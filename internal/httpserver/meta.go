@@ -162,14 +162,14 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			return
 		}
 		path := r.URL.Query().Get("page")
-		var variant string
+		var matched product
 		for _, item := range products {
 			if path == "/produk/"+item.Key {
-				variant = item.ShopifyVariant
+				matched = item
 				break
 			}
 		}
-		if path != "/" && variant == "" {
+		if path != "/" && matched.Key == "" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -192,10 +192,17 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			event.User["fbc"] = fbc
 		}
 		events := []metaEvent{event}
-		if variant != "" {
+		if matched.Key != "" {
 			content := event
 			content.Name = "ViewContent"
-			content.Data = map[string]any{"content_ids": []string{variant}, "content_type": "product", "currency": "IDR", "value": pricePerKg}
+			content.Data = map[string]any{
+				"content_ids":      []string{matched.ShopifyVariant},
+				"content_name":     matched.Name,
+				"content_category": "Kerupuk Atom",
+				"content_type":     "product",
+				"currency":         "IDR",
+				"value":            pricePerKg,
+			}
 			events = append(events, content)
 		}
 		for _, item := range events {

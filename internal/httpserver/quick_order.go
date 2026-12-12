@@ -52,8 +52,12 @@ func (c shopperCheckout) renderQuickOrder(w http.ResponseWriter, r *http.Request
 		w.Header().Set("HX-Push-Url", "false")
 	}
 	w.WriteHeader(status)
+	var seo seoMeta
+	if r.Method == http.MethodGet && r.URL.Path == "/" {
+		seo = homeSEO(c.publicOrigin, shop)
+	}
 	if err := c.views.ExecuteTemplate(w, "home-page", storefrontPage{
-		Shop: shop, SignedIn: p.SignedIn, OnlineReady: c.ready, Products: products, Quick: &p,
+		Shop: shop, SignedIn: p.SignedIn, OnlineReady: c.ready, Products: products, Quick: &p, SEO: seo,
 	}); err != nil {
 		log.Printf("quick order template: %v", err)
 	}

@@ -24,7 +24,7 @@ var shopInformationPages = []shopInformation{
 	{"/policies/privacy-policy", "Privasi belanja", "Cara Kerupuk Atom Narita memakai data pesanan, akun, cookie, dan pengukuran Google di toko ini."},
 }
 
-func registerShopInformation(routes *routing.Router, store *sqlite.Store, views *template.Template) {
+func registerShopInformation(routes *routing.Router, store *sqlite.Store, views *template.Template, publicOrigin string) {
 	routes.Handle("GET /pages/contact", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, contactPagePath, http.StatusMovedPermanently)
 	}))
@@ -37,6 +37,7 @@ func registerShopInformation(routes *routing.Router, store *sqlite.Store, views 
 				Shop                        sqlite.Shop
 				BlockKg                     int
 				Batam, Karimun, TanjungBatu int64
+				SEO                         seoMeta
 			}{
 				shopInformation: info,
 				SignedIn:        signedIn,
@@ -53,6 +54,7 @@ func registerShopInformation(routes *routing.Router, store *sqlite.Store, views 
 				}
 				page.Shop = shop
 			}
+			page.SEO = policySEO(publicOrigin, info, page.Shop)
 
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")

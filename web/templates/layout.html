@@ -1,5 +1,6 @@
 {{define "common-head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ab291f">
 <link rel="icon" type="image/svg+xml" sizes="any" href="{{staticAsset "static/narita-mark.svg"}}">
 <link rel="stylesheet" href="{{staticAsset "static/brand.css"}}">
 <link rel="stylesheet" href="{{staticAsset "static/navigation.css"}}">
@@ -8,6 +9,40 @@
 <script defer src="{{staticAsset "static/navigation.js"}}"></script>
 <script defer src="{{staticAsset "static/quantity.js"}}"></script>
 <script defer src="{{staticAsset "static/home.js"}}"></script>{{end}}
+
+{{define "seo-head"}}<meta name="description" content="{{.Description}}">
+{{if .PublicOrigin}}<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<link rel="canonical" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" hreflang="id-ID" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" hreflang="x-default" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" type="application/rss+xml" title="Katalog Kerupuk Atom Narita" href="{{.PublicOrigin}}/feeds/products.xml">
+<meta property="og:url" content="{{.PublicOrigin}}{{.CanonicalPath}}">
+{{if .ImagePath}}<meta property="og:image" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta property="og:image:secure_url" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="{{.ImageWidth}}">
+<meta property="og:image:height" content="{{.ImageHeight}}">
+<meta property="og:image:alt" content="{{.ImageAlt}}">
+<meta name="twitter:image" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta name="twitter:image:alt" content="{{.ImageAlt}}">
+{{end}}{{else}}<meta name="robots" content="noindex, nofollow">
+{{end}}<meta property="og:site_name" content="Kerupuk Atom Narita">
+<meta property="og:locale" content="id_ID">
+<meta property="og:type" content="{{.OGType}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{.Description}}">
+{{with .Product}}<meta property="product:brand" content="{{.Brand}}">
+<meta property="product:availability" content="{{.Availability}}">
+<meta property="product:condition" content="{{.Condition}}">
+<meta property="product:price:amount" content="{{.PriceAmount}}">
+<meta property="product:price:currency" content="{{.PriceCurrency}}">
+<meta property="product:retailer_item_id" content="{{.RetailerItemID}}">
+<meta property="product:item_group_id" content="{{.ItemGroupID}}">
+<meta property="product:category" content="{{.Category}}">
+{{end}}{{if .PublicOrigin}}{{range .Schemas}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}{{end}}
 
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}

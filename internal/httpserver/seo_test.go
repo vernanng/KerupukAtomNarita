@@ -1,0 +1,408 @@
+package httpserver
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"encoding/xml"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var ldJSONScriptPattern = regexp.MustCompile(`<script type="application/ld\+json">(.*?)</script>`)
+
+func extractJSONLDScripts(t *testing.T, body string) []string {
+	t.Helper()
+	matches := ldJSONScriptPattern.FindAllStringSubmatch(body, -1)
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+func TestSEODisabledInPrivatePreview(t *testing.T) {
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "false")
+	_, browser := authFixture(t, nil)
+	handler := browser().handler
+
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+
+	if w := get("/robots.txt"); w.Code != http.StatusOK || w.Body.String() != "User-agent: *\nDisallow: /\n" {
+		t.Fatalf("unexpected robots.txt in preview: %d %q", w.Code, w.Body.String())
+	}
+	for _, path := range []string{"/sitemap.txt", "/sitemap.xml", "/feeds/products.xml", "/feeds/products.csv", "/feeds/products.json", "/llms.txt"} {
+		if w := get(path); w.Code != http.StatusNotFound {
+			t.Errorf("%s available in private preview: %d", path, w.Code)
+		}
+	}
+	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/contact-information"} {
+		w := get(path)
+		body := w.Body.String()
+		if w.Code != http.StatusOK || w.Header().Get("X-Robots-Tag") != "noindex" {
+			t.Fatalf("%s preview status=%d X-Robots-Tag=%q", path, w.Code, w.Header().Get("X-Robots-Tag"))
+		}
+		if !strings.Contains(body, `<meta name="robots" content="noindex, nofollow">`) {
+			t.Errorf("%s missing noindex meta tag in preview", path)
+		}
+		for _, forbidden := range []string{`<link rel="canonical"`, `<script type="application/ld+json">`, `og:image`} {
+			if strings.Contains(body, forbidden) {
+				t.Errorf("%s leaked %q in private preview", path, forbidden)
+			}
+		}
+	}
+}
+
+func TestPublicSEOAndUniversalCatalog(t *testing.T) {
+	const origin = "https://shop.example.com"
+	t.Setenv("NARITA_PUBLIC_URL", origin)
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	t.Setenv("NARITA_META_EVENTS", "true")
+	t.Setenv("NARITA_META_PIXEL_ID", "1131900442997359")
+	store, browser := authFixture(t, nil)
+
+	for key, kg := range map[string]int64{
+		"bulat":               12,
+		"warna-warna-bulat":   5,
+		"panjang":             0,
+		"warna-warni-panjang": 3,
+	} {
+		if _, err := store.Exec("UPDATE online_stock SET kg=? WHERE variant=?", kg, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	handler := browser().handler
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://untrusted.example"+path, nil))
+		return w
+	}
+
+	// 1. robots.txt
+	robots := get("/robots.txt")
+	if robots.Code != http.StatusOK {
+		t.Fatalf("robots.txt returned %d", robots.Code)
+	}
+	for _, want := range []string{
+		"Allow: /",
+		"Allow: /feeds/",
+		"Disallow: /admin",
+		"Disallow: /pesan/checkout",
+		"Sitemap: " + origin + "/sitemap.xml",
+		"Sitemap: " + origin + "/sitemap.txt",
+	} {
+		if !strings.Contains(robots.Body.String(), want) {
+			t.Errorf("robots.txt missing %q", want)
+		}
+	}
+
+	// 2. XML Image Sitemap
+	sitemapRes := get("/sitemap.xml")
+	if sitemapRes.Code != http.StatusOK || !strings.Contains(sitemapRes.Header().Get("Content-Type"), "application/xml") {
+		t.Fatalf("sitemap.xml failed: %d %s", sitemapRes.Code, sitemapRes.Header().Get("Content-Type"))
+	}
+	var parsedSitemap struct {
+		URLs []struct {
+			Loc    string `xml:"loc"`
+			Images []struct {
+				Loc string `xml:"loc"`
+			} `xml:"image"`
+		} `xml:"url"`
+	}
+	if err := xml.Unmarshal(sitemapRes.Body.Bytes(), &parsedSitemap); err != nil {
+		t.Fatalf("invalid sitemap.xml: %v", err)
+	}
+	if len(parsedSitemap.URLs) != 3+len(products)+len(shopInformationPages) {
+		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 3+len(products)+len(shopInformationPages))
+	}
+	imageChecks := map[string]bool{}
+	for _, u := range parsedSitemap.URLs {
+		for _, img := range u.Images {
+			imgPath, ok := strings.CutPrefix(img.Loc, origin)
+			if !ok {
+				t.Fatalf("sitemap image not on origin: %q", img.Loc)
+			}
+			imageChecks[imgPath] = true
+		}
+	}
+	if len(imageChecks) < len(products) {
+		t.Fatalf("expected product images in sitemap.xml, got %v", imageChecks)
+	}
+	for imgPath := range imageChecks {
+		imgRes := get(imgPath)
+		if imgRes.Code != http.StatusOK || imgRes.Header().Get("Content-Type") != "image/jpeg" {
+			t.Errorf("sitemap image %s returned %d (%s)", imgPath, imgRes.Code, imgRes.Header().Get("Content-Type"))
+		}
+	}
+
+	// 3. Public pages SEO head, Open Graph, Twitter, RSS discovery, and JSON-LD
+	publicPages := []string{"/", "/pesan", "/blog"}
+	for _, info := range shopInformationPages {
+		publicPages = append(publicPages, info.Path)
+	}
+	for _, item := range products {
+		publicPages = append(publicPages, "/produk/"+item.Key)
+	}
+	for _, path := range publicPages {
+		res := get(path)
+		body := res.Body.String()
+		if res.Code != http.StatusOK || res.Header().Get("X-Robots-Tag") != "" {
+			t.Fatalf("%s returned %d, X-Robots-Tag=%q", path, res.Code, res.Header().Get("X-Robots-Tag"))
+		}
+		for _, want := range []string{
+			`<meta name="robots" content="index, follow`,
+			`<link rel="canonical" href="` + origin + path + `">`,
+			`<link rel="alternate" hreflang="id-ID" href="` + origin + path + `">`,
+			`<link rel="alternate" hreflang="x-default" href="` + origin + path + `">`,
+			`<link rel="alternate" type="application/rss+xml"`,
+			`href="` + origin + `/feeds/products.xml"`,
+			`<meta property="og:site_name" content="Kerupuk Atom Narita">`,
+			`<meta property="og:locale" content="id_ID">`,
+			`<meta property="og:url" content="` + origin + path + `">`,
+			`<meta property="og:image" content="` + origin + `/static/`,
+			`<meta property="og:image:type" content="image/jpeg">`,
+			`<meta name="twitter:card" content="summary_large_image">`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", path, want)
+			}
+		}
+		scripts := extractJSONLDScripts(t, body)
+		if len(scripts) == 0 {
+			t.Errorf("%s missing JSON-LD", path)
+		}
+		for i, raw := range scripts {
+			var decoded map[string]any
+			if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+				t.Errorf("%s JSON-LD #%d invalid JSON: %v", path, i, err)
+			}
+		}
+	}
+
+	// Homepage JSON-LD: Store, WebSite, ItemList, FAQPage, no BlogPosting
+	homeBody := get("/").Body.String()
+	if strings.Contains(homeBody, "BlogPosting") {
+		t.Fatal("homepage unexpectedly contains BlogPosting")
+	}
+	for _, want := range []string{`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`, "Bisa pesan beberapa varian sekaligus?"} {
+		if !strings.Contains(homeBody, want) {
+			t.Errorf("homepage JSON-LD missing %q", want)
+		}
+	}
+
+	// Blog JSON-LD
+	blogBody := get("/blog").Body.String()
+	for _, want := range []string{`"@type":"Blog"`, `"@type":"BlogPosting"`, `"@type":"BreadcrumbList"`} {
+		if !strings.Contains(blogBody, want) {
+			t.Errorf("/blog JSON-LD missing %q", want)
+		}
+	}
+
+	// Contact policy JSON-LD
+	contactBody := get(contactPagePath).Body.String()
+	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) {
+		t.Error("contact page missing ContactPage or Store JSON-LD")
+	}
+
+	// Private routes must stay noindex
+	for _, path := range []string{"/checkout", "/pesan/keranjang", "/pesan/checkout"} {
+		res := get(path)
+		if res.Header().Get("X-Robots-Tag") != "noindex" || !strings.Contains(res.Body.String(), `<meta name="robots" content="noindex, nofollow">`) {
+			t.Errorf("private route %s is missing noindex protection", path)
+		}
+		if strings.Contains(res.Body.String(), `<link rel="canonical"`) {
+			t.Errorf("private route %s leaked canonical link", path)
+		}
+	}
+	if res := get("/pesan/cepat/fixture"); res.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(res.Body.String(), `<link rel="canonical"`) {
+		t.Errorf("private quote route leaked indexing metadata: %d %v", res.Code, res.Header())
+	}
+	if res := get("/feeds/missing"); res.Code != http.StatusNotFound || res.Header().Get("X-Robots-Tag") != "noindex" {
+		t.Errorf("missing feed route returned %d X-Robots-Tag=%q, want 404 noindex", res.Code, res.Header().Get("X-Robots-Tag"))
+	}
+
+	// 4. Legacy storage slug 301 redirect
+	legacy := get("/produk/warna-warna-bulat?gclid=abc&utm_source=meta")
+	if legacy.Code != http.StatusMovedPermanently || legacy.Header().Get("Location") != "/produk/warna-warni-bulat?gclid=abc&utm_source=meta" {
+		t.Fatalf("legacy slug redirect=%d loc=%q", legacy.Code, legacy.Header().Get("Location"))
+	}
+
+	// 5. Product pages: Meta microdata, sibling links, OfferShippingDetails, MerchantReturnPolicy
+	for _, item := range products {
+		res := get("/produk/" + item.Key)
+		body := res.Body.String()
+		wantAvail := "in stock"
+		if item.Key == "panjang" {
+			wantAvail = "out of stock"
+		}
+		for _, want := range []string{
+			`<meta property="og:type" content="product">`,
+			`<meta property="product:brand" content="Narita">`,
+			`<meta property="product:availability" content="` + wantAvail + `">`,
+			`<meta property="product:condition" content="new">`,
+			`<meta property="product:price:amount" content="80000">`,
+			`<meta property="product:price:currency" content="IDR">`,
+			`<meta property="product:retailer_item_id" content="` + item.ShopifyVariant + `">`,
+			`<meta property="product:item_group_id" content="` + storefrontProductGroup + `">`,
+			`"productID":"` + item.ShopifyVariant + `"`,
+			`"OfferShippingDetails"`,
+			`"MerchantReturnPolicy"`,
+			`"https://schema.org/MerchantReturnNotPermitted"`,
+			`"@type":"BreadcrumbList"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/produk/%s missing %q", item.Key, want)
+			}
+		}
+		for _, other := range products {
+			if other.Key != item.Key && !strings.Contains(body, `href="/produk/`+other.Key+`"`) {
+				t.Errorf("/produk/%s missing sibling link to %s", item.Key, other.Key)
+			}
+		}
+	}
+
+	// 6. Universal Catalog Feeds: XML, CSV, JSON, llms.txt
+	xmlFeedRes := get("/feeds/products.xml")
+	if xmlFeedRes.Code != http.StatusOK || !strings.Contains(xmlFeedRes.Header().Get("Content-Type"), "application/xml") {
+		t.Fatalf("/feeds/products.xml returned %d", xmlFeedRes.Code)
+	}
+	var parsedXML struct {
+		Channel struct {
+			Items []struct {
+				ID               string `xml:"id"`
+				ItemGroupID      string `xml:"item_group_id"`
+				Title            string `xml:"title"`
+				Link             string `xml:"link"`
+				ImageLink        string `xml:"image_link"`
+				Availability     string `xml:"availability"`
+				Price            string `xml:"price"`
+				IdentifierExists string `xml:"identifier_exists"`
+				Shipping         struct {
+					Country string `xml:"country"`
+					Price   string `xml:"price"`
+				} `xml:"shipping"`
+			} `xml:"item"`
+		} `xml:"channel"`
+	}
+	if err := xml.Unmarshal(xmlFeedRes.Body.Bytes(), &parsedXML); err != nil || len(parsedXML.Channel.Items) != len(products) {
+		t.Fatalf("invalid XML feed (%d items): %v", len(parsedXML.Channel.Items), err)
+	}
+	for i, got := range parsedXML.Channel.Items {
+		want := products[i]
+		wantAvail := "in_stock"
+		if want.Key == "panjang" {
+			wantAvail = "out_of_stock"
+		}
+		if got.ID != want.ShopifyVariant || got.ItemGroupID != storefrontProductGroup ||
+			got.Link != origin+"/produk/"+want.Key || got.ImageLink != origin+"/static/"+want.FeedImage ||
+			got.Availability != wantAvail || got.Price != "80000 IDR" ||
+			got.IdentifierExists != "no" || got.Shipping.Country != "ID" || got.Shipping.Price != "0 IDR" {
+			t.Errorf("XML item %s mismatch: %+v", want.Key, got)
+		}
+	}
+
+	csvRes := get("/feeds/products.csv")
+	if csvRes.Code != http.StatusOK || !strings.Contains(csvRes.Header().Get("Content-Type"), "text/csv") {
+		t.Fatalf("/feeds/products.csv returned %d", csvRes.Code)
+	}
+	rows, err := csv.NewReader(strings.NewReader(csvRes.Body.String())).ReadAll()
+	if err != nil || len(rows) != 1+len(products) {
+		t.Fatalf("invalid CSV feed (%d rows): %v", len(rows), err)
+	}
+	wantStockByID := map[string][2]string{
+		products[0].ShopifyVariant: {"in stock", "12"},
+		products[1].ShopifyVariant: {"in stock", "5"},
+		products[2].ShopifyVariant: {"out of stock", "0"},
+		products[3].ShopifyVariant: {"in stock", "3"},
+	}
+	for _, row := range rows[1:] {
+		expected, ok := wantStockByID[row[0]]
+		if !ok || row[4] != expected[0] || row[16] != expected[1] || row[6] != "80000 IDR" || !strings.HasSuffix(row[8], ".jpg") {
+			t.Errorf("unexpected CSV row %v", row)
+		}
+	}
+
+	jsonRes := get("/feeds/products.json")
+	if jsonRes.Code != http.StatusOK || !strings.Contains(jsonRes.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("/feeds/products.json returned %d", jsonRes.Code)
+	}
+	var parsedJSON struct {
+		ProductGroupID string `json:"productGroupID"`
+		HasVariant     []struct {
+			ProductID    string `json:"productID"`
+			SKU          string `json:"sku"`
+			Image        string `json:"image"`
+			ImageWebp    string `json:"imageWebp"`
+			Price        int64  `json:"price"`
+			Availability string `json:"availability"`
+			InventoryKg  int64  `json:"inventoryKg"`
+		} `json:"hasVariant"`
+	}
+	if err := json.Unmarshal(jsonRes.Body.Bytes(), &parsedJSON); err != nil || parsedJSON.ProductGroupID != storefrontProductGroup || len(parsedJSON.HasVariant) != len(products) {
+		t.Fatalf("invalid JSON catalog: %v", err)
+	}
+	if parsedJSON.HasVariant[0].InventoryKg != 12 || parsedJSON.HasVariant[2].InventoryKg != 0 || parsedJSON.HasVariant[2].Availability != "https://schema.org/OutOfStock" {
+		t.Fatalf("JSON catalog stock mismatch: %+v", parsedJSON.HasVariant)
+	}
+
+	llmsRes := get("/llms.txt")
+	if llmsRes.Code != http.StatusOK {
+		t.Fatalf("/llms.txt returned %d", llmsRes.Code)
+	}
+	for _, want := range []string{
+		"# Kerupuk Atom Narita",
+		origin + "/produk/bulat",
+		"Tersedia (12 kg)",
+		"Habis",
+		origin + "/feeds/products.xml",
+		origin + "/feeds/products.csv",
+		origin + "/feeds/products.json",
+		origin + "/sitemap.xml",
+	} {
+		if !strings.Contains(llmsRes.Body.String(), want) {
+			t.Errorf("/llms.txt missing %q", want)
+		}
+	}
+
+	// 7. Meta ViewContent enriches catalog content_name and content_category
+	m, metaEventsCh := metaFixture(t)
+	metaMux := http.NewServeMux()
+	m.register(metaMux, store)
+	metaReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?"+url.Values{"page": {"/produk/bulat"}}.Encode(), nil)
+	metaReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	metaReq.Header.Set("Sec-Fetch-Dest", "iframe")
+	metaReq.AddCookie(&http.Cookie{Name: metaConsentCookie, Value: "yes"})
+	metaRes := httptest.NewRecorder()
+	metaMux.ServeHTTP(metaRes, metaReq)
+	pixel := metaPixelValues(t, metaRes.Body.String())
+	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
+		t.Fatalf("Meta ViewContent missing content_name/category: %v", pixel["ViewContent"])
+	}
+	m.slots <- struct{}{}
+	<-m.slots
+	for len(metaEventsCh) > 0 {
+		ev := <-metaEventsCh
+		if ev.Name == "ViewContent" && (ev.Data["content_name"] != "Bulat" || ev.Data["content_category"] != "Kerupuk Atom") {
+			t.Fatalf("Meta CAPI ViewContent missing content_name/category: %#v", ev.Data)
+		}
+	}
+
+	// 8. Failure case: closed SQLite returns 503 for live feeds instead of stale or out-of-stock data
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/feeds/products.xml", "/feeds/products.csv", "/feeds/products.json", "/llms.txt"} {
+		if res := get(path); res.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s with closed DB returned %d, want 503", path, res.Code)
+		}
+	}
+}

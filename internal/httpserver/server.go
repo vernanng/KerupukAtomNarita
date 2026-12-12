@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -174,11 +175,21 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	meta.register(mux, store)
-	searchHeaders, err := registerSearch(mux, sandbox != nil && !sandbox.client.Production)
+	searchSandbox := sandbox != nil && !sandbox.client.Production
+	publicOrigin, err := publicSearchOrigin(searchSandbox)
 	if err != nil {
 		return nil, err
 	}
-	registerBlog(mux, store, views, journal)
+	searchHeaders, err := registerSearch(mux, searchSandbox)
+	if err != nil {
+		return nil, err
+	}
+	if shop, err := store.Shop(context.Background()); err != nil {
+		return nil, err
+	} else {
+		registerCatalogFeeds(mux, store, shop, publicOrigin)
+	}
+	registerBlog(mux, store, views, journal, publicOrigin)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)
@@ -209,10 +220,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		})
 	}
 	ready := sandbox != nil && sandbox.ready
-	if err := registerStorefront(mux, store, views, ready); err != nil {
+	if err := registerStorefront(mux, store, views, ready, publicOrigin); err != nil {
 		return nil, err
 	}
-	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta)
+	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta, publicOrigin)
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path

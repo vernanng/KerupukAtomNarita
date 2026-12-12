@@ -107,6 +107,7 @@ type checkoutPage struct {
 	ErrorField         string
 	Ready, SignedIn    bool
 	Google             loginView
+	SEO                seoMeta
 }
 
 func (line cartLine) CanAddOne() bool  { return line.Kg < 4294967295 && line.Available-line.Kg >= 1 }
@@ -151,13 +152,14 @@ func (p checkoutPage) ReturnPath() string {
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
-	analytics  *storeAnalytics
-	meta       *metaEvents
-	lastBasket *atomic.Pointer[orderBasketCache]
-	store      *sqlite.Store
-	views      *template.Template
-	ready      bool
-	auth       *authHTTP
+	analytics    *storeAnalytics
+	meta         *metaEvents
+	lastBasket   *atomic.Pointer[orderBasketCache]
+	store        *sqlite.Store
+	views        *template.Template
+	ready        bool
+	auth         *authHTTP
+	publicOrigin string
 }
 
 func checkoutKey() (string, error) {
@@ -166,8 +168,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics, payments *dokuPayments, meta *metaEvents) {
-	c := shopperCheckout{meta: meta, analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics, payments *dokuPayments, meta *metaEvents, publicOrigin string) {
+	c := shopperCheckout{meta: meta, analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth, publicOrigin: publicOrigin}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
@@ -255,6 +257,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 	default:
 		// The installed GTA health check expects 200 from /checkout without a cart.
 		p.Step, p.Title = "shop", "Pesan Kerupuk Atom"
+		if r.URL.Path == "/pesan" {
+			p.SEO = catalogPickerSEO(c.publicOrigin)
+		}
 	}
 	if err := c.readStock(r, &p.Cart); err != nil {
 		http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
