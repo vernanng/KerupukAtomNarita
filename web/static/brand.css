@@ -1,4 +1,12 @@
 @font-face { font-family:Inter; src:url(/static/fonts/inter-4.1.woff2) format("woff2"); font-weight:100 900; font-display:optional; }
+/* Select the Latin subset first. The preceding face covers the rest of Inter. */
+@font-face {
+  font-family: Inter;
+  src: url(/static/fonts/inter-4.1-latin.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: optional;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0300-0304, U+0306-030C, U+0327-0328, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215, U+2713;
+}
 :root {
   --paper: #fffaed;
   --surface: #fffdf9;
