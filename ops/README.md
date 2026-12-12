@@ -6,8 +6,8 @@ Develop, test and preview on the MacBook. A feature release is the reviewed merg
 
 1. Record the merged revision and the **Go CI** push run for that revision. If a later push cancels the run, confirm the later successful revision contains the merge.
 2. Build the merged checkout on the MacBook. Start a loopback preview with synthetic data in an ignored `.preview-*` directory. Use the resizable toolbar to exercise the changed path at desktop and phone widths. Check an ordinary link or form submission when the workflow supports it.
-3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment or ledger changes, verify the saved receipt or journal and repeat the provider response or form submit to check that it applies once.
-4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references, Bon balances and ledger totals. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
+3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment changes, verify the saved receipt and repeat the provider response or form submit to check that it applies once.
+4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references and Bon balances. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
 
 The build uses the Go pin in `go.mod`. The server startup log reports the actual SQLite version. Run the full suite, then the checks relevant to the changed behavior.
 

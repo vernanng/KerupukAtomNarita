@@ -459,7 +459,7 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 		t.Fatal("private HTTPS status-only checkout unavailable", err)
 	}
 	mux := http.NewServeMux()
-	p.register(mux, nil)
+	p.register(mux)
 	r := httptest.NewRecorder()
 	mux.ServeHTTP(r, httptest.NewRequest("POST", "/webhooks/doku", nil))
 	if r.Code != http.StatusNotFound {
