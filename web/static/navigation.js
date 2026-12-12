@@ -807,7 +807,7 @@
     }
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
-    for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
+    for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
     const openMenu = sourceElement.closest('.site-menu[popover]');
     if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
     const openDialog = sourceElement.closest('dialog[open]');
@@ -883,10 +883,10 @@
       main.querySelector('[role="alert"]')
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
-    if (!isError && savedY !== null) {
+    const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
+    if (!isError && savedY !== null && currentTab) {
       window.scrollTo(window.scrollX, savedY);
-      const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
-      if (currentTab) currentTab.focus({ preventScroll: true });
+      currentTab.focus({ preventScroll: true });
       return;
     }
     const anchor = anchorTarget();
