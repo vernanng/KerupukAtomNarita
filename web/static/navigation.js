@@ -413,12 +413,12 @@
       notice.dataset.noticeKey = key;
       if (item.staleRefresh) notice.dataset.refreshStale = 'true';
       notice.textContent = item.message;
-      if (item.actionHref && item.actionLabel) {
+      const hasLink = Boolean(item.actionHref && item.actionLabel);
+      if (hasLink) {
         const link = document.createElement('a');
         link.href = item.actionHref;
         link.textContent = item.actionLabel;
         notice.append(' ', link);
-        window.htmx?.process(notice);
       }
       if (insertAfter) {
         insertAfter.after(notice);
@@ -427,6 +427,7 @@
         host.prepend(notice);
         insertAfter = notice;
       }
+      if (hasLink) window.htmx?.process(notice);
       if (focusKey && key === focusKey) focusTarget = notice;
     }
     const openDialog = document.getElementById('order-popup');
@@ -588,14 +589,19 @@
         const livePopup = currentOpenOrderPopup(submittedOrderId);
         const orderNoticeKey = 'order-' + submittedOrderId;
         if (isAuthError(res, finalPath)) {
-          const msg = 'Your admin access is unavailable or your session expired. Sign in again to continue.';
-          const nextRoute = location.pathname + location.search;
-          if (!livePopup) {
+          const orderPath = new URL(submittedOrderHref, location.href);
+          const verifyNext = orderPath.pathname + orderPath.search + orderPath.hash;
+          const nextRoute = res.redirected ? verifyNext : (location.pathname + location.search);
+          const msg = res.redirected
+            ? `Your admin session expired, and Order #${submittedOrderId} may already have been updated. Sign in and verify its status before trying again.`
+            : 'Your admin access is unavailable or your session expired. Sign in again to continue.';
+          if (!livePopup || res.redirected) {
             showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in');
-            return;
           }
-          ++activeOrderToken;
-          renderAuthAlert(livePopup.body, msg, nextRoute);
+          if (livePopup) {
+            ++activeOrderToken;
+            renderAuthAlert(livePopup.body, msg, nextRoute);
+          }
           return;
         }
         if (!res.redirected && res.status >= 400 && res.status < 500) {
