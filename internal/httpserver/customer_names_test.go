@@ -56,7 +56,10 @@ func TestGoogleCustomerNameRequiredBeforeAccountExists(t *testing.T) {
 	if ticket == nil || !ticket.HttpOnly || ticket.Path != "/masuk" {
 		t.Fatal("missing browser-bound Google registration")
 	}
-	accessCode(t, first.request(http.MethodGet, path, nil), 200, `name="customer_name"`)
+	namePage := first.request(http.MethodGet, path, nil)
+	accessCode(t, namePage, 200, `name="customer_name"`)
+	accessCode(t, namePage, 200, `<div class="auth-account-switch">`)
+	accessCode(t, namePage, 200, `<a href="/masuk?next=%2F%23produk">Kembali ke halaman masuk</a>`)
 	expectNotice(t, other.request(http.MethodGet, path, nil), "expired")
 	accessCode(t, first.form(path, url.Values{"customer_name": {"  "}}), 400, "Masukkan nama yang valid")
 	var count int

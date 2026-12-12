@@ -18,14 +18,14 @@
 {{if eq .Mode "google-name"}}
 <form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
 {{else}}
-{{if .Message}}<p class="auth-alert" role="alert">{{.Message}}</p>{{end}}
+{{if .Message}}<p id="auth-alert" class="auth-alert" role="alert" tabindex="-1">{{.Message}}</p>{{end}}
 {{if .Recovery}}<p role="status">Hubungi Narita untuk verifikasi akun lama Anda. Tunjukkan referensi ini dari halaman Anda: <strong id="recovery-reference">{{.Recovery}}</strong>.</p>{{end}}
 {{template "email-auth-form" .}}
 {{if .GoogleReady}}<div class="auth-divider">atau</div>{{end}}
 {{template "customer-google-entry" .}}
 {{end}}
 </div>
-{{if ne .Mode "google-name"}}{{template "auth-account-switch" .}}{{end}}
+{{template "auth-account-switch" .}}
 </div>
 </main>
 {{end}}
@@ -33,7 +33,7 @@
 
 {{define "auth-account-switch"}}
 <div class="auth-account-switch">
-{{if eq .Mode "recover"}}
+{{if or (eq .Mode "recover") (eq .Mode "google-name")}}
 <p><a href="/masuk?next={{urlquery .Next}}">Kembali ke halaman masuk</a></p>
 {{else}}
 {{if eq .Mode "register"}}
@@ -53,7 +53,7 @@
 
 {{define "customer-name-field"}}
 <label for="customer-name">Nama pelanggan (wajib)</label>
-<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100"{{if eq .Mode "register"}} placeholder="Toko Nina"{{end}}{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
+<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100" enterkeyhint="next"{{if eq .Mode "register"}} placeholder="Toko Nina"{{end}}{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
 {{if .CustomerNameInvalid}}<small id="customer-name-error" class="auth-field-error" role="alert">Masukkan nama yang valid dengan maksimal 100 karakter.</small>{{end}}
 {{end}}
 
@@ -61,20 +61,23 @@
 <form class="auth-email" method="post" action="/masuk/email">{{template "auth-fields" .}}
 <input type="hidden" name="mode" value="{{if or (eq .Mode "register") (eq .Mode "recover") (eq .Mode "link")}}{{.Mode}}{{else}}signin{{end}}">
 <label for="email">Email</label>
-<input type="email" id="email" name="email" value="{{.Email}}" {{if eq .Mode "register"}}placeholder="@gmail" {{end}}autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
+<input type="email" id="email" name="email" value="{{.Email}}" {{if eq .Mode "register"}}placeholder="nama@email.com" {{end}}autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254"{{if .EmailInvalid}} aria-invalid="true" aria-describedby="auth-alert"{{end}}>
 {{if eq .Mode "register"}}
 {{template "customer-name-field" .}}
 <label for="registration-phone">Nomor WhatsApp (wajib)</label>
-<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" placeholder="08123456789" autocomplete="tel" required{{if .RegistrationPhoneError}} aria-describedby="registration-phone-error" aria-invalid="true"{{end}}>
+<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" placeholder="08123456789" inputmode="tel" maxlength="30" enterkeyhint="next" autocomplete="tel" required{{if .RegistrationPhoneError}} aria-describedby="registration-phone-error" aria-invalid="true"{{end}}>
 {{if .RegistrationPhoneError}}<small id="registration-phone-error" class="auth-field-error" role="alert">{{.RegistrationPhoneError}}</small>{{end}}
 {{end}}
 <label for="password">Kata sandi{{if eq .Mode "register"}} (minimal {{.PasswordMinimum}} karakter){{end}}</label>
+<div class="password-field">
 {{if .PasswordMinimum}}
-<input type="password" id="password" name="password" autocomplete="new-password" minlength="{{.PasswordMinimum}}" required {{if eq .Mode "register"}}placeholder="Buat kata sandi"{{else}}aria-describedby="password-hint"{{end}}>
-{{if ne .Mode "register"}}<small id="password-hint">Gunakan minimal {{.PasswordMinimum}} karakter.</small>{{end}}
+<input type="password" id="password" name="password" autocomplete="new-password" minlength="{{.PasswordMinimum}}" maxlength="1024" enterkeyhint="done" required{{if eq .Mode "register"}} placeholder="Buat kata sandi"{{if .PasswordInvalid}} aria-invalid="true" aria-describedby="auth-alert"{{end}}{{else}}{{if .PasswordInvalid}} aria-invalid="true" aria-describedby="auth-alert password-hint"{{else}} aria-describedby="password-hint"{{end}}{{end}}>
 {{else}}
-<input type="password" id="password" name="password" autocomplete="current-password" required>
+<input type="password" id="password" name="password" autocomplete="current-password" maxlength="1024" enterkeyhint="done" required{{if .PasswordInvalid}} aria-invalid="true" aria-describedby="auth-alert"{{end}}>
 {{end}}
+<button type="button" class="password-toggle" hidden aria-pressed="false" aria-controls="password" aria-label="Tampilkan kata sandi">Tampilkan</button>
+</div>
+{{if and .PasswordMinimum (ne .Mode "register")}}<small id="password-hint">Gunakan minimal {{.PasswordMinimum}} karakter.</small>{{end}}
 <button class="button" type="submit">{{if eq .Mode "register"}}Daftar dengan email{{else if eq .Mode "recover"}}Minta pemulihan dengan email{{else if eq .Mode "link"}}Simpan metode masuk{{else}}Masuk dengan email{{end}}</button>
 </form>
 {{end}}
