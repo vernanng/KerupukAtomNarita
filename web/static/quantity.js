@@ -8,6 +8,27 @@
     return Array.from(form.elements).find(el => el.name === 'action' && el.value === value);
   }
 
+  document.addEventListener('input', event => {
+    const basket = event.target.closest('[data-basket]');
+    if (!basket) return;
+    const price = Number(basket.dataset.price);
+    const amount = kg => 'Rp ' + (kg * price).toLocaleString('id-ID');
+    let weight = 0;
+    for (const group of basket.querySelectorAll('.quantity-edit')) {
+      const field = group.querySelector('input');
+      const kg = field.validity.valid ? field.valueAsNumber : 0;
+      weight += kg;
+      const line = group.closest('[data-item]')?.querySelector('[data-line-total]');
+      if (line) line.textContent = amount(kg);
+      for (const button of group.querySelectorAll('button')) {
+        const step = Number(button.value.split(':')[1]);
+        button.disabled = step < 0 ? !kg : kg + step > Math.min(group.dataset.stock, field.max);
+      }
+    }
+    basket.querySelector('[data-weight]').textContent = weight + ' kg';
+    basket.querySelector('[data-subtotal]').textContent = amount(weight);
+  });
+
   document.addEventListener('submit', event => {
     if (!window.htmx || event.target.id !== 'edit-cart') return;
     const value = event.submitter?.value;
@@ -41,7 +62,8 @@
         item.focus({ preventScroll: true });
       }
       const row = item.closest('.checkout-product, .checkout-item');
-      const quantity = row?.querySelector('output')?.textContent;
+      const field = row?.querySelector('.quantity-edit input');
+      const quantity = field && field.value + ' kg';
       const subtotal = document.querySelector('[data-subtotal]')?.textContent;
       if (quantity && subtotal) {
         status.dataset.cartUpdate = '';
