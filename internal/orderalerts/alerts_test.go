@@ -204,6 +204,61 @@ func TestOrderAlertsRouteReclassifiedTemplatesToMarketingEndpoint(t *testing.T) 
 	}
 }
 
+func TestOrderAlertsNormalizeStaffPhoneFormats(t *testing.T) {
+	for _, raw := range []string{"+62 812-3456-7890", "0812-3456-7890"} {
+		t.Setenv("NARITA_STAFF_WHATSAPP", raw)
+		t.Setenv("WHATSAPP_PAID_TEMPLATE", "narita_order_paid")
+		d := target("paid", "")
+		if d.phone != "6281234567890" {
+			t.Fatalf("target(%q) phone = %q, want 6281234567890", raw, d.phone)
+		}
+	}
+}
+
+func TestOrderAlertsInvalidPhoneDoesNotStallQueue(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "invalid-phone.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_, err = store.Exec(`INSERT INTO accounts(id) VALUES(1),(2);
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone)
+		VALUES(1,1,'pickup','',80000,0,80000,1,1000,2000,'paid','bad-phone','rusak'),
+			(2,2,'pickup','',80000,0,80000,1,1000,2000,'paid','good-phone','0812-3456-7890');
+		INSERT INTO order_alerts(order_id,kind) VALUES(1,'paid'),(1,'pickup_ready'),(2,'pickup_ready')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("NARITA_STAFF_WHATSAPP", "abc")
+	t.Setenv("WHATSAPP_PAID_TEMPLATE", "narita_order_paid")
+	t.Setenv("WHATSAPP_PICKUP_TEMPLATE", "narita_pickup_ready")
+
+	var sent []string
+	fake := func(_ context.Context, d destination, id int64) error {
+		sent = append(sent, d.phone)
+		if id != 2 || d.phone != "6281234567890" {
+			t.Fatalf("unexpected delivery: order=%d dest=%+v", id, d)
+		}
+		return nil
+	}
+
+	worked, err := deliver(context.Background(), store, fake)
+	if !worked || err == nil {
+		t.Fatalf("expected invalid order 1 alert to advance queue with error, got worked=%t err=%v", worked, err)
+	}
+	var badState string
+	if err := store.QueryRow("SELECT state FROM order_alerts WHERE order_id=1 AND kind='pickup_ready'").Scan(&badState); err != nil || badState != "unknown" {
+		t.Fatalf("expected invalid customer phone alert to be marked unknown, got %q (err=%v)", badState, err)
+	}
+
+	worked, err = deliver(context.Background(), store, fake)
+	if !worked || err != nil || len(sent) != 1 || sent[0] != "6281234567890" {
+		t.Fatalf("expected order 2 alert to deliver after order 1 invalid phone, got worked=%t err=%v sent=%v", worked, err, sent)
+	}
+}
+
 func strconvItoa(n int) string {
 	if n == 1 {
 		return "1"
