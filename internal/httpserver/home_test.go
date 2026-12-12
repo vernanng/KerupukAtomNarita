@@ -26,7 +26,7 @@ func TestStorefrontShowcase(t *testing.T) {
 			want := []string{
 				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
-				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`,
+				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`, `class="order-jump" href="#quick-order" hidden`, `aria-label="Varian berikutnya"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `data-slot="number-field-group"`, `data-slot="button"`,
 				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.`,
 				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
@@ -38,6 +38,11 @@ func TestStorefrontShowcase(t *testing.T) {
 			for _, content := range want {
 				if !strings.Contains(body, content) {
 					t.Errorf("missing %q", content)
+				}
+			}
+			for _, item := range products {
+				if strings.Count(body, `data-pack="`+item.Key+`"`) != 1 {
+					t.Errorf("missing or repeated package for %s", item.Key)
 				}
 			}
 			rest := body

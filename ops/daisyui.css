@@ -1,0 +1,8 @@
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source inline("du-btn du-btn-circle du-join du-join-item du-card du-card-title");
+@plugin "daisyui" {
+  themes: false;
+  include: card, button, join;
+  prefix: du-;
+  logs: false;
+}

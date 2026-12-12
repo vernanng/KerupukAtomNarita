@@ -44,6 +44,19 @@ Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar*
 
 Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
 
+## Storefront components
+
+Use the arrows on the home page to compare the four packages. The first quick order uses the displayed variant. Once quantities are selected, the shortcut returns to the current order without changing it. The catalog shows a running product subtotal before shipping. With JavaScript disabled, product links, kilogram inputs and native order review still work.
+
+The [project daisyUI skill](.agents/skills/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button and join styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).
+
+```sh
+mkdir -p .preview-ui
+npm install --prefix .preview-ui --no-save --ignore-scripts --no-audit --no-fund daisyui@5.8.3 tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
+cp ops/daisyui.css .preview-ui/input.css
+.preview-ui/node_modules/.bin/tailwindcss -i .preview-ui/input.css -o web/static/daisyui.css --minify
+```
+
 ## Tests and benchmarks
 
 Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. Operational checks are in `ops/test-*`. Run the Go suite with `go test ./...`.

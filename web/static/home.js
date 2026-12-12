@@ -159,6 +159,26 @@ function setupStorePicker() {
   let lockedControls = [];
 
   const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
+  const gallery = form.closest('#narita-page').querySelector('.pack-picker');
+  const jump = form.querySelector('.order-jump');
+  let featured = 0;
+  let browsed = false;
+  const showPack = index => {
+    const packs = gallery.parentElement.querySelectorAll('[data-pack]');
+    featured = (index + inputs.length) % inputs.length;
+    for (const pack of packs) pack.hidden = pack.dataset.pack !== inputs[featured].name;
+    gallery.querySelector('span').textContent = inputs[featured].closest('.choice').querySelector('strong').textContent;
+  };
+  if (gallery && shortcut) {
+    gallery.hidden = false;
+    showPack(0);
+    gallery.addEventListener('click', event => {
+      if (!event.target.matches('button') || form.dataset.orderReceived || submitting || pickupBody) return;
+      browsed = true;
+      showPack(featured + (event.target === gallery.firstElementChild ? -1 : 1));
+      update();
+    });
+  }
   const accountLink = document.querySelector('#site-menu a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#site-menu a[href="/pesan"]');
@@ -166,8 +186,6 @@ function setupStorePicker() {
   function update() {
     const selected = [];
     let kg = 0;
-    let stockLoaded = false;
-    let firstAvailableInput = null;
     for (const input of inputs) {
       const amount = Math.max(0, input.valueAsNumber || 0);
       kg += amount;
@@ -178,10 +196,8 @@ function setupStorePicker() {
       const stock = card.querySelector('[data-stock-label]');
       let stockMessage = '';
       if (stock.dataset.available !== undefined) {
-        stockLoaded = true;
         const available = Number(stock.dataset.available);
         input.max = String(available);
-        if (available > 0 && !firstAvailableInput) firstAvailableInput = input;
         const short = amount > available;
         stock.classList.toggle('quick-stock-warning', short);
         if (available === 0) {
@@ -248,29 +264,19 @@ function setupStorePicker() {
         shortcut.firstElementChild.textContent = 'Lanjutkan pesanan';
         shortcut.lastElementChild.hidden = false;
         shortcut.lastElementChild.textContent = money(subtotal);
-      } else if (stockLoaded) {
-        if (firstAvailableInput) {
-          const variantName = firstAvailableInput.closest('.choice').querySelector('strong').textContent.trim();
-          shortcut.dataset.quickBuy = firstAvailableInput.name;
-          shortcut.setAttribute('href', '/?' + firstAvailableInput.name + '=1#quick-order');
-          shortcut.firstElementChild.textContent = 'Pesan 1 kg ' + variantName;
-          shortcut.lastElementChild.hidden = false;
-          shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
-        } else {
-          shortcut.dataset.quickBuy = '';
-          shortcut.setAttribute('href', '#produk');
-          shortcut.firstElementChild.textContent = 'Lihat varian';
-          shortcut.lastElementChild.textContent = '';
-          shortcut.lastElementChild.hidden = true;
-        }
       } else {
-        shortcut.dataset.quickBuy = 'bulat';
-        shortcut.setAttribute('href', '/?bulat=1#quick-order');
-        shortcut.firstElementChild.textContent = 'Pesan 1 kg Bulat';
-        shortcut.lastElementChild.hidden = false;
+        const variant = inputs[featured];
+        const available = Number(variant.max) > 0;
+        const name = variant.closest('.choice').querySelector('strong').textContent.trim();
+        shortcut.dataset.quickBuy = available ? variant.name : '';
+        shortcut.setAttribute('href', available ? '/?' + variant.name + '=1#quick-order' : '#produk');
+        shortcut.firstElementChild.textContent = available ? 'Pesan 1 kg ' + name : 'Lihat varian tersedia';
+        shortcut.lastElementChild.hidden = !available;
         shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
       }
     }
+    jump.hidden = !kg;
+    jump.firstElementChild.textContent = kg + ' kg · ' + money(subtotal);
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
     shippingOutput.textContent = validBlock ? money(fee) : 'Perlu kelipatan 20 kg';
@@ -296,6 +302,10 @@ function setupStorePicker() {
         if (Number.isSafeInteger(available) && available >= 0) {
           input.closest('.choice').querySelector('[data-stock-label]').dataset.available = String(available);
         }
+      }
+      if (gallery && shortcut && !browsed && stock?.[inputs[0].name] === 0) {
+        const firstAvailable = inputs.findIndex(input => stock[input.name] > 0);
+        if (firstAvailable > 0) showPack(firstAvailable);
       }
       update();
     } catch {
@@ -375,6 +385,8 @@ function setupStorePicker() {
         }
         form.dataset.orderReceived = 'true';
         shortcut?.remove();
+        gallery?.remove();
+        jump.remove();
         if (shopLink) shopLink.href = '/pesan';
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });

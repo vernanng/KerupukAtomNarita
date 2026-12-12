@@ -902,6 +902,9 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   #narita-page[lang=id] .checkout-products { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container checkout (inline-size < 33rem) {
+  #narita-page[lang=id] .checkout-steps { grid-template-columns: repeat(5, auto); gap: .15rem; }
+  #narita-page[lang=id] .checkout-steps li { padding-inline: 0; letter-spacing: -.025em; }
+  #narita-page[lang=id] .checkout-steps :is(li,a) { justify-content: center; }
   #narita-page[lang=id] .checkout-products { grid-template-columns: minmax(0, 1fr); }
   #narita-page[lang=id] .checkout-product {
     display: grid;
@@ -917,6 +920,8 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   #narita-page[lang=id] .checkout-product .quantity-edit { grid-column: 1 / -1; margin-block-start: .65rem; max-inline-size: none; }
 }
 @container checkout (inline-size < 18rem) {
+  #narita-page[lang=id] .checkout-steps { display: flex; flex-wrap: wrap; }
+  #narita-page[lang=id] .checkout-steps li { flex: 1 0 auto; }
   #narita-page[lang=id] .basket-bar { grid-template-columns: minmax(0, 1fr); }
 }
 
