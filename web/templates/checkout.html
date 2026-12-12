@@ -102,7 +102,9 @@
 {{if .Quote.ID}}{{template "checkout-summary" .}}{{end}}
 </div>
 {{end}}
-</main>{{template "page-end"}}</body></html>{{end}}
+</main>
+<footer class="design">{{template "storefront-information-links"}}</footer>
+{{template "page-end"}}</body></html>{{end}}
 
 {{define "checkout-delivery"}}
 <form id="delivery-form" class="checkout-delivery" method="post" action="/checkout/quotes">

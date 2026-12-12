@@ -195,6 +195,7 @@
 </section></div>
 </main>
 <footer>
+{{template "storefront-information-links"}}
 {{template "store-statistics"}}
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
@@ -229,4 +230,4 @@
 <div class="et-hero__actions">{{if gt .Available 0}}<a class="et-cta-primary" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}}</a>{{end}}
 <a class="et-cta-ghost" href="/#produk">Pilih varian dan jumlah</a></div></div>
 <figure class="et-hero__stage"><img src="/static/{{.Image}}" width="640" height="640" alt="{{.Alt}}"></figure>
-</div></section>{{template "store-statistics"}}</main>{{template "page-end"}}</body></html>{{end}}
+</div></section></main><footer class="wrap">{{template "storefront-information-links"}}{{template "store-statistics"}}</footer>{{template "page-end"}}</body></html>{{end}}
