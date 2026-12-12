@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -19,9 +20,18 @@ func main() {
 	path := flag.String("db", "notes.db", "SQLite file")
 	cert := flag.String("tls-cert", "", "HTTPS certificate file")
 	key := flag.String("tls-key", "", "HTTPS private key file")
+	httpsAddr := flag.String("https-addr", "", "public HTTPS listen address for automatic ACME TLS")
+	httpAddr := flag.String("http-addr", "", "public HTTP listen address for ACME HTTP-01 and HTTPS redirect")
+	acmeHosts := flag.String("acme-hosts", "", "comma-separated public hostnames for automatic HTTPS")
+	acmeCache := flag.String("acme-cache", "", "directory for cached ACME certificates")
+	acmeEmail := flag.String("acme-email", "", "contact email for ACME registration")
 	flag.Parse()
 	if (*cert == "") != (*key == "") {
 		log.Fatal("HTTPS requires a certificate and key")
+	}
+	publicTLS, err := parsePublicTLS(*httpsAddr, *httpAddr, *acmeHosts, *acmeCache, *acmeEmail, *cert, *key)
+	if err != nil {
+		log.Fatal(err)
 	}
 	if err := httpserver.ValidateDokuConfiguration(); err != nil {
 		log.Fatal(err)
@@ -80,6 +90,41 @@ func main() {
 			}
 		}
 	}()
+	if publicTLS != nil {
+		httpsServer, httpServer, err := newPublicTLSServers(publicTLS, handler)
+		if err != nil {
+			log.Fatal(err)
+		}
+		httpLn, err := net.Listen("tcp", httpServer.Addr)
+		if err != nil {
+			log.Fatalf("listen public HTTP %s: %v", httpServer.Addr, err)
+		}
+		httpsLn, err := net.Listen("tcp", httpsServer.Addr)
+		if err != nil {
+			httpLn.Close()
+			log.Fatalf("listen public HTTPS %s: %v", httpsServer.Addr, err)
+		}
+		mainLn, err := net.Listen("tcp", server.Addr)
+		if err != nil {
+			httpLn.Close()
+			httpsLn.Close()
+			log.Fatalf("listen %s: %v", server.Addr, err)
+		}
+		go func() {
+			log.Printf("Listening on http://%s (ACME HTTP-01 + HTTPS redirect)", httpServer.Addr)
+			if err := httpServer.Serve(httpLn); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("public HTTP server: %v", err)
+			}
+		}()
+		go func() {
+			log.Printf("Listening on https://%s (ACME hosts: %s)", httpsServer.Addr, strings.Join(publicTLS.Hosts, ","))
+			if err := httpsServer.ServeTLS(httpsLn, "", ""); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("public HTTPS server: %v", err)
+			}
+		}()
+		log.Printf("Listening on http://%s", *addr)
+		log.Fatal(server.Serve(mainLn))
+	}
 	if *cert != "" {
 		if host, port, _ := net.SplitHostPort(*addr); host == "127.0.0.1" && port != "3000" && os.Getenv("NARITA_PUBLIC_URL") == "https://"+*addr {
 			var googleSecret, facebookSecret string

@@ -243,6 +243,18 @@ Submit `/sitemap.xml` (with Image Sitemap entries) and `/sitemap.txt` in Google 
 go test ./internal/httpserver -run 'Test(SEODisabledInPrivatePreview|PublicSEOAndUniversalCatalog|PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect)'
 ```
 
+## Pure Go public HTTPS
+
+`cmd/server` can terminate public HTTPS directly using Go `net/http` and `golang.org/x/crypto/acme/autocert` while continuing to serve the `-addr` loopback listener for Tailscale Serve and deploy health checks. Pass all four required flags (`-https-addr`, `-http-addr`, `-acme-hosts`, `-acme-cache`) plus optional `-acme-email`; these flags are mutually exclusive with `-tls-cert`/`-tls-key`.
+
+- `-http-addr` serves ACME HTTP-01 challenges under `/.well-known/acme-challenge/` and issues `308` HTTPS redirects only for whitelisted `-acme-hosts` (`404` for unknown or IP `Host` headers).
+- `-https-addr` enforces TLS 1.2+ and caches automatic Let’s Encrypt certificates in `-acme-cache` (`0700`).
+- When running an unprivileged systemd service on ports `80`/`443`, grant `AmbientCapabilities=CAP_NET_BIND_SERVICE` and `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`.
+
+```sh
+go test -v ./cmd/server
+```
+
 ## GTA operations archive
 
 GTA deployments were retired on 8 December 2026. The existing storefront uses its pinned release on `127.0.0.1:8080`, with private HTTPS forwarded by Tailscale Serve on ports 443 and 8443. The canonical Google sign-in origin is the portless address. The regular unit uses `/var/lib/go-web-app/notes.db` and `/etc/narita/local.env`. The former deploy timer polled GitHub periodically and used the current, previous and failed release markers under `/opt/go-web-app/releases`. Keep the timer disabled. The deployment scripts and systemd units remain in the repository as historical references.
