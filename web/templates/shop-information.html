@@ -24,13 +24,16 @@
     <aside class="shop-policy__aside">{{template "storefront-information-links" .Path}}</aside>
     <article class="shop-policy__content" aria-label="{{.Title}}">
 {{if eq .Path "/policies/contact-information"}}
-<div class="shop-policy__address">{{template "showcase-address" .Shop}}</div>
+<p>Untuk menanyakan ongkos kirim, sebutkan tujuan dan berat pesanan dalam kilogram. Jika sudah memesan, sertakan nomor pesanan Anda.</p>
 <ul class="shop-policy__contact">
-<li>Email dukungan pelanggan <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
+<li><a class="shop-policy__whatsapp" href="https://wa.me/6281268415522" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat via WhatsApp <span aria-hidden="true">↗</span></a></li>
 <li>Telepon <a href="tel:+6281268415522">081268415522</a></li>
-<li><a href="https://wa.me/628983703325" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp</a></li>
-<li><a href="{{.Shop.MapsURL}}" target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a></li>
+<li>Email <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
 </ul>
+<div class="shop-policy__address">
+{{template "showcase-address" .Shop}}
+<a href="{{.Shop.MapsURL}}" target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>
+</div>
 {{else if eq .Path "/policies/shipping-policy"}}
 <p>Pesanan disiapkan di Moro, Kepulauan Riau. Pilihan yang tersedia dan total biaya ditampilkan sebelum Anda membuat pesanan.</p>
 <h2>Ambil di toko Narita, Moro</h2>
