@@ -46,6 +46,7 @@ jobs:
           go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
           bash ops/test-activate
           sh ops/test-work-status
+          sh ops/test-codex-run
       - name: Run race tests
         if: matrix.mode == 'race'
         run: CGO_ENABLED=1 go test -race ./...
