@@ -25,6 +25,9 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 		return nil, errors.New("NARITA_SEARCH_INDEXING must be true or false")
 	}
 	paths := []string{"/", "/blog", "/pesan"}
+	for _, item := range products {
+		paths = append(paths, "/produk/"+item.Key)
+	}
 	for _, a := range blogArticles {
 		paths = append(paths, "/blog/"+a.slug)
 	}

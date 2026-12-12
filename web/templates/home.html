@@ -10,34 +10,192 @@
 {{template "site-header" (navigation .SignedIn "home")}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
-<section class="hero hero-poster" aria-labelledby="hero-title">
-<div class="hero-copy">
-<p class="origin">Moro · Kepulauan Riau</p>
-<h1 id="hero-title">Kerupuk<br><em>Atom.</em></h1>
-<p class="intro">Oleh-oleh renyah dari Moro, dibuat dengan resep keluarga Narita.</p>
-<a class="explore" href="#produk">Jelajahi varian <span aria-hidden="true">↓</span></a>
-</div>
-<figure class="cert"><img src="/static/halal-mark.webp" width="263" height="434" fetchpriority="high" alt="Logo Halal"><figcaption>No. 21410025678310823</figcaption></figure>
+<div class="warisan">
+<section class="et-hero-wrap" aria-label="Pengenalan Kerupuk Atom Narita">
+  <div class="et-hero">
+    <div class="et-hero__copy">
+      <p class="et-badge">
+          <svg width="34" height="16" viewBox="0 0 92 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 21Q24 3 54 13L74 19 89 7 84 20 89 33 74 22Q36 39 3 21Z"/>
+            <path d="M25 12Q31 20 24 28M32 11L43 4 48 12M38 29L49 34 53 27"/>
+            <circle cx="17" cy="18" r="2" fill="currentColor"/>
+          </svg>
+        <span>Moro · Kepulauan Riau</span>
+      </p>
+      <h1 class="et-hero__title">
+        Kerupuk Atom
+        <span>Ikan Tenggiri</span>
+      </h1>
+      <p class="et-hero__intro">Camilan khas Kepulauan Riau yang renyah dan gurih alami, diproduksi segar setiap hari dengan ikan tenggiri pilihan.</p>
+        <p class="et-hero__meta">Kemasan 1 kg · Siap kirim eceran &amp; grosir dari Moro</p>
+
+      <div class="et-hero__actions">
+        <a href="#produk" class="et-cta-primary">
+          <span>Pesan sekarang</span>
+          <span aria-hidden="true">↓</span>
+        </a>
+          <a
+            class="et-cta-ghost"
+            href="https://wa.me/628983703325?text=Halo+Narita%2C+saya+ingin+memesan+Kerupuk+Atom+Narita."
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Chat WhatsApp</span>
+            <span class="sr-only"> (buka di tab baru)</span>
+          </a>
+      </div>
+    </div>
+
+    <figure class="et-hero__stage">
+        <img src="/static/narita-hero.webp" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
+
+    </figure>
+  </div>
+  <ul class="et-trust" aria-label="Jaminan kualitas Narita">
+    <li>
+      <img src="/static/halal-mark.webp" width="26" height="43" loading="lazy" alt="Logo Halal">
+      <div>
+        <strong>Halal Resmi</strong>
+        <span>No. 21410025678310823</span>
+      </div>
+    </li>
+    <li>
+      <span class="et-trust__icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/></svg>
+      </span>
+      <div>
+        <strong>Terdaftar P-IRT</strong>
+        <span>2022 102010395-30</span>
+      </div>
+    </li>
+    <li>
+      <span class="et-trust__icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s4-5 9-5 9 5 9 5-4 5-9 5-9-5-9-5z"/><circle cx="12" cy="12" r="2.2"/></svg>
+      </span>
+      <div>
+        <strong>Ikan Tenggiri Asli</strong>
+        <span>Resep keluarga Moro</span>
+      </div>
+    </li>
+    <li>
+      <span class="et-trust__icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
+      </span>
+      <div>
+        <strong>Eceran &amp; Grosir</strong>
+        <span>Packing aman siap kirim</span>
+      </div>
+    </li>
+  </ul>
 </section>
-<section id="produk" class="products" aria-labelledby="variants">
-<div class="gallery-head"><h2 id="variants">Varian kerupuk</h2>
-<p>Tap untuk melihat nama produk</p></div>
+<section class="et-order" id="produk" aria-labelledby="variants">
+<div class="et-order__head"><span class="et-pill">Pesan Langsung · Kemasan 1 kg</span><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Isi jumlah dalam kilogram.</p></div>
+<form class="warisan-order" data-price="{{.Price}}" action="/pesan/keranjang" method="get">
+<div class="choices">
+{{range .Products}}<article class="choice">
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="/static/etalase-{{.Key}}.webp 288w, /static/{{.Image}} 640w" sizes="(max-width: 760px) 44vw, 224px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
+<div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
+<span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
+<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="0"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
+</article>{{end}}</div>
+<div class="buy"><output hidden aria-live="polite"></output><div class="et-buy__actions"><a class="et-cart-link" href="/pesan/keranjang">Keranjang tersimpan</a><button class="primary-action" type="submit">Lihat keranjang</button></div></div></form>
 {{template "product-image-note"}}
-<div class="product-grid">
-{{range .Products}}
-<details name="variety" class="product">
-<summary aria-label="{{.Name}}"><img src="/static/{{.Image}}" width="256" height="256" loading="lazy" alt="{{.Alt}}"></summary>
-<strong class="variety-name">{{.Name}}</strong>
-</details>
-{{end}}
-</div></section>
-<section class="stories" aria-label="Tentang Kerupuk Atom Narita">
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg></span><div><h2>Resep turun-temurun</h2><p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10q2 4 4 0 2 4 5 0 2 4 5 0 2 4 4 0M8 20v-6h5v6"/></svg></span><div><h2>Melayani grosir dan eceran</h2><p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p></div></article>
-<article><span class="story-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4M9 21h6"/></svg></span><div><h2>Teman makan nasi</h2><p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p></div></article>
 </section>
+<section class="et-details" aria-label="Tentang Kerupuk Atom Narita dan pertanyaan umum">
+  <div class="et-details__grid">
+    <div class="et-features">
+      <div class="et-details__head">
+        <span class="et-pill">Tentang Narita</span>
+        <h2>Kenapa Kerupuk Atom Narita?</h2>
+      </div>
+      <div class="et-feature-list">
+        <article class="et-feature">
+          <span class="et-feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg>
+          </span>
+          <div>
+            <h3>Resep turun-temurun</h3>
+            <p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p>
+          </div>
+        </article>
+        <article class="et-feature">
+          <span class="et-feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M8 20v-6h5v6"/></svg>
+          </span>
+          <div>
+            <h3>Melayani grosir dan eceran</h3>
+            <p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p>
+          </div>
+        </article>
+        <article class="et-feature">
+          <span class="et-feature__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4"/></svg>
+          </span>
+          <div>
+            <h3>Teman makan nasi</h3>
+            <p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p>
+          </div>
+        </article>
+      </div>
+
+        <div class="et-grosir-card">
+          <div>
+            <strong>Butuh pesanan grosir atau tanya ongkir?</strong>
+            <p>Chat tim Narita langsung untuk informasi stok dan pengiriman dari Moro.</p>
+          </div>
+          <a
+            class="et-wa-pill"
+            href="https://wa.me/628983703325?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita."
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Chat WhatsApp</span>
+            <span aria-hidden="true">&nbsp;→</span>
+            <span class="sr-only"> (buka di tab baru)</span>
+          </a>
+        </div>
+    </div>
+    <div class="et-faq-card">
+      <div class="et-details__head">
+        <span class="et-pill">Informasi Pembeli</span>
+        <h2>Pertanyaan Umum</h2>
+      </div>
+      <div class="et-faq-list">
+        <details name="narita-faq" open>
+          <summary>
+            <span>Apakah kemasan aman dan tidak mudah remuk?</span>
+            <span class="et-faq-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <p>Setiap kemasan 1 kg disegel rapat dan dikemas menggunakan kardus tebal pelindung agar kerupuk tetap utuh saat pengiriman.</p>
+        </details>
+        <details name="narita-faq">
+          <summary>
+            <span>Bagaimana cara menyimpan agar tetap renyah?</span>
+            <span class="et-faq-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <p>Simpan di wadah atau stoples kedap udara pada suhu ruang yang kering. Kerupuk tetap renyah hingga beberapa bulan.</p>
+        </details>
+        <details name="narita-faq">
+          <summary>
+            <span>Apakah bisa pesan campuran beberapa varian?</span>
+            <span class="et-faq-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <p>Bisa. Atur jumlah kilogram untuk tiap varian di bagian Pilih Varian di atas, lalu tambahkan ke keranjang dalam satu kali checkout.</p>
+        </details>
+        <details name="narita-faq">
+          <summary>
+            <span>Bagaimana cara pemesanan untuk grosir?</span>
+            <span class="et-faq-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <p>Untuk pembelian dalam jumlah besar atau reseller, silakan hubungi WhatsApp kami agar kami bantu cek stok dan ekspedisi terbaik.</p>
+        </details>
+      </div>
+    </div>
+  </div>
+</section></div>
 </main>
 <footer>
+{{if googleEvents}}<div data-store-statistics hidden><label><input type="checkbox"> Izinkan Google mengukur kunjungan, keranjang, dan kinerja iklan Narita</label></div>{{end}}
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
 <iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -56,7 +214,18 @@
 </div>
 {{template "page-end"}}</body>
 </html>{{end}}
-
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
-
 {{define "product-image-note"}}<p>Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.</p>{{end}}
+{{define "variant-page"}}<!doctype html>
+<html lang="id"><head>{{template "layout-head" "showcase"}}<title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
+<meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
+{{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}</head>
+<body class="showcase">{{template "navigation-start"}}<div id="narita-page" data-layout="showcase" lang="id">
+{{template "site-header" (navigation .SignedIn "shop")}}
+<main id="konten-utama" class="wrap warisan" tabindex="-1"><section class="et-hero-wrap"><div class="et-hero">
+<div><p class="et-badge">Moro · Kepulauan Riau</p><h1 class="et-hero__title">Kerupuk Atom <span>{{.Name}}</span></h1>
+<p>{{.Alt}}. {{rupiah .Price}} / kg.</p><p>Stok online {{.Available}} kg.</p>
+<div class="et-hero__actions">{{if gt .Available 0}}<a class="et-cta-primary" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}}</a>{{end}}
+<a class="et-cta-ghost" href="/#produk">Pilih varian dan jumlah</a></div></div>
+<figure class="et-hero__stage"><img src="/static/{{.Image}}" width="640" height="640" alt="{{.Alt}}"></figure>
+</div></section></main>{{template "page-end"}}</body></html>{{end}}

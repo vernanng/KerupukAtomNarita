@@ -1,16 +1,12 @@
 # Kerupuk Atom Narita
 
-Open the storefront (`/`) and select **Jelajahi varian** on the Red poster to scroll smoothly to `#produk`. You can also Tab to the link and press Enter. With reduced motion enabled, the link takes you straight to the variants. The link works with JavaScript disabled, and you can bookmark `/#produk` or use Back and Forward as usual.
-
-You can also reach the variants from **Produk** in the header. Under **Varian kerupuk**, the hint reads **Tap untuk melihat nama produk**. Tap or click a product image to show its name, then activate it again to hide the name. On a keyboard, Tab to an image and press Enter or Space. The four variants appear in two columns on narrow screens and one row on wider screens. Both **Produk** and **Pesan** show one note above the product images: **Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.** Product disclosure works with JavaScript disabled, and the animation follows the browser's reduced-motion preference.
-
-**Varian kerupuk** shows the photos for **Bulat**, **Warna Warni Bulat**, **Panjang** and **Warna Warni Panjang** in that order. Open **Pesan** to see the same photos in the picker and add a variant to see its photo in **Keranjang**. Blog articles use their own images.
+Open the storefront and select **Pesan sekarang** or **Produk** to reach the order form. Choose **Detail** on any product card for that variant’s price and online stock.
 
 In **Pesan** and the shared picker at `/checkout`, each rectangular image frame shows the whole photo at its original proportions. The frame keeps the same shape when a longer name wraps.
 
 The storefront, Blog and customer accounts use Bahasa Indonesia. The Admin Console and its owner tools use English, including their navigation, report titles and form feedback. Old bookmarks such as `/?lang=en#produk` and `/blog?lang=en` still open the same pages in Bahasa Indonesia. Navigation links omit the old language setting. Sign-in return links discard it and keep the destination, other query parameters and anchors.
 
-The Red poster uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
+The Warisan storefront uses the supplied Halal image and shows certification number **21410025678310823** as text. Find the full Moro Timur address in the footer. **Buka Google Maps** opens the shop location. Select **QP35+5VX Moro** to copy the location code. If clipboard access is denied, the code is selected for manual copying. With JavaScript disabled, the code is visible as text and the map link still works.
 
 Open **Pesan** to choose Bulat, Warna Warni Bulat, Panjang, or Warna Warni Panjang at Rp 80.000 per kg. The progress steps appear directly beneath navigation, followed by **1 dari 5 · Pilih produk**. Each product shows its price per kg. Use **−5 kg** and **+5 kg** to change each quantity. Existing quantities below 5 kg go to zero with one decrease. Four taps on **+5 kg** select 20 kg for Rp 1.600.000. Use **Lihat keranjang** in the bottom subtotal bar to adjust quantities or use **Hapus** to remove a variant. Select **Lanjut ke pengiriman** and follow the numbered directions through payment. The same controls work with JavaScript disabled. For example, 2 kg of Bulat and 1 kg of Warna Warni Bulat total Rp 240.000 before shipping. Sign in or create an account when prompted. The checkout link carries your cart through sign-in.
 
@@ -40,7 +36,17 @@ If payment setup is incomplete, the storefront shows **Pembayaran online sementa
 
 If you submit the same order review again from the same account or guest browser, checkout opens the original order and reserves stock only once. If any item is short, checkout returns to **Keranjang** so you can adjust your quantities. The failed attempt creates no order and deducts no stock. Developers can verify both cases in disposable SQLite with `go test ./internal/sqlite -run '^TestReserveQuote$'`.
 
-Open **Produk** to see all four variants on matching warm off-white backgrounds with their natural shadows. Select an image to reveal the variant name. **Pesan** and its cart use the same WebP images. The image URLs carry a version so browsers fetch the new artwork even if they cached the previous images.
+## Warisan storefront
+
+The homepage uses the Narita Shopify storefront’s hero, four product cards, shop information, FAQ and wholesale contact. Choose kilograms directly on the homepage and select **Lihat keranjang**. The server calculates prices and checks SQLite stock in the existing checkout. With JavaScript enabled, the plus and minus controls update the subtotal immediately. With JavaScript disabled, enter whole kilograms in the same form. **Keranjang tersimpan** opens the existing cart.
+
+Each variant has a crawlable Indonesian product page under `/produk/` with current online stock and the price of 1 kg. The four Shopify variant landing URLs redirect to their matching pages. Public indexing adds their canonical URLs to the sitemap and embeds Product and Offer JSON-LD. The shop address and the two home navigation variants are rendered and gzip-compressed at server startup. Restart after editing the shop address in SQLite. Stock and prices at checkout are checked by the existing checkout handlers.
+
+### Google measurement
+
+For a public HTTPS deployment, configure `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true`. The optional statistics control is in the homepage footer. Enabling it loads the public Google tags inside a storefront-only frame. The browser sends the Shopify store’s page-view measurement to GA4 **G-WFMQGQ7MTS**, Merchant Center **MC-EHZ6ZQGRFJ** and the existing Google Ads page-view conversion. It also sends the four Shopify variant IDs in GA4’s `view_item_list` event. The checkbox can turn measurement off again.
+
+For server-side `view_cart`, set `NARITA_GA4_API_SECRET` in the private server environment to a Measurement Protocol secret from that same GA4 web stream. Restart the server. A consented, nonempty cart view sends the tag’s client ID, variant IDs, kilograms, currency and server-calculated product subtotal. Delivery is best effort with bounded concurrency. A failed event cannot delay checkout. Local previews keep public indexing and events disabled. Verify receipt on the public host using GA4 Realtime and the Google Ads tag diagnostics. The existing Shopify Merchant Center feed stays under Shopify’s management.
 
 The showcase, **Pesan** and Blog reserve space for photos while they load. The original Panjang photo is served at `/static/sample-panjang.webp`. Retired Panjang image URLs return HTTP 404. Other existing photo aliases continue to serve their WebP originals.
 
@@ -58,7 +64,7 @@ The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and fo
 
 Open the storefront directly in a regular browser tab. Narita blocks third-party framing and sends at most its origin as the referrer on navigation. The local width toolbar can frame the storefront from `127.0.0.1` using the same HTTP or HTTPS scheme. Static assets declare their media types so browsers load scripts and styles without MIME sniffing.
 
-Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
+Go 1.27.5 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
 
 ## Read Blog Narita
 
@@ -387,4 +393,4 @@ When rolling back after posting to these inventory accounts, keep an up-to-date 
 
 ## Public search indexing
 
-Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.
+Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, each product variant, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.
