@@ -147,6 +147,12 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 	if err := conn.QueryRow("SELECT due FROM bon_balances WHERE id=34 AND state='collected' AND approved_by IS NULL").Scan(&total); err != nil || total != 80000 {
 		t.Fatalf("legacy reservation did not retain handover: %d (%v)", total, err)
 	}
+	exec(`INSERT INTO account_recovery_requests(method,identifier,password_hash,receipt_hash,expires_at)
+		VALUES('facebook','fb-sub-1',NULL,x'02',2000000000);
+		INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('fb-sub-2',20,1000)`)
+	if _, err := conn.Exec(`INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('fb-bad',9999,1000)`); err == nil {
+		t.Fatal("expected foreign-key rejection on facebook_identities")
+	}
 }
 
 func TestImportPaymentHolds(t *testing.T) {
