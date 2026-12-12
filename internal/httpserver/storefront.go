@@ -84,6 +84,22 @@ type storefrontPage struct {
 	Quick                 *quickOrderPage
 }
 
+func (p storefrontPage) ReturnPath() string {
+	if p.Quick == nil {
+		return "/"
+	}
+	if p.Quick.EditPath != "" {
+		return p.Quick.EditPath
+	}
+	if p.Quick.Review {
+		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
+	}
+	if p.Quick.Cart.Weight > 0 {
+		return "/?lanjut=1&" + p.Quick.Cart.Query + "#quick-order"
+	}
+	return "/#produk"
+}
+
 func (storefrontPage) Price() int64 { return pricePerKg }
 
 // The identity representation remains available to clients that decline gzip.
@@ -124,14 +140,13 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(store, r)
-		// A one-kilogram shortcut only preselects a line. Checkout still validates
-		// the basket, fulfillment and buyer when the order is submitted.
+		// Only accept a product shortcut or an explicit quantity-only return from sign-in.
 		if r.URL.RawQuery != "" {
-			for _, item := range products {
-				if r.URL.RawQuery != item.Key+"=1" {
-					continue
-				}
-				basket := readCart(r.URL.Query())
+			values, err := url.ParseQuery(r.URL.RawQuery)
+			basket := readCart(values, "lanjut")
+			resume := len(values["lanjut"]) == 1 && values.Get("lanjut") == "1"
+			shortcut := basket.Weight == 1 && r.URL.RawQuery == basket.Query
+			if err == nil && basket.Error == "" && basket.Weight > 0 && (resume || shortcut) {
 				checkout := shopperCheckout{store: store, views: views, ready: ready}
 				if err := checkout.readStock(r, &basket); err != nil {
 					http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)

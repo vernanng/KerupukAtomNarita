@@ -1,7 +1,7 @@
 {{define "checkout-page"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if eq .Step "shop"}}<meta name="description" content="Pilih varian Kerupuk Atom Narita dan jumlah per kilogram untuk pesanan Anda dari Moro.">{{end}}</head>
 <body>{{template "private-page-start"}}
-{{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .LoginURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .LoginURL)}}{{end}}
+{{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .ReturnPath)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .ReturnPath)}}{{end}}
 <main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1">
 {{if ne .Step "shop"}}<header class="checkout-heading"><h1>{{.Title}}</h1></header>{{end}}
 <ol class="checkout-steps" aria-label="Tahap pemesanan">
@@ -25,7 +25,9 @@
 <form id="edit-cart" method="post" action="/pesan/keranjang">
 <input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="step" value="{{.Step}}">
 {{if .Base}}<input type="hidden" name="base" value="{{.Base}}">{{end}}
-</form>{{end}}
+</form>
+{{if .GuestDraft.Weight}}<p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button>{{end}}
+{{end}}
 {{if .Choice.ID}}
 <form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Choice.ID}}"><input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="expected" value="{{.Cart.Query}}">
 <p>Keranjang sudah berisi produk. Gabungkan jumlahnya atau ganti dengan pesanan sebelumnya.</p>
@@ -36,7 +38,6 @@
 {{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
 <button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
 {{if .ResumeGuest}} <button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button>{{end}}
-{{if .GuestDraft.Weight}}<p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button>{{end}}
 <form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
 {{template "product-image-note"}}
 <div class="checkout-products">
@@ -58,7 +59,7 @@
 </form>
 {{else if eq .Step "cart"}}
 {{if or .Cart.Weight .Error}}
-<form method="get" action="/pesan/keranjang" class="checkout-layout" {{if not .Error}}data-basket="cart"{{end}} data-price="{{.UnitPrice}}">
+<form method="get" action="/pesan/checkout" class="checkout-layout" {{if not .Error}}data-basket="cart"{{end}} data-price="{{.UnitPrice}}">
 <section class="checkout-panel">
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
@@ -74,7 +75,7 @@
 <aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <dl class="checkout-costs"><div><dt>Berat</dt><dd data-weight>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd data-subtotal>{{rupiah .Cart.Total}}</dd></div><div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div></dl>
-{{if and (not .Short) (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit" name="lanjut" value="1">Lanjut ke pengiriman</button>{{end}}
+{{if and (not .Short) (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit">Lanjut ke pengiriman</button>{{end}}
 {{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>

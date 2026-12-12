@@ -93,6 +93,7 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		URL, Title, Summary string
 	}
 	type page struct {
+		ReturnPath             string
 		SignedIn               bool
 		Title, Description     string
 		PreviousPage, NextPage int
@@ -103,9 +104,14 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		_, _, signedIn := currentAccount(store, r)
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		path := r.URL.Path
+		if previousPage > 0 {
+			path += "?page=" + strconv.Itoa(previousPage+1)
+		}
 		views.ExecuteTemplate(w, name, page{
-			SignedIn: signedIn,
-			Title:    title, Description: description,
+			ReturnPath: path,
+			SignedIn:   signedIn,
+			Title:      title, Description: description,
 			Entries: entries, Body: body, PreviousPage: previousPage, NextPage: nextPage,
 		})
 	}

@@ -182,7 +182,7 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 		authUnavailable(w)
 		return
 	}
-	if base := r.PostForm.Get("base"); base != "" {
+	if base := r.PostForm.Get("base"); base != "" && action != "import" && action != "skip" {
 		v, e := url.ParseQuery(base)
 		if e != nil {
 			http.Error(w, invalidVariant, 400)
@@ -266,7 +266,9 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 				_, err = tx.ExecContext(ctx, "DELETE FROM saved_carts WHERE owner=?", guestOwner)
 			}
 		}
-		dest = "/pesan"
+		if r.PostForm.Get("step") != "cart" {
+			dest = "/pesan"
+		}
 	case "fresh":
 		basket = readCart(nil)
 	case "resume":

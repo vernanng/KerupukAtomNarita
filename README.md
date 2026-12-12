@@ -19,6 +19,10 @@ Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter
 
 Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
+## Continue after sign-in
+
+**Masuk** brings shoppers back to their article, product, policy, order or current checkout step. The enhanced storefront carries selected kilograms through sign-in and **Pesan**. **Produk** scrolls to the existing picker. Cart checkout goes straight to delivery. Choosing **Ubah pesanan** on a quick review reopens the storefront form. See [shopping and account access](docs/shopping.md#sign-in-or-recover-your-account).
+
 ## Customer dashboard
 
 Open **Akun** after signing in to see the three newest orders, check the Bon balance and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
