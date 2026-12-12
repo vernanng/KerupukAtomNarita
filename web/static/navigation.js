@@ -207,8 +207,13 @@
 
   document.addEventListener('submit', event => {
     if (!event.target.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
+    if (request) {
+      event.preventDefault();
+      return;
+    }
+    if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
     // Leave the native submitter enabled so its name and value reach Go.
-    if (request || nativeSubmissions.has(event.target)) event.preventDefault();
+    if (nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);
   }, true);
 

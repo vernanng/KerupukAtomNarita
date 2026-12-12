@@ -1,0 +1,273 @@
+package httpserver
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"example.com/go-web-app/internal/catalog"
+	"example.com/go-web-app/internal/sqlite"
+)
+
+const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
+
+type quickOrderPage struct {
+	checkoutPage
+	Review bool
+}
+
+func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
+	mux.HandleFunc("POST /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
+		c.submitQuickOrder(w, r, payments)
+	})
+	mux.HandleFunc("GET /pesan/cepat/{key}", func(w http.ResponseWriter, r *http.Request) {
+		c.showOrderQuote(w, r, true)
+	})
+}
+
+func (c shopperCheckout) renderQuickOrder(w http.ResponseWriter, r *http.Request, status int, p quickOrderPage) {
+	shop, err := c.store.Shop(r.Context())
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	p.Ready = c.ready
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if status >= 400 {
+		w.Header().Set("HX-Push-Url", "false")
+	}
+	w.WriteHeader(status)
+	if err := c.views.ExecuteTemplate(w, "home-page", storefrontPage{
+		Shop: shop, SignedIn: p.SignedIn, OnlineReady: c.ready, Products: products, Quick: &p,
+	}); err != nil {
+		log.Printf("quick order template: %v", err)
+	}
+}
+
+func quickOrderSignature(secret, key string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("narita-quick-order:" + key))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func quickOrderSecret(r *http.Request, b checkoutBuyer) string {
+	if b.account > 0 {
+		return readCookieToken(r, sessionCookie)
+	}
+	return readCookieToken(r, guestCheckoutCookie)
+}
+
+func validatedQuickOrderKey(r *http.Request, b checkoutBuyer, value string) string {
+	key, signature, ok := strings.Cut(value, ".")
+	secret := quickOrderSecret(r, b)
+	if !ok || secret == "" || len(key) != 32 || len(signature) != 64 {
+		return ""
+	}
+	if _, err := hex.DecodeString(key); err != nil || !hmac.Equal([]byte(signature), []byte(quickOrderSignature(secret, key))) {
+		return ""
+	}
+	return key
+}
+
+func (c shopperCheckout) startQuickOrder(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	b, _ := requestBuyer(c.store, r)
+	secret := quickOrderSecret(r, b)
+	if !b.valid() {
+		var err error
+		secret, err = ensureGuestCheckoutSession(w, r)
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
+	}
+	key, err := checkoutKey()
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	options, err := optionsFor(r.Context(), c.store, b.account, 0)
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	stock, err := c.store.OnlineStock(r.Context())
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	availability := make(map[string]int64, len(products))
+	for _, item := range products {
+		availability[item.Key] = stock[catalog.StorageKey(item.Key)]
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(struct {
+		Key   string           `json:"key"`
+		Phone string           `json:"contact_phone"`
+		Stock map[string]int64 `json:"stock"`
+	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, availability})
+}
+
+func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request, payments *dokuPayments) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if r.ParseForm() != nil || r.URL.RawQuery != "" {
+		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+		return
+	}
+	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method"}
+	basket := readCart(r.PostForm, fields...)
+	for _, field := range fields {
+		if len(r.PostForm[field]) > 1 {
+			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+			return
+		}
+	}
+	intent := r.PostForm.Get("intent")
+	if intent == "cart" && basket.Error == "" {
+		redirectPage(w, r, basket.link("/pesan/keranjang"))
+		return
+	}
+	b, _ := requestBuyer(c.store, r)
+	signedIn := b.account > 0
+	if signedIn {
+		b.guest = nil
+	}
+	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
+	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
+	q, err := quoteWithContact(basket, method, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
+	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
+	renderError := func(status int, message, field string) {
+		p.Error, p.ErrorField = message, field
+		if !p.Review {
+			p.Quote.ContactPhone, p.Quote.Address = phone, address
+		}
+		if err := c.readStock(r, &p.Cart); err != nil {
+			authUnavailable(w)
+			return
+		}
+		c.renderQuickOrder(w, r, status, p)
+	}
+	if basket.Error != "" || basket.Weight == 0 {
+		message := basket.Error
+		if message == "" {
+			message = "Pilih minimal 1 kg untuk melanjutkan."
+		}
+		renderError(http.StatusBadRequest, message, "products")
+		return
+	}
+	if intent != "order" && intent != "place" {
+		renderError(http.StatusBadRequest, "Pilih tindakan untuk melanjutkan.", "")
+		return
+	}
+	if err != nil {
+		field := ""
+		var issue *deliveryError
+		if errors.As(err, &issue) {
+			field = issue.field
+		}
+		renderError(http.StatusBadRequest, err.Error(), field)
+		return
+	}
+
+	if intent == "place" {
+		q.ID = validatedQuickOrderKey(r, b, r.PostForm.Get("key"))
+		if q.ID == "" || strconv.FormatInt(q.Total, 10) != r.PostForm.Get("total") {
+			renderError(http.StatusConflict, "Periksa jumlah, ongkir, dan total terbaru sebelum memesan.", "")
+			return
+		}
+	} else {
+		if err := c.readStock(r, &p.Cart); err != nil {
+			authUnavailable(w)
+			return
+		}
+		for _, line := range p.Cart.Lines {
+			if line.Kg > line.Available {
+				renderError(http.StatusConflict, fmt.Sprintf("Stok %s tersedia %d kg. Ubah jumlah dan coba lagi.", line.Name, line.Available), "products")
+				return
+			}
+		}
+		if !b.valid() {
+			secret, err := ensureGuestCheckoutSession(w, r)
+			if err != nil {
+				authUnavailable(w)
+				return
+			}
+			b.guest = hash(secret)
+		}
+		q.ID, err = checkoutKey()
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
+	}
+	accepted, created, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
+	if err != nil {
+		log.Printf("quick order quote: %v", err)
+		authUnavailable(w)
+		return
+	}
+	if !accepted {
+		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
+		return
+	}
+	if created {
+		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
+	}
+	if intent == "order" {
+		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
+		return
+	}
+
+	id, _, err := c.confirmOrder(r.Context(), b, q.ID)
+	var shortage *sqlite.StockShortage
+	if errors.As(err, &shortage) {
+		renderError(http.StatusConflict, "Stok berubah. Sesuaikan jumlah yang dipesan dan coba lagi.", "products")
+		return
+	}
+	if err != nil {
+		log.Printf("quick order reservation: %v", err)
+		authUnavailable(w)
+		return
+	}
+	if q.PaymentMethod == payOnline {
+		r.SetPathValue("id", strconv.FormatInt(id, 10))
+		payments.start(w, r, false)
+		return
+	}
+	w.Header().Add("Vary", "Accept")
+	if r.Header.Get("Accept") == inlinePickupReceipt {
+		c.renderQuickPickupReceipt(w, r, b, id)
+		return
+	}
+	redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
+}
+
+func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) {
+	receipt := struct{ ID, Kg, Total int64 }{ID: id}
+	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,total FROM orders
+		WHERE id=? AND payment_method=? AND (account_id=? OR guest_browser_hash=?)`,
+		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Total)
+	if errors.Is(err, sql.ErrNoRows) {
+		pageNotFound(w)
+		return
+	}
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := c.views.ExecuteTemplate(w, "quick-pickup-receipt", receipt); err != nil {
+		log.Printf("quick pickup receipt template: %v", err)
+	}
+}

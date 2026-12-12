@@ -12,6 +12,10 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
+## Order from the storefront
+
+Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
+
 ## Develop on the MacBook
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
@@ -30,4 +34,4 @@ Describe the screen, behavior, and what you need to compare. Open design questio
 
 ## Public search and Google measurement
 
-Public search requires a public HTTPS Go origin and explicit enablement. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. The server sends GA4 `view_cart` for a consented view of a nonempty cart with an available analytics client ID. It uses server-calculated quantities, currency, and subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).
+Public search requires a public HTTPS Go origin and explicit enablement. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. With consent and an analytics client ID, the server sends `view_cart` for a nonempty cart and `begin_checkout` when a new direct checkout quote is accepted. These events use server-calculated quantities, currency, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).

@@ -14,6 +14,7 @@ The build uses the Go pin in `go.mod`. The server startup log reports the actual
 ```sh
 go test ./...
 go test ./internal/httpserver -run 'Test(GuestCheckout|ShopperCheckoutAndFulfillment|UnavailableCheckoutPreservesOrdersAndStock|CheckoutRequiresWhatsApp|RegionalCheckoutPersistsShipping|MoroPayAtPickup|BatamCheckout)$'
+go test ./internal/httpserver -run '^TestQuickOrder'
 go test ./internal/sqlite -run '^TestEmbeddedEngineVersion$' -v
 ```
 
@@ -195,13 +196,14 @@ go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPe
 
 ## Google measurement
 
-On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. The existing Shopify web stream is `G-WFMQGQ7MTS`. Server-side cart measurement uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.
+On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. The existing Shopify web stream is `G-WFMQGQ7MTS`. Server-side cart and direct checkout measurement uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.
 
 1. Open the storefront and check that Google tags wait for visitor consent. After opting in, inspect the homepage and a product detail page with Google tag diagnostics. Check GA4 Realtime for the applicable page, catalog and product event.
 2. Open a nonempty cart in the same browser and check GA4 Realtime for `view_cart`. Compare its IDR subtotal and variant quantities with the checkout.
-3. Withdraw consent and check subsequent visits and cart views.
+3. Submit a new quick checkout and check GA4 Realtime for `begin_checkout`. Compare the reported product subtotal and quantities with the order. Repeating the same checkout submission should produce one event for that quote.
+4. Withdraw consent and check subsequent visits, cart views and quick checkout.
 
-Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload structure without adding events to reports or validating the secret. Use Realtime on the public store to check that the intended property received the event. [Google Measurement Protocol validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events)
+Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload structure without adding events to reports or validating the secret. Use Realtime on the public store to check that the intended property received the event. [Google Measurement Protocol ecommerce events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#begin_checkout) · [Google Measurement Protocol validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events)
 
 ## Google Shopping and Search Console
 

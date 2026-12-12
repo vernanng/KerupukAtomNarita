@@ -2,15 +2,15 @@
 
 ## Choose products and review the cart
 
-Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**, then choose **Lihat keranjang**. The storefront lists Rp 80.000 per kilogram and updates the subtotal as you change the quantities. With JavaScript disabled, enter the number of kilograms and submit the same form. **Detail** opens a variant’s photo, price, and online stock.
+Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**. Enter a WhatsApp number and, as a guest, the recipient’s name in **Pesanan Anda**. Select the delivery and payment options that apply. Review the weight, subtotal, shipping cost, and total before choosing **Buat pesanan** for pay-at-pickup or **Bayar online** for DOKU. The storefront checks quantities and current prices when you place the order. With JavaScript disabled, select **Tinjau pesanan** to see the server-calculated total before confirming. **Detail** opens a variant’s photo, price, and online stock.
 
-For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Keranjang tersimpan** opens the saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
+For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Buka di keranjang** opens your selected quantities in the existing cart. **Keranjang tersimpan** opens a saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
 
 On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** copies its quantities using the current price. If your cart already contains items, choose **Gabungkan** or **Ganti isi keranjang**. **Lanjutkan pembayaran** reopens the original order. A guest draft belongs to the current browser. After signing in, **Tambahkan ke akun** brings it into your account once and **Lewati** keeps it with the guest browser.
 
 ## Arrange pickup or delivery
 
-Select **Lanjut ke pengiriman**. Enter the order’s WhatsApp contact. Guests also enter the name of the recipient. Review the address, method, fee, and total before you confirm.
+Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
 
 | Method | When available | Fee |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Checkout shows the methods available for the selected stock, order weight, and p
 
 Choose **Bayar online** when offered. DOKU opens for the order’s saved amount and the reservation normally holds stock for 15 minutes. Return to Narita to check the order status. A provider result can show as pending until Narita verifies payment. If the hold expires, available stock returns to the catalog. If an eligible late payment arrives after stock sells out, the order page shows the available resolution.
 
-For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. Open **Akun → Pesanan saya** to review signed-in orders. For a guest order, save the order link and reopen it in the original browser. The guest cookie lasts 30 days from the last guest checkout visit. Signing in later keeps the guest order with that browser.
+For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. From the storefront with JavaScript enabled, the confirmation shows the order number and pickup total in **Pesanan Anda**. Choose **Lihat status pesanan** for ongoing updates. Open **Akun → Pesanan saya** to review signed-in orders. For a guest order, save the order link and reopen it in the original browser. The guest cookie lasts 30 days from the last guest checkout visit. Signing in later keeps the guest order with that browser.
 
 ## Sign in or recover your account
 

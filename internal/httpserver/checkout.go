@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -156,7 +157,7 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics) {
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics, payments *dokuPayments) {
 	c := shopperCheckout{analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
@@ -166,6 +167,7 @@ func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("GET /checkout/quotes/{key}", c.showQuote)
 	mux.HandleFunc("POST /checkout/quotes/{key}/reserve", c.reserve)
 	mux.HandleFunc("POST /checkout/quotes/{key}/reserve/pay", c.reserve)
+	c.registerQuickOrder(mux, payments)
 }
 
 func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPage) {
@@ -349,20 +351,8 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	if !r.PostForm.Has("payment_method") {
 		payment = payOnline
 	}
-	q, err := newQuote(basket, method, address, payment, c.ready)
+	q, err := quoteWithContact(basket, method, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
 	q.ID = key
-	if !signedIn {
-		q.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
-		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
-			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
-		}
-	}
-	if err == nil {
-		q.ContactPhone = normalizedPhone(rawPhone)
-		if q.ContactPhone == "" {
-			err = &deliveryError{"contact-phone", checkoutPhoneError}
-		}
-	}
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
 		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
 	if stockErr := c.readStock(r, &p.Cart); stockErr != nil {
@@ -413,30 +403,13 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusBadRequest, p)
 		return
 	}
-	// Each rendered delivery form can create only one quote, even across retries.
-	now := time.Now()
-	result, err := c.store.ExecContext(r.Context(), `INSERT INTO delivery_quotes
-		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
-		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
-		ON CONFLICT(id) DO UPDATE SET id=excluded.id
-		WHERE delivery_quotes.account_id IS excluded.account_id AND delivery_quotes.guest_browser_hash IS excluded.guest_browser_hash
-		  AND delivery_quotes.guest_name IS excluded.guest_name AND delivery_quotes.cart=excluded.cart
-		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
-		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.payment_method=excluded.payment_method
-		  AND delivery_quotes.created_at>=?`,
-		q.ID, b.accountValue(), basket.storedQuery(), q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
-		now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod, now.Add(-quoteLifetime).Unix())
+	accepted, _, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
 		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
 		return
 	}
-	accepted, err := result.RowsAffected()
-	if err != nil {
-		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
-		return
-	}
-	if accepted == 0 {
+	if !accepted {
 		p.Quote.ID, err = checkoutKey()
 		if err != nil {
 			http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
@@ -449,7 +422,56 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
 }
 
+func quoteWithContact(basket cart, method, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
+	q, err := newQuote(basket, method, address, payment, ready)
+	if !signedIn {
+		q.GuestName = strings.TrimSpace(guestName)
+		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
+			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
+		}
+	}
+	if err == nil {
+		q.ContactPhone = normalizedPhone(phone)
+		if q.ContactPhone == "" {
+			err = &deliveryError{"contact-phone", checkoutPhoneError}
+		}
+	}
+	return q, err
+}
+
+// Each form key can be retried with the same buyer and purchase details.
+func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer, basket cart, q deliveryQuote) (accepted, created bool, err error) {
+	now := time.Now()
+	storedCart := basket.storedQuery()
+	result, err := c.store.ExecContext(ctx, `INSERT INTO delivery_quotes
+		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
+		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
+		ON CONFLICT(id) DO NOTHING`, q.ID, b.accountValue(), storedCart, q.Method, q.Address, basket.Total,
+		q.ShippingFee, basket.Weight, now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod)
+	if err != nil {
+		return false, false, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, false, err
+	}
+	if count != 0 {
+		return true, true, nil
+	}
+	err = c.store.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM delivery_quotes
+		WHERE id=? AND account_id IS ? AND guest_browser_hash IS ? AND guest_name IS NULLIF(?,'')
+		  AND cart=? AND method=? AND address=? AND subtotal=? AND shipping_fee=? AND total_kg=?
+		  AND contact_phone IS NULLIF(?,'') AND payment_method=? AND created_at>=?)`,
+		q.ID, b.accountValue(), b.guest, q.GuestName, storedCart, q.Method, q.Address, basket.Total,
+		q.ShippingFee, basket.Weight, q.ContactPhone, q.PaymentMethod, now.Add(-quoteLifetime).Unix()).Scan(&accepted)
+	return accepted, false, err
+}
+
 func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
+	c.showOrderQuote(w, r, false)
+}
+
+func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, quick bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	queryValues, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || !hasOnlyFields(queryValues, "ubah", "lang") {
@@ -537,6 +559,10 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Error = deliveryIssue
+	if quick {
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true})
+		return
+	}
 	c.render(w, http.StatusOK, p)
 }
 
@@ -554,42 +580,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
-	now := time.Now().Unix()
-	request := sqlite.ReservationRequest{
-		Key:         r.PathValue("key"),
-		AccountID:   b.accountValue(),
-		GuestHash:   b.guest,
-		Now:         now,
-		OldestQuote: now - int64(quoteLifetime.Seconds()),
-	}
-	var basket cart
-	id, err := c.store.ReserveQuote(r.Context(), request, func(q sqlite.ReservationQuote) ([]sqlite.ReservationLine, string, error) {
-		values, err := url.ParseQuery(q.Cart)
-		if err != nil {
-			return nil, "", err
-		}
-		basket = readCart(values)
-		if basket.Error != "" || basket.Total != q.Subtotal || basket.Weight != q.Kg {
-			return nil, "", errors.New("quote invalid")
-		}
-		if q.PaymentMethod == payOnline && !c.ready {
-			return nil, "", errOnlinePaymentUnavailable
-		}
-		if savedDeliveryIssue(q.Method, q.Kg, q.ShippingFee) != "" {
-			return nil, "", errStaleDeliveryQuote
-		}
-		phone := normalizedPhone(q.ContactPhone)
-		if phone == "" {
-			return nil, "", errStaleDeliveryQuote
-		}
-		var lines []sqlite.ReservationLine
-		for _, line := range basket.Lines {
-			if line.Kg > 0 {
-				lines = append(lines, sqlite.ReservationLine{Variant: catalog.StorageKey(line.Key), Kg: line.Kg, UnitPrice: pricePerKg})
-			}
-		}
-		return lines, phone, nil
-	})
+	id, basket, err := c.confirmOrder(r.Context(), b, r.PathValue("key"))
 	var shortage *sqlite.StockShortage
 	switch {
 	case errors.As(err, &shortage):
@@ -623,4 +614,44 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		}
 		redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
 	}
+}
+
+func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key string) (int64, cart, error) {
+	now := time.Now().Unix()
+	request := sqlite.ReservationRequest{
+		Key:         key,
+		AccountID:   b.accountValue(),
+		GuestHash:   b.guest,
+		Now:         now,
+		OldestQuote: now - int64(quoteLifetime.Seconds()),
+	}
+	var basket cart
+	id, err := c.store.ReserveQuote(ctx, request, func(q sqlite.ReservationQuote) ([]sqlite.ReservationLine, string, error) {
+		values, err := url.ParseQuery(q.Cart)
+		if err != nil {
+			return nil, "", err
+		}
+		basket = readCart(values)
+		if basket.Error != "" || basket.Total != q.Subtotal || basket.Weight != q.Kg {
+			return nil, "", errors.New("quote invalid")
+		}
+		if q.PaymentMethod == payOnline && !c.ready {
+			return nil, "", errOnlinePaymentUnavailable
+		}
+		if savedDeliveryIssue(q.Method, q.Kg, q.ShippingFee) != "" {
+			return nil, "", errStaleDeliveryQuote
+		}
+		phone := normalizedPhone(q.ContactPhone)
+		if phone == "" {
+			return nil, "", errStaleDeliveryQuote
+		}
+		var lines []sqlite.ReservationLine
+		for _, line := range basket.Lines {
+			if line.Kg > 0 {
+				lines = append(lines, sqlite.ReservationLine{Variant: catalog.StorageKey(line.Key), Kg: line.Kg, UnitPrice: pricePerKg})
+			}
+		}
+		return lines, phone, nil
+	})
+	return id, basket, err
 }

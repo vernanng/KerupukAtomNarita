@@ -183,10 +183,11 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			assets.serve(w, r, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
 		})
 	}
-	if err := registerStorefront(mux, store, views); err != nil {
+	ready := sandbox != nil && sandbox.ready
+	if err := registerStorefront(mux, store, views, ready); err != nil {
 		return nil, err
 	}
-	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth, registerAnalytics(mux))
+	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox)
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path

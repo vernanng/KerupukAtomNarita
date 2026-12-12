@@ -6,7 +6,7 @@
 <meta name="description" content="Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau.">
 </head>
 <body class="showcase">{{template "navigation-start"}}
-<div id="narita-page" data-layout="showcase" lang="id">
+<div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
 {{template "site-header" (navigation .SignedIn "home")}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
@@ -90,15 +90,29 @@
 </section>
 <section class="et-order" id="produk" aria-labelledby="variants">
 <div class="et-order__head"><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Isi jumlah dalam kilogram.</p></div>
-<form class="warisan-order" data-price="{{.Price}}" action="/pesan/keranjang" method="get">
+{{with .Quick}}{{if .Error}}<p class="quick-order-error" id="quick-order-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}{{end}}
+{{if and .Quick .Quick.Review}}
+{{template "quick-order-review" .}}
+{{else}}
+<form class="warisan-order" data-price="{{.Price}}" action="/pesan/cepat" method="post" hx-boost="false">
+<input type="hidden" name="key" value="">
+<input type="hidden" name="total" value="" disabled>
+<div class="quick-order-layout">
 <div class="choices">
-{{range .Products}}<article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 879px) 45vw, (max-width: 1280px) 23vw, 277px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
+{{range $index, $product := .Products}}
+<article class="choice">
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
-<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="0"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
-</article>{{end}}</div>
-<div class="buy"><output hidden aria-live="polite"></output><div class="et-buy__actions"><a class="et-cart-link" href="/pesan/keranjang">Keranjang tersimpan</a><button class="primary-action" type="submit">Lihat keranjang</button></div></div></form>
+<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
+<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" aria-describedby="quick-stock-{{.Key}}{{if and $.Quick (eq $.Quick.ErrorField "products")}} quick-order-error{{end}}"{{if and $.Quick (eq $.Quick.ErrorField "products")}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="{{with $.Quick}}{{with index .Cart.Lines $index}}{{.Quantity}}{{end}}{{else}}0{{end}}"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
+</article>
+{{end}}
+</div>
+{{template "quick-order-fields" .}}
+</div>
+</form>
+{{end}}
 {{template "product-image-note"}}
 </section>
 <section class="et-details" aria-label="Tentang Kerupuk Atom Narita dan pertanyaan umum">
@@ -208,7 +222,7 @@
 </div>
 </section>
 {{template "storefront-information-links"}}
-{{template "store-statistics"}}
+{{if not .Quick}}{{template "store-statistics"}}{{end}}
 </footer>
 </div>
 {{template "page-end"}}</body>
@@ -248,3 +262,74 @@
 </div>
 </div>
 </main>{{if googleEvents}}<footer class="wrap">{{template "store-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
+
+{{define "quick-order-fields"}}
+<section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
+<h3 id="quick-order-title">Pesanan Anda</h3>
+<div class="quick-order-fields">
+{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
+<label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
+{{if .OnlineReady}}
+<label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
+<option value="pickup">Ambil di toko Narita, Moro · gratis</option>
+<option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
+<option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun lainnya · Rp 30.000 / 20 kg</option>
+<option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
+</select></label>
+<p class="quick-order-hint" aria-live="polite" data-ship-note>Pengiriman memerlukan kelipatan 20 kg dan pembayaran online. Pelabuhan Karimun lainnya berlaku di luar Moro dan Tanjung Batu.</p>
+<label for="delivery-address" data-address><span data-address-label>Alamat di Batam atau pelabuhan tujuan Karimun</span><textarea id="delivery-address" name="address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.Address}}{{end}}</textarea><small>Untuk pilihan ambil di toko atau Tanjung Batu, kosongkan isian ini.</small></label>
+<label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
+<option value="at_pickup">Bayar saat ambil di toko</option>
+<option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>
+</select></label>
+{{else}}
+<input type="hidden" name="method" value="pickup">
+<input type="hidden" name="payment_method" value="at_pickup">
+<p class="quick-order-hint">Ambil dan bayar di toko Narita, Moro. Pengambilan gratis.</p>
+{{end}}
+</div>
+<dl class="quick-totals">
+<div><dt>Berat pesanan</dt><dd data-order-weight>{{with .Quick}}{{.Cart.Weight}}{{else}}0{{end}} kg</dd></div>
+<div><dt>Subtotal produk</dt><dd data-order-subtotal>{{with .Quick}}{{rupiah .Cart.Total}}{{else}}Rp 0{{end}}</dd></div>
+<div><dt>Ongkir</dt><dd data-order-shipping>{{with .Quick}}{{rupiah .Quote.ShippingFee}}{{else}}Rp 0{{end}}</dd></div>
+<div class="quick-total"><dt>Total</dt><dd><output aria-live="polite" data-order-total>{{with .Quick}}{{rupiah .Quote.Total}}{{else}}Rp 0{{end}}</output></dd></div>
+</dl>
+<p class="quick-order-error" data-submit-error role="alert" tabindex="-1" hidden></p>
+<button class="primary-action quick-submit" type="submit" name="intent" value="order" data-quick-action>Tinjau pesanan</button>
+<div class="quick-submission-links"><button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
+</section>
+{{end}}
+
+{{define "quick-order-review"}}
+<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
+<h3 id="quick-review-title">Tinjau pesanan</h3>
+{{with .Quick}}
+<dl class="quick-totals">
+{{range .Cart.Lines}}{{if .Kg}}<div><dt>{{.Name}} · {{.Kg}} kg</dt><dd>{{rupiah .Amount}}</dd></div>{{end}}{{end}}
+<div><dt>Subtotal produk</dt><dd>{{rupiah .Cart.Total}}</dd></div>
+<div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
+<div class="quick-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
+</dl>
+<p>{{.Quote.MethodLabel}}{{with .Quote.Address}} · {{.}}{{end}}</p>
+{{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
+<p>WhatsApp · {{.Quote.ContactPhone}}</p>
+<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
+<button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
+</form>
+<div class="quick-submission-links"><a href="/checkout/quotes/{{.Quote.ID}}?ubah=1">Ubah pesanan</a></div>
+{{end}}
+</section>
+{{end}}
+
+{{define "quick-pickup-receipt"}}
+<section id="quick-order" class="quick-order-panel quick-receipt" aria-labelledby="quick-receipt-title">
+<h3 id="quick-receipt-title" tabindex="-1">Pesanan diterima</h3>
+<dl class="quick-totals">
+<div><dt>Nomor pesanan</dt><dd>#{{.ID}}</dd></div>
+<div><dt>Berat pesanan</dt><dd>{{.Kg}} kg</dd></div>
+<div class="quick-total"><dt>Bayar saat ambil</dt><dd>{{rupiah .Total}}</dd></div>
+</dl>
+<p>Lihat status persiapan sebelum datang ke toko Narita, Moro.</p>
+<div class="quick-receipt-links"><a class="et-cta-primary" href="/orders/{{.ID}}">Lihat status pesanan</a><a href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a></div>
+</section>
+{{end}}
