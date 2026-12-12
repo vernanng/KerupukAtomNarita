@@ -195,7 +195,7 @@
 </section></div>
 </main>
 <footer>
-{{if googleEvents}}<div data-store-statistics hidden><label><input type="checkbox"> Izinkan Google mengukur kunjungan, keranjang, dan kinerja iklan Narita</label></div>{{end}}
+{{template "store-statistics"}}
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
 <iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -216,16 +216,17 @@
 </html>{{end}}
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
 {{define "product-image-note"}}<p>Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.</p>{{end}}
+{{define "store-statistics"}}{{if googleEvents}}<div data-store-statistics hidden><label><input type="checkbox"> Izinkan Google mengukur kunjungan, keranjang, dan kinerja iklan Narita</label></div>{{end}}{{end}}
 {{define "variant-page"}}<!doctype html>
 <html lang="id"><head>{{template "layout-head" "showcase"}}<title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
 <meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
 {{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}</head>
 <body class="showcase">{{template "navigation-start"}}<div id="narita-page" data-layout="showcase" lang="id">
 {{template "site-header" (navigation .SignedIn "shop")}}
-<main id="konten-utama" class="wrap warisan" tabindex="-1"><section class="et-hero-wrap"><div class="et-hero">
+<main id="konten-utama" class="wrap warisan" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}"><section class="et-hero-wrap"><div class="et-hero">
 <div><p class="et-badge">Moro · Kepulauan Riau</p><h1 class="et-hero__title">Kerupuk Atom <span>{{.Name}}</span></h1>
 <p>{{.Alt}}. {{rupiah .Price}} / kg.</p><p>Stok online {{.Available}} kg.</p>
 <div class="et-hero__actions">{{if gt .Available 0}}<a class="et-cta-primary" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}}</a>{{end}}
 <a class="et-cta-ghost" href="/#produk">Pilih varian dan jumlah</a></div></div>
 <figure class="et-hero__stage"><img src="/static/{{.Image}}" width="640" height="640" alt="{{.Alt}}"></figure>
-</div></section></main>{{template "page-end"}}</body></html>{{end}}
+</div></section>{{template "store-statistics"}}</main>{{template "page-end"}}</body></html>{{end}}
