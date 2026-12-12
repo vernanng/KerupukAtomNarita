@@ -42,8 +42,10 @@ type loginView struct {
 	Email, GoogleLoginURL, FacebookLoginURL string
 	RegistrationPhone                       string
 	RegistrationPhoneError                  string
+	RegistrationContact                     string
 	CustomerName                            string
 	CustomerNameInvalid, NeedsName          bool
+	NeedsPhone                              bool
 	EmailInvalid, PasswordInvalid           bool
 	SignedIn, Staff                         bool
 	OrderSignInNote                         bool
@@ -106,6 +108,8 @@ func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 	mux.HandleFunc("GET "+facebookCallback, authHeaders(a.callbackFacebook))
 	mux.HandleFunc("GET /masuk/facebook/nama", authHeaders(a.facebookRegistration))
 	mux.HandleFunc("POST /masuk/facebook/nama", authHeaders(a.facebookRegistration))
+	mux.HandleFunc("GET /masuk/profil", authHeaders(a.customerProfile))
+	mux.HandleFunc("POST /masuk/profil", authHeaders(a.customerProfile))
 	mux.HandleFunc("POST /masuk/nama", authHeaders(a.completeCustomerName))
 	mux.HandleFunc("POST /masuk/whatsapp", authHeaders(a.updateWhatsAppConsent))
 	a.registerAccess(mux)
@@ -149,6 +153,24 @@ func (a *authHTTP) finishSignIn(w http.ResponseWriter, r *http.Request, session,
 	redirectPage(w, r, next)
 }
 
+func (a *authHTTP) finishSocialSignIn(w http.ResponseWriter, r *http.Request, session, next string) {
+	_, needsPhone, err := a.store.SessionCustomerProfileStatus(r.Context(), hash(session), time.Now().Unix())
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	if needsPhone {
+		writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
+		target := "/masuk/profil"
+		if next = localNext(next); next != "/" {
+			target += "?next=" + url.QueryEscape(next)
+		}
+		redirectPage(w, r, target)
+		return
+	}
+	a.finishSignIn(w, r, session, next)
+}
+
 func (a *authHTTP) loginPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	data := loginView{Next: localNext(query.Get("next")), Mode: query.Get("mode"), Message: loginMessages[query.Get("notice")]}
@@ -168,7 +190,7 @@ func (a *authHTTP) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, data loginView) {
 	account, role, ok := currentAccount(a.store, r)
-	if ok && data.Mode != "link" || !ok && data.Mode == "link" {
+	if ok && data.Mode != "link" && data.Mode != "complete-profile" || !ok && (data.Mode == "link" || data.Mode == "complete-profile") {
 		data.Mode = ""
 	}
 	if r.URL.Path == adminPath && !ok {
@@ -199,12 +221,15 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	data.Staff = role == "owner" || role == "staff"
 	var err error
 	if ok {
+		var savedName, legacyPhone, regContact string
 		err = a.store.QueryRowContext(r.Context(), `SELECT
 				EXISTS(SELECT 1 FROM google_identities WHERE account_id=?),
 				EXISTS(SELECT 1 FROM facebook_identities WHERE account_id=?),
 				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?),
-				r.managed,a.customer_name FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account, account).
-			Scan(&data.GoogleLinked, &data.FacebookLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
+				r.managed,a.customer_name,COALESCE(a.phone,''),
+				COALESCE((SELECT whatsapp FROM registration_contacts WHERE account_id=?),'')
+				FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account, account, account).
+			Scan(&data.GoogleLinked, &data.FacebookLinked, &data.EmailLinked, &data.Managed, &savedName, &legacyPhone, &regContact)
 		if err == nil && role == "owner" {
 			data.AccessAdmin, err = verifiedOwner(a.store, r)
 		}
@@ -212,6 +237,10 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			authUnavailable(w)
 			return
 		}
+		if data.CustomerName == "" && !data.CustomerNameInvalid {
+			data.CustomerName = savedName
+		}
+		data.RegistrationContact = regContact
 		if data.AccessAdmin {
 			if r.URL.Path == "/masuk" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 				target := adminPath
@@ -241,7 +270,8 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			data.OrdersUnavailable = err != nil
 			data.WhatsAppPhone, data.WhatsAppOptIn, _ = a.store.AccountWhatsAppConsent(r.Context(), account)
 		}
-		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
+		data.NeedsName = !data.Staff && !data.Managed && savedName == ""
+		data.NeedsPhone = !data.Staff && !data.Managed && legacyPhone == "" && regContact == ""
 	}
 	if r.URL.Path == adminPath && !data.AccessAdmin {
 		http.Error(w, "Halaman ini hanya untuk pemilik.", http.StatusForbidden)
