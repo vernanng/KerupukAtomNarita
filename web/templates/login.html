@@ -20,24 +20,7 @@
 </div>{{else}}<p role="status">The work queue is unavailable.</p>{{end}}</section>
 <section><h2>Today’s summary</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Orders received</dt><dd>{{.Console.Today}}</dd></div><div><dt>Product sales on paid orders</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Current online stock</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>The summary is unavailable.</p>{{end}}</section>
 <footer><h2>Narita account</h2><p>Account number: {{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}</p></footer></main>{{else if .SignedIn}}
-<main id="konten-utama" class="sheet narrow" tabindex="-1"><section class="order">
-<h1>Akun Narita</h1>
-<p>Nomor akun Narita: {{.AccountID}}</p>
-{{if .CustomerName}}<p>Nama pelanggan: {{.CustomerName}}</p>{{end}}
-{{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-{{if .NeedsName}}<form class="auth-email" method="post" action="/masuk/nama">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button type="submit">Simpan nama</button></form>{{end}}
-<div class="account-links">{{if .AccessAdmin}}<p><a href="/admin/akses">{{if .Exclusive}}Akses pemilik{{else}}Kelola akses staf{{end}}</a></p>{{end}}<p><a href="/bon">Bon saya</a></p><p><a href="/orders">Pesanan saya</a></p></div>
-{{if and (not .Managed) (not .EmailLinked)}}
-{{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
-{{template "email-auth-form" .}}
-{{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
-{{end}}
-{{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
-<form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
-{{end}}
-<a class="button" href="{{.Next}}">Lanjutkan</a>
-<form action="/keluar" method="post"><button type="submit">Keluar</button></form>
-</section></main>
+{{template "customer-dashboard" .}}
 {{else if eq .Mode "google-name"}}
 <main id="konten-utama" class="auth" tabindex="-1">
 <div class="auth-intro"><h1>Lengkapi pendaftaran Google</h1><p>Masukkan nama yang akan digunakan pada akun dan pesanan Anda.</p></div>

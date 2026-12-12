@@ -29,6 +29,8 @@ type authHTTP struct {
 }
 
 type loginView struct {
+	RecentOrders                           []orderSummary
+	OrdersUnavailable                      bool
 	Console                                consoleView
 	Next, Mode, Message, FormToken         string
 	GoogleAction, GoogleIntent             string
@@ -195,6 +197,9 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 				}
 			}
 			data.Console = readConsole(r.Context(), a.store, a.includePending)
+		} else {
+			data.RecentOrders, err = customerOrders(r, a.store, account, 3)
+			data.OrdersUnavailable = err != nil
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
 	}

@@ -19,6 +19,12 @@ Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter
 
 Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
+## Customer dashboard
+
+Open **Akun** after signing in to see the three newest orders, check the Bon balance and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
+
+Go generates the dashboard from the signed-in view. Edit the order and profile sections in [dashboard.html](web/templates/dashboard.html) and the local color and radius variables in [dashboard.css](web/static/dashboard.css). Keep payment labels in the shared `payment-status` template. The layout works with ordinary links and forms and needs no additional JavaScript or model service.
+
 ## Develop on the MacBook
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).

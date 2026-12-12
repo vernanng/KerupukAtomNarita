@@ -39,7 +39,7 @@ button:active, .button:active { background:#792018; }
 .steps li { flex: 1; border-bottom: 2px solid var(--gray-3); padding-block: .5rem; color: var(--muted); }
 .steps [aria-current] { border-bottom: 3px solid var(--ink); color: var(--ink); font-weight: 700; }
 .order-layout, .queue { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: clamp(1rem, 3vw, 3rem); }
-.cart-row, .ledger li, .account-links p {
+.cart-row, .ledger li {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: .5rem 1rem; padding-block: .85rem; border-bottom: 1px solid var(--line); margin: 0;
 }
@@ -57,14 +57,14 @@ fieldset label:has(input[type=radio]) { display: flex; gap: .5rem; align-items: 
 textarea, .narrow input:not([type=hidden]) { width: 100%; }
 .receipt, dl, .ticket { border: 1px solid var(--gray-4); padding: clamp(.8rem, 2vw, 1.5rem); }
 .receipt, dl { background: var(--gray-1); }
-.receipt a, .ledger a, .account-links a { display: inline-flex; min-height: 3rem; align-items: center; }
+.receipt a, .ledger a { display: inline-flex; min-height: 3rem; align-items: center; }
 .total { font-size: 1.25rem; border-top: 2px solid var(--ink); padding-top: .75rem; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem 1rem; }
 dd { text-align: end; font-weight: 650; margin: 0; }
 .ledger { list-style: none; padding: 0; }
 .badge { display: inline-block; background: var(--gray-2); border-radius: .3rem; padding: .18rem .55rem; font:600 .875rem/1.35 var(--body-font); }
 [role=alert], [role=status] { background: var(--gray-1); border-inline-start: 4px solid var(--ink); padding: .8rem 1rem; }
-.local-nav, .account-links { margin-bottom: 1.5rem; }
+.local-nav { margin-bottom: 1.5rem; }
 .stock-form { display: grid; justify-items: start; gap: 1rem; }
 .stock-field { display: grid; justify-items: start; gap: .35rem; }
 .stock-field input[type=number] { width: 12rem; }
