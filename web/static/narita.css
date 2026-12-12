@@ -1,20 +1,21 @@
 html:has(#narita-page[lang=id]) {
-  background: #faf7ef;
+  background: #ffffff;
 }
 
 #narita-page[lang=id] {
-  --paper: #faf7ef;
+  --paper: #ffffff;
   --cream: var(--paper);
-  --surface: #fffdf8;
-  --ink: #30231f;
-  --muted: #65564b;
-  --accent: #762720;
-  --accent-dark: #551b17;
-  --sun: #e5cfaa;
+  --surface: #ffffff;
+  --ink: #202124;
+  --muted: #53555b;
+  --accent: #c21520;
+  --accent-dark: #980e18;
+  --sun: #f6e4e5;
   --gold: var(--sun);
-  --soft: #f1e9db;
-  --line: #d5c5b2;
-  --display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --soft: #f6f6f7;
+  --line: #dedee1;
+  --display: Inter, system-ui, sans-serif;
+  --body-font: Inter, system-ui, sans-serif;
   --ease-out: cubic-bezier(.22, .7, .25, 1);
   background: var(--paper);
   color: var(--ink);
@@ -33,7 +34,7 @@ html:has(#narita-page[lang=id]) {
 }
 
 #narita-page[lang=id] .sun {
-  background: linear-gradient(105deg, var(--paper), #f6ecdb);
+  background: var(--paper);
 }
 
 #narita-page[lang=id] .et-hero {
@@ -50,10 +51,11 @@ html:has(#narita-page[lang=id]) {
 
 #narita-page[lang=id] .pitch h1 {
   color: var(--ink);
-  font-size: clamp(3.1rem, 8.2vw, 8rem);
-  line-height: .85;
+  font-size: clamp(2.95rem, 8.3vw, 7.65rem);
+  font-weight: 820;
+  line-height: .96;
   text-transform: none;
-  letter-spacing: -.064em;
+  letter-spacing: -.047em;
   text-shadow: none;
   transform: none;
   margin-block: .23em .18em;
@@ -62,12 +64,13 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .pitch h1 span {
   color: var(--accent);
   font-size: 1.06em;
-  font-style: italic;
-  letter-spacing: -.08em;
+  font-weight: 820;
+  letter-spacing: -.048em;
 }
 
 #narita-page[lang=id] .flavour {
-  font-size: clamp(1.4rem, 3.2vw, 2.3rem);
+  font-size: clamp(1.15rem, 2vw, 1.7rem);
+  font-weight: 650;
   line-height: 1.15;
 }
 
@@ -78,17 +81,18 @@ html:has(#narita-page[lang=id]) {
 
 #narita-page[lang=id] .snack {
   margin-inline: 0;
-  border-radius: 48% 48% .65rem .65rem / 43% 43% .65rem .65rem;
-  border: 1px solid #ded0b9;
-  background: radial-gradient(ellipse at 49% 38%, #f8eddb 8%, #e9d7ba 88%);
+  background: radial-gradient(circle closest-side, var(--accent) 87%, transparent 87.4%);
 }
 
 #narita-page[lang=id] .snack::before {
   content: "";
   position: absolute;
-  inset: .7rem;
-  border: 1px solid #a27f534f;
-  border-radius: inherit;
+  inset: 3% auto auto 50%;
+  height: 94%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border: 1px solid #c2152040;
+  border-radius: 50%;
 }
 
 #narita-page[lang=id] .sun-art,
@@ -97,8 +101,8 @@ html:has(#narita-page[lang=id]) {
 }
 
 #narita-page[lang=id] .packet {
-  top: -2%;
-  filter: drop-shadow(10px 20px 14px #51402a52);
+  top: -6%;
+  filter: drop-shadow(10px 20px 14px #231d1d42);
   transform: rotate(7deg);
 }
 
@@ -107,6 +111,7 @@ html:has(#narita-page[lang=id]) {
   bottom: 9%;
   right: 7%;
   width: 23%;
+  letter-spacing: .055em;
   border: 1px solid var(--accent);
   outline: 1px solid var(--accent);
   outline-offset: 3px;
@@ -122,8 +127,8 @@ html:has(#narita-page[lang=id]) {
 }
 
 #narita-page[lang=id] .seal b {
-  font-size: clamp(1.03rem, 3.2vw, 2.4rem);
-  text-transform: none;
+  text-transform: uppercase;
+  font-size: clamp(.83rem, 2vw, 1.75rem);
 }
 
 #narita-page[lang=id] .puff-a { left: 10%; bottom: 12%; width: 11%; }
@@ -138,12 +143,11 @@ html:has(#narita-page[lang=id]) {
   background: var(--accent-dark);
 }
 
-#narita-page[lang=id] .buy-now span + span { color: #f8e9d6; }
+#narita-page[lang=id] .buy-now span + span { color: #ffffff; }
 
 #narita-page[lang=id] .ribbon {
-  background: var(--paper);
-  color: var(--accent);
-  border-block: 1px solid var(--line);
+  background: var(--ink);
+  color: #ff6871;
 }
 
 #narita-page[lang=id] .ribbon > div {
@@ -153,7 +157,7 @@ html:has(#narita-page[lang=id]) {
   letter-spacing: .09em;
 }
 
-#narita-page[lang=id] .ribbon span { color: var(--muted); }
+#narita-page[lang=id] .ribbon span { color: white; }
 #narita-page[lang=id] .warisan-home :is(h2, .et-order__head h1) { color: var(--ink); line-height: 1; }
 #narita-page[lang=id] .et-order__head { text-align: start; }
 #narita-page[lang=id] .et-order__head .eyeline { justify-content: start; }
@@ -167,15 +171,14 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .choice.picked { border-color: transparent; }
 #narita-page[lang=id] .et-choice__img { border-radius: .5rem; background: var(--soft); }
 #narita-page[lang=id] .quick-order-panel { background: var(--soft); }
-#narita-page[lang=id] .quick-totals .quick-total { border-block-start-color: #8e7964; }
-#narita-page[lang=id] .kg button:enabled:hover { background: #d9bb90; }
+#narita-page[lang=id] .quick-totals .quick-total { border-block-start-color: #919399; }
 
 #narita-page[lang=id] .quick-order-fields :is(input, textarea, select) {
   scroll-margin-block-start: calc(var(--header-height, 4rem) + 2.5rem);
 }
 
 #narita-page[lang=id] .quick-order-fields :is(input:not([type=checkbox]), textarea, select):not([aria-invalid=true]):not(:user-invalid) {
-  border-color: #a68d78;
+  border-color: #85868a;
   background: var(--surface);
 }
 
@@ -186,11 +189,11 @@ html:has(#narita-page[lang=id]) {
 
 #narita-page[lang=id] .story-pair img {
   border-radius: .25rem;
-  box-shadow: 0 8px 24px #30231f24;
+  box-shadow: 0 8px 24px #20212424;
 }
 
 #narita-page[lang=id] .answers details { border-block-end-color: var(--line); }
-#narita-page[lang=id] .warisan-footer { background: #30231f; }
+#narita-page[lang=id] .warisan-footer { background: #202124; }
 
 #narita-page[lang=id] :is(.variant-sheet, .shop-policy) {
   color: var(--ink);
@@ -229,7 +232,7 @@ html:has(#narita-page[lang=id]) {
 }
 
 #narita-page[lang=id] .journal-masthead h1 { color: var(--ink); }
-#narita-page[lang=id] .blog-entry:first-child { background: #392823; border-color: #392823; }
+#narita-page[lang=id] .blog-entry:first-child { background: #202124; border-color: #202124; }
 #narita-page[lang=id] .journal-card-photo { background: var(--soft); }
 
 #narita-page[lang=id] :is(.checkout, .auth, .history, .commerce-sheet) {
@@ -255,13 +258,13 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] :is(.checkout-heading, .auth-intro, .history .folio) :focus-visible { outline-color: var(--focus); }
 #narita-page[lang=id]:has(.dashboard) { --border: var(--line); --radius: .85rem; }
 #narita-page[lang=id] .desk-bar {
-  background: linear-gradient(110deg, #30231f, #553a33);
+  background: linear-gradient(110deg, #202124, #323336);
   color: var(--paper);
 }
 
 #narita-page[lang=id] .desk-bar small,
 #narita-page[lang=id] .desk-coast {
-  color: #e7cfad;
+  color: #ffffff;
 }
 
 #narita-page[lang=id] .desk-bar h1 { font: 400 clamp(2rem, 5vw, 3.75rem)/1 var(--display); }
@@ -279,11 +282,26 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .desk-tabs a { color: var(--muted); }
 #narita-page[lang=id] .desk-tabs a[aria-current] { color: var(--accent); }
 
+#narita-page[lang=id] :is(h1, h2, h3, .et-choice__head strong, .seal b, .quick-total, .et-trust strong) {
+  font-weight: 750;
+  letter-spacing: -.031em;
+}
+
+#narita-page[lang=id] .kg { margin-top: 0; border-color: var(--line); }
+#narita-page[lang=id] .et-price { margin-top: auto; }
+#narita-page[lang=id] .et-choice__head { align-items: start; }
+#narita-page[lang=id] .et-choice__head strong { width: 100%; line-height: 1.15; }
+#narita-page[lang=id] .kg button:enabled { background: var(--accent); color: white; }
+#narita-page[lang=id] .kg button:enabled:hover { background: var(--accent-dark); }
+#narita-page[lang=id] :is(.kg button, .quantity-step):disabled { background: var(--soft); color: var(--muted); }
+#narita-page[lang=id] .quick-order-fields { accent-color: var(--accent); }
+#narita-page[lang=id] .journal-prose figure { background: var(--soft); }
+
 @media (max-width: 620px) {
   #narita-page[lang=id] .et-hero { gap: .65rem; }
-  #narita-page[lang=id] .pitch h1 { font-size: clamp(2.25rem, 11.3vw, 3.7rem); }
+  #narita-page[lang=id] .pitch h1 { font-size: clamp(1.5rem, 10.6vw, 3.9rem); }
   #narita-page[lang=id] .snack { width: min(77%, 18rem); margin-block: .35rem; }
-  #narita-page[lang=id] .ribbon > div { font-size: clamp(.48rem, 2.13vw, .68rem); letter-spacing: .035em; }
+  #narita-page[lang=id] .ribbon > div { font-size: clamp(.52rem, 2.42vw, .68rem); letter-spacing: .035em; }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -294,22 +312,23 @@ html:has(#narita-page[lang=id]) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] .packet { animation: narita-frame-in .28s var(--ease-out) both; }
   #narita-page[lang=id] .snack::before {
-    animation: ivory-frame-in .24s var(--ease-out) both;
+    animation: narita-frame-in .24s var(--ease-out) both;
   }
   #narita-page[lang=id] .seal {
-    animation: ivory-seal-in .26s var(--ease-out) .065s both;
+    animation: narita-seal-in .26s var(--ease-out) .065s both;
   }
   #narita-page[lang=id] .answers details[open] > p {
-    animation: ivory-frame-in .16s var(--ease-out) both;
+    animation: narita-frame-in .16s var(--ease-out) both;
   }
 }
 
-@keyframes ivory-frame-in {
+@keyframes narita-frame-in {
   from { opacity: .25; translate: 0 3px; }
 }
 
-@keyframes ivory-seal-in {
+@keyframes narita-seal-in {
   from { opacity: 0; translate: 0 5px; rotate: 5deg; }
 }
 
