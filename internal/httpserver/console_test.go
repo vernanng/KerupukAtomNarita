@@ -114,3 +114,56 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 		t.Fatal("guest sign-in language changed")
 	}
 }
+
+func TestConsoleDeliveryFilter(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sample.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accessExec(t, db, `INSERT INTO accounts(id) VALUES(102);
+ INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+ (41,102,'pickup','',400000,0,400000,5,1000,1900,'a','paid','online'),
+ (42,102,'pickup','',400000,0,400000,5,1000,1900,'b','paid','online'),
+ (43,102,'pickup','',400000,0,400000,5,1000,1900,'c','paid','online'),
+ (44,102,'pickup','',400000,0,400000,5,1000,1900,'d','paid','online'),
+ (45,102,'pickup','',400000,0,400000,5,1000,1900,'e','paid','online'),
+ (46,102,'pickup','',400000,0,400000,5,1000,1900,'f','paid','online'),
+ (47,102,'moro','Moro',400000,0,400000,5,1000,1900,'g','paid','online'),
+ (48,102,'moro','Moro',400000,0,400000,5,1000,1900,'h','paid','online'),
+ (49,102,'moro','Moro',400000,0,400000,5,1000,1900,'i','pending','online');
+ INSERT INTO order_lines(order_id,variant,kg,unit_price) SELECT id,'bulat',5,80000 FROM orders WHERE id<>47;
+ INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES (47,'panjang',3,80000),(47,'bulat',2,80000);
+ INSERT INTO order_alerts(order_id,kind) VALUES(48,'dispatched')`)
+
+	assertOrders := func(filter string, includePending bool, want ...int64) consoleView {
+		t.Helper()
+		got := readConsoleFor(ctx, db, includePending, filter)
+		if !got.OrdersReady || len(got.Stock) != len(products) || len(got.Orders) != len(want) {
+			t.Fatalf("filter %q, include pending %t: got %+v, want orders %v", filter, includePending, got, want)
+		}
+		for i, order := range got.Orders {
+			if order.ID != want[i] || order.URL != staffOrderURL(want[i]) {
+				t.Fatalf("filter %q, include pending %t: got %+v, want orders %v", filter, includePending, got.Orders, want)
+			}
+		}
+		return got
+	}
+	assertOrders("", false, 41, 42, 43, 44, 45)
+	assertOrders("pickup", false, 41, 42, 43, 44, 45)
+	assertOrders("invalid", false, 41, 42, 43, 44, 45)
+	shipping := assertOrders("shipping", false, 47)
+	wantItems := productName("bulat") + " 2 kg · " + productName("panjang") + " 3 kg"
+	if shipping.Orders[0].Items != wantItems {
+		t.Errorf("got item summary %q, want %q", shipping.Orders[0].Items, wantItems)
+	}
+	assertOrders("shipping", true, 47, 49)
+	accessExec(t, db, "UPDATE orders SET status='cancelled' WHERE id=47")
+	assertOrders("shipping", false)
+	accessExec(t, db, "ALTER TABLE orders RENAME TO unavailable_orders")
+	got := readConsoleFor(ctx, db, false, "shipping")
+	if got.OrdersReady || len(got.Orders) != 0 || len(got.Stock) != len(products) {
+		t.Fatalf("failed queue read should keep stock available: %+v", got)
+	}
+}
