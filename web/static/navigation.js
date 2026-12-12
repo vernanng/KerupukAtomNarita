@@ -229,7 +229,7 @@
       const selectedKey = selected ? 'order-' + selected : '';
       const focusKey = (selectedKey && consoleNotices.has(selectedKey))
         ? selectedKey
-        : (Array.from(consoleNotices.keys()).find(k => k.startsWith('order-')) || '');
+        : ((!selectedKey && !anchorTarget() && Array.from(consoleNotices.keys()).find(k => k.startsWith('order-'))) || '');
       renderConsoleNotices({ focusKey, skipInspectFor: selectedKey });
       if (selectedKey) consoleNotices.delete(selectedKey);
     }
@@ -1075,7 +1075,13 @@
       return;
     }
     const anchor = anchorTarget();
-    const consoleAlert = main.querySelector('[data-console-notice]');
+    const selectedOrder = location.pathname === '/admin/orders'
+      ? (new URLSearchParams(location.search).get('pesanan') || '')
+      : '';
+    const matchingNotice = /^\d+$/.test(selectedOrder)
+      ? main.querySelector(`[data-console-notice][data-notice-key="order-${selectedOrder}"]`)
+      : null;
+    const consoleAlert = matchingNotice || (!selectedOrder && !anchor ? main.querySelector('[data-console-notice]') : null);
     const focusAlert = alert || consoleAlert;
     const focus = focusAlert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;
