@@ -285,17 +285,46 @@
       }
     }
 
+    function showConsoleNotice(message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+      const container = document.getElementById('konten-utama');
+      if (!container) return;
+      let notice = container.querySelector(':scope > .navigation-error');
+      if (!notice) {
+        notice = document.createElement('p');
+        notice.className = 'navigation-error';
+        notice.setAttribute('role', 'alert');
+        notice.tabIndex = -1;
+        container.prepend(notice);
+      }
+      if (staleRefresh) notice.dataset.refreshStale = 'true';
+      else delete notice.dataset.refreshStale;
+      notice.textContent = message;
+      if (actionHref && actionLabel) {
+        const link = document.createElement('a');
+        link.href = actionHref;
+        link.textContent = actionLabel;
+        notice.append(' ', link);
+        window.htmx?.process(notice);
+      }
+      status.textContent = message;
+      if (!dialog.open) notice.focus({ preventScroll: true });
+    }
+
     async function refreshAdminConsoleInBackground() {
       const expectedDashboard = document.getElementById('konten-utama');
       const expectedRoute = location.pathname + location.search;
       if (!expectedDashboard || location.pathname !== '/admin') return;
       const refreshToken = ++dashboardRefreshToken;
+      const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
       try {
-        const res = await fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-        if (!res.ok) return;
-        if (refreshToken !== dashboardRefreshToken || !expectedDashboard.isConnected || (location.pathname + location.search) !== expectedRoute) return;
+        const res = await fetch(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+        if (!res.ok) {
+          if (isCurrent()) showConsoleNotice('Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+          return;
+        }
+        if (!isCurrent()) return;
         const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        if (refreshToken !== dashboardRefreshToken || !expectedDashboard.isConnected || (location.pathname + location.search) !== expectedRoute) return;
+        if (!isCurrent()) return;
         const replaceSection = (cur, next) => {
           if (!cur || !next) return;
           const imported = document.importNode(next, true);
@@ -305,8 +334,9 @@
         replaceSection(expectedDashboard.querySelector('.admin-kpis'), doc.querySelector('.admin-kpis'));
         replaceSection(expectedDashboard.querySelector('#needs-attention'), doc.getElementById('needs-attention'));
         replaceSection(expectedDashboard.querySelector('.admin-side-stack'), doc.querySelector('.admin-side-stack'));
+        expectedDashboard.querySelector(':scope > .navigation-error[data-refresh-stale="true"]')?.remove();
       } catch {
-        // Keep current dashboard intact if background refresh fails.
+        if (isCurrent()) showConsoleNotice('Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
       }
     }
 
@@ -315,12 +345,15 @@
       if (!(form instanceof HTMLFormElement)) return;
       const actionAttr = form.getAttribute('action') || '';
       const actionURL = new URL(actionAttr, location.href);
-      if (!/^\/admin\/orders\/\d+\/fulfill$/.test(actionURL.pathname)) return;
+      const match = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(actionURL.pathname);
+      if (!match) return;
       event.preventDefault();
       event.stopPropagation();
 
       const token = activeOrderToken;
       if (activeSubmitToken === token) return;
+      const submittedOrderId = match[1];
+      const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
       const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
       activeSubmitToken = token;
 
@@ -337,22 +370,20 @@
           body: params.toString(),
         });
         if (!res.ok) {
-          if (token !== activeOrderToken) return;
           const text = (await res.text()).trim();
           throw new Error(text || 'Could not update this order.');
         }
-        const refreshPromise = refreshAdminConsoleInBackground();
+        void refreshAdminConsoleInBackground();
+        if (token !== activeOrderToken) return;
+        status.textContent = 'Order updated.';
+        await loadOrderTicket(submittedOrderHref, token);
+      } catch (err) {
+        const message = err?.message || 'Could not update this order.';
         if (token !== activeOrderToken) {
-          await refreshPromise;
+          showConsoleNotice(`Order #${submittedOrderId} was not updated: ${message}`, submittedOrderHref, 'Inspect order');
+          void refreshAdminConsoleInBackground();
           return;
         }
-        status.textContent = 'Order updated.';
-        await Promise.all([
-          loadOrderTicket(fullLink ? fullLink.href : actionURL.href, token),
-          refreshPromise,
-        ]);
-      } catch (err) {
-        if (token !== activeOrderToken) return;
         for (const f of allForms) f.removeAttribute('aria-busy');
         for (const btn of allButtons) btn.disabled = false;
         let alert = body.querySelector(':scope > [role="alert"]');
@@ -361,7 +392,7 @@
           alert.setAttribute('role', 'alert');
           body.prepend(alert);
         }
-        alert.textContent = err?.message || 'Could not update this order.';
+        alert.textContent = message;
       } finally {
         if (activeSubmitToken === token) activeSubmitToken = 0;
       }
