@@ -109,7 +109,10 @@ type checkoutPage struct {
 	Google             loginView
 }
 
+func (line cartLine) CanAddOne() bool  { return line.Kg < 4294967295 && line.Available-line.Kg >= 1 }
 func (line cartLine) CanAddFive() bool { return line.Kg <= 4294967295-5 && line.Available-line.Kg >= 5 }
+func (line cartLine) LowStock() bool   { return line.Available > 0 && line.Available < 5 }
+func (line cartLine) SmallKg() bool    { return line.Kg > 0 && line.Kg < 5 }
 
 func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
 func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }

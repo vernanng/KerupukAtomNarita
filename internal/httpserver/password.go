@@ -26,9 +26,12 @@ var registrationMobile = regexp.MustCompile(`^8[0-9]{8,12}$`)
 
 func normalizedRegistrationPhone(value string) string {
 	national := phoneFormatting.Replace(strings.TrimSpace(value))
-	if digits, ok := strings.CutPrefix(national, "+62"); ok {
-		national = digits
-	} else {
+	switch {
+	case strings.HasPrefix(national, "+62"):
+		national = national[3:]
+	case strings.HasPrefix(national, "628"):
+		national = national[2:]
+	default:
 		national = strings.TrimPrefix(national, "0")
 	}
 	if !registrationMobile.MatchString(national) {
@@ -114,8 +117,12 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	email, password := normalizedEmail(r.PostForm.Get("email")), r.PostForm.Get("password")
+	rawEmail := strings.TrimSpace(r.PostForm.Get("email"))
+	email, password := normalizedEmail(rawEmail), r.PostForm.Get("password")
 	view := loginView{Next: next, Mode: mode, Email: email}
+	if view.Email == "" && utf8.ValidString(rawEmail) {
+		view.Email = rawEmail
+	}
 	if mode == "register" {
 		view.RegistrationPhone = r.PostForm.Get("registration_phone")
 		view.CustomerName = r.PostForm.Get("customer_name")
@@ -124,11 +131,15 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		view.Message = message
 		a.render(w, r, status, view)
 	}
-	if email == "" || !utf8.ValidString(password) || len(password) == 0 || len(password) > 1024 {
+	invalidPassword := !utf8.ValidString(password) || len(password) == 0 || len(password) > 1024
+	if email == "" || invalidPassword {
+		view.EmailInvalid = email == ""
+		view.PasswordInvalid = invalidPassword
 		fail(http.StatusBadRequest, "Periksa email dan kata sandi Anda.")
 		return
 	}
 	if minimum := emailPasswordMinimum(mode); minimum > 0 && utf8.RuneCountInString(password) < minimum {
+		view.PasswordInvalid = true
 		fail(http.StatusBadRequest, fmt.Sprintf("Gunakan kata sandi minimal %d karakter.", minimum))
 		return
 	}
@@ -147,6 +158,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if mode != "signin" && email == a.ownerEmail {
+		view.EmailInvalid = true
 		fail(http.StatusConflict, "Permintaan belum dapat diselesaikan dengan email ini.")
 		return
 	}
@@ -180,6 +192,8 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !validPassword(password, digest) {
+			view.EmailInvalid = true
+			view.PasswordInvalid = true
 			fail(http.StatusUnauthorized, "Email atau kata sandi salah.")
 			return
 		}
@@ -202,6 +216,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, sqlite.ErrEmailInUse), errors.Is(err, sqlite.ErrAccountRecoveryDenied):
+		view.EmailInvalid = true
 		fail(http.StatusConflict, "Permintaan belum dapat diselesaikan dengan email ini.")
 	case errors.Is(err, sqlite.ErrLinkSession):
 		loginRedirect(w, r, next, "session")
@@ -236,6 +251,7 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view 
 		err = a.store.StartEmailSession(r.Context(), view.Email, digest, hash(session), now.Unix(), expires)
 	}
 	if errors.Is(err, sqlite.ErrEmailInUse) {
+		view.EmailInvalid = true
 		view.Message = "Permintaan belum dapat diselesaikan dengan email ini."
 		a.render(w, r, http.StatusConflict, view)
 		return

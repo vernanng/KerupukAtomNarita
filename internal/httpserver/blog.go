@@ -66,7 +66,7 @@ func loadJournal() ([]journalEntry, error) {
 func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template, entries []journalEntry) {
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
 		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		_, _, signedIn := currentAccount(store, r)

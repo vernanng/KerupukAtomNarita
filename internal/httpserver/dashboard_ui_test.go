@@ -14,17 +14,32 @@ func TestCustomerDashboardActions(t *testing.T) {
 	for _, want := range []string{
 		`class="dashboard"`, `href="/#produk">Lanjutkan`, `href="/orders"`,
 		"Belum ada pesanan.", "Email terhubung", `action="/keluar"`, "</main>",
+		`<footer class="dashboard-footer">`, `href="/policies/contact-information"`, `href="/policies/shipping-policy"`,
+		`href="/policies/refund-policy"`, `href="/policies/privacy-policy"`,
 	} {
 		accessCode(t, page, 200, want)
 	}
+	if strings.Index(page.Body.String(), "</main>") >= strings.Index(page.Body.String(), `<footer class="dashboard-footer">`) {
+		t.Error("dashboard footer does not appear after </main>")
+	}
 	if strings.Contains(page.Body.String(), "/bon") || strings.Contains(page.Body.String(), "Tambahkan email") || strings.Contains(page.Body.String(), "Coba lagi") {
 		t.Error("linked email or empty order state has an incorrect action")
+	}
+	for _, selfNext := range []string{"/", "/masuk"} {
+		selfPage := b.loginPage(selfNext)
+		accessCode(t, selfPage, 200, `<a class="desk-button" href="/#produk">Belanja `)
+		if strings.Contains(selfPage.Body.String(), `<a class="desk-button" href="/masuk"`) {
+			t.Fatalf("dashboard primary action self-looped for next=%q", selfNext)
+		}
 	}
 	legacy := browser()
 	legacySession(t, store, legacy, 91, "customer")
 	link := legacy.request("GET", "/masuk?mode=link", nil)
 	accessCode(t, link, 200, `action="/masuk/nama"`)
 	accessCode(t, link, 200, `name="mode" value="link"`)
+	badLink := legacy.form("/masuk/email", emailForm("link", "legacy@example.test", "short"))
+	accessCode(t, badLink, 400, `id="auth-alert"`)
+	accessCode(t, badLink, 400, `aria-invalid="true" aria-describedby="auth-alert password-hint"`)
 }
 
 func TestCustomerDashboardOrderScopeAndFailure(t *testing.T) {

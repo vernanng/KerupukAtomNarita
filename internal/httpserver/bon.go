@@ -17,6 +17,7 @@ import (
 type bonPage struct {
 	Staff, Owner             bool
 	Key, Phone, CustomerName string
+	Notice                   string
 	AccountID, Next          int64
 	Limit                    bon.Limit
 	Pickups                  []bon.Pickup
@@ -224,6 +225,14 @@ func (b bonHTTP) detail(w http.ResponseWriter, r *http.Request, actor int64, _ s
 	}
 	if len(data.Doku) != 0 {
 		data.Receipts = slices.DeleteFunc(data.Receipts, func(receipt bon.Receipt) bool { return receipt.Channel == "doku" })
+	}
+	if !data.Staff && data.Pickup.Due > 0 {
+		switch r.URL.Query().Get("pembayaran") {
+		case "gagal":
+			data.Notice = dokuBonLinkFailure
+		case "menunggu":
+			data.Notice = dokuPaymentPending
+		}
 	}
 	return b.render(w, "bon-detail", data)
 }

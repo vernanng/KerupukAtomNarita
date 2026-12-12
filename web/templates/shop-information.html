@@ -15,6 +15,7 @@
 <main id="konten-utama" class="shop-policy" tabindex="-1">
   <header class="shop-policy__hero">
     <div>
+      <a class="shop-policy__back" href="/">‹ Kembali ke toko</a>
       <p>Informasi belanja</p>
       <h1>{{.Title}}</h1>
     </div>
@@ -27,8 +28,8 @@
 <ul class="shop-policy__contact">
 <li>Email dukungan pelanggan <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
 <li>Telepon <a href="tel:+6281268415522">081268415522</a></li>
-<li><a href="https://wa.me/628983703325" hx-boost="false">Chat WhatsApp</a></li>
-<li><a href="{{.Shop.MapsURL}}" hx-boost="false">Buka lokasi di Google Maps</a></li>
+<li><a href="https://wa.me/628983703325" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp</a></li>
+<li><a href="{{.Shop.MapsURL}}" target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a></li>
 </ul>
 {{else if eq .Path "/policies/shipping-policy"}}
 <p>Pesanan disiapkan di Moro, Kepulauan Riau. Pilihan yang tersedia dan total biaya ditampilkan sebelum Anda membuat pesanan.</p>
@@ -47,9 +48,9 @@
 <h2>Pesanan cacat, rusak, atau keliru</h2>
 <p>Periksa pesanan saat diterima. Segera <a href="/policies/contact-information">hubungi Narita</a> jika barang cacat, rusak, atau berbeda dari yang Anda pesan. Sertakan nomor pesanan dan jelaskan masalahnya.</p>
 <h2>Cara meminta pengembalian atau penukaran</h2>
-<p>Hubungi Narita sebelum mengirim barang kembali. Jika pengembalian disetujui, ikuti petunjuk yang diberikan dan gunakan kemasan asli jika sesuai dengan petunjuk tersebut.</p>
+<p><a href="/policies/contact-information">Hubungi Narita</a> sebelum mengirim barang kembali. Jika pengembalian disetujui, ikuti petunjuk yang diberikan dan gunakan kemasan asli jika sesuai dengan petunjuk tersebut.</p>
 <h2>Pengembalian dana</h2>
-<p>Narita akan memberi kabar setelah memeriksa pengembalian. Dana yang disetujui dikembalikan melalui metode pembayaran awal, kecuali jika diinformasikan lain. Waktu dana tercatat dapat bergantung pada bank atau penyedia pembayaran. Hubungi Narita untuk menanyakan status pengembalian dana.</p>
+<p>Narita akan memberi kabar setelah memeriksa pengembalian. Dana yang disetujui dikembalikan melalui metode pembayaran awal, kecuali jika diinformasikan lain. Waktu dana tercatat dapat bergantung pada bank atau penyedia pembayaran. <a href="/policies/contact-information">Hubungi Narita</a> untuk menanyakan status pengembalian dana.</p>
 <p>Hak Anda berdasarkan perlindungan konsumen yang berlaku tetap berlaku.</p>
 {{else if eq .Path "/policies/privacy-policy"}}
 <p>Narita menggunakan data yang Anda masukkan untuk mengelola akun, menyimpan keranjang, memenuhi pesanan, dan menghubungi Anda mengenai pesanan. Data pesanan mencakup nama penerima, nomor WhatsApp, produk, dan alamat atau tujuan pengambilan jika diperlukan.</p>

@@ -200,6 +200,23 @@
 .shop-policy__hero > div {
   padding-block: clamp(2.3rem, 6.6vw, 5.25rem);
 }
+.shop-policy__hero :focus-visible {
+  outline-color: var(--gold);
+}
+.shop-policy__back {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block-end: .5rem;
+  color: var(--paper);
+  font-size: .875rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+.shop-policy__back:focus-visible {
+  outline-color: var(--gold);
+}
 .shop-policy__hero p {
   color: #ffd979;
 }

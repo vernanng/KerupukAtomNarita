@@ -96,3 +96,65 @@ func TestRepeatGuestCart(t *testing.T) {
 	delete(guest.cookies, sessionCookie)
 	accessCode(t, guest.request("GET", "/pesan", nil), 200, `<output aria-label="Jumlah Panjang">0 kg</output>`)
 }
+
+func TestCartOneKgAdjustmentsAndLowStockPicker(t *testing.T) {
+	configureDokuCheckoutFixture(t)
+	store, newBrowser := authFixture(t, nil)
+	guest := newBrowser()
+	if _, err := store.Exec(`
+		UPDATE online_stock SET kg=3 WHERE variant='bulat';
+		UPDATE online_stock SET kg=20 WHERE variant='panjang';
+		UPDATE online_stock SET kg=0 WHERE variant='warna-warna-bulat';
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	// On /pesan (shop), low-stock variant (1 <= Available < 5) exposes +1 kg so it is orderable.
+	picker := guest.request("GET", "/pesan", nil)
+	accessCode(t, picker, 200, `value="bulat:1" aria-label="+1 kg Bulat" >+1 kg</button>`)
+	if strings.Contains(picker.Body.String(), `value="panjang:1"`) {
+		t.Fatal("bulk-stock variant unexpectedly rendered +1 kg on /pesan")
+	}
+	if strings.Contains(picker.Body.String(), `value="warna-warni-bulat:1"`) {
+		t.Fatal("out-of-stock variant unexpectedly rendered +1 kg on /pesan")
+	}
+
+	// Increment by 1 kg on /pesan, then verify -1 kg is available when 0 < Kg < 5.
+	edit := func(step, action string, base string) *httptest.ResponseRecorder {
+		form := url.Values{"account": {"0"}, "step": {step}, "action": {action}}
+		if base != "" {
+			form.Set("base", base)
+		}
+		return guest.request("POST", "/pesan/keranjang", form)
+	}
+	expectRedirect(t, edit("shop", "bulat:1", ""), "/pesan#product-bulat")
+	shopOne := guest.request("GET", "/pesan", nil)
+	accessCode(t, shopOne, 200, `<output aria-label="Jumlah Bulat">1 kg</output>`)
+	accessCode(t, shopOne, 200, `value="bulat:-1" aria-label="Kurangi 1 kg Bulat">−1 kg</button>`)
+
+	// On /pesan/keranjang, both ±1 kg and ±5 kg buttons are rendered for every item.
+	cartPage := guest.request("GET", "/pesan/keranjang?bulat=2&panjang=1", nil)
+	for _, want := range []string{
+		`value="bulat:-5"`, `value="bulat:-1"`, `value="bulat:1"`, `value="bulat:5"`,
+		`value="panjang:-5"`, `value="panjang:-1"`, `value="panjang:1"`, `value="panjang:5"`,
+	} {
+		accessCode(t, cartPage, 200, want)
+	}
+	expectRedirect(t, edit("cart", "bulat:-1", "bulat=2&panjang=1"), "/pesan/keranjang#product-bulat")
+	accessCode(t, guest.request("GET", "/pesan/keranjang", nil), 200, `<output aria-label="Jumlah Bulat">1 kg</output>`)
+	expectRedirect(t, edit("cart", "bulat:1", ""), "/pesan/keranjang#product-bulat")
+	accessCode(t, guest.request("GET", "/pesan/keranjang", nil), 200, `<output aria-label="Jumlah Bulat">2 kg</output>`)
+
+	// Shortage on /pesan/keranjang shows clear guidance in summary card.
+	shortCart := guest.request("GET", "/pesan/keranjang?bulat=5", nil)
+	accessCode(t, shortCart, 200, `<p class="checkout-empty-note">Sesuaikan jumlah yang melebihi stok untuk melanjutkan ke pengiriman.</p>`)
+
+	// GuestDraft and ResumeGuest prompts are wrapped in .basket-recovery cards.
+	customer := newBrowser()
+	legacySession(t, store, customer, 99, "customer")
+	customer.cookies[guestCheckoutCookie] = guest.cookies[guestCheckoutCookie]
+	accessCode(t, customer.request("GET", "/pesan", nil), 200, `<section class="basket-recovery"><p>Tambahkan 3 kg dari keranjang tamu ke akun ini?</p>`)
+	customer.request("POST", "/pesan/keranjang", url.Values{"account": {"99"}, "action": {"skip"}})
+	delete(customer.cookies, sessionCookie)
+	accessCode(t, customer.request("GET", "/pesan", nil), 200, `<section class="basket-recovery"><p>Keranjang tamu tersimpan tersedia untuk dilanjutkan.</p>`)
+}

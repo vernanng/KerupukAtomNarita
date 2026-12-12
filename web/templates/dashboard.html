@@ -53,7 +53,7 @@
   <header class="desk-bar">
     <div><small>Narita &nbsp; / &nbsp; Pelanggan</small><h1>Akun saya</h1></div>
     {{template "desk-coast"}}
-    {{if eq .Next "/"}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
+    {{if or (eq .Next "") (eq .Next "/") (eq .Next "/masuk")}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
     {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
   </header>
   {{template "desk-notice" .}}
@@ -92,6 +92,7 @@
     {{template "desk-profile" .}}
   </div>
 </main>
+<footer class="dashboard-footer">{{template "storefront-information-links"}}</footer>
 {{end}}
 
 {{define "desk-profile"}}
@@ -115,7 +116,7 @@
 {{end}}
 
 {{define "desk-notice"}}
-  {{if .Message}}<p class="desk-card" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+  {{if .Message}}<p id="auth-alert" class="desk-card" role="{{if .Invalid}}alert{{else}}status{{end}}"{{if .Invalid}} tabindex="-1"{{end}}>{{.Message}}</p>{{end}}
 {{end}}
 {{define "desk-arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>{{end}}
 

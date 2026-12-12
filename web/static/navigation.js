@@ -95,6 +95,22 @@
     }
   }
 
+  function setupPasswordToggles() {
+    for (const button of document.querySelectorAll('.password-toggle[hidden]')) {
+      const input = document.getElementById(button.getAttribute('aria-controls') || '') ||
+        button.closest('.password-field')?.querySelector('input');
+      if (!input) continue;
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(show));
+        button.textContent = show ? 'Sembunyikan' : 'Tampilkan';
+        button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+      });
+    }
+  }
+
   function syncPage() {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
@@ -104,6 +120,7 @@
     }
     observeHeader();
     syncJournal();
+    setupPasswordToggles();
   }
 
   function syncJournal() {
@@ -116,6 +133,7 @@
 
   observeHeader();
   syncJournal();
+  setupPasswordToggles();
   window.addEventListener('hashchange', syncJournal);
 
   function loadStyle(style) {
@@ -188,13 +206,13 @@
     return 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
   }
 
-  // Keep the live storefront form when following section links, even
-  // when a shortcut or sign-in added a query string to the URL.
+  // Keep the live storefront form when following section links on the homepage,
+  // even when a shortcut or sign-in added a query string to the URL.
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[href^="/#"], a[href^="#blog"]');
     if (!link) return;
-    if (!link.hash.startsWith('#blog') && document.querySelector('[data-order-received]')) return;
+    if (!link.hash.startsWith('#blog') && (location.pathname !== '/' || !document.querySelector('.warisan-order:not([data-order-received])'))) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
@@ -279,7 +297,12 @@
     syncPage();
     const main = document.getElementById('konten-utama');
     if (!main) return;
-    const alert = ctx.response.status >= 400 && main.querySelector('[role="alert"]');
+    const isError = ctx.response.status >= 400;
+    const alert = isError && (
+      main.querySelector('p[role="alert"]') ||
+      (ctx.response.status < 500 && main.querySelector('[aria-invalid="true"]')) ||
+      main.querySelector('[role="alert"]')
+    );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
     const anchor = anchorTarget();
     const focus = alert || anchor || main;

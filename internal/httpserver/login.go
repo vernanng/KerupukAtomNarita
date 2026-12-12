@@ -40,6 +40,7 @@ type loginView struct {
 	RegistrationPhoneError                 string
 	CustomerName                           string
 	CustomerNameInvalid, NeedsName         bool
+	EmailInvalid, PasswordInvalid          bool
 	SignedIn, Staff                        bool
 	GoogleReady, GoogleLinked, EmailLinked bool
 	AccessAdmin, Managed, Exclusive        bool

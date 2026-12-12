@@ -111,6 +111,9 @@ function setupStorePicker() {
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
   form.dataset.ready = 'true';
+  if (location.pathname === '/' && new URLSearchParams(location.search).get('belanja') === 'baru') {
+    history.replaceState(history.state, '', '/' + location.hash);
+  }
   const inputs = Array.from(form.querySelectorAll('.choice input[type="number"]'));
   const currency = new Intl.NumberFormat('id-ID');
   const money = amount => 'Rp ' + currency.format(amount);
@@ -126,6 +129,12 @@ function setupStorePicker() {
   const weightOutput = form.querySelector('[data-order-weight]');
   const subtotalOutput = form.querySelector('[data-order-subtotal]');
   const submitError = form.querySelector('[data-submit-error]');
+  const unlockButton = document.createElement('button');
+  unlockButton.type = 'button';
+  unlockButton.className = 'quick-unlock-edit';
+  unlockButton.textContent = 'Ubah pesanan';
+  unlockButton.hidden = true;
+  submitError.after(unlockButton);
   let submitting = false;
   let pickupBody;
   let lockedControls = [];
@@ -138,21 +147,38 @@ function setupStorePicker() {
   function update() {
     const selected = [];
     let kg = 0;
+    let stockLoaded = false;
+    let firstAvailableInput = null;
     for (const input of inputs) {
       const amount = Math.max(0, input.valueAsNumber || 0);
       kg += amount;
       const card = input.closest('.choice');
-      if (amount > 0) selected.push(card.querySelector('strong').textContent.trim() + ' × ' + amount + ' kg');
+      const name = card.querySelector('strong').textContent.trim();
+      if (amount > 0) selected.push(name + ' × ' + amount + ' kg');
       card.classList.toggle('picked', amount > 0);
-      input.previousElementSibling.disabled = amount === 0;
-      input.nextElementSibling.disabled = amount >= Number(input.max);
       const stock = card.querySelector('[data-stock-label]');
+      let stockMessage = '';
       if (stock.dataset.available !== undefined) {
+        stockLoaded = true;
         const available = Number(stock.dataset.available);
+        input.max = String(available);
+        if (available > 0 && !firstAvailableInput) firstAvailableInput = input;
         const short = amount > available;
         stock.classList.toggle('quick-stock-warning', short);
-        stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
+        if (available === 0) {
+          stock.textContent = 'Stok online habis';
+        } else {
+          stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
+        }
+        if (short) {
+          stockMessage = available === 0
+            ? 'Stok ' + name + ' sedang habis.'
+            : 'Stok ' + name + ' tersedia ' + available + ' kg.';
+        }
       }
+      input.setCustomValidity(stockMessage);
+      input.previousElementSibling.disabled = amount === 0;
+      input.nextElementSibling.disabled = amount >= Number(input.max);
     }
     // Only quantities travel in navigation URLs. Contact details stay in the form.
     const quantities = new URLSearchParams();
@@ -169,7 +195,9 @@ function setupStorePicker() {
     }
     pickedLines.hidden = !selected.length;
     pickedLines.textContent = selected.join(' · ');
-    inputs[0].setCustomValidity(kg > 0 ? '' : 'Pilih minimal 1 kg untuk memesan.');
+    if (kg === 0) {
+      inputs[0].setCustomValidity('Pilih minimal 1 kg untuk memesan.');
+    }
     const shipping = method.value !== 'pickup';
     if (payment instanceof HTMLSelectElement) {
       payment.options[0].disabled = shipping;
@@ -197,8 +225,35 @@ function setupStorePicker() {
     const subtotal = kg * Number(form.dataset.price);
     const total = subtotal + fee;
     if (shortcut) {
-      shortcut.firstElementChild.textContent = kg ? 'Lanjutkan pesanan' : 'Pesan 1 kg Bulat';
-      shortcut.lastElementChild.textContent = money(kg ? subtotal : Number(form.dataset.price));
+      if (kg > 0) {
+        const pickedInput = inputs.find(field => field.valueAsNumber > 0) || inputs[0];
+        shortcut.dataset.quickBuy = pickedInput.name;
+        shortcut.setAttribute('href', '#quick-order');
+        shortcut.firstElementChild.textContent = 'Lanjutkan pesanan';
+        shortcut.lastElementChild.hidden = false;
+        shortcut.lastElementChild.textContent = money(subtotal);
+      } else if (stockLoaded) {
+        if (firstAvailableInput) {
+          const variantName = firstAvailableInput.closest('.choice').querySelector('strong').textContent.trim();
+          shortcut.dataset.quickBuy = firstAvailableInput.name;
+          shortcut.setAttribute('href', '/?' + firstAvailableInput.name + '=1#quick-order');
+          shortcut.firstElementChild.textContent = 'Pesan 1 kg ' + variantName;
+          shortcut.lastElementChild.hidden = false;
+          shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
+        } else {
+          shortcut.dataset.quickBuy = '';
+          shortcut.setAttribute('href', '#produk');
+          shortcut.firstElementChild.textContent = 'Lihat varian';
+          shortcut.lastElementChild.textContent = '';
+          shortcut.lastElementChild.hidden = true;
+        }
+      } else {
+        shortcut.dataset.quickBuy = 'bulat';
+        shortcut.setAttribute('href', '/?bulat=1#quick-order');
+        shortcut.firstElementChild.textContent = 'Pesan 1 kg Bulat';
+        shortcut.lastElementChild.hidden = false;
+        shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
+      }
     }
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
@@ -232,6 +287,19 @@ function setupStorePicker() {
     }
   }
 
+  unlockButton.addEventListener('click', async () => {
+    if (submitting) return;
+    pickupBody = undefined;
+    for (const control of lockedControls) control.disabled = false;
+    lockedControls = [];
+    unlockButton.hidden = true;
+    submitError.hidden = true;
+    checkoutKey.value = '';
+    update();
+    (form.elements.guest_name || form.elements.contact_phone).focus();
+    await prepareOrder();
+  });
+
   form.addEventListener('submit', async event => {
     if (submitting || form.dataset.orderReceived) {
       event.preventDefault();
@@ -240,21 +308,28 @@ function setupStorePicker() {
     if (event.defaultPrevented || event.submitter !== action || form.dataset.inlinePickup !== 'true') return;
 
     event.preventDefault();
+    const previousError = form.parentElement.querySelector('#quick-order-error');
+    if (previousError) previousError.hidden = true;
     if (!pickupBody) {
       pickupBody = new URLSearchParams(new FormData(form, action));
       lockedControls = Array.from(form.querySelectorAll('input:enabled, button:enabled, select:enabled, textarea:enabled'))
-        .filter(control => control !== action);
+        .filter(control => control !== action && control !== unlockButton);
       for (const control of lockedControls) control.disabled = true;
     }
     submitting = true;
     action.disabled = true;
+    unlockButton.hidden = true;
     submitError.hidden = true;
     form.setAttribute('aria-busy', 'true');
-    const uncertain = 'Status pesanan belum dapat dipastikan. Pilih Buat pesanan lagi untuk memeriksa.';
-    function explain(message) {
+    const uncertain = 'Status pesanan belum dapat dipastikan. Pilih Buat pesanan lagi untuk memeriksa, atau Ubah pesanan untuk memulai ulang.';
+    function explain(message, focusTarget) {
       submitError.textContent = message;
       submitError.hidden = false;
-      submitError.focus();
+      if (focusTarget && !focusTarget.disabled) {
+        focusTarget.focus();
+      } else {
+        submitError.focus();
+      }
     }
 
     try {
@@ -269,6 +344,16 @@ function setupStorePicker() {
       const receipt = result.querySelector('.quick-receipt');
       if (response.ok && receipt) {
         for (const input of inputs) {
+          const ordered = Math.max(0, Number(pickupBody?.get(input.name) || 0));
+          const card = input.closest('.choice');
+          card.classList.remove('picked');
+          const stock = card.querySelector('[data-stock-label]');
+          if (stock?.dataset.available !== undefined && ordered > 0) {
+            const remaining = Math.max(0, Number(stock.dataset.available) - ordered);
+            stock.dataset.available = String(remaining);
+            stock.classList.remove('quick-stock-warning');
+            stock.textContent = remaining === 0 ? 'Stok online habis' : 'Stok online ' + remaining + ' kg';
+          }
           input.closest('.kg').hidden = true;
           input.disabled = true;
         }
@@ -278,11 +363,15 @@ function setupStorePicker() {
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
+        const shopAgain = receipt.querySelector('a[href*="belanja=baru"]');
+        shopAgain?.addEventListener('click', clickEvent => {
+          if (clickEvent.defaultPrevented || clickEvent.ctrlKey || clickEvent.metaKey || clickEvent.altKey || clickEvent.shiftKey) return;
+          clickEvent.preventDefault();
+          location.assign('/?belanja=baru&r=' + Date.now() + '#produk');
+        });
         form.querySelector('#quick-order').replaceWith(receipt);
         setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
-        const previousError = form.parentElement.querySelector('#quick-order-error');
-        if (previousError) previousError.hidden = true;
         receipt.querySelector('h3').focus({preventScroll: true});
         receipt.scrollIntoView({block: 'start'});
         return;
@@ -292,17 +381,29 @@ function setupStorePicker() {
       if (response.status >= 400 && response.status < 500 && rejected) {
         pickupBody = undefined;
         for (const control of lockedControls) control.disabled = false;
+        lockedControls = [];
+        form.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
         if (response.status === 409) {
           checkoutKey.value = '';
           update();
           await prepareOrder();
+        } else {
+          update();
         }
-        explain(rejected.textContent);
+        const invalidInResult = result.querySelector('[aria-invalid="true"]');
+        let focusTarget;
+        if (invalidInResult?.id) {
+          focusTarget = form.querySelector('#' + CSS.escape(invalidInResult.id));
+          focusTarget?.setAttribute('aria-invalid', 'true');
+        }
+        explain(rejected.textContent, focusTarget);
       } else {
+        unlockButton.hidden = false;
         explain(uncertain);
       }
     } catch {
       // Keep the key so an ambiguous request can recover the original receipt.
+      unlockButton.hidden = false;
       explain(uncertain);
     } finally {
       submitting = false;
@@ -321,37 +422,27 @@ function setupStorePicker() {
   }
   shortcut?.addEventListener('click', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || form.dataset.orderReceived) return;
+    if (shortcut.getAttribute('href') === '#produk') return;
     const input = inputs.find(field => field.name === shortcut.dataset.quickBuy);
     if (!input) return;
     event.preventDefault();
     if (submitting || pickupBody) return;
-    if (!input.disabled && !inputs.some(field => field.valueAsNumber > 0)) input.value = '1';
+    if (!input.disabled && Number(input.max) >= 1 && !inputs.some(field => field.valueAsNumber > 0)) input.value = '1';
     update();
     const panel = form.querySelector('#quick-order');
     panel.scrollIntoView({block: 'start'});
     (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
   });
-  form.addEventListener('input', update);
-  form.addEventListener('change', update);
+  form.addEventListener('input', event => {
+    if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');
+    update();
+  });
+  form.addEventListener('change', event => {
+    if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');
+    update();
+  });
   update();
-
-  // Ask for fresh stock and a request key when the picker approaches the viewport.
-  if ('IntersectionObserver' in window) {
-    let prepared = false;
-    const start = () => {
-      if (prepared) return;
-      prepared = true;
-      observer.disconnect();
-      prepareOrder();
-    };
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) start();
-    }, { rootMargin: '240px' });
-    observer.observe(form);
-    form.addEventListener('focusin', start, { once: true });
-  } else {
-    prepareOrder();
-  }
+  prepareOrder();
 }
 setupStorePicker();
 document.addEventListener('htmx:after:swap', setupStorePicker);

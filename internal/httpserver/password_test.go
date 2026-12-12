@@ -34,7 +34,12 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 	}
 	b := browser()
 	page := b.request(http.MethodGet, "/masuk?mode=register", nil)
-	for _, markup := range []string{`for="registration-phone"`, `type="tel"`, `autocomplete="tel" required`, `placeholder="@gmail"`, `placeholder="Toko Nina"`, `placeholder="08123456789"`} {
+	for _, markup := range []string{
+		`for="registration-phone"`, `type="tel"`, `inputmode="tel"`, `maxlength="30"`, `autocomplete="tel" required`,
+		`placeholder="nama@email.com"`, `placeholder="Toko Nina"`, `placeholder="08123456789"`,
+		`inputmode="email"`, `autocorrect="off"`, `enterkeyhint="next"`, `maxlength="1024"`, `enterkeyhint="done"`,
+		`<div class="password-field">`, `class="password-toggle" hidden aria-pressed="false" aria-controls="password" aria-label="Tampilkan kata sandi"`,
+	} {
 		if !strings.Contains(page.Body.String(), markup) {
 			t.Fatalf("registration form is missing %s", markup)
 		}
@@ -47,13 +52,13 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 
 	for i, tc := range []struct{ phone, want string }{
 		{"", ""},
-		{"81234567", ""}, {"081234567", ""}, {"+6281234567", ""},
-		{"81234567890123", ""}, {"081234567890123", ""}, {"+6281234567890123", ""},
-		{"+620812345678", ""}, {"62812345678", ""}, {"+65812345678", ""},
-		{"08123456x", ""}, {"0123456789", ""}, {"+6262812345678", ""},
-		{"812345678", "+62812345678"}, {"0812345678", "+62812345678"}, {"+62812345678", "+62812345678"},
-		{"+62 812-345-678", "+62812345678"},
-		{"8123456789012", "+628123456789012"}, {"08123456789012", "+628123456789012"}, {"+628123456789012", "+628123456789012"},
+		{"81234567", ""}, {"081234567", ""}, {"+6281234567", ""}, {"6281234567", ""},
+		{"81234567890123", ""}, {"081234567890123", ""}, {"+6281234567890123", ""}, {"6281234567890123", ""},
+		{"+620812345678", ""}, {"620812345678", ""}, {"+65812345678", ""},
+		{"08123456x", ""}, {"0123456789", ""}, {"+6262812345678", ""}, {"6262812345678", ""},
+		{"812345678", "+62812345678"}, {"0812345678", "+62812345678"}, {"+62812345678", "+62812345678"}, {"62812345678", "+62812345678"},
+		{"+62 812-345-678", "+62812345678"}, {"628123456789", "+628123456789"}, {"62 812-3456-7890", "+6281234567890"},
+		{"8123456789012", "+628123456789012"}, {"08123456789012", "+628123456789012"}, {"+628123456789012", "+628123456789012"}, {"628123456789012", "+628123456789012"},
 	} {
 		t.Run(fmt.Sprintf("input_%d", i), func(t *testing.T) {
 			b := browser()
@@ -88,7 +93,7 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 	var accounts, contacts, credentials, sessions int
 	err := store.QueryRow(`SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM registration_contacts),
 		(SELECT count(*) FROM email_credentials), (SELECT count(*) FROM sessions)`).Scan(&accounts, &contacts, &credentials, &sessions)
-	if err != nil || accounts != 8 || contacts != 7 || credentials != 7 || sessions != 7 {
+	if err != nil || accounts != 12 || contacts != 11 || credentials != 11 || sessions != 11 {
 		t.Fatalf("registration counts = %d/%d/%d/%d, error = %v", accounts, contacts, credentials, sessions, err)
 	}
 	for _, tc := range []struct {
@@ -324,5 +329,48 @@ func TestOldWhatsAppAuthRoutesRetired(t *testing.T) {
 		if res := b.request("POST", path, url.Values{"phone": {"0812-0000-0000"}}); res.Code != 404 && res.Code != 405 {
 			t.Fatal("legacy WhatsApp authentication route still accepts submissions")
 		}
+	}
+}
+
+func TestEmailAuthValidationUXAndPreservedInput(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	b := browser()
+	b.loginPage(testNext)
+
+	badEmail := b.form("/masuk/email", registrationForm("  bukan-email  ", samplePassword))
+	body := badEmail.Body.String()
+	if badEmail.Code != http.StatusBadRequest ||
+		!strings.Contains(body, `id="auth-alert" class="auth-alert" role="alert" tabindex="-1"`) ||
+		!strings.Contains(body, `name="email" value="bukan-email"`) ||
+		!strings.Contains(body, `id="email" name="email" value="bukan-email" placeholder="nama@email.com" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254" aria-invalid="true" aria-describedby="auth-alert"`) {
+		t.Fatalf("invalid email response did not preserve trimmed input or bind aria-invalid: HTTP %d", badEmail.Code)
+	}
+	if strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" maxlength="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true"`) {
+		t.Fatal("valid password was marked aria-invalid when only email was invalid")
+	}
+
+	shortPass := b.form("/masuk/email", registrationForm("valid@example.test", "short"))
+	body = shortPass.Body.String()
+	if shortPass.Code != http.StatusBadRequest ||
+		!strings.Contains(body, `id="auth-alert" class="auth-alert" role="alert" tabindex="-1"`) ||
+		!strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" maxlength="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true" aria-describedby="auth-alert"`) {
+		t.Fatalf("short register password did not bind aria-invalid on password: HTTP %d", shortPass.Code)
+	}
+	if strings.Contains(body, `id="email" name="email" value="valid@example.test" placeholder="nama@email.com" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254" aria-invalid="true"`) {
+		t.Fatal("valid email was marked aria-invalid when only password was short")
+	}
+
+	shortRecover := b.form("/masuk/email", emailForm("recover", "valid@example.test", "short"))
+	body = shortRecover.Body.String()
+	if shortRecover.Code != http.StatusBadRequest ||
+		!strings.Contains(body, `aria-invalid="true" aria-describedby="auth-alert password-hint"`) {
+		t.Fatalf("short recover password did not preserve password-hint alongside auth-alert: HTTP %d", shortRecover.Code)
+	}
+
+	wrongSignin := b.form("/masuk/email", emailForm("signin", "unknown@example.test", "wrong"))
+	body = wrongSignin.Body.String()
+	if wrongSignin.Code != http.StatusUnauthorized ||
+		strings.Count(body, `aria-invalid="true" aria-describedby="auth-alert"`) != 2 {
+		t.Fatalf("failed sign-in did not mark both email and password invalid: HTTP %d", wrongSignin.Code)
 	}
 }
