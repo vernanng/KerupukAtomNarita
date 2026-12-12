@@ -2,9 +2,9 @@
 
 ## Choose products and review the cart
 
-Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**, then choose **Lihat keranjang**. The storefront lists Rp 80.000 per kilogram and updates the subtotal as you change the quantities. With JavaScript disabled, enter the number of kilograms and submit the same form. **Detail** opens a variant’s photo, price, and online stock.
+Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**. Enter a WhatsApp number and, as a guest, the recipient’s name in **Pesanan Anda**. Select the delivery and payment options that apply. Review the weight, subtotal, shipping cost, and total before choosing **Buat pesanan** for pay-at-pickup or **Bayar online** for DOKU. The storefront checks quantities and current prices when you place the order. With JavaScript disabled, select **Tinjau pesanan** to see the server-calculated total before confirming. **Detail** opens a variant’s photo, price, and online stock.
 
-For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Keranjang tersimpan** opens the saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
+For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Buka di keranjang** opens your selected quantities in the existing cart. **Keranjang tersimpan** opens a saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
 
 On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** copies its quantities using the current price. If your cart already contains items, choose **Gabungkan** or **Ganti isi keranjang**. **Lanjutkan pembayaran** reopens the original order. A guest draft belongs to the current browser. After signing in, **Tambahkan ke akun** brings it into your account once and **Lewati** keeps it with the guest browser.
 
