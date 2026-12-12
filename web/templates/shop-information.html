@@ -1,5 +1,11 @@
 {{define "storefront-information-links"}}
 <nav class="shop-service-links" aria-label="Informasi belanja">
+{{if not .}}
+<span class="footer-shortcuts">
+<a href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false">{{template "facebook-mark"}}Facebook</a>
+<a href="/#produk"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M1 1h7v7H1zm9 0h7v7h-7zM1 10h7v7H1zm9 0h7v7h-7z"/></svg>Menu</a>
+</span>
+{{end}}
 <a href="/policies/contact-information"{{if eq . "/policies/contact-information"}} aria-current="page"{{end}}>Kontak</a>
 <a href="/policies/shipping-policy"{{if eq . "/policies/shipping-policy"}} aria-current="page"{{end}}>Pengiriman</a>
 <a href="/policies/refund-policy"{{if eq . "/policies/refund-policy"}} aria-current="page"{{end}}>Pengembalian</a>

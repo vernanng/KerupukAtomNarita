@@ -14,6 +14,8 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 
 ## Order from the storefront
 
+Customer footers link to [Facebook](https://www.facebook.com/kerupukatomnarita) in a new tab and **Menu** at `/#produk` for product selection.
+
 The four pack photographs are local WebP versions of the supplied images. The packaging shown reads 500 g. Prices, quantity inputs and stock are per kilogram. On `/pesan` and `/pesan/keranjang`, type whole kilograms between the ±1 buttons or use the outer ±5 buttons. Keep the variant keys aligned across the homepage, product metadata, cart and order lines. Refresh both image sizes and the cache version in `internal/httpserver/storefront.go` when replacing an image.
 
 The storefront renders the [ReUI number field and shadcn/ui button ports](web/licenses/store-components.md) as Go templates. Native quantity entry works before JavaScript loads. The homepage links to the Moro journal at `/blog` and omits the posts. The journal highlights one story alongside two smaller cards and opens each story in a focused reading view. Share a story with `/blog#blog-<slug>`. Native fragments work without JavaScript. Older `/blog/<slug>` URLs redirect to the corresponding story. New stories belong in `web/posts` with matching entries in `internal/httpserver/blog.go`.
