@@ -17,6 +17,7 @@
   let activeOrderId = '';
   let dashboardRefreshToken = 0;
   let nextSubmitToken = 0;
+  let deferredNavToken = 0;
   const consoleNotices = new Map();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
@@ -475,6 +476,7 @@
       }
       const curQueue = expectedDashboard.querySelector('#needs-attention');
       const activeEl = document.activeElement;
+      const focusedNoticeKey = activeEl?.closest?.('[data-console-notice]')?.dataset.noticeKey || '';
       const focusedInQueue = Boolean(curQueue && activeEl && curQueue.contains(activeEl));
       const focusedOrderId = activeEl?.closest?.('a[data-order-popup]')?.dataset.orderPopup || '';
       const focusedTabHref = activeEl?.closest?.('.desk-tabs a')?.getAttribute('href') || '';
@@ -488,8 +490,8 @@
       replaceSection(curQueue, nextQueue);
       replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
       consoleNotices.delete('refresh');
-      renderConsoleNotices();
-      if (focusedInQueue) restoreQueueFocus(focusedOrderId, focusedTabHref);
+      renderConsoleNotices({ focusKey: focusedNoticeKey });
+      if (!focusedNoticeKey && focusedInQueue) restoreQueueFocus(focusedOrderId, focusedTabHref);
     } catch {
       if (isCurrent()) showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
     }
@@ -664,6 +666,7 @@
         if (!isDialogElement(currentDialog)) return;
         event.preventDefault();
         event.stopPropagation();
+        deferredNavToken++;
 
         if (request) {
           if (!request.link) return;
@@ -715,21 +718,54 @@
     return style.pending;
   }
 
-  async function awaitPendingOrderWrites(signal) {
+  shell?.addEventListener('click', event => {
     if (!pendingOrderWrites.size) return;
-    signal?.throwIfAborted();
-    await Promise.race([
-      Promise.allSettled(Array.from(pendingOrderWrites.values())),
-      new Promise((_, reject) => {
-        if (!signal) return;
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      }),
-    ]);
-    signal?.throwIfAborted();
-  }
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.matches('[data-order-popup]') || link.hasAttribute('download')) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
+    let url;
+    try {
+      url = new URL(link.href, location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== location.origin) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const openDialog = document.getElementById('order-popup');
+    if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
+
+    const navToken = ++deferredNavToken;
+    const targetHref = url.href;
+    status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
+
+    (async () => {
+      while (pendingOrderWrites.size > 0) {
+        await Promise.allSettled(Array.from(pendingOrderWrites.values()));
+        if (navToken !== deferredNavToken) return;
+      }
+      if (!request) status.textContent = '';
+      if (link.isConnected) {
+        link.click();
+        return;
+      }
+      const replacement = Array.from(shell.querySelectorAll('a[href]')).find(a => a.href === targetHref);
+      if (replacement) {
+        replacement.click();
+        return;
+      }
+      if (window.htmx?.ajax) {
+        window.htmx.ajax('GET', targetHref, { target: shell, select: '#narita-page', swap: 'innerHTML settle:0', push: targetHref });
+        return;
+      }
+      location.assign(targetHref);
+    })();
+  }, true);
 
   async function fetchWithLayoutStyles(action, options) {
-    await awaitPendingOrderWrites(options?.signal);
     const response = await fetch(action, options);
     if (!response.headers.get('Content-Type')?.startsWith('text/html') ||
         !styles.some(style => style.placeholder)) return response;

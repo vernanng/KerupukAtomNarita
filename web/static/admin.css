@@ -1295,6 +1295,10 @@ dialog.admin-dialog {
   overflow: hidden;
 }
 
+dialog.admin-dialog:not([open]) {
+  display: none;
+}
+
 dialog.admin-dialog[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
