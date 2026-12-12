@@ -15,7 +15,7 @@
 {{template "layout-style" (layoutStyle "dashboard.css" "account" .)}}
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
-{{template "layout-style" (layoutStyle "blog.css" "showcase" .)}}
+{{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
 {{template "layout-style" (layoutStyle "buku.css" "buku" .)}}
 {{end}}
 
@@ -52,6 +52,6 @@
 <li><a href="/#produk">Produk</a></li>
 <li><a href="/#cerita">Cerita</a></li>
 <li class="bag"><a href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
-<li><a href="/#blog">Blog</a></li>
+<li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
 <li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
 {{end}}</ul></nav></div></header>{{end}}

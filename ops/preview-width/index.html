@@ -36,8 +36,8 @@
     if (typeof anchor !== 'string') return;
     // The frame already supplies the browser history entry for this visit.
     if (journalAnchor.test(anchor)) {
-      history.replaceState(history.state, '', '/' + anchor);
-    } else if (anchor === '' && location.pathname === '/' && journalAnchor.test(location.hash)) {
+      history.replaceState(history.state, '', '/blog' + anchor);
+    } else if (anchor === '' && location.pathname === '/blog') {
       history.replaceState(history.state, '', '/');
     }
   });

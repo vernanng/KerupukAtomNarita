@@ -74,7 +74,7 @@ func TestSharedNavigation(t *testing.T) {
 			}
 			for _, link := range []string{
 				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`, `href="/pesan"`,
-				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/#blog"`, `>Blog</a>`,
+				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/blog"`, `>Blog</a>`,
 				`href="` + accountLink + `"`, ">" + tc.account + "</a>",
 			} {
 				if !strings.Contains(nav, link) {
@@ -109,6 +109,7 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 		active []string
 	}{
 		{"/", []string{"showcase"}},
+		{"/blog", []string{"blog"}},
 		{"/pesan", []string{"account"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
@@ -116,7 +117,7 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("page returned HTTP %d", w.Code)
 			}
-			for _, layout := range []string{"account", "showcase", "buku"} {
+			for _, layout := range []string{"account", "showcase", "buku", "blog"} {
 				deferred := strings.Contains(w.Body.String(), `<template data-layout-style="`+layout+`">`)
 				if deferred == slices.Contains(tc.active, layout) {
 					t.Errorf("unexpected stylesheet state for %s, deferred %t", layout, deferred)

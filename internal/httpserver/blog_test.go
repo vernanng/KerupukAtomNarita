@@ -42,14 +42,21 @@ func TestBlogArticles(t *testing.T) {
 	if err != nil || len(entries) != len(articles) {
 		t.Fatalf("expected only Moro articles in embedded posts, got %d, err %v", len(entries), err)
 	}
-	index := get("/")
+	for _, path := range []string{"/", "/?bulat=1"} {
+		home := get(path)
+		if home.Code != 200 || !strings.Contains(home.Body.String(), `href="/blog"`) ||
+			strings.Contains(home.Body.String(), `id="blog"`) || strings.Contains(home.Body.String(), "BlogPosting") {
+			t.Errorf("%s should link to the blog without embedding posts", path)
+		}
+	}
+	index := get("/blog")
 	_, journal, ok := strings.Cut(index.Body.String(), `<section id="blog"`)
 	body, _, closed := strings.Cut(journal, "</section>")
-	if !ok || !closed || strings.Contains(index.Body.String(), `href="/blog`) {
-		t.Fatal("expected inline blog and no separate blog links")
+	if !ok || !closed {
+		t.Fatal("missing blog section")
 	}
-	for _, path := range []string{"/blog", "/blog?page=1", "/blog" + legacyLanguage} {
-		if res := get(path); res.Code != 301 || res.Header().Get("Location") != "/#blog" {
+	for _, path := range []string{"/blog?page=1", "/blog" + legacyLanguage} {
+		if res := get(path); res.Code != 200 || !strings.Contains(res.Body.String(), `id="blog"`) {
 			t.Errorf("legacy link %s: %d %s", path, res.Code, res.Header().Get("Location"))
 		}
 	}
@@ -82,7 +89,7 @@ func TestBlogArticles(t *testing.T) {
 			imagePath := "/static/" + article.image
 			for _, query := range []string{"", legacyLanguage} {
 				response := get(path + query)
-				if response.Code != 301 || response.Header().Get("Location") != "/#blog-"+article.slug {
+				if response.Code != 301 || response.Header().Get("Location") != "/blog#blog-"+article.slug {
 					t.Errorf("legacy story link %s: %d %s", path, response.Code, response.Header().Get("Location"))
 				}
 			}

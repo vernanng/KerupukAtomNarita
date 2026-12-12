@@ -1,3 +1,5 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff9ec; }
 .blog-article:not(:target) { display: none; }
 
 .narita-journal {
@@ -36,7 +38,7 @@
   text-transform: uppercase;
 }
 
-.journal-masthead h2 {
+.journal-masthead h1 {
   margin: 0;
   color: var(--journal-red);
   font: 400 clamp(3rem, 10vw, 10.5rem)/.82 var(--journal-display);
@@ -116,29 +118,29 @@
   justify-content: center;
 }
 
-.journal-card-copy h3 {
+.journal-card-copy h2 {
   margin: 0;
   font: 400 clamp(1.5rem, 2.9vw, 2.85rem)/1.02 var(--journal-display);
   overflow-wrap: anywhere;
 }
 
-.blog-entry:first-child h3 {
+.blog-entry:first-child h2 {
   font-size: clamp(1.9rem, 4.6vw, 4.65rem);
 }
 
-.journal-card-copy h3 a {
+.journal-card-copy h2 a {
   color: inherit;
   text-decoration: none;
 }
 
-.journal-card-copy h3 a::after {
+.journal-card-copy h2 a::after {
   content: "";
   position: absolute;
   z-index: 1;
   inset: 0;
 }
 
-.blog-entry:is(:hover, :focus-within) h3 a {
+.blog-entry:is(:hover, :focus-within) h2 a {
   text-decoration: underline;
   text-underline-offset: .13em;
   text-decoration-thickness: .065em;
@@ -273,7 +275,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .journal-masthead h2 {
+  .journal-masthead h1 {
     font-size: clamp(2.65rem, 12vw, 5.4rem);
   }
 

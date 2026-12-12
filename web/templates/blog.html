@@ -1,10 +1,26 @@
+{{define "blog-page"}}<!doctype html>
+<html lang="id">
+<head>
+{{template "layout-head" "blog"}}
+<title>Blog Narita · Cerita dari Moro</title>
+<meta name="description" content="Cerita dari Moro tentang kerupuk atom, oleh-oleh, dan toko Narita di Moro Timur.">
+</head>
+<body>{{template "navigation-start"}}
+<div id="narita-page" data-layout="blog" lang="id">
+{{template "site-header" (navigation .SignedIn "blog" "/blog")}}
+<main id="konten-utama" tabindex="-1">
+{{template "blog" .Entries}}
+</main>
+{{template "page-end"}}
+</body></html>{{end}}
+
 {{define "blog"}}
 <section id="blog" class="narita-journal" tabindex="-1" aria-label="Blog Narita">
   <header class="journal-masthead">
     <div class="journal-masthead-inner journal-wrap">
       <div>
         <p class="journal-kicker">Blog Narita</p>
-        <h2>Rasa<br>Moro.</h2>
+        <h1>Rasa<br>Moro.</h1>
       </div>
       <p class="journal-description">Cerita dari Moro tentang kerupuk atom, oleh-oleh, dan toko Narita di Moro Timur.</p>
     </div>
@@ -17,7 +33,7 @@
           <img src="{{staticAsset .Image}}" width="640" height="640" alt="" decoding="async" loading="lazy">
         </div>
         <div class="journal-card-copy">
-          <h3><a href="#blog-{{.Slug}}">{{.Title}}</a></h3>
+          <h2><a href="#blog-{{.Slug}}">{{.Title}}</a></h2>
           <p>{{.Summary}}</p>
           <span class="journal-card-action" aria-hidden="true">Baca cerita <span>↗</span></span>
         </div>
