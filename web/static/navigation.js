@@ -23,25 +23,33 @@
   let orderFailureSeq = 0;
   let latestOrderFailureKey = '';
   const CONSOLE_NOTICES_KEY = 'naritaAdminConsoleNotices';
+  const PENDING_FULFILL_KEY = 'naritaAdminPendingFulfill';
   const consoleNotices = new Map();
+  const inFlightOrderNotices = new Map();
+  const htmxFulfillMeta = new WeakMap();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
 
   function persistConsoleNotices() {
     try {
-      if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-        sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
-        return;
-      }
-      const items = [];
+      const merged = new Map();
       for (const [key, item] of consoleNotices) {
         if (!key.startsWith('order-')) continue;
-        items.push([key, {
+        merged.set(key, {
           message: item.message,
           actionHref: item.actionHref || '',
           actionLabel: item.actionLabel || '',
-        }]);
+        });
       }
+      for (const item of inFlightOrderNotices.values()) {
+        if (!item?.key || merged.has(item.key)) continue;
+        merged.set(item.key, {
+          message: item.message,
+          actionHref: item.actionHref || '',
+          actionLabel: item.actionLabel || '',
+        });
+      }
+      const items = Array.from(merged.entries());
       if (items.length) sessionStorage.setItem(CONSOLE_NOTICES_KEY, JSON.stringify(items));
       else sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
     } catch {
@@ -50,25 +58,36 @@
   }
 
   function hydrateConsoleNotices() {
-    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-      try {
-        sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
-      } catch {}
-      return;
-    }
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
     try {
       const raw = sessionStorage.getItem(CONSOLE_NOTICES_KEY);
-      if (!raw) return;
-      const items = JSON.parse(raw);
-      if (!Array.isArray(items)) return;
-      for (const entry of items) {
-        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !entry[0].startsWith('order-') || !entry[1]?.message) continue;
-        consoleNotices.set(entry[0], {
-          message: String(entry[1].message),
-          actionHref: String(entry[1].actionHref || ''),
-          actionLabel: String(entry[1].actionLabel || ''),
-          staleRefresh: false,
-        });
+      if (raw) {
+        const items = JSON.parse(raw);
+        if (Array.isArray(items)) {
+          for (const entry of items) {
+            if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !entry[0].startsWith('order-') || !entry[1]?.message) continue;
+            consoleNotices.set(entry[0], {
+              message: String(entry[1].message),
+              actionHref: String(entry[1].actionHref || ''),
+              actionLabel: String(entry[1].actionLabel || ''),
+              staleRefresh: false,
+            });
+          }
+        }
+      }
+      const pendingRaw = sessionStorage.getItem(PENDING_FULFILL_KEY);
+      if (pendingRaw) {
+        sessionStorage.removeItem(PENDING_FULFILL_KEY);
+        if (location.pathname === '/admin/orders') {
+          const pending = JSON.parse(pendingRaw);
+          if (pending?.orderId && /^\d+$/.test(String(pending.orderId))) {
+            const ticket = document.querySelector(`.ticket[aria-labelledby="pesanan-${pending.orderId}"]`);
+            const expectedSelector = expectedSelectorForAction(String(pending.action || ''));
+            if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
+              deleteConsoleNotice('order-' + pending.orderId);
+            }
+          }
+        }
       }
     } catch {
       // Ignore malformed storage entries.
@@ -77,8 +96,10 @@
 
   function clearConsoleNotices() {
     consoleNotices.clear();
+    inFlightOrderNotices.clear();
     try {
       sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+      sessionStorage.removeItem(PENDING_FULFILL_KEY);
     } catch {}
   }
 
@@ -286,10 +307,7 @@
   }
 
   function syncConsoleNoticesForCurrentRoute() {
-    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-      clearConsoleNotices();
-      return;
-    }
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
     deleteConsoleNotice('refresh');
     const selected = location.pathname === '/admin/orders'
       ? (new URLSearchParams(location.search).get('pesanan') || '')
@@ -482,10 +500,7 @@
   }
 
   function renderConsoleNotices({ focusKey = '', skipInspectFor = '' } = {}) {
-    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-      clearConsoleNotices();
-      return;
-    }
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
     const root = document.getElementById('konten-utama');
     const queue = document.getElementById('needs-attention');
     const host = queue || root;
@@ -701,6 +716,13 @@
         }
       };
 
+      inFlightOrderNotices.set(submitToken, {
+        key: 'order-' + submittedOrderId,
+        message: unconfirmedMsg,
+        actionHref: submittedOrderHref,
+        actionLabel: 'Inspect order',
+      });
+      persistConsoleNotices();
       const writePromise = fetchTextWithTimeout(actionURL.href, {
         method: 'POST',
         credentials: 'same-origin',
@@ -712,6 +734,8 @@
       try {
         const { res, text } = await writePromise;
         pendingOrderWrites.delete(submitToken);
+        inFlightOrderNotices.delete(submitToken);
+        persistConsoleNotices();
         const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
         clearSubmitLock();
 
@@ -793,11 +817,14 @@
         throw new Error(unconfirmedMsg);
       } catch {
         pendingOrderWrites.delete(submitToken);
+        inFlightOrderNotices.delete(submitToken);
+        persistConsoleNotices();
         clearSubmitLock();
         void refreshAdminConsoleInBackground({ confirmed: false });
         await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, unconfirmedMsg);
       } finally {
         pendingOrderWrites.delete(submitToken);
+        if (inFlightOrderNotices.delete(submitToken)) persistConsoleNotices();
         clearSubmitLock();
       }
     }, true);
@@ -1062,6 +1089,16 @@
       return;
     }
     if (ctx.request.form?.getAttribute('action') === '/keluar') clearConsoleNotices();
+    if (ctx.request.form instanceof HTMLFormElement) {
+      try {
+        const formUrl = new URL(ctx.request.form.getAttribute('action') || '', location.href);
+        const fulfillMatch = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(formUrl.pathname);
+        if (fulfillMatch) {
+          const actionVal = ctx.request.submitter?.value || (new FormData(ctx.request.form).get('action') || '');
+          htmxFulfillMeta.set(ctx, { orderId: fulfillMatch[1], action: String(actionVal) });
+        }
+      } catch {}
+    }
     const { sourceElement, sourceEvent } = ctx;
     const link = sourceElement instanceof HTMLAnchorElement;
     if (request && sourceEvent.type) {
@@ -1144,6 +1181,14 @@
     if (ctx.target !== shell) return;
     const savedY = preservedScrollY;
     preservedScrollY = null;
+    const fulfill = htmxFulfillMeta.get(ctx);
+    if (fulfill && ctx.response.status < 400 && location.pathname === '/admin/orders') {
+      const ticket = document.getElementById('konten-utama')?.querySelector(`.ticket[aria-labelledby="pesanan-${fulfill.orderId}"]`);
+      const expectedSelector = expectedSelectorForAction(fulfill.action);
+      if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
+        deleteConsoleNotice('order-' + fulfill.orderId);
+      }
+    }
     syncPage();
     shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
@@ -1194,6 +1239,16 @@
     }
     if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
     if (event.target.getAttribute?.('action') === '/keluar') clearConsoleNotices();
+    if (event.target instanceof HTMLFormElement) {
+      try {
+        const formUrl = new URL(event.target.getAttribute('action') || '', location.href);
+        const fulfillMatch = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(formUrl.pathname);
+        if (fulfillMatch) {
+          const actionVal = event.submitter?.value || (new FormData(event.target).get('action') || '');
+          sessionStorage.setItem(PENDING_FULFILL_KEY, JSON.stringify({ orderId: fulfillMatch[1], action: String(actionVal) }));
+        }
+      } catch {}
+    }
     // Leave the native submitter enabled so its name and value reach Go.
     if (nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);
