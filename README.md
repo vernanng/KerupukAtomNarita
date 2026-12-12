@@ -12,6 +12,10 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
+## Order from the storefront
+
+Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total on the same page, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
+
 ## Develop on the MacBook
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).

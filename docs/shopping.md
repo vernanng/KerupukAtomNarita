@@ -10,7 +10,7 @@ On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** 
 
 ## Arrange pickup or delivery
 
-Select **Lanjut ke pengiriman**. Enter the order’s WhatsApp contact. Guests also enter the name of the recipient. Review the address, method, fee, and total before you confirm.
+Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
 
 | Method | When available | Fee |
 | --- | --- | --- |
