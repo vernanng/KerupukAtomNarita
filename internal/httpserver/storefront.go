@@ -27,10 +27,10 @@ type product struct {
 
 // Update a variant's image URL version when replacing its WebP.
 var products = []product{
-	{Key: catalog.Bulat, Color: "Keemasan", ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: catalog.WarnaWarniBulat, Color: "Krem, merah muda, hijau, dan kuning", ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
-	{Key: catalog.Panjang, Color: "Putih", ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih"},
-	{Key: catalog.WarnaWarniPanjang, Color: "Putih, merah muda, hijau, dan kuning", ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.Bulat, Color: "Keemasan", ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=4", Alt: "Kerupuk Atom Narita Bulat dalam kemasan 500 g"},
+	{Key: catalog.WarnaWarniBulat, Color: "Krem, merah muda, hijau, dan kuning", ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=4", Alt: "Kerupuk Atom Narita Warna Warni Bulat dalam kemasan 500 g"},
+	{Key: catalog.Panjang, Color: "Putih", ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=4", Alt: "Kerupuk Atom Narita Panjang dalam kemasan 500 g"},
+	{Key: catalog.WarnaWarniPanjang, Color: "Putih, merah muda, hijau, dan kuning", ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=4", Alt: "Kerupuk Atom Narita Warna Warni Panjang dalam kemasan 500 g"},
 }
 
 func (p product) LegacyKey() string {

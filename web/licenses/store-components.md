@@ -7,7 +7,7 @@ The storefront quantity selector ports the ReUI Base Number Field group, input, 
 
 MIT License
 
-Copyright (c) 2025 Keenthemes Inc  
+Copyright (c) 2025 Keenthemes Inc
 Copyright (c) 2023 shadcn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

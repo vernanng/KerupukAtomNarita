@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the Warisan storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock and Bon, and keep financial records in Buku.
+Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock and Bon, and keep financial records in Buku.
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
@@ -14,6 +14,10 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
 ## Order from the storefront
+
+The four pack photographs are local WebP versions of the supplied images. The packaging shown reads 500 g. Prices, quantity inputs and stock are per kilogram. Keep the variant keys aligned across the homepage, product metadata, cart and order lines. Refresh both image sizes and the cache version in `internal/httpserver/storefront.go` when replacing an image.
+
+The storefront renders the [ReUI number field and shadcn/ui button ports](web/licenses/store-components.md) as Go templates. Native quantity entry works before JavaScript loads. The Moro journal at `/blog` lists stories about shopping in Moro and local products. New stories belong in `web/posts` with matching entries in `internal/httpserver/blog.go`.
 
 Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter the recipient name and WhatsApp number for guest pickup, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
 

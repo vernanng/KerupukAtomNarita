@@ -7,9 +7,9 @@
 <div class="checkout-heading__copy">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
 <h1>{{if eq .Step "shop"}}Pilih kerupuk{{else}}{{.Title}}{{end}}</h1>
-{{if eq .Step "shop"}}<p>Pilih varian dan tambahkan berat dalam kelipatan 5 kg.</p>{{end}}
+{{if eq .Step "shop"}}<p>Gunakan tombol ±5 kg untuk pesanan besar. Foto menunjukkan kemasan 500 g.</p><a href="/#produk">Pilih per 1 kg di beranda →</a>{{end}}
 </div>
-{{if eq .Step "shop"}}<img class="checkout-heading__pack" src="{{staticAsset "static/home-pack-labelled-560.webp"}}" alt="" width="560" height="700">{{end}}
+{{if eq .Step "shop"}}<img class="checkout-heading__pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="288" height="288">{{end}}
 </header>
 <ol class="checkout-steps" aria-label="Tahap pemesanan">
 <li{{if eq .Step "shop"}} aria-current="step"{{end}}>{{if eq .Step "shop"}}Produk{{else}}<a data-cart-path="/pesan" href="{{.PickerURL}}">Produk</a>{{end}}</li>
@@ -83,7 +83,7 @@
 {{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>
-{{else}}<section class="cart-empty"><img src="{{staticAsset "static/home-pack-labelled-560.webp"}}" width="560" height="700" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
+{{else}}<section class="cart-empty"><img src="{{staticAsset "static/etalase-bulat.webp"}}" width="288" height="288" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
 {{else}}
 <div class="checkout-layout">
 <section class="checkout-panel">

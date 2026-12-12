@@ -28,8 +28,8 @@ func TestStorefrontShowcase(t *testing.T) {
 				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`,
-				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `No. 21410025678310823`,
-				`class="warisan-order"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.`,
+				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `data-slot="number-field-group"`, `data-slot="button"`,
+				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.`,
 				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
@@ -41,10 +41,10 @@ func TestStorefrontShowcase(t *testing.T) {
 			}
 			rest := body
 			for _, card := range []string{
-				`href="/produk/bulat"><img src="/static/varian-bulat.webp?v=3"`,
-				`href="/produk/warna-warni-bulat"><img src="/static/varian-warna-warni-bulat.webp?v=3"`,
-				`href="/produk/panjang"><img src="/static/varian-panjang.webp?v=3"`,
-				`href="/produk/warna-warni-panjang"><img src="/static/varian-warna-warni-panjang.webp?v=3"`,
+				`href="/produk/bulat"><img src="/static/varian-bulat.webp?v=4"`,
+				`href="/produk/warna-warni-bulat"><img src="/static/varian-warna-warni-bulat.webp?v=4"`,
+				`href="/produk/panjang"><img src="/static/varian-panjang.webp?v=4"`,
+				`href="/produk/warna-warni-panjang"><img src="/static/varian-warna-warni-panjang.webp?v=4"`,
 			} {
 				_, after, found := strings.Cut(rest, card)
 				if !found {
