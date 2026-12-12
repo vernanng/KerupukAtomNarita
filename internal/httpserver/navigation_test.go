@@ -232,7 +232,7 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`valueAsNumber`,
 				`.password-toggle[hidden]`,
 				`Sembunyikan kata sandi`,
-				`main.querySelector('p[role="alert"]')`,
+				`main.querySelector('p[role="alert"]:not([data-console-notice])')`,
 				`main.querySelector('[aria-invalid="true"]')`,
 			},
 		},

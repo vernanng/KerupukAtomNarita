@@ -989,9 +989,9 @@
     if (!main) return;
     const isError = ctx.response.status >= 400;
     const alert = isError && (
-      main.querySelector('p[role="alert"]') ||
+      main.querySelector('p[role="alert"]:not([data-console-notice])') ||
       (ctx.response.status < 500 && main.querySelector('[aria-invalid="true"]')) ||
-      main.querySelector('[role="alert"]')
+      main.querySelector('[role="alert"]:not([data-console-notice])')
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
     const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
