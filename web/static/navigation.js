@@ -227,8 +227,9 @@
   window.addEventListener('hashchange', syncJournal);
 
   let activeOrderToken = 0;
+  let activeOrderId = '';
   let dashboardRefreshToken = 0;
-  let activeSubmitToken = 0;
+  const pendingOrderSubmits = new Set();
 
   function isDialogElement(el) {
     return typeof HTMLDialogElement === 'function' &&
@@ -247,6 +248,7 @@
 
     dialog.addEventListener('close', () => {
       activeOrderToken++;
+      activeOrderId = '';
       dialog.returnValue = '';
     });
 
@@ -272,12 +274,27 @@
       const ticket = doc.querySelector('.ticket');
       if (!ticket) return false;
       const imported = document.importNode(ticket, true);
-      for (const f of imported.querySelectorAll('form')) f.setAttribute('hx-boost', 'false');
+      const isPending = Boolean(activeOrderId && pendingOrderSubmits.has(activeOrderId));
+      for (const f of imported.querySelectorAll('form')) {
+        f.setAttribute('hx-boost', 'false');
+        if (isPending) f.setAttribute('aria-busy', 'true');
+      }
+      if (isPending) {
+        for (const btn of imported.querySelectorAll('form button')) btn.disabled = true;
+      }
       if (notice) {
         const alert = document.createElement('p');
         alert.setAttribute('role', 'alert');
+        alert.tabIndex = -1;
         alert.textContent = notice;
         body.replaceChildren(alert, imported);
+        alert.focus();
+        alert.scrollIntoView({ block: 'nearest' });
+      } else if (isPending) {
+        const pendingNote = document.createElement('p');
+        pendingNote.setAttribute('role', 'status');
+        pendingNote.textContent = 'Updating order…';
+        body.replaceChildren(pendingNote, imported);
       } else {
         body.replaceChildren(imported);
       }
@@ -289,15 +306,18 @@
         const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
         if (token !== activeOrderToken) return;
         const finalPath = new URL(res.url || url, location.href).pathname;
-        if (finalPath === '/masuk') {
+        if (res.status === 401 || finalPath === '/masuk') {
           const alert = document.createElement('p');
           alert.setAttribute('role', 'alert');
+          alert.tabIndex = -1;
           alert.textContent = notice || 'Your admin session expired. ';
           const loginLink = document.createElement('a');
           loginLink.href = '/masuk?next=' + encodeURIComponent(location.pathname + location.search);
           loginLink.textContent = 'Sign in';
           alert.append(' ', loginLink);
           body.replaceChildren(alert);
+          alert.focus();
+          alert.scrollIntoView({ block: 'nearest' });
           return;
         }
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -308,12 +328,15 @@
         if (token !== activeOrderToken) return;
         const alert = document.createElement('p');
         alert.setAttribute('role', 'alert');
+        alert.tabIndex = -1;
         alert.textContent = notice ? notice + ' ' : 'Could not load order details. ';
         const fallback = document.createElement('a');
         fallback.href = url;
         fallback.textContent = 'Open order page';
         alert.append(fallback);
         body.replaceChildren(alert);
+        alert.focus();
+        alert.scrollIntoView({ block: 'nearest' });
       }
     }
 
@@ -352,7 +375,7 @@
         if (!isCurrent()) return;
         const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
         if (!res.ok || finalPath !== '/admin') {
-          if (finalPath === '/masuk') {
+          if (res.status === 401 || finalPath === '/masuk') {
             showConsoleNotice(expectedDashboard, expectedRoute, 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
           } else {
             showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
@@ -394,14 +417,15 @@
       event.stopPropagation();
 
       const token = activeOrderToken;
-      if (activeSubmitToken === token) return;
       const originDashboard = document.getElementById('konten-utama');
       const originRoute = location.pathname + location.search;
       const submittedOrderId = match[1];
+      if (pendingOrderSubmits.has(submittedOrderId)) return;
       const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
       const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
+      const showingSameOrder = () => dialog.isConnected && dialog.open && activeOrderId === submittedOrderId;
       const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
-      activeSubmitToken = token;
+      pendingOrderSubmits.add(submittedOrderId);
 
       const allForms = Array.from(body.querySelectorAll('form'));
       const allButtons = Array.from(body.querySelectorAll('form button'));
@@ -416,59 +440,73 @@
           body: params.toString(),
         });
         const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
-        if (finalPath === '/masuk') {
+        pendingOrderSubmits.delete(submittedOrderId);
+
+        if (res.status === 401 || finalPath === '/masuk') {
           const msg = 'Your admin session expired. Sign in again to continue.';
-          if (token !== activeOrderToken) {
+          if (token !== activeOrderToken && !showingSameOrder()) {
             showConsoleNotice(originDashboard, originRoute, msg, '/masuk?next=' + encodeURIComponent(originRoute), 'Sign in');
             return;
           }
           const alert = document.createElement('p');
           alert.setAttribute('role', 'alert');
+          alert.tabIndex = -1;
           alert.textContent = msg + ' ';
           const loginLink = document.createElement('a');
           loginLink.href = '/masuk?next=' + encodeURIComponent(originRoute);
           loginLink.textContent = 'Sign in';
           alert.append(loginLink);
           body.replaceChildren(alert);
+          alert.focus();
+          alert.scrollIntoView({ block: 'nearest' });
           return;
         }
         if (!res.redirected && res.status >= 400 && res.status < 500) {
           const text = (await res.text()).trim();
           const msg = text || 'Could not update this order.';
-          if (token !== activeOrderToken) {
-            showConsoleNotice(originDashboard, originRoute, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+          if (token === activeOrderToken) {
+            for (const f of allForms) f.removeAttribute('aria-busy');
+            for (const btn of allButtons) btn.disabled = false;
+            let alert = body.querySelector(':scope > [role="alert"]');
+            if (!alert) {
+              alert = document.createElement('p');
+              alert.setAttribute('role', 'alert');
+              alert.tabIndex = -1;
+              body.prepend(alert);
+            }
+            alert.textContent = msg;
+            alert.focus();
+            alert.scrollIntoView({ block: 'nearest' });
             return;
           }
-          for (const f of allForms) f.removeAttribute('aria-busy');
-          for (const btn of allButtons) btn.disabled = false;
-          let alert = body.querySelector(':scope > [role="alert"]');
-          if (!alert) {
-            alert = document.createElement('p');
-            alert.setAttribute('role', 'alert');
-            body.prepend(alert);
+          if (showingSameOrder()) {
+            await loadOrderTicket(submittedOrderHref, activeOrderToken, { notice: msg });
+            return;
           }
-          alert.textContent = msg;
+          showConsoleNotice(originDashboard, originRoute, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
           return;
         }
         if (res.ok && finalPath === '/admin/orders') {
           void refreshAdminConsoleInBackground();
-          if (token !== activeOrderToken) return;
+          if (token !== activeOrderToken && !showingSameOrder()) return;
+          const liveToken = activeOrderToken;
           status.textContent = 'Order updated.';
-          if (!renderTicketFromHTML(await res.text(), submittedOrderHref, token)) {
-            await loadOrderTicket(submittedOrderHref, token);
+          if (!renderTicketFromHTML(await res.text(), submittedOrderHref, liveToken)) {
+            await loadOrderTicket(submittedOrderHref, liveToken);
           }
           return;
         }
         throw new Error(unconfirmedMsg);
       } catch {
+        pendingOrderSubmits.delete(submittedOrderId);
         void refreshAdminConsoleInBackground();
-        if (token !== activeOrderToken) {
-          showConsoleNotice(originDashboard, originRoute, unconfirmedMsg, submittedOrderHref, 'Inspect order');
+        if (token === activeOrderToken || showingSameOrder()) {
+          await loadOrderTicket(submittedOrderHref, activeOrderToken, { notice: unconfirmedMsg });
           return;
         }
-        await loadOrderTicket(submittedOrderHref, token, { notice: unconfirmedMsg });
+        showConsoleNotice(originDashboard, originRoute, unconfirmedMsg, submittedOrderHref, 'Inspect order');
       } finally {
-        if (activeSubmitToken === token) activeSubmitToken = 0;
+        pendingOrderSubmits.delete(submittedOrderId);
       }
     }, true);
 
@@ -487,6 +525,7 @@
 
         const token = ++activeOrderToken;
         const orderId = link.dataset.orderPopup;
+        activeOrderId = String(orderId || '');
         const currentTitle = document.getElementById('order-popup-title');
         const currentBody = document.getElementById('order-popup-body');
         const currentFull = currentDialog.querySelector('[data-order-popup-full]');
