@@ -138,6 +138,9 @@ func (s *Store) ClaimMetaOrderPurchase(ctx context.Context, orderID, sentAt int6
 	if err := rows.Err(); err != nil {
 		return attr, 0, 0, nil, false, err
 	}
+	if err := rows.Close(); err != nil {
+		return attr, 0, 0, nil, false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return attr, 0, 0, nil, false, err
 	}
