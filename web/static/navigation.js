@@ -11,7 +11,133 @@
     };
   });
   let request;
+  let preservedScrollY = null;
   let nativeSubmissions = new WeakSet();
+  let activeOrderToken = 0;
+  let activeOrderId = '';
+  let dashboardRefreshToken = 0;
+  let nextSubmitToken = 0;
+  let deferredNavToken = 0;
+  let isDeferringNav = false;
+  let isDeferringSubmit = false;
+  let orderFailureSeq = 0;
+  let authFailureSeq = 0;
+  let latestOrderFailureKey = '';
+  const CONSOLE_NOTICES_KEY = 'naritaAdminConsoleNotices';
+  const PENDING_FULFILL_KEY = 'naritaAdminPendingFulfill';
+  const PENDING_SIGNOUT_KEY = 'naritaAdminPendingSignOut';
+  const consoleNotices = new Map();
+  const inFlightOrderNotices = new Map();
+  const htmxFulfillMeta = new WeakMap();
+  let pendingHtmxFulfill = null;
+  const pendingOrderSubmits = new Map();
+  const pendingOrderWrites = new Map();
+
+  function persistConsoleNotices() {
+    try {
+      const merged = new Map();
+      for (const [key, item] of consoleNotices) {
+        if (!key.startsWith('order-') || item.authOnly) continue;
+        merged.set(key, {
+          message: item.message,
+          actionHref: item.actionHref || '',
+          actionLabel: item.actionLabel || '',
+          verifyHref: item.verifyHref || '',
+          verifyMessage: item.verifyMessage || '',
+        });
+      }
+      for (const item of inFlightOrderNotices.values()) {
+        if (!item?.key || merged.has(item.key)) continue;
+        merged.set(item.key, {
+          message: item.message,
+          actionHref: item.actionHref || '',
+          actionLabel: item.actionLabel || '',
+          verifyHref: item.verifyHref || '',
+          verifyMessage: item.verifyMessage || '',
+        });
+      }
+      const items = Array.from(merged.entries());
+      if (items.length) sessionStorage.setItem(CONSOLE_NOTICES_KEY, JSON.stringify(items));
+      else sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+    } catch {
+      // Ignore storage unavailability (private browsing or restricted iframes).
+    }
+  }
+
+  function hydrateConsoleNotices() {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    try {
+      const raw = sessionStorage.getItem(CONSOLE_NOTICES_KEY);
+      if (raw) {
+        const items = JSON.parse(raw);
+        if (Array.isArray(items)) {
+          for (const entry of items) {
+            if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !entry[0].startsWith('order-') || !entry[1]?.message) continue;
+            if (!consoleNotices.has(entry[0])) {
+              consoleNotices.set(entry[0], {
+                message: String(entry[1].message),
+                actionHref: String(entry[1].actionHref || ''),
+                actionLabel: String(entry[1].actionLabel || ''),
+                verifyHref: String(entry[1].verifyHref || ''),
+                verifyMessage: String(entry[1].verifyMessage || ''),
+                staleRefresh: false,
+              });
+            }
+          }
+        }
+      }
+      const pendingRaw = sessionStorage.getItem(PENDING_FULFILL_KEY);
+      if (pendingRaw) {
+        sessionStorage.removeItem(PENDING_FULFILL_KEY);
+        if (location.pathname === '/admin/orders') {
+          const pending = JSON.parse(pendingRaw);
+          if (pending?.orderId && /^\d+$/.test(String(pending.orderId))) {
+            const ticket = document.querySelector(`.ticket[aria-labelledby="pesanan-${pending.orderId}"]`);
+            const expectedSelector = expectedSelectorForAction(String(pending.action || ''));
+            if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
+              deleteConsoleNotice('order-' + pending.orderId);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed storage entries.
+    }
+  }
+
+  function clearConsoleNotices() {
+    consoleNotices.clear();
+    inFlightOrderNotices.clear();
+    try {
+      sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+      sessionStorage.removeItem(PENDING_FULFILL_KEY);
+      sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
+    } catch {}
+  }
+
+  function deleteConsoleNotice(key) {
+    if (!consoleNotices.delete(key)) return;
+    persistConsoleNotices();
+  }
+
+  function reconcileAuthenticatedNotices({ upgradeSignIn = false, maxAuthSeq = Infinity } = {}) {
+    let changed = false;
+    for (const [key, item] of consoleNotices) {
+      if ((item.authSeq || 0) > maxAuthSeq) continue;
+      if (item.authOnly) {
+        consoleNotices.delete(key);
+        changed = true;
+        continue;
+      }
+      if (upgradeSignIn && item.verifyHref && item.actionLabel === 'Sign in') {
+        item.actionHref = item.verifyHref;
+        item.actionLabel = 'Inspect order';
+        if (item.verifyMessage) item.message = item.verifyMessage;
+        changed = true;
+      }
+    }
+    if (changed) persistConsoleNotices();
+  }
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
   // Old shared links and cached redirects used homepage fragments.
@@ -196,7 +322,7 @@
     syncStockSummary();
   }
 
-  function syncPage() {
+  function syncPage({ clearAuth = false } = {}) {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
     document.body.classList.toggle('showcase', layout === 'showcase');
@@ -207,6 +333,28 @@
     syncNavigation();
     setupPasswordToggles();
     setupStockControls();
+    setupOrderPopup();
+    syncConsoleNoticesForCurrentRoute({ clearAuth });
+  }
+
+  function syncConsoleNoticesForCurrentRoute({ clearAuth = false } = {}) {
+    if (location.pathname === '/masuk') {
+      reconcileAuthenticatedNotices({ upgradeSignIn: false });
+      return;
+    }
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    hydrateConsoleNotices();
+    if (clearAuth) reconcileAuthenticatedNotices({ upgradeSignIn: Boolean(document.querySelector('.owner-masthead')) });
+    deleteConsoleNotice('refresh');
+    const selected = location.pathname === '/admin/orders'
+      ? (new URLSearchParams(location.search).get('pesanan') || '')
+      : '';
+    const selectedKey = selected ? 'order-' + selected : '';
+    const focusKey = (selectedKey && consoleNotices.has(selectedKey))
+      ? selectedKey
+      : ((!selectedKey && !anchorTarget() && Array.from(consoleNotices.keys()).find(k => k.startsWith('order-'))) || '');
+    renderConsoleNotices({ focusKey, skipInspectFor: selectedKey });
+    if (selectedKey) deleteConsoleNotice(selectedKey);
   }
 
   function syncNavigation() {
@@ -230,7 +378,575 @@
   syncNavigation();
   setupPasswordToggles();
   setupStockControls();
+  setupOrderPopup();
+  try {
+    if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
+      sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
+      if (!/^\/admin(?:\/|$)/.test(location.pathname) && !document.querySelector('.owner-masthead')) {
+        clearConsoleNotices();
+      }
+    }
+  } catch {}
+  syncConsoleNoticesForCurrentRoute({ clearAuth: Boolean(document.querySelector('.owner-masthead')) });
   window.addEventListener('hashchange', syncNavigation);
+
+  function isDialogElement(el) {
+    return typeof HTMLDialogElement === 'function' &&
+      'showModal' in HTMLDialogElement.prototype &&
+      el instanceof HTMLDialogElement;
+  }
+
+  function isAuthError(res, finalPath) {
+    return res.status === 401 || res.status === 403 || finalPath === '/masuk';
+  }
+
+  async function fetchTextWithTimeout(url, options = {}, timeoutMs = 30000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      const text = await res.text();
+      return { res, text };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function currentOpenOrderPopup(orderId) {
+    const curDialog = document.getElementById('order-popup');
+    const curBody = document.getElementById('order-popup-body');
+    if (!isDialogElement(curDialog) || !curDialog.open || activeOrderId !== orderId || !curBody) return null;
+    return { dialog: curDialog, body: curBody };
+  }
+
+  function renderAuthAlert(bodyEl, msg, nextRoute) {
+    const alert = document.createElement('p');
+    alert.setAttribute('role', 'alert');
+    alert.tabIndex = -1;
+    alert.textContent = msg + ' ';
+    const loginLink = document.createElement('a');
+    loginLink.href = '/masuk?next=' + encodeURIComponent(nextRoute);
+    loginLink.textContent = 'Sign in';
+    alert.append(loginLink);
+    bodyEl.replaceChildren(alert);
+    alert.focus();
+    alert.scrollIntoView({ block: 'nearest' });
+  }
+
+  function expectedSelectorForAction(action) {
+    switch (action) {
+      case 'pickup_ready': return '.ticket-actions [data-status="ready"]';
+      case 'dispatched': return '.ticket-actions [data-status="dispatched"]';
+      case 'pickup_paid':
+      case 'pickup_collected': return '.ticket-actions [data-status="paid"]';
+      case 'pickup_cancel': return '[data-status="cancelled"]';
+      default: return '';
+    }
+  }
+
+  function renderTicketInto(bodyEl, html, url, token, notice = '', statusText = '') {
+    if (token !== activeOrderToken || !bodyEl?.isConnected) return true;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const ticket = doc.querySelector('.ticket');
+    if (!ticket) return false;
+    const imported = document.importNode(ticket, true);
+    const isPending = Boolean(activeOrderId && pendingOrderSubmits.has(activeOrderId));
+    for (const f of imported.querySelectorAll('form')) {
+      f.setAttribute('hx-boost', 'false');
+      if (isPending) f.setAttribute('aria-busy', 'true');
+    }
+    if (isPending) {
+      for (const btn of imported.querySelectorAll('form button')) btn.disabled = true;
+    }
+    if (notice) {
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.tabIndex = -1;
+      alert.textContent = notice;
+      bodyEl.replaceChildren(alert, imported);
+      alert.focus();
+      alert.scrollIntoView({ block: 'nearest' });
+    } else if (isPending) {
+      const pendingNote = document.createElement('p');
+      pendingNote.setAttribute('role', 'status');
+      pendingNote.textContent = 'Updating order…';
+      bodyEl.replaceChildren(pendingNote, imported);
+    } else if (statusText) {
+      const statusNote = document.createElement('p');
+      statusNote.setAttribute('role', 'status');
+      statusNote.tabIndex = -1;
+      statusNote.textContent = statusText;
+      bodyEl.replaceChildren(statusNote, imported);
+      statusNote.focus();
+      statusNote.scrollIntoView({ block: 'nearest' });
+    } else {
+      bodyEl.replaceChildren(imported);
+    }
+    return true;
+  }
+
+  async function loadOrderTicket(bodyEl, url, token, { notice = '', statusText = '' } = {}) {
+    try {
+      const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
+      const finalPath = new URL(res.url || url, location.href).pathname;
+      if (isAuthError(res, finalPath)) {
+        renderAuthAlert(bodyEl, notice || 'Your admin access is unavailable or your session expired.', location.pathname + location.search);
+        return false;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!renderTicketInto(bodyEl, text, url, token, notice, statusText)) {
+        throw new Error('Missing ticket');
+      }
+      return true;
+    } catch {
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.tabIndex = -1;
+      alert.textContent = notice ? notice + ' ' : 'Could not load order details. ';
+      const fallback = document.createElement('a');
+      fallback.href = url;
+      fallback.textContent = 'Open order page';
+      alert.append(fallback);
+      bodyEl.replaceChildren(alert);
+      alert.focus();
+      alert.scrollIntoView({ block: 'nearest' });
+      return false;
+    }
+  }
+
+  async function reloadLiveTicketWithNotice(orderId, orderHref, noticeMsg) {
+    const orderNoticeKey = 'order-' + orderId;
+    const consoleMsg = noticeMsg.includes('#' + orderId) ? noticeMsg : `Order #${orderId}: ${noticeMsg}`;
+    showConsoleNotice(orderNoticeKey, consoleMsg, orderHref, 'Inspect order');
+    const livePopup = currentOpenOrderPopup(orderId);
+    if (!livePopup) return;
+    const liveToken = ++activeOrderToken;
+    const loaded = await loadOrderTicket(livePopup.body, orderHref, liveToken, { notice: noticeMsg });
+    if (loaded && currentOpenOrderPopup(orderId)) {
+      deleteConsoleNotice(orderNoticeKey);
+      renderConsoleNotices();
+    }
+  }
+
+  function restoreQueueFocus(preferredOrderId = '', preferredTabHref = '') {
+    const openDialog = document.getElementById('order-popup');
+    if (isDialogElement(openDialog) && openDialog.open) return;
+    const queue = document.getElementById('needs-attention');
+    if (!queue) return;
+    let target = null;
+    if (preferredTabHref) {
+      target = Array.from(queue.querySelectorAll('.desk-tabs a')).find(a => a.getAttribute('href') === preferredTabHref) || null;
+    }
+    if (!target && /^\d+$/.test(String(preferredOrderId || ''))) {
+      target = queue.querySelector(`a[data-order-popup="${preferredOrderId}"]`);
+    }
+    if (!target) {
+      target = queue.querySelector('.desk-tabs [aria-current="page"]') || queue.querySelector('h2');
+    }
+    if (!target) return;
+    if (target.tagName === 'H2' && target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
+
+  function renderConsoleNotices({ focusKey = '', skipInspectFor = '' } = {}) {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    const root = document.getElementById('konten-utama');
+    const queue = document.getElementById('needs-attention');
+    const host = queue || root;
+    if (!root || !host) return;
+    for (const old of root.querySelectorAll('[data-console-notice]')) old.remove();
+    if (!consoleNotices.size) return;
+
+    const anchor = queue ? queue.querySelector(':scope > header') : null;
+    let insertAfter = anchor;
+    let focusTarget = null;
+    for (const [key, item] of consoleNotices) {
+      const notice = document.createElement('p');
+      notice.className = 'navigation-error';
+      notice.setAttribute('role', 'alert');
+      notice.tabIndex = -1;
+      notice.dataset.consoleNotice = 'true';
+      notice.dataset.noticeKey = key;
+      if (item.staleRefresh) notice.dataset.refreshStale = 'true';
+      notice.textContent = item.message;
+      const isSelectedOrder = Boolean(skipInspectFor && key === skipInspectFor);
+      const omitLink = Boolean(isSelectedOrder && item.actionLabel === 'Inspect order');
+      const hasLink = !omitLink && Boolean(item.actionHref && item.actionLabel);
+      if (hasLink) {
+        const link = document.createElement('a');
+        link.href = item.actionHref;
+        link.textContent = item.actionLabel;
+        notice.append(' ', link);
+      }
+      const selectedId = isSelectedOrder && key.startsWith('order-') ? key.slice('order-'.length) : '';
+      const ticketHead = /^\d+$/.test(selectedId)
+        ? root.querySelector(`.ticket[aria-labelledby="pesanan-${selectedId}"] > .ticket-head`)
+        : null;
+      if (ticketHead) {
+        ticketHead.after(notice);
+      } else if (insertAfter) {
+        insertAfter.after(notice);
+        insertAfter = notice;
+      } else {
+        host.prepend(notice);
+        insertAfter = notice;
+      }
+      if (hasLink) window.htmx?.process(notice);
+      if (focusKey && key === focusKey) focusTarget = notice;
+    }
+    const openDialog = document.getElementById('order-popup');
+    if (focusTarget && !(isDialogElement(openDialog) && openDialog.open)) {
+      focusTarget.focus({ preventScroll: true });
+      focusTarget.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false, authOnly = false, verifyHref = '', verifyMessage = '' } = {}) {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    const authSeq = (authOnly || actionLabel === 'Sign in') ? ++authFailureSeq : 0;
+    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly, authSeq, verifyHref, verifyMessage });
+    persistConsoleNotices();
+    if (key.startsWith('order-')) {
+      orderFailureSeq++;
+      latestOrderFailureKey = key;
+    }
+    renderConsoleNotices({ focusKey: key });
+  }
+
+  async function refreshAdminConsoleInBackground({ confirmed = true } = {}) {
+    const expectedDashboard = document.getElementById('konten-utama');
+    const expectedRoute = location.pathname + location.search;
+    if (!expectedDashboard || location.pathname !== '/admin') return;
+    const refreshToken = ++dashboardRefreshToken;
+    const refreshAuthSeq = authFailureSeq;
+    const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
+    const failureMsg = confirmed
+      ? 'Order updated, but the dashboard could not refresh automatically.'
+      : 'The dashboard could not refresh automatically. Check the latest order status before trying again.';
+    try {
+      const { res, text } = await fetchTextWithTimeout(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      if (!isCurrent()) return;
+      const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
+      if (!res.ok || finalPath !== '/admin') {
+        if (isAuthError(res, finalPath)) {
+          showConsoleNotice('refresh', 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true, authOnly: true });
+        } else {
+          showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        }
+        return;
+      }
+      const doc = new DOMParser().parseFromString(text, 'text/html');
+      if (!isCurrent()) return;
+      const nextKpis = doc.querySelector('.admin-kpis');
+      const nextQueue = doc.getElementById('needs-attention');
+      const nextSide = doc.querySelector('.admin-side-stack');
+      if (!nextKpis || !nextQueue || !nextSide) {
+        showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        return;
+      }
+      const curKpis = expectedDashboard.querySelector('.admin-kpis');
+      const curQueue = expectedDashboard.querySelector('#needs-attention');
+      const curSide = expectedDashboard.querySelector('.admin-side-stack');
+      const activeEl = document.activeElement;
+      const focusedNoticeKey = activeEl?.closest?.('[data-console-notice]')?.dataset.noticeKey || '';
+      const focusedInQueue = Boolean(curQueue && activeEl && curQueue.contains(activeEl));
+      const focusedOrderId = activeEl?.closest?.('a[data-order-popup]')?.dataset.orderPopup || '';
+      const focusedTabHref = activeEl?.closest?.('.desk-tabs a')?.getAttribute('href') || '';
+      const focusedKpiHref = (curKpis && activeEl && curKpis.contains(activeEl)) ? (activeEl.closest('a[href]')?.getAttribute('href') || '') : '';
+      const focusedSideHref = (curSide && activeEl && curSide.contains(activeEl)) ? (activeEl.closest('a[href]')?.getAttribute('href') || '') : '';
+      const replaceSection = (cur, next) => {
+        if (!cur || !next) return null;
+        const imported = document.importNode(next, true);
+        cur.replaceWith(imported);
+        window.htmx?.process(imported);
+        return imported;
+      };
+      const nextKpisEl = replaceSection(curKpis, nextKpis);
+      replaceSection(curQueue, nextQueue);
+      const nextSideEl = replaceSection(curSide, nextSide);
+      consoleNotices.delete('refresh');
+      reconcileAuthenticatedNotices({ upgradeSignIn: true, maxAuthSeq: refreshAuthSeq });
+      renderConsoleNotices({ focusKey: focusedNoticeKey });
+      const openDialog = document.getElementById('order-popup');
+      if (!(isDialogElement(openDialog) && openDialog.open) && (!focusedNoticeKey || !consoleNotices.has(focusedNoticeKey))) {
+        if (focusedInQueue || focusedNoticeKey) {
+          restoreQueueFocus(focusedOrderId, focusedTabHref);
+        } else if (focusedKpiHref && nextKpisEl) {
+          Array.from(nextKpisEl.querySelectorAll('a[href]')).find(a => a.getAttribute('href') === focusedKpiHref)?.focus({ preventScroll: true });
+        } else if (focusedSideHref && nextSideEl) {
+          Array.from(nextSideEl.querySelectorAll('a[href]')).find(a => a.getAttribute('href') === focusedSideHref)?.focus({ preventScroll: true });
+        }
+      }
+    } catch {
+      if (isCurrent()) showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+    }
+  }
+
+  function setupOrderPopup() {
+    const dialog = document.getElementById('order-popup');
+    if (!isDialogElement(dialog) || dialog.dataset.popupReady === 'true') return;
+    dialog.dataset.popupReady = 'true';
+    if (!dialog.open) activeOrderId = '';
+
+    const body = document.getElementById('order-popup-body');
+    const fullLink = dialog.querySelector('[data-order-popup-full]');
+
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      const closedOrderId = activeOrderId;
+      activeOrderToken++;
+      activeOrderId = '';
+      dialog.returnValue = '';
+      const orderKey = closedOrderId ? 'order-' + closedOrderId : '';
+      const focusKey = (orderKey && consoleNotices.has(orderKey))
+        ? orderKey
+        : Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-')) ||
+          (consoleNotices.has('refresh') ? 'refresh' : '');
+      if (focusKey) {
+        renderConsoleNotices({ focusKey });
+        return;
+      }
+      if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) {
+        restoreQueueFocus(closedOrderId);
+      }
+    });
+
+    if (fullLink) {
+      fullLink.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (dialog.open) dialog.close();
+      });
+    }
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+      dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+    }
+
+    body.addEventListener('submit', async (event) => {
+      if (event.defaultPrevented) return;
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const actionAttr = form.getAttribute('action') || '';
+      const actionURL = new URL(actionAttr, location.href);
+      const match = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(actionURL.pathname);
+      if (!match) return;
+      if (isDeferringSubmit) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+
+      const token = activeOrderToken;
+      const submittedOrderId = match[1];
+      if (pendingOrderSubmits.has(submittedOrderId)) return;
+      const submitToken = ++nextSubmitToken;
+      const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
+      const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
+      const params = new URLSearchParams(new FormData(form));
+      if (event.submitter?.name) params.set(event.submitter.name, event.submitter.value);
+      const submittedAction = params.get('action') || '';
+      pendingOrderSubmits.set(submittedOrderId, submitToken);
+      body.querySelector(':scope > [role="status"]')?.remove();
+      body.querySelector(':scope > [role="alert"]')?.remove();
+
+      const allForms = Array.from(body.querySelectorAll('form'));
+      const allButtons = Array.from(body.querySelectorAll('form button'));
+      for (const f of allForms) f.setAttribute('aria-busy', 'true');
+      for (const btn of allButtons) btn.disabled = true;
+
+      const clearSubmitLock = () => {
+        if (pendingOrderSubmits.get(submittedOrderId) === submitToken) {
+          pendingOrderSubmits.delete(submittedOrderId);
+        }
+      };
+
+      inFlightOrderNotices.set(submitToken, {
+        key: 'order-' + submittedOrderId,
+        message: unconfirmedMsg,
+        actionHref: submittedOrderHref,
+        actionLabel: 'Inspect order',
+      });
+      persistConsoleNotices();
+      const writePromise = fetchTextWithTimeout(actionURL.href, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      });
+      pendingOrderWrites.set(submitToken, writePromise);
+
+      try {
+        const { res, text } = await writePromise;
+        pendingOrderWrites.delete(submitToken);
+        inFlightOrderNotices.delete(submitToken);
+        persistConsoleNotices();
+        const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
+        clearSubmitLock();
+
+        const livePopup = currentOpenOrderPopup(submittedOrderId);
+        const orderNoticeKey = 'order-' + submittedOrderId;
+        if (isAuthError(res, finalPath)) {
+          const orderPath = new URL(submittedOrderHref, location.href);
+          const verifyNext = orderPath.pathname + orderPath.search + orderPath.hash;
+          const nextRoute = res.redirected ? verifyNext : (location.pathname + location.search);
+          const msg = res.redirected
+            ? `Your admin session expired, and Order #${submittedOrderId} may already have been updated. Sign in and verify its status before trying again.`
+            : 'Your admin access is unavailable or your session expired. Sign in again to continue.';
+          if (!livePopup || res.redirected) {
+            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in', {
+              authOnly: !res.redirected,
+              verifyHref: res.redirected ? verifyNext : '',
+              verifyMessage: res.redirected
+                ? `Order #${submittedOrderId} may already have been updated before your session expired. Verify its status before trying again.`
+                : '',
+            });
+          }
+          if (livePopup) {
+            ++activeOrderToken;
+            renderAuthAlert(livePopup.body, msg, nextRoute);
+          }
+          return;
+        }
+        if (!res.redirected && res.status >= 400 && res.status < 500) {
+          const msg = text.trim() || 'Could not update this order.';
+          if (res.status === 409) {
+            void refreshAdminConsoleInBackground({ confirmed: false });
+            await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, msg);
+            return;
+          }
+          if (livePopup && livePopup.body === body && token === activeOrderToken) {
+            for (const f of allForms) f.removeAttribute('aria-busy');
+            for (const btn of allButtons) btn.disabled = false;
+            body.querySelector(':scope > [role="status"]')?.remove();
+            let alert = body.querySelector(':scope > [role="alert"]');
+            if (!alert) {
+              alert = document.createElement('p');
+              alert.setAttribute('role', 'alert');
+              alert.tabIndex = -1;
+              body.prepend(alert);
+            }
+            alert.textContent = msg;
+            alert.focus();
+            alert.scrollIntoView({ block: 'nearest' });
+            return;
+          }
+          await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, msg);
+          return;
+        }
+        if (res.ok && finalPath === '/admin/orders') {
+          const doc = new DOMParser().parseFromString(text, 'text/html');
+          const ticket = doc.querySelector(`.ticket[aria-labelledby="pesanan-${submittedOrderId}"]`);
+          if (!ticket) throw new Error(unconfirmedMsg);
+          const expectedSelector = expectedSelectorForAction(submittedAction);
+          const applied = !expectedSelector || Boolean(ticket.querySelector(expectedSelector));
+          if (!applied) {
+            const changedMsg = `Order #${submittedOrderId} changed before completion. Review the current status before trying again.`;
+            void refreshAdminConsoleInBackground({ confirmed: false });
+            if (livePopup) {
+              deleteConsoleNotice(orderNoticeKey);
+              renderConsoleNotices();
+              const liveToken = ++activeOrderToken;
+              if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken, changedMsg)) {
+                await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, changedMsg);
+              }
+            } else {
+              showConsoleNotice(orderNoticeKey, changedMsg, submittedOrderHref, 'Inspect order');
+            }
+            return;
+          }
+          deleteConsoleNotice(orderNoticeKey);
+          renderConsoleNotices();
+          void refreshAdminConsoleInBackground();
+          if (!livePopup) return;
+          const liveToken = ++activeOrderToken;
+          if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken, '', 'Order updated.')) {
+            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { statusText: 'Order updated.' });
+          }
+          return;
+        }
+        throw new Error(unconfirmedMsg);
+      } catch {
+        pendingOrderWrites.delete(submitToken);
+        inFlightOrderNotices.delete(submitToken);
+        persistConsoleNotices();
+        clearSubmitLock();
+        void refreshAdminConsoleInBackground({ confirmed: false });
+        await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, unconfirmedMsg);
+      } finally {
+        pendingOrderWrites.delete(submitToken);
+        if (inFlightOrderNotices.delete(submitToken)) persistConsoleNotices();
+        clearSubmitLock();
+      }
+    }, true);
+
+    // Delegate row clicks inside #narita-navigation so background refreshes stay wired.
+    const main = document.getElementById('konten-utama');
+    if (main && main.dataset.popupDelegated !== 'true') {
+      main.dataset.popupDelegated = 'true';
+      main.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[data-order-popup]');
+        if (!link) return;
+        const currentDialog = document.getElementById('order-popup');
+        if (!isDialogElement(currentDialog)) return;
+        if (isDeferringSubmit) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        deferredNavToken++;
+        if (isDeferringNav) {
+          isDeferringNav = false;
+          if (!request) status.textContent = '';
+        }
+
+        if (request) {
+          if (!request.link) return;
+          request.ctx.request.abort();
+          request = null;
+          status.textContent = '';
+        }
+
+        const token = ++activeOrderToken;
+        const orderId = link.dataset.orderPopup;
+        const reopenedId = String(orderId || '');
+        activeOrderId = reopenedId;
+        const currentTitle = document.getElementById('order-popup-title');
+        const currentBody = document.getElementById('order-popup-body');
+        const currentFull = currentDialog.querySelector('[data-order-popup-full]');
+        if (currentTitle) currentTitle.textContent = 'Order #' + orderId;
+        if (currentFull) currentFull.href = link.href;
+        if (currentBody) {
+          const loading = document.createElement('p');
+          loading.className = 'admin-dialog-loading';
+          loading.setAttribute('role', 'status');
+          loading.textContent = 'Loading order…';
+          currentBody.replaceChildren(loading);
+        }
+        currentDialog.showModal();
+        const noticeKey = 'order-' + reopenedId;
+        const existingNotice = (!pendingOrderSubmits.has(reopenedId) && consoleNotices.get(noticeKey)?.message) || '';
+        void loadOrderTicket(currentBody, link.href, token, { notice: existingNotice }).then(loaded => {
+          if (loaded && existingNotice && consoleNotices.get(noticeKey)?.message === existingNotice && currentOpenOrderPopup(reopenedId)) {
+            deleteConsoleNotice(noticeKey);
+            renderConsoleNotices();
+          }
+        });
+      }, true);
+    }
+  }
 
   function loadStyle(style) {
     if (style.pending || !style.placeholder) return style.pending;
@@ -253,6 +969,110 @@
     });
     return style.pending;
   }
+
+  function deferUntilOrderWrites(onReady, { isSubmit = false } = {}) {
+    if (isDeferringSubmit) return;
+    const openDialog = document.getElementById('order-popup');
+    if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
+
+    const navToken = ++deferredNavToken;
+    status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
+
+    if (isSubmit) {
+      isDeferringNav = false;
+      isDeferringSubmit = true;
+      (async () => {
+        try {
+          while (pendingOrderWrites.size > 0) {
+            await Promise.allSettled(Array.from(pendingOrderWrites.values()));
+          }
+        } finally {
+          isDeferringSubmit = false;
+          if (!request && !isDeferringNav) status.textContent = '';
+        }
+        onReady();
+      })();
+      return;
+    }
+
+    isDeferringNav = true;
+    const failureSeqAtStart = orderFailureSeq;
+    (async () => {
+      while (pendingOrderWrites.size > 0) {
+        await Promise.allSettled(Array.from(pendingOrderWrites.values()));
+        if (navToken !== deferredNavToken || isDeferringSubmit) return;
+      }
+      if (navToken !== deferredNavToken || isDeferringSubmit) return;
+      isDeferringNav = false;
+      if (!request) status.textContent = '';
+      if (orderFailureSeq !== failureSeqAtStart) {
+        renderConsoleNotices({ focusKey: latestOrderFailureKey });
+        return;
+      }
+      onReady();
+    })();
+  }
+
+  shell?.addEventListener('click', event => {
+    if (!pendingOrderWrites.size && !isDeferringSubmit) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.matches('[data-order-popup]') || link.hasAttribute('download')) return;
+    if (link.target && link.target !== '_self') return;
+    const unboosted = Boolean(link.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]'));
+    let url;
+    try {
+      url = new URL(link.href, location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== location.origin) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (isDeferringSubmit) return;
+    const targetHref = url.href;
+    deferUntilOrderWrites(() => {
+      if (unboosted) {
+        location.assign(targetHref);
+        return;
+      }
+      if (link.isConnected) {
+        link.click();
+        return;
+      }
+      const replacement = Array.from(shell.querySelectorAll('a[href]')).find(a => a.href === targetHref);
+      if (replacement) {
+        replacement.click();
+        return;
+      }
+      if (window.htmx?.ajax) {
+        window.htmx.ajax('GET', targetHref, { target: shell, select: '#narita-page', swap: 'innerHTML settle:0', push: targetHref });
+        return;
+      }
+      location.assign(targetHref);
+    });
+  }, true);
+
+  shell?.addEventListener('submit', event => {
+    if ((!pendingOrderWrites.size && !isDeferringSubmit) || event.defaultPrevented) return;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.method === 'dialog' || form.closest('#order-popup-body')) return;
+
+    const actionAttr = form.getAttribute('action') || '';
+    const submitter = event.submitter || null;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isDeferringSubmit) return;
+    deferUntilOrderWrites(() => {
+      if (form.isConnected) {
+        submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
+        return;
+      }
+      const replacement = Array.from(shell.querySelectorAll('form')).find(f => f.getAttribute('action') === actionAttr);
+      replacement?.requestSubmit();
+    }, { isSubmit: true });
+  }, true);
 
   async function fetchWithLayoutStyles(action, options) {
     const response = await fetch(action, options);
@@ -279,7 +1099,7 @@
     const form = source instanceof HTMLFormElement ? source : null;
     const container = form || document.getElementById('konten-utama');
     if (!container) return;
-    let error = container.querySelector(':scope > .navigation-error');
+    let error = container.querySelector(':scope > .navigation-error:not([data-console-notice])');
     if (!error) {
       error = document.createElement('p');
       error.className = 'navigation-error';
@@ -323,6 +1143,32 @@
   document.addEventListener('htmx:before:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    if (isDeferringSubmit) {
+      event.preventDefault();
+      return;
+    }
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
+    }
+    if (!ctx.request.form && !(ctx.sourceElement instanceof HTMLAnchorElement) && pendingHtmxFulfill?.postCtx?.hx?.location) {
+      htmxFulfillMeta.set(ctx, {
+        orderId: pendingHtmxFulfill.orderId,
+        action: pendingHtmxFulfill.action,
+      });
+      pendingHtmxFulfill = null;
+    } else if (ctx.request.form instanceof HTMLFormElement) {
+      try {
+        const formUrl = new URL(ctx.request.form.getAttribute('action') || '', location.href);
+        const fulfillMatch = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(formUrl.pathname);
+        if (fulfillMatch) {
+          const actionVal = ctx.request.submitter?.value || (new FormData(ctx.request.form).get('action') || '');
+          const fulfillMeta = { orderId: fulfillMatch[1], action: String(actionVal) };
+          htmxFulfillMeta.set(ctx, fulfillMeta);
+          pendingHtmxFulfill = { ...fulfillMeta, postCtx: ctx };
+          try { sessionStorage.setItem(PENDING_FULFILL_KEY, JSON.stringify(fulfillMeta)); } catch {}
+        }
+      } catch {}
+    }
     const { sourceElement, sourceEvent } = ctx;
     const link = sourceElement instanceof HTMLAnchorElement;
     if (request && sourceEvent.type) {
@@ -336,10 +1182,15 @@
         return;
       }
     }
+    deferredNavToken++;
+    isDeferringNav = false;
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
-    for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
-    sourceElement.closest('.site-menu[popover]')?.hidePopover();
+    for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
+    const openMenu = sourceElement.closest('.site-menu[popover]');
+    if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
+    const openDialog = sourceElement.closest('dialog[open]');
+    if (isDialogElement(openDialog)) openDialog.close();
     ctx.request.form?.setAttribute('aria-busy', 'true');
     delete status.dataset.cartUpdate;
     const loading = ctx.request.method === 'GET';
@@ -352,6 +1203,15 @@
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    if (pendingHtmxFulfill?.postCtx === ctx) {
+      pendingHtmxFulfill = null;
+      if (!ctx.hx?.redirect) {
+        try { sessionStorage.removeItem(PENDING_FULFILL_KEY); } catch {}
+      }
+    }
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.removeItem(PENDING_SIGNOUT_KEY); } catch {}
+    }
     ctx.request.form?.removeAttribute('aria-busy');
     if (request?.ctx !== ctx) return;
     request = null;
@@ -364,7 +1224,15 @@
     const type = ctx.response.headers.get('Content-Type') || '';
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
-    if (hasPage) return;
+    if (hasPage) {
+      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .order-list-links')) {
+        preservedScrollY = window.scrollY;
+        shell.style.minBlockSize = shell.offsetHeight + 'px';
+      } else {
+        preservedScrollY = null;
+      }
+      return;
+    }
     event.preventDefault();
     if (ctx.response.status === 204 || ctx.response.status === 304) return;
     const message = type.startsWith('text/plain') && ctx.response.status >= 400 ? ctx.text.trim() : '';
@@ -390,22 +1258,59 @@
   document.addEventListener('htmx:after:swap', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
-    syncPage();
+    const savedY = preservedScrollY;
+    preservedScrollY = null;
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.removeItem(PENDING_SIGNOUT_KEY); } catch {}
+      if (ctx.response.status < 400 && !/^\/admin(?:\/|$)/.test(location.pathname)) {
+        clearConsoleNotices();
+      }
+    }
+    hydrateConsoleNotices();
+    const fulfill = htmxFulfillMeta.get(ctx);
+    if (fulfill) {
+      try { sessionStorage.removeItem(PENDING_FULFILL_KEY); } catch {}
+      if (ctx.response.status < 400 && location.pathname === '/admin/orders') {
+        const ticket = document.getElementById('konten-utama')?.querySelector(`.ticket[aria-labelledby="pesanan-${fulfill.orderId}"]`);
+        const expectedSelector = expectedSelectorForAction(fulfill.action);
+        if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
+          deleteConsoleNotice('order-' + fulfill.orderId);
+        }
+      }
+    }
+    syncPage({ clearAuth: ctx.response.status < 400 });
+    shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
     if (!main) return;
     const isError = ctx.response.status >= 400;
     const alert = isError && (
-      main.querySelector('p[role="alert"]') ||
+      main.querySelector('p[role="alert"]:not([data-console-notice])') ||
       (ctx.response.status < 500 && main.querySelector('[aria-invalid="true"]')) ||
-      main.querySelector('[role="alert"]')
+      main.querySelector('[role="alert"]:not([data-console-notice])')
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200 &&
         ctx.request.submitter?.value.includes(':')) return;
+    const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
+    if (!isError && savedY !== null && currentTab) {
+      window.scrollTo(window.scrollX, savedY);
+      currentTab.focus({ preventScroll: true });
+      return;
+    }
     const anchor = anchorTarget();
-    const focus = alert || anchor || main;
+    const selectedOrder = location.pathname === '/admin/orders'
+      ? (new URLSearchParams(location.search).get('pesanan') || '')
+      : '';
+    const matchingNotice = /^\d+$/.test(selectedOrder)
+      ? main.querySelector(`[data-console-notice][data-notice-key="order-${selectedOrder}"]`)
+      : null;
+    const consoleAlert = matchingNotice || (!selectedOrder && !anchor ? main.querySelector('[data-console-notice]') : null);
+    const focusAlert = alert || consoleAlert;
+    const focus = focusAlert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;
-    if (alert) {
-      focus.focus();
+    if (focusAlert) {
+      if (ctx.request) ctx.request.anchor = '';
+      focus.focus({ preventScroll: true });
+      focus.scrollIntoView({ block: 'nearest' });
     } else {
       focus.focus({ preventScroll: true });
       if (anchor) anchor.scrollIntoView();
@@ -414,12 +1319,27 @@
   });
 
   document.addEventListener('submit', event => {
+    if (event.target.closest('#order-popup-body')) return;
+    if ((pendingOrderWrites.size > 0 || isDeferringSubmit) && event.target instanceof HTMLFormElement && event.target.method !== 'dialog' && event.target.closest('#narita-navigation')) return;
     if (!event.target.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
     if (request) {
       event.preventDefault();
       return;
     }
     if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
+    if (event.target.getAttribute?.('action') === '/keluar') {
+      try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
+    }
+    if (event.target instanceof HTMLFormElement) {
+      try {
+        const formUrl = new URL(event.target.getAttribute('action') || '', location.href);
+        const fulfillMatch = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(formUrl.pathname);
+        if (fulfillMatch) {
+          const actionVal = event.submitter?.value || (new FormData(event.target).get('action') || '');
+          sessionStorage.setItem(PENDING_FULFILL_KEY, JSON.stringify({ orderId: fulfillMatch[1], action: String(actionVal) }));
+        }
+      } catch {}
+    }
     // Leave the native submitter enabled so its name and value reach Go.
     if (nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);
