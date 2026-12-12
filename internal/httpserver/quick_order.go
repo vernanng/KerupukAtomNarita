@@ -261,7 +261,10 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
-		c.meta.beginCheckout(r, q.ID, basket, "/")
+		event := c.meta.beginCheckout(r, q.ID, basket, "/")
+		if event != nil && intent == "place" && (q.PaymentMethod == payOnline || r.Header.Get("Accept") != inlinePickupReceipt) {
+			c.meta.deferPixel(w, *event)
+		}
 	}
 	if intent == "order" {
 		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")

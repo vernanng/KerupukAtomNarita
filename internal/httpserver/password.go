@@ -262,7 +262,7 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view 
 		return
 	}
 	if view.Mode == "register" {
-		a.meta.completeRegistration(r)
+		a.meta.completeRegistration(w, r)
 	}
 	a.finishSignIn(w, r, session, view.Next)
 }

@@ -83,6 +83,9 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
+  const pending = document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+    .filter(name => name.startsWith('narita_meta_pending_'));
+  if (granted() && pending.length) measurement(document.body, { pending: 1 });
   const checkout = document.querySelector('[data-meta-checkout]');
   if (checkout && granted() && !checkout.dataset.metaMeasured) {
     checkout.dataset.metaMeasured = 'true';
@@ -112,7 +115,7 @@ function setupMetaMeasurement() {
     document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
       '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
     if (!input.checked) {
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc']) {
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending]) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }
       document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());

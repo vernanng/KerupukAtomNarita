@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"example.com/go-web-app/internal/catalog"
@@ -42,6 +43,8 @@ type metaEvents struct {
 	pixel, token, origin, endpoint, testCode string
 	client                                   *http.Client
 	slots                                    chan struct{}
+	pendingMu                                sync.Mutex
+	pending                                  map[string]pendingPixel
 }
 
 type metaContentItem struct {
@@ -274,7 +277,64 @@ func metaOrderCustomData(orderID, total, totalKg int64, lines []sqlite.MetaOrder
 	}
 }
 
-func (m *metaEvents) addToCart(r *http.Request, added cart) {
+const metaPendingPrefix = "narita_meta_pending_"
+
+type pendingPixel struct {
+	event metaEvent
+	timer *time.Timer
+}
+
+// Redirects cannot render a Pixel. Each tab can leave its own opaque reference
+// for the next consented frame, including after a trip to DOKU.
+func (m *metaEvents) deferPixel(w http.ResponseWriter, event metaEvent) {
+	key, err := checkoutKey()
+	if err != nil {
+		return
+	}
+	event.User = map[string]string{"fbp": event.User["fbp"], "fbc": event.User["fbc"], "external_id": event.User["external_id"]}
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	if len(m.pending) >= 4096 {
+		log.Print("Meta browser event queue full")
+		return
+	}
+	if m.pending == nil {
+		m.pending = make(map[string]pendingPixel)
+	}
+	const lifetime = 30 * time.Minute
+	timer := time.AfterFunc(lifetime, func() {
+		m.pendingMu.Lock()
+		delete(m.pending, key)
+		m.pendingMu.Unlock()
+	})
+	m.pending[key] = pendingPixel{event, timer}
+	http.SetCookie(w, &http.Cookie{Name: metaPendingPrefix + key, Value: "1", Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: int(lifetime.Seconds())})
+}
+
+func (m *metaEvents) pendingPixels(w http.ResponseWriter, r *http.Request) {
+	var events []metaEvent
+	for _, c := range r.Cookies() {
+		key, ok := strings.CutPrefix(c.Name, metaPendingPrefix)
+		if !ok || len(key) != 32 {
+			continue
+		}
+		http.SetCookie(w, &http.Cookie{Name: c.Name, Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+		m.pendingMu.Lock()
+		pixel, found := m.pending[key]
+		delete(m.pending, key)
+		m.pendingMu.Unlock()
+		if found && pixel.timer.Stop() {
+			events = append(events, pixel.event)
+		}
+	}
+	if len(events) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	m.renderPixels(w, events)
+}
+
+func (m *metaEvents) addToCart(w http.ResponseWriter, r *http.Request, added cart) {
 	if m == nil || !metaConsent(r) || added.Error != "" || added.Weight <= 0 {
 		return
 	}
@@ -284,12 +344,13 @@ func (m *metaEvents) addToCart(r *http.Request, added cart) {
 	}
 	event := m.event(r, "AddToCart", id, "/pesan/keranjang", time.Now())
 	event.Data = metaBasketData(added)
+	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) beginCheckout(r *http.Request, key string, basket cart, path string) {
+func (m *metaEvents) beginCheckout(r *http.Request, key string, basket cart, path string) *metaEvent {
 	if m == nil || !metaConsent(r) || basket.Error != "" || basket.Weight <= 0 {
-		return
+		return nil
 	}
 	if path == "" {
 		path = "/"
@@ -297,9 +358,10 @@ func (m *metaEvents) beginCheckout(r *http.Request, key string, basket cart, pat
 	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), path, time.Now())
 	event.Data = metaBasketData(basket)
 	m.send(event)
+	return &event
 }
 
-func (m *metaEvents) completeRegistration(r *http.Request) {
+func (m *metaEvents) completeRegistration(w http.ResponseWriter, r *http.Request) {
 	if m == nil || !metaConsent(r) {
 		return
 	}
@@ -312,10 +374,11 @@ func (m *metaEvents) completeRegistration(r *http.Request) {
 		"content_name": "Akun Narita",
 		"status":       true,
 	}
+	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) addPaymentInfo(r *http.Request, orderID int64) {
+func (m *metaEvents) addPaymentInfo(w http.ResponseWriter, r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
 	}
@@ -325,6 +388,7 @@ func (m *metaEvents) addPaymentInfo(r *http.Request, orderID int64) {
 	}
 	event := m.event(r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
 	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
+	m.deferPixel(w, event)
 	m.sendWithOrder(event, orderID, 0)
 }
 
@@ -532,6 +596,10 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 		// requests from another origin do not represent a consented page view.
 		if r.Method != http.MethodGet || !metaConsent(r) || r.Header.Get("Sec-Fetch-Site") != "same-origin" || r.Header.Get("Sec-Fetch-Dest") != "iframe" {
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.URL.Query().Has("pending") {
+			m.pendingPixels(w, r)
 			return
 		}
 		if key := r.URL.Query().Get("checkout"); key != "" {

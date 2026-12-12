@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"html"
 	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -223,6 +225,50 @@ func TestMetaViewContentDeduplicates(t *testing.T) {
 	}
 }
 
+func checkPendingPixel(t *testing.T, m *metaEvents, cookies []*http.Cookie, event metaEvent) {
+	t.Helper()
+	mux := http.NewServeMux()
+	m.register(mux, m.store)
+	req := httptest.NewRequest("GET", "/statistik/meta?pending=1", nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Sec-Fetch-Dest", "iframe")
+	for _, c := range cookies {
+		if strings.HasPrefix(c.Name, metaPendingPrefix) {
+			if !c.Secure || c.Value != "1" || c.MaxAge != 1800 || len(c.Name) != len(metaPendingPrefix)+32 {
+				t.Fatal("unsafe Pixel handoff")
+			}
+			req.AddCookie(c)
+		}
+	}
+	get := func(want int) string {
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("pending frame got %d want %d", res.Code, want)
+		}
+		return res.Body.String()
+	}
+	get(204)
+	req.AddCookie(&http.Cookie{Name: metaConsentCookie, Value: "yes"})
+	doc := get(200)
+	p := metaPixelValues(t, doc)[event.Name]
+	if p.Get("eid") != event.ID || p.Get("dl") != event.URL || p.Get("id") != m.pixel || p.Get("fbp") != event.User["fbp"] || p.Get("ud[external_id]") != event.User["external_id"] {
+		t.Fatalf("mismatched %s Pixel", event.Name)
+	}
+	for k, v := range event.Data {
+		want := fmt.Sprint(v)
+		if _, ok := v.([]any); ok {
+			var actual any
+			if json.Unmarshal([]byte(p.Get("cd["+k+"]")), &actual) != nil || !reflect.DeepEqual(actual, v) {
+				t.Fatalf("mismatched %s %s", event.Name, k)
+			}
+		} else if p.Get("cd["+k+"]") != want {
+			t.Fatalf("mismatched %s %s", event.Name, k)
+		}
+	}
+	get(204)
+}
+
 func TestMetaAddToCart(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	m, events := metaFixtureWithStore(t, store)
@@ -231,7 +277,7 @@ func TestMetaAddToCart(t *testing.T) {
 	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.123456"}
 	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
 
-	postCart := func(action string, withConsent bool) {
+	postCart := func(action string, withConsent bool) []*http.Cookie {
 		form := url.Values{"account": {"0"}, "step": {"cart"}, "action": {action}}
 		req := httptest.NewRequest(http.MethodPost, "/pesan/keranjang", strings.NewReader(form.Encode()))
 		req.RemoteAddr = "203.0.113.77:50000"
@@ -250,7 +296,11 @@ func TestMetaAddToCart(t *testing.T) {
 		}
 		for _, c := range res.Result().Cookies() {
 			guest.cookies[c.Name] = c
+			if (!withConsent || action == "bulat:-1") && strings.HasPrefix(c.Name, metaPendingPrefix) {
+				t.Fatal("unexpected cart Pixel")
+			}
 		}
+		return res.Result().Cookies()
 	}
 
 	// Without consent: no AddToCart
@@ -261,12 +311,13 @@ func TestMetaAddToCart(t *testing.T) {
 	}
 
 	// With consent and positive delta: emits AddToCart for the added 5 kg
-	postCart("bulat:5", true)
+	cookies := postCart("bulat:5", true)
 	flushMetaSlots(m)
 	if len(events) != 1 {
 		t.Fatalf("expected 1 AddToCart event, got %d", len(events))
 	}
 	ev := <-events
+	checkPendingPixel(t, m, cookies, ev)
 	if ev.Name != "AddToCart" || ev.Data["value"] != float64(5*pricePerKg) || ev.Data["num_items"] != float64(5) || ev.User["client_ip_address"] != "203.0.113.77" {
 		t.Fatalf("unexpected AddToCart event: %+v", ev)
 	}
@@ -295,6 +346,7 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 	form.Set("total", "240000")
 	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
 	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.123456"}
+	var handoff []*http.Cookie
 	for range 2 {
 		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
 		req.RemoteAddr = "203.0.113.55:1111"
@@ -304,6 +356,7 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 		req.AddCookie(fbp)
 		res := httptest.NewRecorder()
 		checkout.submitQuickOrder(res, req, nil)
+		handoff = append(handoff, res.Result().Cookies()...)
 		expectRedirect(t, res, "/orders/1")
 	}
 	flushMetaSlots(m)
@@ -311,6 +364,7 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 		t.Fatal("checkout retry sent repeated Conversions API events")
 	}
 	event := <-events
+	checkPendingPixel(t, m, handoff, event)
 	key, _, _ := strings.Cut(form.Get("key"), ".")
 	if event.Name != "InitiateCheckout" || event.Data["value"] != float64(240000) || event.Data["num_items"] != float64(3) {
 		t.Fatal("unexpected checkout event data")
@@ -609,6 +663,7 @@ func TestMetaCompleteRegistration(t *testing.T) {
 		t.Fatalf("expected 1 CompleteRegistration event, got %d", len(events))
 	}
 	ev := <-events
+	checkPendingPixel(t, m, res.Result().Cookies(), ev)
 	if ev.Name != "CompleteRegistration" || ev.Data["content_name"] != "Akun Narita" || ev.Data["status"] != true {
 		t.Fatalf("unexpected CompleteRegistration event: %+v", ev)
 	}
@@ -913,6 +968,7 @@ func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
 		t.Fatalf("expected 1 AddPaymentInfo event, got %d", len(events))
 	}
 	ev := <-events
+	checkPendingPixel(t, m, payRes.Result().Cookies(), ev)
 	if ev.Name != "AddPaymentInfo" || ev.ID != metaPaymentInfoID(orderID) || ev.Data["order_id"] != strconv.FormatInt(orderID, 10) || ev.Data["value"] != float64(240000) {
 		t.Fatalf("unexpected AddPaymentInfo event: %+v", ev)
 	}
