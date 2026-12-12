@@ -48,6 +48,12 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 	if sulbar, ok := lookupKantorPosProvince("sulawesi_barat"); !ok || sulbar.matchesPostalCode("91111") {
 		t.Fatalf("Parepare 91111 unexpectedly matched sulawesi_barat")
 	}
+	if riau, ok := lookupKantorPosProvince("riau"); !ok || !riau.matchesPostalCode("29211") || !riau.matchesPostalCode("29311") {
+		t.Fatalf("Tembilahan 29211 / Rengat 29311 did not match riau")
+	}
+	if kepri, ok := lookupKantorPosProvince("kepulauan_riau"); !ok || kepri.matchesPostalCode("29211") || kepri.matchesPostalCode("29311") {
+		t.Fatalf("Riau postal codes 29211/29311 unexpectedly matched kepulauan_riau")
+	}
 	if grouped != 38 {
 		t.Fatalf("grouped province count = %d, want 38", grouped)
 	}
@@ -243,6 +249,19 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	papuaSorongAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "papua", "Jl. Basuki Rahmat Km 8, Kota Sorong 98411", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", papuaSorongAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, "Kode pos 98411 tidak sesuai dengan provinsi Papua.")
+
+	ambiguousAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "kepulauan_riau", "Jl. Basuki Rahmat, Kota Sorong 98411 29111", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", ambiguousAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, "Cantumkan tepat satu kode pos 5 digit")
+
+	tembilahanOnKepri := makeForm(shopper, url.Values{"bulat": {"2"}}, "kepulauan_riau", "Jl. Sudirman No. 10, Tembilahan 29211", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", tembilahanOnKepri), http.StatusBadRequest,
+		`href="#delivery-address"`, "Kode pos 29211 tidak sesuai dengan provinsi Kepulauan Riau.")
+
+	tembilahanForm := makeForm(shopper, url.Values{"bulat": {"2"}}, "riau", "Jl. Sudirman No. 10, Tembilahan 29211", "online")
+	tembilahanQuote := "/checkout/quotes/" + tembilahanForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", tembilahanForm), tembilahanQuote)
+	expectCheckoutPage(t, shopper.request(http.MethodGet, tembilahanQuote, nil), http.StatusOK, "Riau", "Rp 54.000", "Rp 214.000")
 
 	parepareForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "sulawesi_selatan", "Jl. Bau Massepe No. 12, Kota Parepare 91111", "online")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", parepareForm), "/checkout/quotes/"+parepareForm.Get("key"))

@@ -43,7 +43,10 @@ func validateKantorPosAddress(address string, prov kantorPosProvince) string {
 	if len(codes) == 0 {
 		return kantorPosAddressError
 	}
-	postalCode := codes[len(codes)-1]
+	if len(codes) > 1 {
+		return "Cantumkan tepat satu kode pos 5 digit tujuan pada alamat Kantor Pos."
+	}
+	postalCode := codes[0]
 	withoutCodes := kantorPosPostalCodePattern.ReplaceAllString(address, " ")
 	letterCount := 0
 	for _, r := range withoutCodes {
@@ -71,8 +74,8 @@ var kantorPosProvinces = []kantorPosProvince{
 	{Code: "aceh", Name: "Aceh", Region: "Sumatera", Reference: "Banda Aceh", PostalCode: "23111", PostalPrefixes: []string{"23", "24"}, RatePerKg: 52_200, ETADays: 6},
 	{Code: "sumatera_utara", Name: "Sumatera Utara", Region: "Sumatera", Reference: "Medan", PostalCode: "20111", PostalPrefixes: []string{"20", "21", "22"}, RatePerKg: 30_600, ETADays: 6},
 	{Code: "sumatera_barat", Name: "Sumatera Barat", Region: "Sumatera", Reference: "Padang", PostalCode: "25111", PostalPrefixes: []string{"25", "26", "27"}, RatePerKg: 29_700, ETADays: 4},
-	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", PostalPrefixes: []string{"28"}, RatePerKg: 27_000, ETADays: 5},
-	{Code: "kepulauan_riau", Name: "Kepulauan Riau", Region: "Sumatera", Reference: "Tanjungpinang", PostalCode: "29111", PostalPrefixes: []string{"29"}, RatePerKg: 19_800, ETADays: 4},
+	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", PostalPrefixes: []string{"28", "292", "293", "295"}, RatePerKg: 27_000, ETADays: 5},
+	{Code: "kepulauan_riau", Name: "Kepulauan Riau", Region: "Sumatera", Reference: "Tanjungpinang", PostalCode: "29111", PostalPrefixes: []string{"291", "294", "296", "297", "298", "299"}, RatePerKg: 19_800, ETADays: 4},
 	{Code: "jambi", Name: "Jambi", Region: "Sumatera", Reference: "Jambi", PostalCode: "36111", PostalPrefixes: []string{"36", "37"}, RatePerKg: 40_500, ETADays: 6},
 	{Code: "sumatera_selatan", Name: "Sumatera Selatan", Region: "Sumatera", Reference: "Palembang", PostalCode: "30111", PostalPrefixes: []string{"30", "31", "32"}, RatePerKg: 34_200, ETADays: 6},
 	{Code: "bangka_belitung", Name: "Kepulauan Bangka Belitung", Region: "Sumatera", Reference: "Pangkalpinang", PostalCode: "33111", PostalPrefixes: []string{"33"}, RatePerKg: 42_300, ETADays: 7},
