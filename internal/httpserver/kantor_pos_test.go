@@ -100,6 +100,10 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 		{"98611", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Fakfak
 		{"98311", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Manokwari
 		{"98411", "papua_barat_daya", []string{"papua", "papua_barat"}},                   // Sorong
+		{"98051", "papua_barat_daya", []string{"papua_barat"}},                            // Maybrat
+		{"98372", "papua_barat_daya", []string{"papua_barat"}},                            // Tambrauw
+		{"99766", "papua_selatan", []string{"papua_pegunungan"}},                          // Asmat
+		{"99000", "papua_tengah", []string{"papua_pegunungan"}},                           // Mimika
 		{"99611", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Merauke
 		{"99771", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Asmat
 		{"99871", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Mappi

@@ -4,6 +4,8 @@ Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan R
 
 Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers online payment for regional delivery in exact 20 kg increments and nationwide **Kantor Pos (Pos Reguler)** shipping (1–50 kg across all 38 provinces). The full cart checkout still supports all paths.
 
+Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
+
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
 | Guide | What it covers |

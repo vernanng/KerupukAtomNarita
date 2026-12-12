@@ -99,9 +99,6 @@
   });
 })();
 
-const checkoutAddressDrafts = new Map();
-let checkoutAddressMethod = '';
-
 function syncDeliveryForm(form, fromMethodChange = false) {
   if (!form) return;
   const selected = form.querySelector('input[name="method"]:checked');
@@ -131,18 +128,20 @@ function syncDeliveryForm(form, fromMethodChange = false) {
     const label = addressWrap.querySelector('label[for="delivery-address"]');
     addressWrap.hidden = !needsAddress;
     if (field) {
+      const drafts = form.addressDrafts ??= new Map();
+      const previous = form.addressMethod;
       if (!fromMethodChange) {
         if (needsAddress) {
-          checkoutAddressMethod = method;
-        } else if (!checkoutAddressMethod && field.value && (provinceSelect?.value || cityInput?.value || postalInput?.value)) {
-          checkoutAddressMethod = 'kantor_pos';
+          form.addressMethod = method;
+        } else if (!previous && field.value && (provinceSelect?.value || cityInput?.value || postalInput?.value)) {
+          form.addressMethod = 'kantor_pos';
         }
       } else if (needsAddress) {
-        if (checkoutAddressMethod && checkoutAddressMethod !== method) {
-          checkoutAddressDrafts.set(checkoutAddressMethod, field.value);
-          field.value = checkoutAddressDrafts.get(method) || '';
+        if (previous && previous !== method) {
+          drafts.set(previous, field.value);
+          field.value = drafts.get(method) || '';
         }
-        checkoutAddressMethod = method;
+        form.addressMethod = method;
       }
       field.required = needsAddress;
     }

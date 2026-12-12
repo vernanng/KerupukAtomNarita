@@ -33,6 +33,16 @@ type kantorPosProvince struct {
 }
 
 func (p kantorPosProvince) matchesPostalCode(code string) bool {
+	// These districts moved across provincial boundaries within a shared prefix.
+	switch code {
+	case "98051", "98052", "98053", "98054", "98055", "98056", "98057", "98058", "98059",
+		"98371", "98372", "98374", "98375":
+		return p.Code == "papua_barat_daya"
+	case "99766":
+		return p.Code == "papua_selatan"
+	case "99000":
+		return p.Code == "papua_tengah"
+	}
 	for _, prefix := range p.PostalPrefixes {
 		if strings.HasPrefix(code, prefix) {
 			return true
