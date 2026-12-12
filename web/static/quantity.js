@@ -251,8 +251,14 @@ document.addEventListener('input', event => {
       if (!response.ok) throw new Error();
       const matches = await response.json();
       if (signal.aborted || !input.isConnected) return;
-      status.textContent = matches.length === 20 ? '20 hasil pertama. Tambahkan nama daerah untuk mempersempit pencarian.'
-        : matches.length ? 'Pilih tujuan untuk mengisi provinsi, kota, dan kode pos.' : 'Daerah tidak ditemukan. Coba nama lain atau isi secara manual.';
+      if (!matches.length) {
+        status.textContent = 'Daerah tidak ditemukan. Coba nama lain atau isi secara manual.';
+      } else if (!matches.some(place => place.ProvinceCode)) {
+        status.textContent = 'Hasil belum bisa dipilih. Pastikan kode pos dan provinsi sesuai, lalu isi secara manual.';
+      } else {
+        status.textContent = matches.length === 20 ? '20 hasil pertama. Tambahkan nama daerah untuk mempersempit pencarian.'
+          : 'Pilih tujuan untuk mengisi provinsi, kota, dan kode pos.';
+      }
       for (const place of matches) {
         const button = document.createElement('button');
         button.type = 'button';
