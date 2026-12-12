@@ -392,7 +392,8 @@
       (ctx.response.status < 500 && main.querySelector('[aria-invalid="true"]')) ||
       main.querySelector('[role="alert"]')
     );
-    if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
+    if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200 &&
+        ctx.request.submitter?.value.includes(':')) return;
     const anchor = anchorTarget();
     const focus = alert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;
