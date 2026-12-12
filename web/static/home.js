@@ -87,12 +87,15 @@ function setupStorePicker() {
   let pickupBody;
   let lockedControls = [];
 
+  const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
+    const selected = [];
     let kg = 0;
     for (const input of inputs) {
       const amount = Math.max(0, input.valueAsNumber || 0);
       kg += amount;
       const card = input.closest('.choice');
+      if (amount > 0) selected.push(card.querySelector('strong').textContent.trim() + ' × ' + amount + ' kg');
       card.classList.toggle('picked', amount > 0);
       input.previousElementSibling.disabled = amount === 0;
       input.nextElementSibling.disabled = amount >= Number(input.max);
@@ -104,6 +107,8 @@ function setupStorePicker() {
         stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
       }
     }
+    pickedLines.hidden = !selected.length;
+    pickedLines.textContent = selected.join(' · ');
     inputs[0].setCustomValidity(kg > 0 ? '' : 'Pilih minimal 1 kg untuk memesan.');
     const shipping = method.value !== 'pickup';
     if (payment instanceof HTMLSelectElement) {
@@ -244,6 +249,18 @@ function setupStorePicker() {
       update();
     });
   }
+  const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
+  shortcut?.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || form.dataset.orderReceived) return;
+    const input = inputs.find(field => field.name === shortcut.dataset.quickBuy);
+    if (!input) return;
+    event.preventDefault();
+    if (!input.disabled && !input.valueAsNumber) input.value = '1';
+    update();
+    const panel = form.querySelector('#quick-order');
+    panel.scrollIntoView({block: 'start'});
+    (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
+  });
   form.addEventListener('input', update);
   form.addEventListener('change', update);
   update();

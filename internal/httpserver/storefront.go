@@ -124,6 +124,27 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(store, r)
+		// A one-kilogram shortcut only preselects a line. Checkout still validates
+		// the basket, fulfillment and buyer when the order is submitted.
+		if r.URL.RawQuery != "" {
+			for _, item := range products {
+				if r.URL.RawQuery != item.Key+"=1" {
+					continue
+				}
+				basket := readCart(r.URL.Query())
+				checkout := shopperCheckout{store: store, views: views, ready: ready}
+				if err := checkout.readStock(r, &basket); err != nil {
+					http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
+					return
+				}
+				page := checkoutPage{Cart: basket, SignedIn: signedIn}
+				page.Quote.Total = basket.Total
+				page.Quote.Method = "pickup"
+				page.Quote.PaymentMethod = payAtPickup
+				checkout.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+				return
+			}
+		}
 		page := &pages[0]
 		if signedIn {
 			page = &pages[1]

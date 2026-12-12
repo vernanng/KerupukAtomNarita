@@ -252,7 +252,7 @@
 <p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ kg</span></p>
 <p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
 {{if gt .Available 0}}
-<a class="variant-sheet__buy" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
+<a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order" hx-boost="false">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
 <a class="variant-sheet__browse" href="/#produk">Lihat semua varian</a>
 {{else}}
 <p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
@@ -266,6 +266,8 @@
 {{define "quick-order-fields"}}
 <section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
 <h3 id="quick-order-title">Pesanan Anda</h3>
+<p data-picked-lines hidden></p>
+<noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
 {{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
 <label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
