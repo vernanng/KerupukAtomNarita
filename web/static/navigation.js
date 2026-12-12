@@ -240,6 +240,18 @@
     return res.status === 401 || res.status === 403 || finalPath === '/masuk';
   }
 
+  async function fetchTextWithTimeout(url, options = {}, timeoutMs = 30000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      const text = await res.text();
+      return { res, text };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function currentOpenOrderPopup(orderId) {
     const curDialog = document.getElementById('order-popup');
     const curBody = document.getElementById('order-popup-body');
@@ -296,7 +308,7 @@
 
   async function loadOrderTicket(bodyEl, url, token, { notice = '' } = {}) {
     try {
-      const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
       if (token !== activeOrderToken || !bodyEl?.isConnected) return;
       const finalPath = new URL(res.url || url, location.href).pathname;
       if (isAuthError(res, finalPath)) {
@@ -304,7 +316,7 @@
         return;
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      if (!renderTicketInto(bodyEl, await res.text(), url, token, notice)) {
+      if (!renderTicketInto(bodyEl, text, url, token, notice)) {
         throw new Error('Missing ticket');
       }
     } catch {
@@ -355,7 +367,7 @@
     const refreshToken = ++dashboardRefreshToken;
     const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
     try {
-      const res = await fetch(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      const { res, text } = await fetchTextWithTimeout(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
       if (!isCurrent()) return;
       const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
       if (!res.ok || finalPath !== '/admin') {
@@ -366,7 +378,7 @@
         }
         return;
       }
-      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const doc = new DOMParser().parseFromString(text, 'text/html');
       if (!isCurrent()) return;
       const nextKpis = doc.querySelector('.admin-kpis');
       const nextQueue = doc.getElementById('needs-attention');
@@ -438,7 +450,8 @@
       if (pendingOrderSubmits.has(submittedOrderId)) return;
       const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
       const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
-      const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
+      const params = new URLSearchParams(new FormData(form));
+      if (event.submitter?.name) params.set(event.submitter.name, event.submitter.value);
       pendingOrderSubmits.add(submittedOrderId);
 
       const allForms = Array.from(body.querySelectorAll('form'));
@@ -447,7 +460,7 @@
       for (const btn of allButtons) btn.disabled = true;
 
       try {
-        const res = await fetch(actionURL.href, {
+        const { res, text } = await fetchTextWithTimeout(actionURL.href, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -468,8 +481,7 @@
           return;
         }
         if (!res.redirected && res.status >= 400 && res.status < 500) {
-          const text = (await res.text()).trim();
-          const msg = text || 'Could not update this order.';
+          const msg = text.trim() || 'Could not update this order.';
           if (livePopup && livePopup.body === body && token === activeOrderToken) {
             for (const f of allForms) f.removeAttribute('aria-busy');
             for (const btn of allButtons) btn.disabled = false;
@@ -498,7 +510,7 @@
           if (!livePopup) return;
           const liveToken = ++activeOrderToken;
           status.textContent = 'Order updated.';
-          if (!renderTicketInto(livePopup.body, await res.text(), submittedOrderHref, liveToken)) {
+          if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken)) {
             await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken);
           }
           return;
