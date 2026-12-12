@@ -1,39 +1,38 @@
 {{define "owner-dashboard"}}
-<main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
+<main id="konten-utama" class="dashboard owner-desk" tabindex="-1">
+  <header class="desk-bar du-card">
     <div>
-      <small>Narita &nbsp; / &nbsp; Operations</small>
+      <small>Store operations</small>
       <h1>Admin Console</h1>
-      <p class="desk-bar-lead">Track orders awaiting preparation, monitor online stock, and jump straight into store operations.</p>
+      <p class="desk-bar-lead">Prepare orders and see what’s available to sell online.</p>
     </div>
-    {{template "desk-coast"}}
-    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
-  <section class="admin-kpis" aria-label="Operational summary">
-    <a class="admin-kpi" href="/admin/orders">
-      <span class="admin-kpi-label">Needs attention</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
+  <section class="admin-kpis du-stats" aria-label="Operational summary">
+    <a class="admin-kpi du-stat du-card" href="/admin/orders">
+      <span class="admin-kpi-label du-stat-title">Needs attention</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=pickup#needs-attention">
-      <span class="admin-kpi-label">Store pickup</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta">Moro store counter</span>
+    <a class="admin-kpi du-stat du-card" href="/admin?view=pickup#needs-attention"{{if eq .OrderFilter "pickup"}} aria-current="page"{{end}}>
+      <span class="admin-kpi-label du-stat-title">Store pickup</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc">Moro store counter</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=shipping#needs-attention">
-      <span class="admin-kpi-label">Delivery &amp; ports</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta">Batam &amp; ports</span>
+    <a class="admin-kpi du-stat du-card" href="/admin?view=shipping#needs-attention"{{if eq .OrderFilter "shipping"}} aria-current="page"{{end}}>
+      <span class="admin-kpi-label du-stat-title">Delivery &amp; ports</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc">Batam &amp; ports</span>
     </a>
-    <a class="admin-kpi" href="/admin/stok">
-      <span class="admin-kpi-label">Online stock</span>
-      <strong class="admin-kpi-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
+    <a class="admin-kpi du-stat du-card" href="/admin/stok">
+      <span class="admin-kpi-label du-stat-title">Online stock</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
     </a>
   </section>
   <div class="desk-grid">
-    <section class="desk-card" id="needs-attention">
+    <section class="desk-card du-card" id="needs-attention">
       <header><h2>{{template "desk-box"}}Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
       <nav class="desk-tabs" aria-label="Fulfillment">
         <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.TotalActionable}}</span>{{end}}</a>
@@ -68,44 +67,45 @@
         </div>
       {{end}}
     </section>
-    <div class="admin-side-stack">
-      <section class="desk-card">
-        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
-        {{if .Console.Stock}}
-          <ul>{{range .Console.Stock}}
-            <li class="desk-stock">
-              <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
-              <div class="desk-stock-info">
-                <span class="desk-stock-name">{{productName .Variant}}</span>
-                <progress class="desk-stock-meter" value="{{.Kg}}" max="60" data-level="{{if eq .Kg 0}}out{{else if le .Kg 5}}low{{else}}high{{end}}" aria-hidden="true"></progress>
-              </div>
-              {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
-              {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
-              {{else}}<strong>{{.Kg}} kg</strong>{{end}}
-            </li>
-          {{end}}</ul>
-        {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
-      </section>
-      <section class="desk-card">
-        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Store operations</h2></header>
-        <ul class="admin-tool-list">
-          <li><a href="/admin/orders?riwayat=1"><span>Order history<small>Completed pickups, dispatches, and cancellations</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/stok"><span>Online stock<small>Update available kg across all four varieties</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping reference</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Cloud API, Marketing Messages API, opt-ins, and webhooks</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/meta"><span>Meta Conversions API<small>Pixel readiness, test events, and CAPI delivery logs</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/google"><span>Google Products<small>Search Console, Merchant Center, GA4, Ads, OAuth, and Maps readiness</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/akses"><span>Owner access<small>Manage staff Google access and owner password</small></span>{{template "desk-arrow"}}</a></li>
-        </ul>
-      </section>
-    </div>
+    <section class="desk-card du-card">
+      <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
+      {{if .Console.Stock}}
+        <ul>{{range .Console.Stock}}
+          <li class="desk-stock">
+            <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
+            <span class="desk-stock-name">{{productName .Variant}}</span>
+            {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
+            {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
+            {{else}}<strong>{{.Kg}} kg</strong>{{end}}
+          </li>
+        {{end}}</ul>
+      {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
+    </section>
+  </div>
+  <div class="admin-management">
+    <section class="desk-card du-card" aria-labelledby="admin-store-tools">
+      <header><h2 id="admin-store-tools" class="du-card-title">Store settings</h2></header>
+      <ul class="admin-tool-list">
+        <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/bon"><span>Store Bon<small>Customer records and open balances</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/akses"><span>Owner access<small>Staff access and owner password</small></span>{{template "desk-arrow"}}</a></li>
+      </ul>
+    </section>
+    <section class="desk-card du-card" aria-labelledby="admin-integrations">
+      <header><h2 id="admin-integrations" class="du-card-title">Integrations</h2></header>
+      <ul class="admin-tool-list">
+        <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Messaging, opt-ins and delivery logs</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/meta"><span>Meta Conversions API<small>Pixel status, test events and delivery logs</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/google"><span>Google Products<small>Search, Merchant Center, Analytics, Ads and sign-in</small></span>{{template "desk-arrow"}}</a></li>
+      </ul>
+    </section>
   </div>
   <dialog id="order-popup" class="admin-dialog" closedby="any" aria-labelledby="order-popup-title">
     <header class="admin-dialog-head">
       <h1 id="order-popup-title">Order details</h1>
       <div class="admin-dialog-head-actions">
-        <a class="admin-btn-secondary" data-order-popup-full href="/admin/orders">Open full page</a>
-        <form method="dialog"><button type="submit" class="admin-btn-secondary" aria-label="Close order popup">Close</button></form>
+        <a class="admin-btn-secondary du-btn" data-order-popup-full href="/admin/orders">Open full page</a>
+        <form method="dialog"><button type="submit" class="admin-btn-secondary du-btn" aria-label="Close order popup">Close</button></form>
       </div>
     </header>
     <div id="order-popup-body" class="admin-dialog-body" hx-boost:inherited="false"></div>
