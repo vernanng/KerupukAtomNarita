@@ -10,17 +10,17 @@
     <div class="journal-masthead-inner journal-wrap">
       <div>
         <p class="journal-kicker">Blog Narita</p>
-        <h1>Rasa<br>Kepulauan.</h1>
+        <h1>Rasa<br>Moro.</h1>
       </div>
-      <p class="journal-description">Cerita di balik kerupuk atom dan hidangan Kepulauan Riau, dari pesisir Moro hingga dapur pulau tetangga.</p>
+      <p class="journal-description">Cerita dari Moro tentang kerupuk atom, oleh-oleh, dan toko Narita di Moro Timur.</p>
     </div>
   </header>
   <div class="journal-wrap">
     <div class="journal-entries">
       {{range $index, $entry := .Entries}}
       <article class="blog-entry">
-        <div class="journal-card-photo{{if .DocumentImage}} journal-card-document{{end}}">
-          <img src="{{staticAsset .Image}}" width="640" height="400" alt="" decoding="async" {{if $index}}loading="lazy"{{end}}>
+        <div class="journal-card-photo">
+          <img src="{{staticAsset $entry.Image}}" width="640" height="640" alt="" decoding="async" {{if $index}}loading="lazy"{{end}}>
         </div>
         <div class="journal-card-copy">
           <h2><a href="{{.URL}}">{{.Title}}</a></h2>
