@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"regexp"
 
+	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -61,17 +63,25 @@ func loadJournal() ([]journalEntry, error) {
 	return entries, nil
 }
 
-func registerBlogRedirects(mux *http.ServeMux) {
+func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template, entries []journalEntry) {
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
 		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
 			http.NotFound(w, r)
 			return
 		}
-		http.Redirect(w, r, "/#blog", http.StatusMovedPermanently)
+		_, _, signedIn := currentAccount(store, r)
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := views.ExecuteTemplate(w, "blog-page", struct {
+			SignedIn bool
+			Entries  []journalEntry
+		}{signedIn, entries}); err != nil {
+			log.Printf("blog template: %v", err)
+		}
 	})
 	for _, article := range blogArticles {
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/#blog-"+article.slug, http.StatusMovedPermanently)
+			http.Redirect(w, r, "/blog#blog-"+article.slug, http.StatusMovedPermanently)
 		})
 	}
 }

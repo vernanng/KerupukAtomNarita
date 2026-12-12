@@ -13,17 +13,23 @@
   let request;
   let nativeSubmissions = new WeakSet();
 
+  const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+  // Old shared links and cached redirects used homepage fragments.
+  if (location.pathname === '/' && journalAnchor.test(location.hash)) {
+    location.replace('/blog?from=home' + location.hash);
+    return;
+  }
+
   // Share public journal anchors and the bare console path with the loopback toolbar.
   if (parent !== window && location.hostname === '127.0.0.1') {
     let toolbarOrigin;
-    const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
     function reportPreviewLocation() {
       if (!toolbarOrigin) return;
       if (location.pathname === '/admin') {
         parent.postMessage('narita-admin-console', toolbarOrigin);
       } else {
-        const anchor = location.pathname === '/' && journalAnchor.test(location.hash)
-          ? location.hash
+        const anchor = location.pathname === '/blog'
+          ? (journalAnchor.test(location.hash) ? location.hash : '#blog')
           : '';
         parent.postMessage({ naritaBlogAnchor: anchor }, toolbarOrigin);
       }
@@ -101,20 +107,11 @@
   }
 
   function syncJournal() {
-    const journal = document.getElementById('blog');
-    if (!journal) return;
-    const target = anchorTarget();
-    const active = target === journal || target?.matches('#blog .blog-article');
-    const link = document.querySelector('#site-menu a[href="/#blog"]');
-    if (active) link?.setAttribute('aria-current', 'location');
-    else link?.removeAttribute('aria-current');
-
-    // Preserve checkout and receipt destinations when an order is in progress.
+    if (!document.getElementById('blog')) return;
     const login = document.querySelector('#site-menu a[href^="/masuk"]');
     if (!login) return;
-    const next = new URL(login.href).searchParams.get('next');
-    if (next && !next.startsWith('/#blog')) return;
-    login.href = active ? '/masuk?' + new URLSearchParams({ next: '/#' + target.id }) : '/masuk';
+    const next = '/blog' + (journalAnchor.test(location.hash) ? location.hash : '');
+    login.href = '/masuk?' + new URLSearchParams({ next });
   }
 
   observeHeader();
@@ -196,7 +193,7 @@
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[href^="/#"], a[href^="#blog"]');
-    if (!link || !document.getElementById('blog')) return;
+    if (!link) return;
     if (!link.hash.startsWith('#blog') && document.querySelector('[data-order-received]')) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
