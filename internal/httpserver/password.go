@@ -21,6 +21,7 @@ import (
 const passwordSaltBytes = 16
 const passwordDigestBytes = 32
 const emailAttemptWindow = 15 * time.Minute
+const registrationPhoneError = "Masukkan nomor HP Indonesia dengan 11–15 digit termasuk kode negara 62."
 
 var registrationMobile = regexp.MustCompile(`^8[0-9]{8,12}$`)
 
@@ -152,7 +153,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		}
 		contact = normalizedRegistrationPhone(view.RegistrationPhone)
 		if contact == "" {
-			view.RegistrationPhoneError = "Masukkan nomor HP Indonesia dengan 11–15 digit termasuk kode negara 62."
+			view.RegistrationPhoneError = registrationPhoneError
 			fail(http.StatusBadRequest, "")
 			return
 		}

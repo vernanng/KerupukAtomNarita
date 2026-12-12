@@ -54,6 +54,7 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 		accessCode(t, visitor.request(http.MethodPost, "/admin/orders/1/fulfill", url.Values{"action": {"pickup_ready"}}), 403, "")
 		accessCode(t, visitor.request(http.MethodPost, "/admin/whatsapp/campaigns", url.Values{"template_name": {"promo"}}), 403, "")
 		accessCode(t, visitor.request(http.MethodPost, "/admin/meta/test-event", url.Values{"event_name": {"PageView"}, "test_event_code": {"TEST1234"}}), 403, "")
+		accessCode(t, visitor.request(http.MethodPost, "/admin/meta/retry-purchases", nil), 403, "")
 		if body := visitor.request(http.MethodGet, "/masuk", nil).Body.String(); strings.Contains(body, `href="/admin/`) {
 			t.Fatal("non-owner account exposes an admin tool")
 		}
