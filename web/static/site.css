@@ -418,14 +418,24 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 }
 .checkout .quantity-step:enabled:hover { background: var(--commerce-secondary); }
 .checkout .quantity-step:disabled { background: #f3ede2; color: #72655c; cursor: default; }
-.quantity-stepper output {
-  min-inline-size: 3.25ch;
+.quantity-edit {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr) minmax(3rem, 1.6fr) repeat(2, 1fr);
+  max-inline-size: 18rem;
+}
+.checkout .quantity-edit .quantity-step { min-inline-size: 0; padding-inline: 0; }
+.checkout .quantity-edit input[type=number] {
+  appearance: textfield;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+  font-size: 1rem;
   text-align: center;
-  font-size: .875rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-.product-picker > form > p {
+.quantity-edit input::-webkit-inner-spin-button { appearance: none; }
+.product-picker > [data-basket] > p {
   margin-block: 1rem 1.25rem;
   font-size: .875rem;
   color: var(--commerce-muted);
@@ -448,7 +458,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .basket-bar small, .basket-bar strong { display: block; }
 .basket-bar strong { font-size: clamp(1.05rem, 2vw, 1.4rem); }
 .basket-bar .button { margin: 0; }
-form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
+[data-basket]:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .cart-empty {
   display: flex;
   align-items: center;

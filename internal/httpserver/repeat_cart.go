@@ -198,7 +198,22 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	for _, line := range basket.Lines {
 		beforeKg[line.Key] = line.Kg
 	}
+	variant, _, adjusting := strings.Cut(action, ":")
+	if (adjusting && r.PostForm.Has(variant)) || action == "update" || action == "cart" || action == "delivery" {
+		if r.PostForm.Has("original") && r.PostForm.Get("original") != basket.Query {
+			http.Error(w, "Keranjang berubah. Muat ulang sebelum mengubah jumlah.", 409)
+			return
+		}
+		basket = readCart(r.PostForm, "account", "step", "base", "action", "original")
+		if basket.Error != "" {
+			http.Error(w, basket.Error, 400)
+			return
+		}
+	}
 	switch action {
+	case "update":
+	case "cart", "delivery":
+		dest = "/pesan/keranjang"
 	case "repeat", "merge", "replace", "pay":
 		id, e := strconv.ParseInt(r.PostForm.Get("order"), 10, 64)
 		if e != nil || id <= 0 {
@@ -346,6 +361,19 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(addedValues) > 0 {
 		c.meta.addToCart(r, readCart(addedValues))
+	}
+	if action == "delivery" && basket.Weight > 0 {
+		dest = basket.link("/pesan/checkout")
+		if err := c.readStock(r, &basket); err != nil {
+			authUnavailable(w)
+			return
+		}
+		for _, line := range basket.Lines {
+			if line.Kg > line.Available {
+				dest = "/pesan/keranjang"
+				break
+			}
+		}
 	}
 	if r.Header.Get("HX-Request") == "true" {
 		dest, _, _ = strings.Cut(dest, "#")
