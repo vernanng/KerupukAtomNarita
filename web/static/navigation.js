@@ -13,6 +13,10 @@
   let request;
   let preservedScrollY = null;
   let nativeSubmissions = new WeakSet();
+  let activeOrderToken = 0;
+  let activeOrderId = '';
+  let dashboardRefreshToken = 0;
+  const pendingOrderSubmits = new Set();
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
   // Old shared links and cached redirects used homepage fragments.
@@ -226,23 +230,172 @@
   setupOrderPopup();
   window.addEventListener('hashchange', syncJournal);
 
-  let activeOrderToken = 0;
-  let activeOrderId = '';
-  let dashboardRefreshToken = 0;
-  const pendingOrderSubmits = new Set();
-
   function isDialogElement(el) {
     return typeof HTMLDialogElement === 'function' &&
       'showModal' in HTMLDialogElement.prototype &&
       el instanceof HTMLDialogElement;
   }
 
+  function isAuthError(res, finalPath) {
+    return res.status === 401 || res.status === 403 || finalPath === '/masuk';
+  }
+
+  function currentOpenOrderPopup(orderId) {
+    const curDialog = document.getElementById('order-popup');
+    const curBody = document.getElementById('order-popup-body');
+    if (!isDialogElement(curDialog) || !curDialog.open || activeOrderId !== orderId || !curBody) return null;
+    return { dialog: curDialog, body: curBody };
+  }
+
+  function renderAuthAlert(bodyEl, msg, nextRoute) {
+    const alert = document.createElement('p');
+    alert.setAttribute('role', 'alert');
+    alert.tabIndex = -1;
+    alert.textContent = msg + ' ';
+    const loginLink = document.createElement('a');
+    loginLink.href = '/masuk?next=' + encodeURIComponent(nextRoute);
+    loginLink.textContent = 'Sign in';
+    alert.append(loginLink);
+    bodyEl.replaceChildren(alert);
+    alert.focus();
+    alert.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderTicketInto(bodyEl, html, url, token, notice = '') {
+    if (token !== activeOrderToken || !bodyEl?.isConnected) return true;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const ticket = doc.querySelector('.ticket');
+    if (!ticket) return false;
+    const imported = document.importNode(ticket, true);
+    const isPending = Boolean(activeOrderId && pendingOrderSubmits.has(activeOrderId));
+    for (const f of imported.querySelectorAll('form')) {
+      f.setAttribute('hx-boost', 'false');
+      if (isPending) f.setAttribute('aria-busy', 'true');
+    }
+    if (isPending) {
+      for (const btn of imported.querySelectorAll('form button')) btn.disabled = true;
+    }
+    if (notice) {
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.tabIndex = -1;
+      alert.textContent = notice;
+      bodyEl.replaceChildren(alert, imported);
+      alert.focus();
+      alert.scrollIntoView({ block: 'nearest' });
+    } else if (isPending) {
+      const pendingNote = document.createElement('p');
+      pendingNote.setAttribute('role', 'status');
+      pendingNote.textContent = 'Updating order…';
+      bodyEl.replaceChildren(pendingNote, imported);
+    } else {
+      bodyEl.replaceChildren(imported);
+    }
+    return true;
+  }
+
+  async function loadOrderTicket(bodyEl, url, token, { notice = '' } = {}) {
+    try {
+      const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return;
+      const finalPath = new URL(res.url || url, location.href).pathname;
+      if (isAuthError(res, finalPath)) {
+        renderAuthAlert(bodyEl, notice || 'Your admin access is unavailable or your session expired.', location.pathname + location.search);
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!renderTicketInto(bodyEl, await res.text(), url, token, notice)) {
+        throw new Error('Missing ticket');
+      }
+    } catch {
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return;
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.tabIndex = -1;
+      alert.textContent = notice ? notice + ' ' : 'Could not load order details. ';
+      const fallback = document.createElement('a');
+      fallback.href = url;
+      fallback.textContent = 'Open order page';
+      alert.append(fallback);
+      bodyEl.replaceChildren(alert);
+      alert.focus();
+      alert.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function showConsoleNotice(container, expectedRoute, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+    if (!container || !container.isConnected || location.pathname !== '/admin' || (location.pathname + location.search) !== expectedRoute) return;
+    let notice = container.querySelector(':scope > .navigation-error');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.className = 'navigation-error';
+      notice.setAttribute('role', 'alert');
+      notice.tabIndex = -1;
+      container.prepend(notice);
+    }
+    if (staleRefresh) notice.dataset.refreshStale = 'true';
+    else delete notice.dataset.refreshStale;
+    notice.textContent = message;
+    if (actionHref && actionLabel) {
+      const link = document.createElement('a');
+      link.href = actionHref;
+      link.textContent = actionLabel;
+      notice.append(' ', link);
+      window.htmx?.process(notice);
+    }
+    status.textContent = message;
+    const openDialog = document.getElementById('order-popup');
+    if (!(isDialogElement(openDialog) && openDialog.open)) notice.focus({ preventScroll: true });
+  }
+
+  async function refreshAdminConsoleInBackground() {
+    const expectedDashboard = document.getElementById('konten-utama');
+    const expectedRoute = location.pathname + location.search;
+    if (!expectedDashboard || location.pathname !== '/admin') return;
+    const refreshToken = ++dashboardRefreshToken;
+    const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
+    try {
+      const res = await fetch(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      if (!isCurrent()) return;
+      const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
+      if (!res.ok || finalPath !== '/admin') {
+        if (isAuthError(res, finalPath)) {
+          showConsoleNotice(expectedDashboard, expectedRoute, 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
+        } else {
+          showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        }
+        return;
+      }
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      if (!isCurrent()) return;
+      const nextKpis = doc.querySelector('.admin-kpis');
+      const nextQueue = doc.getElementById('needs-attention');
+      const nextSide = doc.querySelector('.admin-side-stack');
+      if (!nextKpis || !nextQueue || !nextSide) {
+        showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        return;
+      }
+      const replaceSection = (cur, next) => {
+        if (!cur || !next) return;
+        const imported = document.importNode(next, true);
+        cur.replaceWith(imported);
+        window.htmx?.process(imported);
+      };
+      replaceSection(expectedDashboard.querySelector('.admin-kpis'), nextKpis);
+      replaceSection(expectedDashboard.querySelector('#needs-attention'), nextQueue);
+      replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
+      expectedDashboard.querySelector(':scope > .navigation-error[data-refresh-stale="true"]')?.remove();
+    } catch {
+      if (isCurrent()) showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+    }
+  }
+
   function setupOrderPopup() {
     const dialog = document.getElementById('order-popup');
     if (!isDialogElement(dialog) || dialog.dataset.popupReady === 'true') return;
     dialog.dataset.popupReady = 'true';
+    if (!dialog.open) activeOrderId = '';
 
-    const title = document.getElementById('order-popup-title');
     const body = document.getElementById('order-popup-body');
     const fullLink = dialog.querySelector('[data-order-popup-full]');
 
@@ -268,144 +421,6 @@
       dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
     }
 
-    function renderTicketFromHTML(html, url, token, notice = '') {
-      if (token !== activeOrderToken) return true;
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const ticket = doc.querySelector('.ticket');
-      if (!ticket) return false;
-      const imported = document.importNode(ticket, true);
-      const isPending = Boolean(activeOrderId && pendingOrderSubmits.has(activeOrderId));
-      for (const f of imported.querySelectorAll('form')) {
-        f.setAttribute('hx-boost', 'false');
-        if (isPending) f.setAttribute('aria-busy', 'true');
-      }
-      if (isPending) {
-        for (const btn of imported.querySelectorAll('form button')) btn.disabled = true;
-      }
-      if (notice) {
-        const alert = document.createElement('p');
-        alert.setAttribute('role', 'alert');
-        alert.tabIndex = -1;
-        alert.textContent = notice;
-        body.replaceChildren(alert, imported);
-        alert.focus();
-        alert.scrollIntoView({ block: 'nearest' });
-      } else if (isPending) {
-        const pendingNote = document.createElement('p');
-        pendingNote.setAttribute('role', 'status');
-        pendingNote.textContent = 'Updating order…';
-        body.replaceChildren(pendingNote, imported);
-      } else {
-        body.replaceChildren(imported);
-      }
-      return true;
-    }
-
-    async function loadOrderTicket(url, token, { notice = '' } = {}) {
-      try {
-        const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-        if (token !== activeOrderToken) return;
-        const finalPath = new URL(res.url || url, location.href).pathname;
-        if (res.status === 401 || finalPath === '/masuk') {
-          const alert = document.createElement('p');
-          alert.setAttribute('role', 'alert');
-          alert.tabIndex = -1;
-          alert.textContent = notice || 'Your admin session expired. ';
-          const loginLink = document.createElement('a');
-          loginLink.href = '/masuk?next=' + encodeURIComponent(location.pathname + location.search);
-          loginLink.textContent = 'Sign in';
-          alert.append(' ', loginLink);
-          body.replaceChildren(alert);
-          alert.focus();
-          alert.scrollIntoView({ block: 'nearest' });
-          return;
-        }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        if (!renderTicketFromHTML(await res.text(), url, token, notice)) {
-          throw new Error('Missing ticket');
-        }
-      } catch {
-        if (token !== activeOrderToken) return;
-        const alert = document.createElement('p');
-        alert.setAttribute('role', 'alert');
-        alert.tabIndex = -1;
-        alert.textContent = notice ? notice + ' ' : 'Could not load order details. ';
-        const fallback = document.createElement('a');
-        fallback.href = url;
-        fallback.textContent = 'Open order page';
-        alert.append(fallback);
-        body.replaceChildren(alert);
-        alert.focus();
-        alert.scrollIntoView({ block: 'nearest' });
-      }
-    }
-
-    function showConsoleNotice(container, expectedRoute, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
-      if (!container || !container.isConnected || location.pathname !== '/admin' || (location.pathname + location.search) !== expectedRoute) return;
-      let notice = container.querySelector(':scope > .navigation-error');
-      if (!notice) {
-        notice = document.createElement('p');
-        notice.className = 'navigation-error';
-        notice.setAttribute('role', 'alert');
-        notice.tabIndex = -1;
-        container.prepend(notice);
-      }
-      if (staleRefresh) notice.dataset.refreshStale = 'true';
-      else delete notice.dataset.refreshStale;
-      notice.textContent = message;
-      if (actionHref && actionLabel) {
-        const link = document.createElement('a');
-        link.href = actionHref;
-        link.textContent = actionLabel;
-        notice.append(' ', link);
-        window.htmx?.process(notice);
-      }
-      status.textContent = message;
-      if (!dialog.open) notice.focus({ preventScroll: true });
-    }
-
-    async function refreshAdminConsoleInBackground() {
-      const expectedDashboard = document.getElementById('konten-utama');
-      const expectedRoute = location.pathname + location.search;
-      if (!expectedDashboard || location.pathname !== '/admin') return;
-      const refreshToken = ++dashboardRefreshToken;
-      const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
-      try {
-        const res = await fetch(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-        if (!isCurrent()) return;
-        const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
-        if (!res.ok || finalPath !== '/admin') {
-          if (res.status === 401 || finalPath === '/masuk') {
-            showConsoleNotice(expectedDashboard, expectedRoute, 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
-          } else {
-            showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
-          }
-          return;
-        }
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        if (!isCurrent()) return;
-        const nextKpis = doc.querySelector('.admin-kpis');
-        const nextQueue = doc.getElementById('needs-attention');
-        const nextSide = doc.querySelector('.admin-side-stack');
-        if (!nextKpis || !nextQueue || !nextSide) {
-          showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
-          return;
-        }
-        const replaceSection = (cur, next) => {
-          if (!cur || !next) return;
-          const imported = document.importNode(next, true);
-          cur.replaceWith(imported);
-          window.htmx?.process(imported);
-        };
-        replaceSection(expectedDashboard.querySelector('.admin-kpis'), nextKpis);
-        replaceSection(expectedDashboard.querySelector('#needs-attention'), nextQueue);
-        replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
-        expectedDashboard.querySelector(':scope > .navigation-error[data-refresh-stale="true"]')?.remove();
-      } catch {
-        if (isCurrent()) showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
-      }
-    }
-
     body.addEventListener('submit', async (event) => {
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
@@ -423,7 +438,6 @@
       if (pendingOrderSubmits.has(submittedOrderId)) return;
       const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
       const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
-      const showingSameOrder = () => dialog.isConnected && dialog.open && activeOrderId === submittedOrderId;
       const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
       pendingOrderSubmits.add(submittedOrderId);
 
@@ -442,29 +456,21 @@
         const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
         pendingOrderSubmits.delete(submittedOrderId);
 
-        if (res.status === 401 || finalPath === '/masuk') {
-          const msg = 'Your admin session expired. Sign in again to continue.';
-          if (token !== activeOrderToken && !showingSameOrder()) {
+        const livePopup = currentOpenOrderPopup(submittedOrderId);
+        if (isAuthError(res, finalPath)) {
+          const msg = 'Your admin access is unavailable or your session expired. Sign in again to continue.';
+          if (!livePopup) {
             showConsoleNotice(originDashboard, originRoute, msg, '/masuk?next=' + encodeURIComponent(originRoute), 'Sign in');
             return;
           }
-          const alert = document.createElement('p');
-          alert.setAttribute('role', 'alert');
-          alert.tabIndex = -1;
-          alert.textContent = msg + ' ';
-          const loginLink = document.createElement('a');
-          loginLink.href = '/masuk?next=' + encodeURIComponent(originRoute);
-          loginLink.textContent = 'Sign in';
-          alert.append(loginLink);
-          body.replaceChildren(alert);
-          alert.focus();
-          alert.scrollIntoView({ block: 'nearest' });
+          ++activeOrderToken;
+          renderAuthAlert(livePopup.body, msg, location.pathname + location.search);
           return;
         }
         if (!res.redirected && res.status >= 400 && res.status < 500) {
           const text = (await res.text()).trim();
           const msg = text || 'Could not update this order.';
-          if (token === activeOrderToken) {
+          if (livePopup && livePopup.body === body && token === activeOrderToken) {
             for (const f of allForms) f.removeAttribute('aria-busy');
             for (const btn of allButtons) btn.disabled = false;
             let alert = body.querySelector(':scope > [role="alert"]');
@@ -479,8 +485,9 @@
             alert.scrollIntoView({ block: 'nearest' });
             return;
           }
-          if (showingSameOrder()) {
-            await loadOrderTicket(submittedOrderHref, activeOrderToken, { notice: msg });
+          if (livePopup) {
+            const liveToken = ++activeOrderToken;
+            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
             return;
           }
           showConsoleNotice(originDashboard, originRoute, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
@@ -488,11 +495,11 @@
         }
         if (res.ok && finalPath === '/admin/orders') {
           void refreshAdminConsoleInBackground();
-          if (token !== activeOrderToken && !showingSameOrder()) return;
-          const liveToken = activeOrderToken;
+          if (!livePopup) return;
+          const liveToken = ++activeOrderToken;
           status.textContent = 'Order updated.';
-          if (!renderTicketFromHTML(await res.text(), submittedOrderHref, liveToken)) {
-            await loadOrderTicket(submittedOrderHref, liveToken);
+          if (!renderTicketInto(livePopup.body, await res.text(), submittedOrderHref, liveToken)) {
+            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken);
           }
           return;
         }
@@ -500,8 +507,10 @@
       } catch {
         pendingOrderSubmits.delete(submittedOrderId);
         void refreshAdminConsoleInBackground();
-        if (token === activeOrderToken || showingSameOrder()) {
-          await loadOrderTicket(submittedOrderHref, activeOrderToken, { notice: unconfirmedMsg });
+        const livePopup = currentOpenOrderPopup(submittedOrderId);
+        if (livePopup) {
+          const liveToken = ++activeOrderToken;
+          await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: unconfirmedMsg });
           return;
         }
         showConsoleNotice(originDashboard, originRoute, unconfirmedMsg, submittedOrderHref, 'Inspect order');
@@ -539,7 +548,7 @@
           currentBody.replaceChildren(loading);
         }
         currentDialog.showModal();
-        loadOrderTicket(link.href, token);
+        loadOrderTicket(currentBody, link.href, token);
       }, true);
     }
   }
