@@ -10,7 +10,7 @@
 {{template "site-header" (navigation .SignedIn "home")}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
-<div class="warisan">
+<div class="warisan warisan-home">
 <section class="et-hero-wrap" aria-label="Pengenalan Kerupuk Atom Narita">
   <div class="et-hero">
     <div class="et-hero__copy">
@@ -89,11 +89,11 @@
   </ul>
 </section>
 <section class="et-order" id="produk" aria-labelledby="variants">
-<div class="et-order__head"><span class="et-pill">Pesan Langsung · Kemasan 1 kg</span><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Isi jumlah dalam kilogram.</p></div>
+<div class="et-order__head"><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Isi jumlah dalam kilogram.</p></div>
 <form class="warisan-order" data-price="{{.Price}}" action="/pesan/keranjang" method="get">
 <div class="choices">
 {{range .Products}}<article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 760px) 44vw, 224px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 879px) 45vw, (max-width: 1280px) 23vw, 277px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
 <div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="0"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
@@ -105,7 +105,6 @@
   <div class="et-details__grid">
     <div class="et-features">
       <div class="et-details__head">
-        <span class="et-pill">Tentang Narita</span>
         <h2>Kenapa Kerupuk Atom Narita?</h2>
       </div>
       <div class="et-feature-list">
@@ -157,7 +156,6 @@
     </div>
     <div class="et-faq-card">
       <div class="et-details__head">
-        <span class="et-pill">Informasi Pembeli</span>
         <h2>Pertanyaan Umum</h2>
       </div>
       <div class="et-faq-list">
@@ -194,9 +192,7 @@
   </div>
 </section></div>
 </main>
-<footer>
-{{template "storefront-information-links"}}
-{{template "store-statistics"}}
+<footer class="warisan-footer">
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
 <iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -211,6 +207,8 @@
 <div class="copy-status" role="status"></div>
 </div>
 </section>
+{{template "storefront-information-links"}}
+{{template "store-statistics"}}
 </footer>
 </div>
 {{template "page-end"}}</body>
