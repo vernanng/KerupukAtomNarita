@@ -28,7 +28,8 @@
 <div class="checkout-layout">
 <section class="checkout-panel">
 <h2>Cara menerima pesanan</h2>
-<p>{{deliveryLabel .Method}}{{if .Address}} · {{.Address}}{{end}}</p>
+<p>{{deliveryLabel .Method}}{{with kantorPosProvinceName .ShippingProvince}} · {{.}}{{end}}{{if .Address}} · {{.Address}}{{end}}</p>
+{{if and (eq .Method "kantor_pos") .RecipientName}}<p>Nama penerima · {{.RecipientName}}</p>{{end}}
 <dl class="checkout-costs"><div><dt>Pemenuhan</dt><dd>{{if eq .Status "cancelled"}}Tidak diproses{{else if and (eq .Status "paid") (or .PickupCollected (eq .PaymentMethod "at_pickup"))}}Sudah diambil{{else if eq .Fulfillment "pickup_ready"}}Siap diambil{{else if eq .Fulfillment "dispatched"}}Dikirim{{else if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}Menunggu disiapkan{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if or (eq .Status "expired") (eq .Status "refunded")}}Tidak diproses{{else}}Menunggu pembayaran{{end}}</dd></div></dl>
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
 {{if eq .Status "pending"}}

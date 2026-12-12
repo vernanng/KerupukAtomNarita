@@ -20,13 +20,14 @@ type prepLine struct {
 	Kg      int64
 }
 type prepOrder struct {
-	ID, Total, AccountID                                              int64
-	GuestName, CustomerName                                           string
-	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
-	PaymentMethod                                                     string
-	Lines                                                             []prepLine
-	Payment                                                           paymentDetails
-	Sandbox, PickupCollected                                          bool
+	ID, Total, AccountID                                    int64
+	GuestName, CustomerName                                 string
+	Method, ShippingProvince, Address, Phone, Alert, Status string
+	Fulfillment, CustomerAlert                              string
+	PaymentMethod                                           string
+	Lines                                                   []prepLine
+	Payment                                                 paymentDetails
+	Sandbox, PickupCollected                                bool
 }
 
 const staffOrderPageSize = 25
@@ -158,7 +159,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
           OR (? AND (o.status='paid' OR (o.status='cancelled' AND o.payment_method='at_pickup')
               OR (? AND EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id)))))
    ORDER BY o.id`+direction+` LIMIT ?
-   ) SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
+   ) SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.shipping_province,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
    FROM page_ids JOIN orders o ON o.id=page_ids.id
    LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
@@ -174,7 +175,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.ShippingProvince, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.Kg); err != nil {
 				http.Error(w, "Could not read orders.", 500)
 				return
 			}

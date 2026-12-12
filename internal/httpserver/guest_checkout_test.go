@@ -106,8 +106,12 @@ func TestGuestCheckout(t *testing.T) {
 		noMoroChoice(page)
 		if kg == "20" {
 			accessCode(t, page, 200, "Batam · Rp 40.000")
-		} else if strings.Contains(page.Body.String(), `name="address"`) {
-			t.Fatal("a pickup-only cart requests a delivery address")
+			accessCode(t, page, 200, "Kirim via Kantor Pos (Pos Reguler")
+		} else {
+			accessCode(t, page, 200, "Kirim via Kantor Pos (Pos Reguler")
+			if strings.Contains(page.Body.String(), `value="batam"`) {
+				t.Fatalf("Batam offered at %s kg", kg)
+			}
 		}
 		key := keyPattern.FindStringSubmatch(page.Body.String())
 		if len(key) != 2 {

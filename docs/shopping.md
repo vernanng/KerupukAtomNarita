@@ -4,7 +4,7 @@
 
 Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter the recipient name and WhatsApp number for guest pickup, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
 
-Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**. Enter a WhatsApp number and, as a guest, the recipient’s name in **Pesanan Anda**. Choose payment for free pickup in Moro. For regional shipping, start in **Grosir**, combine varieties in multiples of 20 kg, select Batam, Karimun or Tanjung Batu and pay online. Review the weight, subtotal, shipping cost, and total before choosing **Buat pesanan** for pay-at-pickup or **Bayar online** for DOKU. The storefront checks quantities and current prices when you place the order. With JavaScript disabled, select **Tinjau pesanan** to see the server-calculated total before confirming. **Detail** opens a variant’s photo, price, and online stock.
+Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**. Enter a WhatsApp number and, as a guest, the recipient’s name in **Pesanan Anda**. Choose payment for free pickup in Moro. For shipping, start in **Grosir** (or full cart checkout) and pay online: either choose **Kirim via Kantor Pos (Pos Reguler)** for 1–50 kg nationwide delivery to any of Indonesia’s 38 provinces, or combine varieties in multiples of 20 kg for Batam, Karimun, or Tanjung Batu. Review the weight, subtotal, shipping cost, and total before choosing **Buat pesanan** for pay-at-pickup or **Bayar online** for DOKU. The storefront checks quantities and current prices when you place the order. With JavaScript disabled, select **Tinjau pesanan** to see the server-calculated total before confirming. **Detail** opens a variant’s photo, price, and online stock.
 
 For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Buka di keranjang** opens your selected quantities in the existing cart, where you can adjust each variety in 1 kg or 5 kg steps. On **Produk** and **Keranjang**, type a whole number in the middle field and press Enter to save, or continue with the new quantities. Zero removes a variety. **Keranjang tersimpan** opens a saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
 
@@ -12,16 +12,17 @@ On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** 
 
 ## Arrange pickup or delivery
 
-Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
+Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. For **Kirim via Kantor Pos (Pos Reguler)**, choose any of Indonesia’s **38 provinces** and enter your complete street, city/regency, and postal code address. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
 
 | Method | When available | Fee |
 | --- | --- | --- |
 | Pickup at Narita in Moro | Any eligible order. Choose **Bayar saat ambil** to pay at the shop. | Free |
+| Kantor Pos (Pos Reguler) nationwide | Online prepayment, destination province (all 38 Indonesian provinces), full address, and total weight 1–50 kg | Rp 19.800–Rp 192.600 per kg from Kantor Pos Moro (`29663`) depending on province |
 | Delivery to an address in Batam | Online prepayment and a total in whole 20 kg blocks | Rp 40.000 per 20 kg |
 | Collection at a destination port in Karimun outside Moro and Tanjung Batu | Online prepayment, a destination port, and a total in whole 20 kg blocks | Rp 30.000 per 20 kg |
 | Collection at Tanjung Batu | Online prepayment and a total in whole 20 kg blocks | Rp 20.000 per 20 kg |
 
-Checkout shows the methods available for the selected stock, order weight, and payment configuration. For example, 40 kg of Batam delivery costs Rp 80.000. If an edit changes eligibility, choose the delivery method again. The shop continues to honor the saved fulfillment terms for existing Moro deliveries. New Moro orders use shop pickup.
+Checkout shows the methods available for the selected stock, order weight, and payment configuration. For example, 2 kg via Kantor Pos to DKI Jakarta costs Rp 87.300 (2 × Rp 43.650/kg), and 40 kg of Batam delivery costs Rp 80.000. See **Pengiriman** (`/policies/shipping-policy`) for the complete 38-province Kantor Pos tariff table. If an edit changes eligibility, choose the delivery method again. The shop continues to honor the saved fulfillment terms for existing Moro deliveries. New Moro orders use shop pickup.
 
 ## Pay and check the order
 

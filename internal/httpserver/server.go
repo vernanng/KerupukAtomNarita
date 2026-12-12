@@ -136,6 +136,9 @@ func loadServerViews(assets staticAssets, sandbox *dokuPayments, meta *metaEvent
 		"productSlug":            catalog.Slug,
 		"deliveryLabel":          deliveryLabel,
 		"adminDeliveryLabel":     adminDeliveryLabel,
+		"kantorPosRegions":       kantorPosRegionGroups,
+		"kantorPosProvinceName":  kantorPosProvinceName,
+		"kantorPosMinRate":       kantorPosMinRatePerKg,
 		"adminPaymentTime":       adminPaymentTime,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
 			if section == "console" {

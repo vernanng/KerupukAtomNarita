@@ -52,7 +52,22 @@
 <li>Ambil di pelabuhan tujuan Kabupaten Karimun di luar Moro dan Tanjung Batu · {{rupiah .Karimun}} per {{.BlockKg}} kg.</li>
 <li>Ambil di pelabuhan Tanjung Batu · {{rupiah .TanjungBatu}} per {{.BlockKg}} kg.</li>
 </ul>
-<p>Isi alamat Batam atau nama pelabuhan tujuan di Karimun sesuai pilihan Anda. Apabila pesanan terlambat, hilang, atau tiba dalam keadaan rusak, <a href="/policies/contact-information">hubungi Narita</a> dengan nomor pesanan Anda.</p>
+<p>Isi alamat Batam atau nama pelabuhan tujuan di Karimun sesuai pilihan Anda.</p>
+<h2>Pengiriman seluruh Indonesia via Kantor Pos (Pos Reguler)</h2>
+<p>Pengiriman ke seluruh <strong>38 provinsi</strong> di Indonesia dikirim dari <strong>Kantor Pos Moro, Kabupaten Karimun (kode pos 29663)</strong> menggunakan layanan resmi Pos Indonesia <strong>Pos Reguler</strong>. Pilihan ini berlaku untuk total berat pesanan <strong>1–50 kg</strong> dengan pembayaran online sebelum pengiriman. Total ongkir dihitung per kilogram sesuai provinsi tujuan (berat dalam kg × tarif/kg).</p>
+<div tabindex="0" role="region" aria-labelledby="kantor-pos-tarif-caption" class="shop-policy__table-wrap">
+<table class="shop-policy__table">
+<caption id="kantor-pos-tarif-caption">Tarif Pos Reguler per kg dari Kantor Pos Moro (29663) ke 38 provinsi di Indonesia</caption>
+<thead>
+<tr><th scope="col">Wilayah</th><th scope="col">Provinsi</th><th scope="col">Kota rujukan &amp; kode pos</th><th scope="col">Tarif / kg</th><th scope="col">Estimasi</th></tr>
+</thead>
+<tbody>
+{{range kantorPosRegions}}{{range .Provinces}}<tr><td>{{.Region}}</td><th scope="row">{{.Name}}</th><td>{{.Reference}} ({{.PostalCode}})</td><td>{{rupiah .RatePerKg}}</td><td>{{.ETADays}} hari</td></tr>
+{{end}}{{end}}
+</tbody>
+</table>
+</div>
+<p>Untuk pesanan di atas 50 kg, kurangi jumlah pada keranjang atau bagi menjadi beberapa pesanan terpisah. Apabila pesanan terlambat, hilang, atau tiba dalam keadaan rusak, <a href="/policies/contact-information">hubungi Narita</a> dengan nomor pesanan Anda.</p>
 {{else if eq .Path "/policies/refund-policy"}}
 <p>Narita menerima pengembalian jika diwajibkan oleh hukum yang berlaku atau jika ketentuan pada produk atau pesanan Anda secara khusus mengizinkannya.</p>
 <h2>Pesanan cacat, rusak, atau keliru</h2>

@@ -564,7 +564,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	form2.Set("payment_method", "online")
 	qKey2, _, _ := strings.Cut(form2.Get("key"), ".")
 	basket2 := readCart(form2, "intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method")
-	quote2, err := quoteWithContact(basket2, "pickup", "", payOnline, "Budi", "081234567890", false, true)
+	quote2, err := quoteWithContact(basket2, "pickup", "", "", "", "", payOnline, "Budi", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +617,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	form3.Set("key", startQuickOrderFixture(t, guestNoConsent))
 	qKey3, _, _ := strings.Cut(form3.Get("key"), ".")
 	basket3 := readCart(form3, "intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method")
-	quote3, err := quoteWithContact(basket3, "pickup", "", payAtPickup, "Sari", "081234567890", false, true)
+	quote3, err := quoteWithContact(basket3, "pickup", "", "", "", "", payAtPickup, "Sari", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -948,7 +948,7 @@ func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
 
 	quoteKey := "fedcba9876543210fedcba9876543210"
 	basket := readCart(url.Values{"bulat": {"2"}, "panjang": {"1"}})
-	quote, err := quoteWithContact(basket, "pickup", "", payOnline, "Siti", "081234567890", false, true)
+	quote, err := quoteWithContact(basket, "pickup", "", "", "", "", payOnline, "Siti", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}

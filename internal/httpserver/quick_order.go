@@ -137,10 +137,11 @@ func (c shopperCheckout) startQuickOrder(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Key   string           `json:"key"`
-		Phone string           `json:"contact_phone"`
-		Stock map[string]int64 `json:"stock"`
-	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, availability})
+		Key       string           `json:"key"`
+		Phone     string           `json:"contact_phone"`
+		GuestName string           `json:"guest_name"`
+		Stock     map[string]int64 `json:"stock"`
+	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, options.AccountName, availability})
 }
 
 func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request, payments *dokuPayments) {
@@ -150,7 +151,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
@@ -163,14 +164,19 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		redirectPage(w, r, basket.link("/pesan/keranjang"))
 		return
 	}
+	if intent == "grosir" && basket.Error == "" {
+		redirectPage(w, r, basket.link("/grosir"))
+		return
+	}
 	b, _ := requestBuyer(c.store, r)
 	signedIn := b.account > 0
 	if signedIn {
 		b.guest = nil
 	}
-	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
+	method, province, address := r.PostForm.Get("method"), strings.TrimSpace(r.PostForm.Get("province")), r.PostForm.Get("address")
+	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
-	q, err := quoteWithContact(basket, method, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
+	q, err := quoteWithContact(basket, method, province, city, postalCode, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
 	optIn, optErr := parseMarketingOptIn(r.PostForm)
 	if err == nil && optErr != nil {
 		err = optErr
@@ -181,6 +187,15 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		p.Error, p.ErrorField = message, field
 		if !p.Review {
 			p.Quote.ContactPhone, p.Quote.Address = phone, address
+			if !signedIn || method == "kantor_pos" {
+				p.Quote.GuestName = strings.TrimSpace(guest)
+			}
+			if method == "kantor_pos" {
+				p.Quote.ShippingProvince = province
+				p.Quote.ShippingCity = city
+				p.Quote.ShippingPostalCode = postalCode
+				p.Quote.ShippingStreet = address
+			}
 		}
 		if err := c.readStock(r, &p.Cart); err != nil {
 			authUnavailable(w)
