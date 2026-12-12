@@ -117,7 +117,7 @@ func (a *authHTTP) googleRegistration(w http.ResponseWriter, r *http.Request) {
 		writeAuthCookie(w, r, googleRegistrationCookie, "", -1)
 		writeAuthCookie(w, r, googleCartCookie, "", -1)
 		writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
-		a.meta.completeRegistration(r)
+		a.meta.completeRegistration(w, r)
 		redirectPage(w, r, localNext(next))
 	}
 }
@@ -182,7 +182,7 @@ func (a *authHTTP) facebookRegistration(w http.ResponseWriter, r *http.Request) 
 		writeAuthCookie(w, r, facebookRegistrationCookie, "", -1)
 		writeAuthCookie(w, r, facebookCartCookie, "", -1)
 		writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
-		a.meta.completeRegistration(r)
+		a.meta.completeRegistration(w, r)
 		redirectPage(w, r, localNext(next))
 	}
 }

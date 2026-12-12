@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"example.com/go-web-app/internal/catalog"
@@ -42,6 +44,8 @@ type metaEvents struct {
 	pixel, token, origin, endpoint, testCode string
 	client                                   *http.Client
 	slots                                    chan struct{}
+	pendingMu                                sync.Mutex
+	pending                                  map[string]pendingPixel
 }
 
 type metaContentItem struct {
@@ -170,8 +174,11 @@ func (m *metaEvents) requestExternalID(r *http.Request) string {
 }
 
 func metaCookiesFromRequest(r *http.Request) (fbp, fbc string) {
-	if cookie, err := r.Cookie("narita_meta_fbp"); err == nil && metaBrowserID.MatchString(cookie.Value) {
-		fbp = cookie.Value
+	for _, cookie := range r.CookiesNamed("narita_meta_fbp") {
+		if metaBrowserID.MatchString(cookie.Value) {
+			fbp = cookie.Value
+			break
+		}
 	}
 	if cookie, err := r.Cookie("narita_meta_fbc"); err == nil && metaClickCookie.MatchString(cookie.Value) {
 		fbc = cookie.Value
@@ -179,7 +186,23 @@ func metaCookiesFromRequest(r *http.Request) (fbp, fbc string) {
 	return fbp, fbc
 }
 
-func (m *metaEvents) event(r *http.Request, name, id, path string, created time.Time) metaEvent {
+// Consent can be granted before the first PageView frame has finished.
+func ensureMetaBrowser(w http.ResponseWriter, r *http.Request) string {
+	fbp, _ := metaCookiesFromRequest(r)
+	if fbp == "" {
+		id, err := checkoutKey()
+		if err != nil {
+			return ""
+		}
+		number, _ := strconv.ParseUint(id[:16], 16, 64)
+		fbp = fmt.Sprintf("fb.1.%d.%d", time.Now().UnixMilli(), number)
+		writeMetaCookie(w, "narita_meta_fbp", fbp)
+		r.AddCookie(&http.Cookie{Name: "narita_meta_fbp", Value: fbp})
+	}
+	return fbp
+}
+
+func (m *metaEvents) event(w http.ResponseWriter, r *http.Request, name, id, path string, created time.Time) metaEvent {
 	user := map[string]string{"client_user_agent": r.UserAgent()}
 	if ip := metaClientIP(r); ip != "" {
 		user["client_ip_address"] = ip
@@ -187,10 +210,8 @@ func (m *metaEvents) event(r *http.Request, name, id, path string, created time.
 	if extID := m.requestExternalID(r); extID != "" {
 		user["external_id"] = extID
 	}
-	fbp, fbc := metaCookiesFromRequest(r)
-	if fbp != "" {
-		user["fbp"] = fbp
-	}
+	user["fbp"] = ensureMetaBrowser(w, r)
+	_, fbc := metaCookiesFromRequest(r)
 	if fbc != "" {
 		user["fbc"] = fbc
 	}
@@ -274,7 +295,64 @@ func metaOrderCustomData(orderID, total, totalKg int64, lines []sqlite.MetaOrder
 	}
 }
 
-func (m *metaEvents) addToCart(r *http.Request, added cart) {
+const metaPendingPrefix = "narita_meta_pending_"
+
+type pendingPixel struct {
+	event metaEvent
+	timer *time.Timer
+}
+
+// Redirects cannot render a Pixel. Each tab can leave its own opaque reference
+// for the next consented frame, including after a trip to DOKU.
+func (m *metaEvents) deferPixel(w http.ResponseWriter, event metaEvent) {
+	key, err := checkoutKey()
+	if err != nil {
+		return
+	}
+	event.User = map[string]string{"fbp": event.User["fbp"], "fbc": event.User["fbc"], "external_id": event.User["external_id"]}
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	if len(m.pending) >= 4096 {
+		log.Print("Meta browser event queue full")
+		return
+	}
+	if m.pending == nil {
+		m.pending = make(map[string]pendingPixel)
+	}
+	const lifetime = 30 * time.Minute
+	timer := time.AfterFunc(lifetime, func() {
+		m.pendingMu.Lock()
+		delete(m.pending, key)
+		m.pendingMu.Unlock()
+	})
+	m.pending[key] = pendingPixel{event, timer}
+	http.SetCookie(w, &http.Cookie{Name: metaPendingPrefix + key, Value: "1", Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: int(lifetime.Seconds())})
+}
+
+func (m *metaEvents) pendingPixels(w http.ResponseWriter, r *http.Request) {
+	var events []metaEvent
+	for _, c := range r.Cookies() {
+		key, ok := strings.CutPrefix(c.Name, metaPendingPrefix)
+		if !ok || len(key) != 32 {
+			continue
+		}
+		http.SetCookie(w, &http.Cookie{Name: c.Name, Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+		m.pendingMu.Lock()
+		pixel, found := m.pending[key]
+		delete(m.pending, key)
+		m.pendingMu.Unlock()
+		if found && pixel.timer.Stop() {
+			events = append(events, pixel.event)
+		}
+	}
+	if len(events) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	m.renderPixels(w, events)
+}
+
+func (m *metaEvents) addToCart(w http.ResponseWriter, r *http.Request, added cart) {
 	if m == nil || !metaConsent(r) || added.Error != "" || added.Weight <= 0 {
 		return
 	}
@@ -282,24 +360,26 @@ func (m *metaEvents) addToCart(r *http.Request, added cart) {
 	if err != nil {
 		return
 	}
-	event := m.event(r, "AddToCart", id, "/pesan/keranjang", time.Now())
+	event := m.event(w, r, "AddToCart", id, "/pesan/keranjang", time.Now())
 	event.Data = metaBasketData(added)
+	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) beginCheckout(r *http.Request, key string, basket cart, path string) {
+func (m *metaEvents) beginCheckout(w http.ResponseWriter, r *http.Request, key string, basket cart, path string) {
 	if m == nil || !metaConsent(r) || basket.Error != "" || basket.Weight <= 0 {
 		return
 	}
 	if path == "" {
 		path = "/"
 	}
-	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), path, time.Now())
+	event := m.event(w, r, "InitiateCheckout", metaCheckoutID(key), path, time.Now())
 	event.Data = metaBasketData(basket)
+	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) completeRegistration(r *http.Request) {
+func (m *metaEvents) completeRegistration(w http.ResponseWriter, r *http.Request) {
 	if m == nil || !metaConsent(r) {
 		return
 	}
@@ -307,15 +387,16 @@ func (m *metaEvents) completeRegistration(r *http.Request) {
 	if err != nil {
 		return
 	}
-	event := m.event(r, "CompleteRegistration", id, "/masuk", time.Now())
+	event := m.event(w, r, "CompleteRegistration", id, "/masuk", time.Now())
 	event.Data = map[string]any{
 		"content_name": "Akun Narita",
 		"status":       true,
 	}
+	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) addPaymentInfo(r *http.Request, orderID int64) {
+func (m *metaEvents) addPaymentInfo(w http.ResponseWriter, r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
 	}
@@ -323,21 +404,38 @@ func (m *metaEvents) addPaymentInfo(r *http.Request, orderID int64) {
 	if err != nil || len(lines) == 0 {
 		return
 	}
-	event := m.event(r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
+	event := m.event(w, r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
 	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
+	m.deferPixel(w, event)
 	m.sendWithOrder(event, orderID, 0)
 }
 
-func (m *metaEvents) recordOrderAttribution(r *http.Request, orderID int64) {
+const metaRevokePrefix = "narita_meta_revoke_"
+const metaRevokePath = "/statistik/meta/revoke"
+
+// This cookie permits only withdrawal of an unsent event, even after logout.
+func (m *metaEvents) revokeProof(name string) string {
+	mac := hmac.New(sha256.New, []byte(m.token))
+	mac.Write([]byte(name))
+	return fmt.Sprintf("%x", mac.Sum(nil))
+}
+
+func (m *metaEvents) recordOrderAttribution(w http.ResponseWriter, r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
 	}
-	fbp, fbc := metaCookiesFromRequest(r)
+	fbp := ensureMetaBrowser(w, r)
+	_, fbc := metaCookiesFromRequest(r)
 	if fbp == "" && fbc == "" {
 		return
 	}
 	if err := m.store.SaveMetaOrderAttribution(r.Context(), orderID, fbp, fbc, r.UserAgent(), metaClientIP(r)); err != nil {
 		log.Printf("meta order attribution save: %v", err)
+		return
+	}
+	if m.token != "" {
+		name := metaRevokePrefix + strconv.FormatInt(orderID, 10)
+		http.SetCookie(w, &http.Cookie{Name: name, Value: m.revokeProof(name), Path: metaRevokePath, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: int(metaLifetime.Seconds())})
 	}
 }
 
@@ -526,6 +624,42 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 	if m == nil {
 		return
 	}
+	mux.HandleFunc("POST "+metaRevokePath, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Sec-Fetch-Site") != "same-origin" || store == nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		// Older orders predate the signed withdrawal cookie. Require both
+		// the original measurement ID and the buyer session for those.
+		r.Body = http.MaxBytesReader(w, r.Body, 256)
+		if fbp := r.PostFormValue("fbp"); metaBrowserID.MatchString(fbp) {
+			buyer, _ := requestBuyer(store, r)
+			if buyer.valid() {
+				_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution
+					WHERE purchase_sent_at=0 AND fbp=? AND order_id IN
+					(SELECT id FROM orders WHERE account_id=? OR guest_browser_hash=?)`, fbp, buyer.accountValue(), buyer.guest)
+				if err != nil {
+					log.Printf("meta opt-out: %v", err)
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+			}
+		}
+		for _, cookie := range r.Cookies() {
+			raw, ok := strings.CutPrefix(cookie.Name, metaRevokePrefix)
+			if !ok || m.token == "" || !hmac.Equal([]byte(cookie.Value), []byte(m.revokeProof(cookie.Name))) {
+				continue
+			}
+			_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution WHERE purchase_sent_at=0 AND order_id=?`, raw)
+			if err != nil {
+				log.Printf("meta opt-out: %v", err)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: cookie.Name, Path: metaRevokePath, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /statistik/meta", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		// The helper is frame-only. Direct visits, speculative requests, or
@@ -534,8 +668,8 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if key := r.URL.Query().Get("checkout"); key != "" {
-			m.checkoutPixel(w, r, store, key)
+		if r.URL.Query().Has("pending") {
+			m.pendingPixels(w, r)
 			return
 		}
 		if rawOrderID := r.URL.Query().Get("purchase"); rawOrderID != "" {
@@ -554,13 +688,7 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			return
 		}
 		now := time.Now()
-		event := m.event(r, "PageView", id, path, now)
-		if event.User["fbp"] == "" {
-			number, _ := strconv.ParseUint(id[:16], 16, 64)
-			fbp := fmt.Sprintf("fb.1.%d.%d", now.UnixMilli(), number)
-			writeMetaCookie(w, "narita_meta_fbp", fbp)
-			event.User["fbp"] = fbp
-		}
+		event := m.event(w, r, "PageView", id, path, now)
 		if click := r.URL.Query().Get("click"); metaClick.MatchString(click) {
 			fbc := fmt.Sprintf("fb.1.%d.%s", now.UnixMilli(), click)
 			writeMetaCookie(w, "narita_meta_fbc", fbc)
@@ -592,32 +720,6 @@ func writeMetaCookie(w http.ResponseWriter, name, value string) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: int(metaLifetime.Seconds())})
 }
 
-func (m *metaEvents) checkoutPixel(w http.ResponseWriter, r *http.Request, store *sqlite.Store, key string) {
-	buyer, _ := requestBuyer(store, r)
-	if !buyer.valid() || len(key) != 32 {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var query string
-	var timestamp int64
-	err := store.QueryRowContext(r.Context(), `SELECT cart,created_at FROM delivery_quotes
-		WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`,
-		key, buyer.accountValue(), buyer.guest, time.Now().Add(-10*time.Minute).Unix()).Scan(&query, &timestamp)
-	values, parseErr := url.ParseQuery(query)
-	basket := readCart(values)
-	if err != nil || parseErr != nil || basket.Error != "" || basket.Weight <= 0 {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	source := "/"
-	if r.URL.Query().Get("source") == "/pesan/checkout" {
-		source = "/pesan/checkout"
-	}
-	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), source, time.Unix(timestamp, 0))
-	event.Data = metaBasketData(basket)
-	m.renderPixels(w, []metaEvent{event})
-}
-
 func (m *metaEvents) purchasePixel(w http.ResponseWriter, r *http.Request, store *sqlite.Store, rawOrderID string) {
 	buyer, _ := requestBuyer(store, r)
 	orderID, err := strconv.ParseInt(rawOrderID, 10, 64)
@@ -643,7 +745,7 @@ func (m *metaEvents) purchasePixel(w http.ResponseWriter, r *http.Request, store
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	event := m.event(r, "Purchase", metaPurchaseID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
+	event := m.event(w, r, "Purchase", metaPurchaseID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
 	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
 	m.renderPixels(w, []metaEvent{event})
 }

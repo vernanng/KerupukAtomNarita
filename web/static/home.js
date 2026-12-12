@@ -83,15 +83,9 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
-  const checkout = document.querySelector('[data-meta-checkout]');
-  if (checkout && granted() && !checkout.dataset.metaMeasured) {
-    checkout.dataset.metaMeasured = 'true';
-    const params = { checkout: checkout.dataset.metaCheckout };
-    if (checkout.dataset.metaCheckoutPath) {
-      params.source = checkout.dataset.metaCheckoutPath;
-    }
-    measurement(checkout, params);
-  }
+  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+    .filter(name => name.startsWith('narita_meta_pending_'));
+  if (granted() && pending().length) measurement(document.body, { pending: 1 });
   const purchase = document.querySelector('[data-meta-purchase]');
   if (purchase && granted() && !purchase.dataset.metaMeasured) {
     purchase.dataset.metaMeasured = 'true';
@@ -109,13 +103,21 @@ function setupMetaMeasurement() {
     if (input.checked) measurement(control, click ? {page, click} : {page});
   }
   input.addEventListener('change', () => {
+    // Give concurrent page and checkout requests the same first browser ID.
+    if (input.checked && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
+      const random = crypto.getRandomValues(new Uint32Array(1))[0];
+      document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
+        '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+    }
     document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
       '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
     if (!input.checked) {
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc']) {
+      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }
       document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+      navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
     }
     measurePage();
   });
