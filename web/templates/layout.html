@@ -53,7 +53,7 @@
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
-{{template "layout-style" (layoutStyle "daisyui.css" "showcase" .)}}
+<link rel="stylesheet" href="{{staticAsset "static/daisyui.css"}}">
 <link rel="stylesheet" href="{{staticAsset "static/narita.css"}}">
 {{end}}
 
@@ -87,7 +87,7 @@
 <li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
-<li><a href="/"{{if eq .Section "home"}} aria-current="page"{{end}}>Beranda</a></li>
+<li><a href="/{{if eq .Section "home"}}#konten-utama{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Beranda</a></li>
 <li><a href="/#produk">Produk</a></li>
 <li><a href="/grosir"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a></li>
 <li><a href="/#cerita">Cerita</a></li>

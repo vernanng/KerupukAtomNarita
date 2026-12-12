@@ -204,12 +204,19 @@
       style.link.media = style.layouts.includes(layout) ? 'all' : 'not all';
     }
     observeHeader();
-    syncJournal();
+    syncNavigation();
     setupPasswordToggles();
     setupStockControls();
   }
 
-  function syncJournal() {
+  function syncNavigation() {
+    if (location.pathname === '/') {
+      const section = ['#produk', '#cerita'].includes(location.hash) ? location.hash : '#konten-utama';
+      for (const link of document.querySelectorAll('#site-menu a[href^="/#"]')) {
+        if (link.hash === section) link.setAttribute('aria-current', section === '#konten-utama' ? 'page' : 'location');
+        else link.removeAttribute('aria-current');
+      }
+    }
     if (!document.getElementById('blog')) return;
     const login = document.querySelector('#brand-navigation a[href^="/masuk"]');
     if (!login) return;
@@ -220,10 +227,10 @@
   }
 
   observeHeader();
-  syncJournal();
+  syncNavigation();
   setupPasswordToggles();
   setupStockControls();
-  window.addEventListener('hashchange', syncJournal);
+  window.addEventListener('hashchange', syncNavigation);
 
   function loadStyle(style) {
     if (style.pending || !style.placeholder) return style.pending;
