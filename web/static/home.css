@@ -447,3 +447,8 @@ footer { padding:24px 6%; font-size:13px; }
   .warisan-home .quick-order-layout { grid-template-columns: 1fr; }
   .warisan.warisan-home .quick-order-layout .choice img { aspect-ratio: 1; }
 }
+
+@media (max-width: 300px) {
+  .warisan.warisan-home .quick-order-layout .choices { grid-template-columns: 1fr; }
+  .warisan.warisan-home .et-trust { grid-template-columns: 1fr; }
+}
