@@ -31,7 +31,7 @@ For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. F
 
 ## Sign in or recover your account
 
-After signing in, open **Akun**. **Pesanan saya** shows your three newest orders with totals and payment status. Select a row for details or **Lihat semua** for the full history. **Pilih produk** starts a first order. If the list cannot load, **Coba lagi** opens the order history. **Bon saya** opens your Bon requests.
+After signing in, open **Akun**. **Pesanan saya** shows your three newest orders with totals and payment status. Select a row for details or **Lihat semua** for the full history. **Pilih produk** starts a first order. If the list cannot load, **Coba lagi** opens the order history. **Bon saya** opens your Bon balance and history.
 
 Use **Masuk** to sign in with email and password or select **Lanjutkan dengan Google**. For a new email account choose **Daftar** and enter your name, email, Indonesian WhatsApp number, and a password of at least eight characters. For a new Google account, complete **Lengkapi pendaftaran Google** with your name. An account WhatsApp contact may be shared and can be updated for a specific order.
 

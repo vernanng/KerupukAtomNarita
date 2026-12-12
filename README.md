@@ -21,7 +21,7 @@ Choose the kilograms for each variety under **Produk**. Enter your order contact
 
 ## Customer dashboard
 
-Open **Akun** after signing in to see the three newest orders, inspect Bon requests and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
+Open **Akun** after signing in to see the three newest orders, check the Bon balance and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
 Go generates the dashboard from the signed-in view. Edit the order and profile sections in [dashboard.html](web/templates/dashboard.html) and the local color and radius variables in [dashboard.css](web/static/dashboard.css). Keep payment labels in the shared `payment-status` template. The layout works with ordinary links and forms and needs no additional JavaScript or model service.
 
