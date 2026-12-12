@@ -217,10 +217,10 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 		},
 	}
 	dokuSvc.register(mux, views)
-	auth := registerAuth(mux, store, views, nil, nil, "owner@example.test", true)
-	registerOrderHistory(mux, store, views, true, analytics)
+	auth := registerAuth(mux, store, views, nil, nil, "owner@example.test", true, nil)
+	registerOrderHistory(mux, store, views, true, analytics, nil)
 	registerCheckout(mux, store, views, true, auth, analytics, dokuSvc, nil, "https://shop.example.com")
-	registerStaffOrders(mux, store, views, true, analytics)
+	registerStaffOrders(mux, store, views, true, analytics, nil)
 
 	newBrowser := func() *authBrowser {
 		return &authBrowser{t: t, handler: mux, cookies: map[string]*http.Cookie{}}
@@ -411,7 +411,7 @@ func TestGoogleAdminConsoleAndDebugValidation(t *testing.T) {
 	analytics.debugEndpoint = debugServer.URL
 	analytics.client = debugServer.Client()
 	g := newMockGoogle(t, "https://accounts.example.test/auth")
-	registerAuth(mux, store, views, g.googleProvider, nil, fixtureOwner, true)
+	registerAuth(mux, store, views, g.googleProvider, nil, fixtureOwner, true, nil)
 	registerGoogleAdmin(mux, store, views, gcfg, "https://shop.example.com", g.googleProvider, "123456789012-abcdef.apps.googleusercontent.com", true, fixtureOwner, analytics)
 
 	// Gate /admin/* routes just like server.go does.

@@ -2,15 +2,17 @@
 <html lang="id">
 <head>
 {{template "layout-head" "showcase"}}
-<title>Narita · Kerupuk Atom dari Moro</title>
+<title>{{if .Grosir}}Grosir · {{end}}Narita · Kerupuk Atom dari Moro</title>
 {{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
-{{template "site-header" (navigation .SignedIn "home" .ReturnPath)}}
+{{$section := "home"}}{{if .Grosir}}{{$section = "grosir"}}{{end}}
+{{template "site-header" (navigation .SignedIn $section .ReturnPath)}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
 <div class="warisan warisan-home">
+{{if not .Grosir}}
 <section class="sun" aria-label="Kerupuk Atom Narita">
 <div class="et-hero">
   <div class="pitch">
@@ -41,11 +43,18 @@
 </div>
 </section>
 <div class="ribbon" aria-hidden="true"><div><span>Kerupuk Atom</span> ✳ <span>Ikan Tenggiri Asli</span> ✳ <span>Buatan Moro</span><b class="family">✳</b><span class="family">Resep Keluarga</span></div></div>
+{{end}}
 <section class="et-order" id="produk" aria-labelledby="variants">
+{{if .Grosir}}
+<div class="et-order__head"><p class="eyeline">Pengiriman dari Moro</p><h1 id="variants">Pesanan grosir</h1><p>Pilih <strong>Kirim via Kantor Pos</strong> (1–50 kg ke 38 provinsi) atau gabungkan varian hingga kelipatan 20 kg untuk pengiriman Batam dan Karimun. Bayar online untuk pengiriman.</p></div>
+{{else}}
 <div class="et-order__head"><p class="eyeline">Empat pilihan · Harga per kg</p><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Masukkan jumlah dalam kilogram.</p></div>
+{{end}}
 {{with .Quick}}{{if .Error}}<p class="quick-order-error" id="quick-order-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}{{end}}
 {{if and .Quick .Quick.Review}}
 {{template "quick-order-review" .}}
+{{else if and .Grosir (not .OnlineReady)}}
+<p class="quick-order-hint">Pembayaran online sementara tidak tersedia. Silakan coba lagi nanti atau <a href="/#produk">pilih ambil di toko Moro</a>.</p>
 {{else}}
 <form class="warisan-order" data-price="{{.Price}}" action="/pesan/cepat" method="post" hx-boost="false">
 <input type="hidden" name="key" value="">
@@ -123,7 +132,7 @@
 <details name="faq"><summary>Bisa pesan beberapa varian sekaligus?</summary><p>Bisa. Isi jumlah kilogram untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>
 <details name="faq"><summary>Bagaimana pengemasannya?</summary><p>Foto menunjukkan kemasan 500 g. Harga dihitung per kilogram. Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.</p></details>
 <details name="faq"><summary>Bagaimana cara menyimpan kerupuk?</summary><p>Setelah kemasan dibuka, simpan kerupuk dalam stoples kedap udara di tempat kering agar tetap renyah.</p></details>
-<details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.</p></details>
+<details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Buka menu <a href="/grosir">Grosir</a> untuk memilih varian dan tujuan pengiriman. Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.</p></details>
 </div></section></div>
 </main>
 <footer class="warisan-footer">
@@ -185,7 +194,7 @@
       <p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
       <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
       {{end}}
-      <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+      <div class="variant-sheet__policies">{{template "storefront-information-links" "product"}}</div>
       <nav class="variant-sheet__siblings" aria-label="Varian lainnya">
         <span>Varian lain:</span>
         {{range .OtherProducts}}<a href="/produk/{{.Key}}">{{.Name}}</a>{{end}}
@@ -201,20 +210,19 @@
 
 {{define "quick-order-fields"}}
 <section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
-<h3 id="quick-order-title">Pesanan Anda</h3>
+{{if .Grosir}}<h2 id="quick-order-title">Pesanan Anda</h2>{{else}}<h3 id="quick-order-title">Pesanan Anda</h3>{{end}}
 <p data-picked-lines hidden></p>
 <noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
-{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{else if .OnlineReady}}<label for="guest-name" data-kantor-pos-field>Nama penerima (Kantor Pos)<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
+{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{else if and .Grosir .OnlineReady}}<label for="guest-name" data-kantor-pos-field>Nama penerima (Kantor Pos)<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
 <label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" enterkeyhint="done" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
 <label class="quick-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if and .Quick .Quick.Quote.MarketingOptIn}} checked{{end}}> <span>Kirim info promo dan stok baru Narita via WhatsApp</span></label>
-{{if .OnlineReady}}
+{{if .Grosir}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
-<option value="pickup">Ambil di toko Narita, Moro · gratis</option>
-<option value="kantor_pos"{{if and .Quick (eq .Quick.Quote.Method "kantor_pos")}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 <option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
 <option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun lainnya · Rp 30.000 / 20 kg</option>
 <option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
+<option value="kantor_pos"{{if and .Quick (eq .Quick.Quote.Method "kantor_pos")}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 </select></label>
 <label for="shipping-province" data-province data-kantor-pos-field>Provinsi tujuan (Kantor Pos · asal Moro 29663)<select id="shipping-province" name="province" autocomplete="address-level1"{{if and .Quick (eq .Quick.ErrorField "shipping-province")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="">Pilih provinsi tujuan...</option>
@@ -225,7 +233,11 @@
 <label for="shipping-city" data-kantor-pos-field>Kota atau kabupaten tujuan<input id="shipping-city" name="city" autocomplete="address-level2" maxlength="100" value="{{with .Quick}}{{.Quote.ShippingCity}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "shipping-city")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
 <label for="shipping-postal-code" data-kantor-pos-field>Kode pos (5 digit)<input id="shipping-postal-code" name="postal_code" autocomplete="postal-code" inputmode="numeric" maxlength="5" value="{{with .Quick}}{{.Quote.ShippingPostalCode}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "shipping-postal-code")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
 <p class="quick-order-hint" aria-live="polite" data-ship-note>Kantor Pos (Pos Reguler) melayani 1–50 kg ke 38 provinsi. Pengiriman Batam, Karimun, dan Tanjung Batu memerlukan kelipatan 20 kg. Semua pengiriman memerlukan pembayaran online.</p>
-<label for="delivery-address" data-address><span data-address-label>Alamat jalan / rumah, atau pelabuhan Karimun</span><textarea id="delivery-address" name="address" autocomplete="street-address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.FormAddress}}{{end}}</textarea><small>Untuk pilihan ambil di toko atau Tanjung Batu, kosongkan isian ini. Untuk Kantor Pos, isi provinsi, kota/kabupaten, kode pos, dan alamat jalan.</small></label>
+<label for="delivery-address" data-address><span data-address-label>Alamat di Batam, pelabuhan tujuan Karimun, atau alamat jalan</span><textarea id="delivery-address" name="address" autocomplete="street-address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.FormAddress}}{{end}}</textarea><small>Untuk Tanjung Batu, kosongkan isian ini. Untuk Kantor Pos, isi provinsi, kota/kabupaten, kode pos, dan alamat jalan.</small></label>
+<input type="hidden" name="payment_method" value="online">
+{{else if .OnlineReady}}
+<input type="hidden" name="method" value="pickup">
+<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), buka <a href="/grosir">Grosir</a> atau <a href="/pesan">keranjang</a>.</p>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>
 <option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>
@@ -249,8 +261,8 @@
 {{end}}
 
 {{define "quick-order-review"}}
-<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title"{{if metaEvents}} data-meta-checkout="{{.Quick.Quote.ID}}"{{end}}>
-<h3 id="quick-review-title">Tinjau pesanan</h3>
+<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
+{{if .Grosir}}<h2 id="quick-review-title">Tinjau pesanan</h2>{{else}}<h3 id="quick-review-title">Tinjau pesanan</h3>{{end}}
 {{with .Quick}}
 <dl class="quick-totals">
 {{range .Cart.Lines}}{{if .Kg}}<div><dt>{{.Name}} · {{.Kg}} kg</dt><dd>{{rupiah .Amount}}</dd></div>{{end}}{{end}}
@@ -271,7 +283,7 @@
 {{end}}
 
 {{define "quick-pickup-receipt"}}
-<section id="quick-order" class="quick-order-panel quick-receipt" aria-labelledby="quick-receipt-title"{{with .MetaCheckout}} data-meta-checkout="{{.}}"{{end}}>
+<section id="quick-order" class="quick-order-panel quick-receipt" aria-labelledby="quick-receipt-title">
 <h3 id="quick-receipt-title" tabindex="-1">Pesanan diterima</h3>
 <dl class="quick-totals">
 <div><dt>Nomor pesanan</dt><dd>#{{.ID}}</dd></div>

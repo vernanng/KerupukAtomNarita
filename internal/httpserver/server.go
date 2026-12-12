@@ -188,7 +188,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	if err != nil {
 		return nil, err
 	}
-	meta := configuredMeta()
+	meta := configuredMeta(store)
 	views := loadServerViews(assets, sandbox, meta, googleCfg)
 	mux := http.NewServeMux()
 	meta.register(mux, store)
@@ -212,15 +212,17 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	registerResolution(mux, store, views, sandbox)
 	if sandbox != nil {
 		sandbox.analytics = analytics
+		sandbox.meta = meta
 		sandbox.register(mux, views)
 	}
 
 	includePending := sandbox != nil
-	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending)
+	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending, meta)
 	registerStock(mux, store, views)
 	registerWhatsApp(mux, store, views)
+	registerMetaAdmin(mux, store, views, meta)
 	registerGoogleAdmin(mux, store, views, googleCfg, publicOrigin, provider, os.Getenv("NARITA_GOOGLE_CLIENT_ID"), strings.TrimSpace(os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")) != "", ownerEmail, analytics)
-	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready, analytics)
+	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready, analytics, meta)
 	registerLoyalty(mux, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assets.serve(w, r, strings.TrimPrefix(r.URL.Path, "/"))
@@ -234,7 +236,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 		return nil, err
 	}
 	registerCheckout(mux, store, views, ready, auth, analytics, sandbox, meta, publicOrigin)
-	registerStaffOrders(mux, store, views, includePending, analytics)
+	registerStaffOrders(mux, store, views, includePending, analytics, meta)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if path == "/staff" || path == "/staf" || strings.HasPrefix(path, "/staff/") || strings.HasPrefix(path, "/staf/") {

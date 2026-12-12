@@ -80,11 +80,13 @@
 <li><a {{if eq .ActiveAdmin "delivery"}}aria-current="page" {{end}}href="/admin/delivery">Moro delivery policy</a></li>
 <li><a {{if eq .ActiveAdmin "stock"}}aria-current="page" {{end}}href="/admin/stok">Online stock</a></li>
 <li><a {{if eq .ActiveAdmin "whatsapp"}}aria-current="page" {{end}}href="/admin/whatsapp">WhatsApp API</a></li>
+<li><a {{if eq .ActiveAdmin "meta"}}aria-current="page" {{end}}href="/admin/meta">Meta CAPI</a></li>
 <li><a {{if eq .ActiveAdmin "google"}}aria-current="page" {{end}}href="/admin/google">Google Products</a></li>
 <li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
 <li><a href="/#produk">Produk</a></li>
+<li><a href="/grosir"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a></li>
 <li><a href="/#cerita">Cerita</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
 <li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>

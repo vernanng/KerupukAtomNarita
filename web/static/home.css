@@ -5,7 +5,7 @@ a {color:inherit;text-decoration:none}
 .showcase {background:#fff9ec}
 .warisan-home {--red:#ae1c12;--edge:clamp(16px,6vw,96px);overflow:clip}
 .warisan-home :is(h1,h2,h3,p,figure,ul) {margin:0}
-.warisan-home h2 {font:400 clamp(2.3rem,4.8vw,5.3rem)/.99 var(--display);color:var(--red);letter-spacing:-.035em;text-wrap:balance}
+.warisan-home :is(h2, .et-order__head h1) {font:400 clamp(2.3rem,4.8vw,5.3rem)/.99 var(--display);color:var(--red);letter-spacing:-.035em;text-wrap:balance}
 .warisan-home :is(button,input,select,textarea) {font:inherit;color:inherit}
 .warisan-home button {cursor:pointer}
 .warisan-home [hidden] {display:none}
@@ -83,7 +83,7 @@ a {color:inherit;text-decoration:none}
 .et-order__head {text-align:center;margin-bottom:2rem}
 .et-order__head .eyeline {justify-content:center}
 .warisan-home .eyeline {color:var(--accent);margin-bottom:12px}
-.et-order__head h2 {margin-bottom:.25em}
+.et-order__head :is(h1,h2) {margin-bottom:.25em}
 .quick-order-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(334px,34%);gap:clamp(16px,3vw,48px);align-items:start}
 .choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.6vw,24px)}
 .choice {border:1px solid #e8d6b8;background:#fffdf7;padding:clamp(11px,1.6vw,24px);border-radius:24px;display:flex;flex-direction:column;min-width:0;transition:box-shadow .18s}
@@ -106,7 +106,7 @@ a {color:inherit;text-decoration:none}
 .kg:focus-within {box-shadow:0 0 0 2px var(--focus)}
 .warisan-order[data-order-received] .kg {display:none}
 .quick-order-panel {background:#ffedbc;border:1px solid #f0cf87;border-radius:24px;padding:clamp(18px,2.3vw,36px);overflow-wrap:anywhere;scroll-margin-top:calc(var(--header-height, 4rem) + 1rem)}
-.quick-order-panel h3 {font:400 clamp(1.9rem,2.7vw,3rem)/1.1 var(--display);letter-spacing:-.03em}
+.warisan-home .quick-order-panel :is(h2,h3) {font:400 clamp(1.9rem,2.7vw,3rem)/1.1 var(--display);letter-spacing:-.03em}
 .quick-order-fields {display:grid;gap:15px;margin:1.35rem 0}
 .quick-order-fields label {min-width:0;font:700 .9rem/1.5 system-ui}
 .quick-order-fields :is(input:not([type=checkbox]),textarea,select) {display:block;width:100%;min-height:46px;padding:.65rem .8rem;border:1px solid #b99969;border-radius:12px;background:#fffdf6;font:400 1rem/1.4 system-ui;margin-top:.3rem}

@@ -39,13 +39,13 @@ func (s *Store) FinishFacebookLogin(ctx context.Context, subject, email string, 
 		return err
 	}
 	defer tx.Rollback()
-	if err = s.finishFacebookLogin(ctx, tx, subject, email, "", sessionHash, now, expires); err != nil {
+	if err = s.finishFacebookLogin(ctx, tx, subject, email, "", "", sessionHash, now, expires); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) finishFacebookLogin(ctx context.Context, tx *sql.Tx, subject, email, name string, sessionHash []byte, now, expires int64) error {
+func (s *Store) finishFacebookLogin(ctx context.Context, tx *sql.Tx, subject, email, name, registrationPhone string, sessionHash []byte, now, expires int64) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
 		return err
 	}
@@ -74,12 +74,18 @@ func (s *Store) finishFacebookLogin(ctx context.Context, tx *sql.Tx, subject, em
 		if name == "" {
 			return ErrCustomerNameRequired
 		}
+		if registrationPhone == "" {
+			return ErrRegistrationPhoneRequired
+		}
 		newAccount, err := tx.ExecContext(ctx, "INSERT INTO accounts(customer_name) VALUES(?)", name)
 		if err != nil {
 			return err
 		}
 		account, err = newAccount.LastInsertId()
 		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO registration_contacts(account_id,whatsapp) VALUES(?,?)", account, registrationPhone); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES(?,?,?)", subject, account, now); err != nil {
@@ -109,10 +115,13 @@ func (s *Store) StartFacebookRegistration(ctx context.Context, ticket []byte, su
 }
 
 // CompleteFacebookRegistration creates the new customer account and session from
-// a pending registration ticket once a valid customer name is submitted.
-func (s *Store) CompleteFacebookRegistration(ctx context.Context, ticket, session []byte, name string, now, expires int64) (string, error) {
+// a pending registration ticket once a valid customer name and WhatsApp contact are submitted.
+func (s *Store) CompleteFacebookRegistration(ctx context.Context, ticket, session []byte, name, registrationPhone string, now, expires int64) (string, error) {
 	if name = CustomerName(name); name == "" {
 		return "", ErrCustomerNameRequired
+	}
+	if registrationPhone == "" {
+		return "", ErrRegistrationPhoneRequired
 	}
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
@@ -125,7 +134,7 @@ func (s *Store) CompleteFacebookRegistration(ctx context.Context, ticket, sessio
 	if err != nil {
 		return "", err
 	}
-	if err := s.finishFacebookLogin(ctx, tx, subject, email, name, session, now, expires); err != nil {
+	if err := s.finishFacebookLogin(ctx, tx, subject, email, name, registrationPhone, session, now, expires); err != nil {
 		return next, err
 	}
 	return next, tx.Commit()

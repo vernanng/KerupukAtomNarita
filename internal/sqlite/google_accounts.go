@@ -41,13 +41,13 @@ func (s *Store) FinishGoogleLogin(ctx context.Context, subject, verifiedEmail, a
 		return err
 	}
 	defer tx.Rollback()
-	if err = s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, "", managedSignIn, sessionHash, now, expires); err != nil {
+	if err = s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, "", "", managedSignIn, sessionHash, now, expires); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) finishGoogleLogin(ctx context.Context, tx *sql.Tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, name string, managedSignIn bool, sessionHash []byte, now, expires int64) error {
+func (s *Store) finishGoogleLogin(ctx context.Context, tx *sql.Tx, subject, verifiedEmail, authoritativeEmail, ownerEmail, name, registrationPhone string, managedSignIn bool, sessionHash []byte, now, expires int64) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now); err != nil {
 		return err
 	}
@@ -83,12 +83,18 @@ func (s *Store) finishGoogleLogin(ctx context.Context, tx *sql.Tx, subject, veri
 		if name == "" {
 			return ErrCustomerNameRequired
 		}
+		if registrationPhone == "" {
+			return ErrRegistrationPhoneRequired
+		}
 		newAccount, err := tx.ExecContext(ctx, "INSERT INTO accounts(customer_name) VALUES(?)", name)
 		if err != nil {
 			return err
 		}
 		account, err = newAccount.LastInsertId()
 		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO registration_contacts(account_id,whatsapp) VALUES(?,?)", account, registrationPhone); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO google_identities(subject,account_id,linked_at) VALUES(?,?,?)", subject, account, now); err != nil {
@@ -121,9 +127,12 @@ func (s *Store) StartGoogleRegistration(ctx context.Context, ticket []byte, subj
 	return tx.Commit()
 }
 
-func (s *Store) CompleteGoogleRegistration(ctx context.Context, ticket, session []byte, name string, now, expires int64) (string, error) {
+func (s *Store) CompleteGoogleRegistration(ctx context.Context, ticket, session []byte, name, registrationPhone string, now, expires int64) (string, error) {
 	if name = CustomerName(name); name == "" {
 		return "", ErrCustomerNameRequired
+	}
+	if registrationPhone == "" {
+		return "", ErrRegistrationPhoneRequired
 	}
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
@@ -136,7 +145,7 @@ func (s *Store) CompleteGoogleRegistration(ctx context.Context, ticket, session 
 	if err != nil {
 		return "", err
 	}
-	if err := s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, "", "", name, false, session, now, expires); err != nil {
+	if err := s.finishGoogleLogin(ctx, tx, subject, verifiedEmail, "", "", name, registrationPhone, false, session, now, expires); err != nil {
 		return next, err
 	}
 	return next, tx.Commit()

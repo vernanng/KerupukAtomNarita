@@ -113,7 +113,7 @@
 </div>
 {{end}}
 </main>
-<footer class="design">{{template "storefront-information-links"}}</footer>
+<footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "meta-statistics"}}{{end}}</footer>
 {{template "page-end"}}</body></html>{{end}}
 
 {{define "checkout-delivery"}}

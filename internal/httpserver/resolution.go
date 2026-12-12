@@ -121,6 +121,9 @@ func (p orderResolution) applyResolution(r *http.Request, v resolution) error {
 		if !ok {
 			return errResolutionConflict
 		}
+		if p.sandbox != nil {
+			p.sandbox.meta.recordPaidOrder(ctx, v.ID)
+		}
 		return nil
 	case "refund":
 		if v.Staff {

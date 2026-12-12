@@ -83,10 +83,13 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
-  const checkout = document.querySelector('[data-meta-checkout]');
-  if (checkout && granted() && !checkout.dataset.metaMeasured) {
-    checkout.dataset.metaMeasured = 'true';
-    measurement(checkout, { checkout: checkout.dataset.metaCheckout });
+  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+    .filter(name => name.startsWith('narita_meta_pending_'));
+  if (granted() && pending().length) measurement(document.body, { pending: 1 });
+  const purchase = document.querySelector('[data-meta-purchase]');
+  if (purchase && granted() && !purchase.dataset.metaMeasured) {
+    purchase.dataset.metaMeasured = 'true';
+    measurement(purchase, { purchase: purchase.dataset.metaPurchase });
   }
   const control = document.querySelector('[data-meta-statistics]');
   if (!control || control.dataset.ready) return;
@@ -100,13 +103,21 @@ function setupMetaMeasurement() {
     if (input.checked) measurement(control, click ? {page, click} : {page});
   }
   input.addEventListener('change', () => {
+    // Give concurrent page and checkout requests the same first browser ID.
+    if (input.checked && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
+      const random = crypto.getRandomValues(new Uint32Array(1))[0];
+      document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
+        '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+    }
     document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
       '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
     if (!input.checked) {
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc']) {
+      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }
       document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+      navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
     }
     measurePage();
   });
@@ -202,7 +213,8 @@ function setupStorePicker() {
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
+      const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
+        : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
       accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
     pickedLines.hidden = !selected.length;
@@ -212,10 +224,6 @@ function setupStorePicker() {
     }
     const shipping = method.value !== 'pickup';
     const isKantorPos = method.value === 'kantor_pos';
-    if (payment instanceof HTMLSelectElement) {
-      payment.options[0].disabled = shipping;
-      if (shipping) payment.value = 'online';
-    }
     for (const wrap of kantorPosWraps) {
       wrap.hidden = !isKantorPos;
       for (const control of wrap.querySelectorAll('select, input')) {

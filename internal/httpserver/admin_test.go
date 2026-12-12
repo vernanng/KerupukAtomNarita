@@ -74,10 +74,10 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		b := browser()
 		b.cookies[sessionCookie] = old.cookies[sessionCookie]
 		wantRole(t, b, store, "customer")
-		for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/orders", "/admin/delivery"} {
+		for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/meta", "/admin/orders", "/admin/delivery"} {
 			accessCode(t, b.request(http.MethodGet, path, nil), 403, "")
 		}
-		for _, path := range []string{"/admin/stok", "/admin/whatsapp/templates", "/admin/orders/1/fulfill", accessPath + "/kata-sandi"} {
+		for _, path := range []string{"/admin/stok", "/admin/whatsapp/templates", "/admin/meta/test-event", "/admin/meta/retry-purchases", "/admin/orders/1/fulfill", accessPath + "/kata-sandi"} {
 			accessCode(t, b.request(http.MethodPost, path, nil), 403, "")
 		}
 		accessCode(t, b.request(http.MethodGet, "/orders", nil), 200, "")
@@ -105,7 +105,7 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		t.Fatal("trusted admin should preserve the Google-only account ID")
 	}
 	wantRole(t, unverified, store, "")
-	for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/orders", "/admin/delivery"} {
+	for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/meta", "/admin/orders", "/admin/delivery"} {
 		accessCode(t, admin.request(http.MethodGet, path, nil), 200, "")
 	}
 	accessCode(t, admin.request(http.MethodGet, "/admin/buku", nil), 404, "")

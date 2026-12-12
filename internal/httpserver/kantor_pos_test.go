@@ -483,7 +483,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 
 	staleQuick := shopper.request(http.MethodGet, "/pesan/cepat/stale-kantor-pos", nil)
 	expectCheckoutPage(t, staleQuick, http.StatusOK, "Ongkir Kantor Pos pada tinjauan ini sudah tidak berlaku.", "Ubah pesanan")
-	for _, unexpected := range []string{"/reserve/pay", "Bayar online"} {
+	for _, unexpected := range []string{"/reserve/pay", ">Bayar online</button>"} {
 		if strings.Contains(staleQuick.Body.String(), unexpected) {
 			t.Fatalf("stale quick-order review unexpectedly rendered %q", unexpected)
 		}
@@ -581,6 +581,14 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	}
 	guest.handler = handler
 	stranger.handler = handler
+
+	homePage := guest.request(http.MethodGet, "/", nil)
+	expectCheckoutPage(t, homePage, http.StatusOK, `href="/grosir">Grosir</a>`, `name="method" value="pickup"`)
+	if strings.Contains(homePage.Body.String(), `value="kantor_pos"`) {
+		t.Fatal("pickup homepage quick-order still contains kantor_pos")
+	}
+	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir", nil), http.StatusOK,
+		`value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 
 	// Quick-order rejects city-only/incomplete addresses and province-mismatched postal codes too.
 	badQuick := url.Values{

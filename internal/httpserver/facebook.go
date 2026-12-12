@@ -310,7 +310,7 @@ func (a *authHTTP) callbackFacebook(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			writeAuthCookie(w, r, facebookCartCookie, "", -1)
-			a.finishSignIn(w, r, session, next)
+			a.finishSocialSignIn(w, r, session, next)
 			return
 		}
 		if errors.Is(err, sqlite.ErrCustomerNameRequired) {

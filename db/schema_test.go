@@ -210,6 +210,57 @@ func TestMigration034PreservesRecoverySequenceFloor(t *testing.T) {
 	}
 }
 
+func TestMetaCAPIMigrationPreservesForeignKeys(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre_meta.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "037_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role,customer_name) VALUES(51,'62811111051','customer','Siti');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+			VALUES(101,51,'pickup','',80000,0,80000,1,1000,2000,'pre-meta-order');
+		INSERT INTO order_lines VALUES(101,'bulat',1,80000);`)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	var fkTable string
+	err = conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&fkTable)
+	if err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s: %v", fkTable, err)
+	}
+	exec(`INSERT INTO meta_order_attribution(order_id,fbp,fbc,client_user_agent,client_ip_address)
+		VALUES(101,'fb.1.1768000000000.999','','UA','203.0.113.10')`)
+	exec(`INSERT INTO meta_capi_events(event_name,event_id,order_id,status,http_status,events_received,fbtrace_id)
+		VALUES('Purchase','evt-101',101,'sent',200,1,'trace-101')`)
+	if _, err := conn.Exec(`INSERT INTO meta_order_attribution(order_id,fbp) VALUES(9999,'fb.1.1768000000000.1')`); err == nil {
+		t.Fatal("expected foreign key failure for missing order_id in meta_order_attribution")
+	}
+}
+
 func TestImportPaymentHolds(t *testing.T) {
 	conn, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -245,8 +296,8 @@ func TestImportPaymentHolds(t *testing.T) {
 	}
 }
 
-func TestMigration037KantorPosShipping(t *testing.T) {
-	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre037.db"))
+func TestMigration038KantorPosShipping(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre038.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +316,7 @@ func TestMigration037KantorPosShipping(t *testing.T) {
 	}
 	for _, f := range files {
 		name := f.Name()
-		if name < "002_" || name >= "037_" {
+		if name < "002_" || name >= "038_" {
 			continue
 		}
 		schema, err := migrations.ReadFile("migrations/" + name)
@@ -277,11 +328,11 @@ func TestMigration037KantorPosShipping(t *testing.T) {
 	}
 	exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62811111001','customer');
 		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
-		VALUES('pre037-quote',1,'bulat=2','pickup','',160000,0,2,1000,'62811111001','at_pickup');
-		INSERT INTO quote_whatsapp_consents(quote_id,opted_in) VALUES('pre037-quote',1);
-		INSERT INTO quote_google_analytics(quote_id,ga_client_id,ga_session_id) VALUES('pre037-quote','123.456',1);
+		VALUES('pre038-quote',1,'bulat=2','pickup','',160000,0,2,1000,'62811111001','at_pickup');
+		INSERT INTO quote_whatsapp_consents(quote_id,opted_in) VALUES('pre038-quote',1);
+		INSERT INTO quote_google_analytics(quote_id,ga_client_id,ga_session_id) VALUES('pre038-quote','123.456',1);
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
-		VALUES(1,1,'pickup','',160000,0,160000,2,1000,0,'pickup_unpaid','pre037-quote','62811111001','at_pickup');
+		VALUES(1,1,'pickup','',160000,0,160000,2,1000,0,'pickup_unpaid','pre038-quote','62811111001','at_pickup');
 		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000);
 		INSERT INTO order_google_analytics(order_id,ga_client_id,ga_session_id) VALUES(1,'123.456',1);`)
 	if err := Migrate(conn); err != nil {

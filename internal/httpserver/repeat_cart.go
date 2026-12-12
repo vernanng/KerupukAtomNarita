@@ -194,6 +194,10 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	beforeKg := make(map[string]int64, len(basket.Lines))
+	for _, line := range basket.Lines {
+		beforeKg[line.Key] = line.Kg
+	}
 	variant, _, adjusting := strings.Cut(action, ":")
 	if (adjusting && r.PostForm.Has(variant)) || action == "update" || action == "cart" || action == "delivery" {
 		if r.PostForm.Has("original") && r.PostForm.Get("original") != basket.Query {
@@ -348,6 +352,15 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	if err != nil || tx.Commit() != nil {
 		authUnavailable(w)
 		return
+	}
+	addedValues := url.Values{}
+	for _, line := range basket.Lines {
+		if delta := line.Kg - beforeKg[line.Key]; delta > 0 {
+			addedValues.Set(line.Key, strconv.FormatInt(delta, 10))
+		}
+	}
+	if len(addedValues) > 0 {
+		c.meta.addToCart(w, r, readCart(addedValues))
 	}
 	if (action == "repeat" || action == "merge" || action == "replace" || action == "import") && basket.Weight > 0 {
 		c.analytics.addToCart(r, basket)

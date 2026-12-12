@@ -93,6 +93,7 @@
           <li><a href="/admin/stok"><span>Online stock<small>Update available kg across all four varieties</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping reference</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Cloud API, Marketing Messages API, opt-ins, and webhooks</small></span>{{template "desk-arrow"}}</a></li>
+          <li><a href="/admin/meta"><span>Meta Conversions API<small>Pixel readiness, test events, and CAPI delivery logs</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/google"><span>Google Products<small>Search Console, Merchant Center, GA4, Ads, OAuth, and Maps readiness</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/akses"><span>Owner access<small>Manage staff Google access and owner password</small></span>{{template "desk-arrow"}}</a></li>
         </ul>
@@ -111,7 +112,12 @@
     {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
   </header>
   {{template "desk-notice" .}}
-  {{if .NeedsName}}
+  {{if .NeedsPhone}}
+    <form class="desk-card auth-email" method="post" action="/masuk/profil">
+      {{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}
+      <button type="submit">Simpan profil</button>
+    </form>
+  {{else if .NeedsName}}
     <form class="desk-card auth-email" method="post" action="/masuk/nama">
       {{template "auth-fields" .}}{{template "customer-name-field" .}}
       <button type="submit">Simpan nama</button>
@@ -154,6 +160,7 @@
   <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
   <div class="desk-access">
     {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
+    {{if .RegistrationContact}}<span>Nomor HP / WhatsApp: {{.RegistrationContact}}</span>{{end}}
     {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
     {{if .GoogleLinked}}<span class="desk-pill" data-status="linked">Google terhubung</span>{{end}}
     {{if .FacebookLinked}}<span class="desk-pill" data-status="linked">Facebook terhubung</span>{{end}}

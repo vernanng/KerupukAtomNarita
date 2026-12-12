@@ -338,6 +338,18 @@
   align-items: center;
   min-height: 44px;
 }
+.shop-policy__contact a.shop-policy__whatsapp {
+  gap: .65em;
+  padding: .7em 1.25em;
+  border-radius: 2em;
+  background: #087548;
+  color: white;
+  font-weight: 700;
+  text-decoration: none;
+}
+.shop-policy__contact .shop-policy__whatsapp:hover {
+  background: #065939;
+}
 .shop-policy__table-wrap {
   margin-block: 1rem 1.25rem;
   overflow: auto;

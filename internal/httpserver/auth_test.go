@@ -209,7 +209,7 @@ func finishGoogleCustomer(t *testing.T, b *authBrowser, callback *httptest.Respo
 	const path = "/masuk/google/nama"
 	expectRedirect(t, callback, path)
 	accessCode(t, b.request(http.MethodGet, path, nil), 200, "Lengkapi pendaftaran Google")
-	expectRedirect(t, b.form(path, url.Values{"customer_name": {"Nia Google"}}), next)
+	expectRedirect(t, b.form(path, url.Values{"customer_name": {"Nia Google"}, "registration_phone": {"08123456789"}}), next)
 }
 
 func expectRedirect(t *testing.T, rec *httptest.ResponseRecorder, want string) {
@@ -334,11 +334,12 @@ func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 		t.Fatal("new Google account lacks customer session")
 	}
 	var phone sql.NullString
-	var hasPassword, hasContact bool
+	var regPhone string
+	var hasPassword bool
 	if err := store.QueryRow(`SELECT phone, EXISTS(SELECT 1 FROM email_credentials WHERE account_id=accounts.id),
-		EXISTS(SELECT 1 FROM registration_contacts WHERE account_id=accounts.id)
-		FROM accounts WHERE id=?`, id).Scan(&phone, &hasPassword, &hasContact); err != nil || phone.Valid || hasPassword || hasContact {
-		t.Fatal("Google sign-in assigned a phone, password or registration contact", err)
+		COALESCE((SELECT whatsapp FROM registration_contacts WHERE account_id=accounts.id),'')
+		FROM accounts WHERE id=?`, id).Scan(&phone, &hasPassword, &regPhone); err != nil || phone.Valid || hasPassword || regPhone != "+628123456789" {
+		t.Fatalf("Google sign-in phone=%v hasPassword=%v regPhone=%q err=%v", phone, hasPassword, regPhone, err)
 	}
 	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
 	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Pilih varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {
