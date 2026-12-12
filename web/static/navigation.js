@@ -283,7 +283,7 @@
     alert.scrollIntoView({ block: 'nearest' });
   }
 
-  function renderTicketInto(bodyEl, html, url, token, notice = '') {
+  function renderTicketInto(bodyEl, html, url, token, notice = '', statusText = '') {
     if (token !== activeOrderToken || !bodyEl?.isConnected) return true;
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const ticket = doc.querySelector('.ticket');
@@ -310,13 +310,18 @@
       pendingNote.setAttribute('role', 'status');
       pendingNote.textContent = 'Updating order…';
       bodyEl.replaceChildren(pendingNote, imported);
+    } else if (statusText) {
+      const statusNote = document.createElement('p');
+      statusNote.setAttribute('role', 'status');
+      statusNote.textContent = statusText;
+      bodyEl.replaceChildren(statusNote, imported);
     } else {
       bodyEl.replaceChildren(imported);
     }
     return true;
   }
 
-  async function loadOrderTicket(bodyEl, url, token, { notice = '' } = {}) {
+  async function loadOrderTicket(bodyEl, url, token, { notice = '', statusText = '' } = {}) {
     try {
       const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
       if (token !== activeOrderToken || !bodyEl?.isConnected) return;
@@ -326,7 +331,7 @@
         return;
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      if (!renderTicketInto(bodyEl, text, url, token, notice)) {
+      if (!renderTicketInto(bodyEl, text, url, token, notice, statusText)) {
         throw new Error('Missing ticket');
       }
     } catch {
@@ -390,7 +395,6 @@
       notice.append(' ', link);
       window.htmx?.process(notice);
     }
-    status.textContent = message;
     const openDialog = document.getElementById('order-popup');
     if (!(isDialogElement(openDialog) && openDialog.open)) notice.focus({ preventScroll: true });
   }
@@ -482,6 +486,7 @@
     }
 
     body.addEventListener('submit', async (event) => {
+      if (event.defaultPrevented) return;
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
       const actionAttr = form.getAttribute('action') || '';
@@ -577,9 +582,8 @@
           void refreshAdminConsoleInBackground();
           if (!livePopup) return;
           const liveToken = ++activeOrderToken;
-          status.textContent = 'Order updated.';
-          if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken)) {
-            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken);
+          if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken, '', 'Order updated.')) {
+            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { statusText: 'Order updated.' });
           }
           return;
         }
@@ -613,6 +617,13 @@
         if (!isDialogElement(currentDialog)) return;
         event.preventDefault();
         event.stopPropagation();
+
+        if (request) {
+          if (!request.link) return;
+          request.ctx.request.abort();
+          request = null;
+          status.textContent = '';
+        }
 
         const token = ++activeOrderToken;
         const orderId = link.dataset.orderPopup;
