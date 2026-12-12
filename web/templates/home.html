@@ -185,7 +185,7 @@
       <p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
       <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
       {{end}}
-      <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+      <div class="variant-sheet__policies">{{template "storefront-information-links" "product"}}</div>
       <nav class="variant-sheet__siblings" aria-label="Varian lainnya">
         <span>Varian lain:</span>
         {{range .OtherProducts}}<a href="/produk/{{.Key}}">{{.Name}}</a>{{end}}

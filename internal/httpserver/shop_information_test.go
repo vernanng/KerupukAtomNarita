@@ -30,6 +30,10 @@ func TestShopInformationNavigation(t *testing.T) {
 		for _, info := range shopInformationPages {
 			accessCode(t, res, http.StatusOK, `href="`+info.Path+`"`)
 		}
+		if path != "/produk/bulat" {
+			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
+			accessCode(t, res, http.StatusOK, `href="/#produk"><svg`)
+		}
 	}
 	alias := guest.request(http.MethodGet, "/pages/contact", nil)
 	if alias.Code != http.StatusMovedPermanently || alias.Header().Get("Location") != contactPagePath {
