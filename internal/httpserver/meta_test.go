@@ -1,7 +1,7 @@
 package httpserver
 
 import (
-	"context"
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"html"
@@ -88,6 +88,30 @@ func TestMetaClientIP(t *testing.T) {
 		if got := metaClientIP(req); got != tc.want {
 			t.Errorf("metaClientIP(%q) = %q, want %q", tc.remote, got, tc.want)
 		}
+	}
+
+	// Untrusted proxy headers must be ignored by default.
+	untrusted := httptest.NewRequest(http.MethodGet, "/", nil)
+	untrusted.RemoteAddr = "127.0.0.1:8080"
+	untrusted.Header.Set("CF-Connecting-IP", "203.0.113.10")
+	untrusted.Header.Set("X-Forwarded-For", "203.0.113.11")
+	if got := metaClientIP(untrusted); got != "" {
+		t.Fatalf("untrusted proxy headers leaked IP %q", got)
+	}
+
+	// Trusted proxy headers resolve the client's public IP cleanly.
+	t.Setenv("NARITA_TRUST_PROXY_IP", "true")
+	cfReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	cfReq.RemoteAddr = "127.0.0.1:8080"
+	cfReq.Header.Set("CF-Connecting-IP", "203.0.113.21")
+	if got := metaClientIP(cfReq); got != "203.0.113.21" {
+		t.Fatalf("CF-Connecting-IP got %q, want 203.0.113.21", got)
+	}
+	xffReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	xffReq.RemoteAddr = "10.0.0.2:8080"
+	xffReq.Header.Set("X-Forwarded-For", "192.168.1.5, 203.0.113.33, 198.51.100.2")
+	if got := metaClientIP(xffReq); got != "203.0.113.33" {
+		t.Fatalf("X-Forwarded-For got %q, want 203.0.113.33", got)
 	}
 }
 
@@ -535,19 +559,19 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	}
 }
 
-func metaTestViews(t *testing.T) *template.Template {
+func metaTestViews(t *testing.T, meta *metaEvents) *template.Template {
 	t.Helper()
 	assets, err := embeddedAssets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return loadServerViews(assets, nil, nil, googleConfig{})
+	return loadServerViews(assets, nil, meta, googleConfig{})
 }
 
 func TestMetaCompleteRegistration(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	m, events := metaFixtureWithStore(t, store)
-	views := metaTestViews(t)
+	views := metaTestViews(t, m)
 	mux := http.NewServeMux()
 	registerAuth(mux, store, views, nil, nil, "", false, m)
 
@@ -635,7 +659,7 @@ func TestMetaAdminDiagnosticsAndTestEvents(t *testing.T) {
 	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 
 	// Inject mock Meta client through metaAdminHTTP directly to verify full POST -> SQLite -> GET round-trip.
-	views := metaTestViews(t)
+	views := metaTestViews(t, nil)
 
 	called := 0
 	mockClient := &http.Client{Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
@@ -706,5 +730,428 @@ func TestMetaAdminDiagnosticsAndTestEvents(t *testing.T) {
 	if strings.Contains(body, "super-secret-admin-token") {
 		t.Fatal("/admin/meta exposed raw access token!")
 	}
-	_ = context.Background()
+}
+
+func TestMetaSiteWidePublicPagesAndExternalID(t *testing.T) {
+	t.Setenv("NARITA_META_EVENTS", "true")
+	t.Setenv("NARITA_META_PIXEL_ID", "1131900442997359")
+	t.Setenv("NARITA_META_ACCESS_TOKEN", "test-access")
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+
+	store, browser := authFixture(t, nil)
+	guest := browser()
+	// Every public storefront page renders the Meta consent control.
+	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/privacy-policy", "/policies/contact-information"} {
+		res := guest.request(http.MethodGet, path, nil)
+		accessCode(t, res, http.StatusOK, "data-meta-statistics")
+	}
+	// Private paths (and legacy empty /checkout) never render the public consent control.
+	for _, path := range []string{"/masuk", "/pesan/keranjang", "/checkout"} {
+		res := guest.request(http.MethodGet, path, nil)
+		if strings.Contains(res.Body.String(), "data-meta-statistics") {
+			t.Fatalf("path %s unexpectedly exposed data-meta-statistics", path)
+		}
+	}
+	acctExtID := metaExternalIDForBuyer(42, nil)
+	if len(acctExtID) != 64 || acctExtID == "42" || acctExtID == metaExternalIDForBuyer(0, hash(strings.Repeat("b", 64))) {
+		t.Fatalf("unexpected signed-in external_id: %q", acctExtID)
+	}
+
+	m, events := metaFixtureWithStore(t, store)
+	m.slots = make(chan struct{}, 8)
+	mux := http.NewServeMux()
+	m.register(mux, store)
+
+	guestToken := strings.Repeat("b", 64)
+	guestCookie := &http.Cookie{Name: guestCheckoutCookie, Value: guestToken}
+	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
+	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.445566"}
+
+	for _, path := range []string{"/pesan", "/blog", "/policies/privacy-policy", "/policies/shipping-policy"} {
+		req := httptest.NewRequest(http.MethodGet, "/statistik/meta?"+url.Values{"page": {path}}.Encode(), nil)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Sec-Fetch-Dest", "iframe")
+		req.AddCookie(consent)
+		req.AddCookie(fbp)
+		req.AddCookie(guestCookie)
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("public page %s returned %d, want 200", path, res.Code)
+		}
+		pixel := metaPixelValues(t, res.Body.String())["PageView"]
+		flushMetaSlots(m)
+		if len(events) != 1 {
+			t.Fatalf("missing PageView CAPI event for %s", path)
+		}
+		ev := <-events
+		wantExtID := metaExternalIDForBuyer(0, hash(guestToken))
+		if ev.URL != "https://shop.example.com"+path || ev.User["external_id"] != wantExtID || pixel.Get("ud[external_id]") != wantExtID {
+			t.Fatalf("external_id or URL mismatch on %s: ev=%+v pixel=%v", path, ev, pixel)
+		}
+		if strings.Contains(ev.User["external_id"], guestToken) {
+			t.Fatal("external_id exposed raw guest token")
+		}
+	}
+
+	// Private paths return 404 on /statistik/meta.
+	for _, privatePath := range []string{"/orders/1", "/masuk", "/checkout/quotes/abc", "/admin/meta"} {
+		req := httptest.NewRequest(http.MethodGet, "/statistik/meta?"+url.Values{"page": {privatePath}}.Encode(), nil)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("Sec-Fetch-Dest", "iframe")
+		req.AddCookie(consent)
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		if res.Code != http.StatusNotFound {
+			t.Fatalf("private path %s returned %d, want 404", privatePath, res.Code)
+		}
+	}
+}
+
+func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant IN ('bulat','panjang')"); err != nil {
+		t.Fatal(err)
+	}
+	m, events := metaFixtureWithStore(t, store)
+	checkout := shopperCheckout{store: store, meta: m, ready: true, views: metaTestViews(t, m)}
+	mux := http.NewServeMux()
+	m.register(mux, store)
+
+	guest := browser()
+	guestToken := strings.Repeat("c", 64)
+	guest.cookies[guestCheckoutCookie] = &http.Cookie{Name: guestCheckoutCookie, Value: guestToken}
+	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
+	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.778899"}
+	buyer := checkoutBuyer{guest: hash(guestToken)}
+
+	quoteKey := "fedcba9876543210fedcba9876543210"
+	basket := readCart(url.Values{"bulat": {"2"}, "panjang": {"1"}})
+	quote, err := quoteWithContact(basket, "pickup", "", payOnline, "Siti", "081234567890", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote.ID = quoteKey
+	if accepted, _, err := checkout.saveDeliveryQuote(t.Context(), buyer, basket, quote); err != nil || !accepted {
+		t.Fatalf("saveDeliveryQuote failed: %v", err)
+	}
+
+	// Standard quote review renders data-meta-checkout + data-meta-checkout-path=/pesan/checkout.
+	mux.HandleFunc("GET /checkout/quotes/{key}", checkout.showQuote)
+	quoteReq := httptest.NewRequest(http.MethodGet, "/checkout/quotes/"+quoteKey, nil)
+	quoteReq.AddCookie(guest.cookies[guestCheckoutCookie])
+	quoteRes := httptest.NewRecorder()
+	mux.ServeHTTP(quoteRes, quoteReq)
+	if quoteRes.Code != http.StatusOK ||
+		!strings.Contains(quoteRes.Body.String(), `data-meta-checkout="`+quoteKey+`"`) ||
+		!strings.Contains(quoteRes.Body.String(), `data-meta-checkout-path="/pesan/checkout"`) {
+		t.Fatalf("standard checkout review missing data-meta-checkout attributes: %d", quoteRes.Code)
+	}
+	// Verify checkoutPixel handles source=/pesan/checkout cleanly.
+	pxReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?checkout="+quoteKey+"&source=%2Fpesan%2Fcheckout", nil)
+	pxReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	pxReq.Header.Set("Sec-Fetch-Dest", "iframe")
+	pxReq.AddCookie(consent)
+	pxReq.AddCookie(fbp)
+	pxReq.AddCookie(guest.cookies[guestCheckoutCookie])
+	pxRes := httptest.NewRecorder()
+	mux.ServeHTTP(pxRes, pxReq)
+	pixel := metaPixelValues(t, pxRes.Body.String())["InitiateCheckout"]
+	if pxRes.Code != http.StatusOK || pixel.Get("dl") != "https://shop.example.com/pesan/checkout" {
+		t.Fatalf("standard checkout pixel mismatch: code=%d dl=%q", pxRes.Code, pixel.Get("dl"))
+	}
+
+	orderID, _, err := checkout.confirmOrder(t.Context(), buyer, quoteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dokuSvc := &dokuPayments{
+		store:  store,
+		meta:   m,
+		origin: "https://shop.example.com",
+		ready:  true,
+		client: doku.Client{
+			Merchant: "BRN-TEST",
+			Secret:   "SK-TEST",
+			Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				input, _ := io.ReadAll(r.Body)
+				var req struct {
+					Order doku.Order `json:"order"`
+				}
+				_ = json.Unmarshal(input, &req)
+				raw, _ := json.Marshal(map[string]any{
+					"response": map[string]any{
+						"order":   req.Order,
+						"payment": map[string]string{"url": "https://sandbox.doku.com/checkout-link-v2/fixture"},
+					},
+				})
+				id, stamp := r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp")
+				h := make(http.Header)
+				h.Set("Content-Type", "application/json")
+				h.Set("Client-Id", "BRN-TEST")
+				h.Set("Request-Id", id)
+				h.Set("Response-Timestamp", stamp)
+				h.Set("Signature", fixtureDokuSign("SK-TEST", "BRN-TEST", id, stamp, r.URL.Path, raw, true))
+				return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+			}),
+		},
+	}
+
+	payReq := httptest.NewRequest(http.MethodPost, "/orders/1/pay", nil)
+	payReq.SetPathValue("id", strconv.FormatInt(orderID, 10))
+	payReq.AddCookie(guest.cookies[guestCheckoutCookie])
+	payReq.AddCookie(consent)
+	payReq.AddCookie(fbp)
+	payRes := httptest.NewRecorder()
+	dokuSvc.start(payRes, payReq, false)
+	if payRes.Code != http.StatusSeeOther {
+		t.Fatalf("doku start returned %d", payRes.Code)
+	}
+	flushMetaSlots(m)
+	if len(events) != 1 {
+		t.Fatalf("expected 1 AddPaymentInfo event, got %d", len(events))
+	}
+	ev := <-events
+	if ev.Name != "AddPaymentInfo" || ev.ID != metaPaymentInfoID(orderID) || ev.Data["order_id"] != strconv.FormatInt(orderID, 10) || ev.Data["value"] != float64(240000) {
+		t.Fatalf("unexpected AddPaymentInfo event: %+v", ev)
+	}
+
+	// Unconsented pay start emits no AddPaymentInfo.
+	quoteKey2 := "0123456789abcdef0123456789abcdee"
+	quote2 := quote
+	quote2.ID = quoteKey2
+	if accepted, _, err := checkout.saveDeliveryQuote(t.Context(), buyer, basket, quote2); err != nil || !accepted {
+		t.Fatalf("saveDeliveryQuote 2 failed: %v", err)
+	}
+	orderID2, _, err := checkout.confirmOrder(t.Context(), buyer, quoteKey2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payReq2 := httptest.NewRequest(http.MethodPost, "/orders/2/pay", nil)
+	payReq2.SetPathValue("id", strconv.FormatInt(orderID2, 10))
+	payReq2.AddCookie(guest.cookies[guestCheckoutCookie])
+	payReq2.AddCookie(fbp)
+	payRes2 := httptest.NewRecorder()
+	dokuSvc.start(payRes2, payReq2, false)
+	if payRes2.Code != http.StatusSeeOther {
+		t.Fatalf("unconsented doku start returned %d", payRes2.Code)
+	}
+	flushMetaSlots(m)
+	if len(events) != 0 {
+		t.Fatalf("unconsented doku start emitted %d AddPaymentInfo events", len(events))
+	}
+}
+
+func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
+	t.Setenv("NARITA_META_PIXEL_ID", "1131900442997359")
+	t.Setenv("NARITA_META_ACCESS_TOKEN", "retry-secret-token")
+	t.Setenv("NARITA_META_TEST_EVENT_CODE", "TEST35463")
+	t.Setenv("NARITA_PUBLIC_URL", "https://kerupukatomnarita.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	t.Setenv("NARITA_META_EVENTS", "true")
+
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant IN ('bulat','panjang')"); err != nil {
+		t.Fatal(err)
+	}
+	owner := browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+
+	var mode atomic.Int32 // 0 = 500 transient, 1 = 200 ok, 2 = 400 permanent, 3 = 429 rate-limit
+	var sentEvents atomic.Int32
+	client := &http.Client{Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "dataset_quality") {
+			return &http.Response{
+				StatusCode: 200,
+				Body: io.NopCloser(strings.NewReader(`{
+					"web": [
+						{
+							"event_name": "PageView",
+							"event_match_quality": {"composite_score": 6.0},
+							"event_coverage": {"percentage": 63.8},
+							"dedupe_key_feedback": [
+								{"dedupe_key":"event_id","browser_events_with_dedupe_key":{"percentage":97.8},"server_events_with_dedupe_key":{"percentage":100}},
+								{"dedupe_key":"fbp","browser_events_with_dedupe_key":{"percentage":100},"server_events_with_dedupe_key":{"percentage":0}}
+							]
+						},
+						{"event_name": "AddPaymentInfo", "event_match_quality": {"composite_score": 7.4}, "event_coverage": {"percentage": 100}}
+					]
+				}`)),
+			}, nil
+		}
+		switch mode.Load() {
+		case 0:
+			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"temporary server error"}}`))}, nil
+		case 2:
+			return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"permanent bad payload"}}`))}, nil
+		case 3:
+			return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"rate limited"}}`))}, nil
+		default:
+			sentEvents.Add(1)
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"events_received":1,"fbtrace_id":"TraceRetryOK"}`))}, nil
+		}
+	})}
+	m := &metaEvents{
+		store: store, graphVersion: "v27.0", pixel: "1131900442997359", token: "retry-secret-token",
+		origin: "https://kerupukatomnarita.com", endpoint: "https://graph.example.test/v27.0/1131900442997359/events",
+		client: client, slots: make(chan struct{}, 1),
+	}
+
+	// Create and pay two attributed orders.
+	checkout := shopperCheckout{store: store, meta: m, ready: true, views: metaTestViews(t, m)}
+	guest := browser()
+	guestToken := strings.Repeat("d", 64)
+	guest.cookies[guestCheckoutCookie] = &http.Cookie{Name: guestCheckoutCookie, Value: guestToken}
+	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
+	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.112233"}
+
+	placePaidOrder := func() int64 {
+		form := quickOrderFixture()
+		form.Set("key", startQuickOrderFixture(t, guest))
+		form.Set("intent", "place")
+		form.Set("total", "240000")
+		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(guest.cookies[guestCheckoutCookie])
+		req.AddCookie(consent)
+		req.AddCookie(fbp)
+		res := httptest.NewRecorder()
+		checkout.submitQuickOrder(res, req, nil)
+		loc := res.Header().Get("Location")
+		if res.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/orders/") {
+			t.Fatalf("unexpected quick order response: %d %q", res.Code, loc)
+		}
+		id, _ := strconv.ParseInt(strings.TrimPrefix(loc, "/orders/"), 10, 64)
+		if err := finishPickup(t.Context(), store, id, 1, "pickup_paid"); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Ensure staff account ID 1 exists for finishPickup.
+	_, _ = store.Exec(`INSERT OR IGNORE INTO accounts(id,phone,role) VALUES(1,'62811111001','owner')`)
+	order1 := placePaidOrder()
+	order2 := placePaidOrder()
+	flushMetaSlots(m)
+
+	// 1. Transient HTTP 500 releases claim so order1 stays pending retry (alongside unsent order2).
+	mode.Store(0)
+	m.recordPaidOrder(t.Context(), order1)
+	flushMetaSlots(m)
+	pending, err := store.PendingMetaPurchaseOrders(t.Context(), 10)
+	if err != nil || len(pending) != 2 || pending[0] != order1 || pending[1] != order2 {
+		t.Fatalf("expected [order1 order2] pending retry after 500, got %v (%v)", pending, err)
+	}
+
+	// 1b. Transient HTTP 429 also releases claim cleanly; mismatched claimedAt is ignored.
+	mode.Store(3)
+	m.recordPaidOrder(t.Context(), order1)
+	flushMetaSlots(m)
+	pending, err = store.PendingMetaPurchaseOrders(t.Context(), 10)
+	if err != nil || len(pending) != 2 || pending[0] != order1 {
+		t.Fatalf("expected order1 still pending after 429, got %v (%v)", pending, err)
+	}
+	if _, _, _, _, _, _, claimed, err := store.ClaimMetaOrderPurchase(t.Context(), order1, 999999); err != nil || !claimed {
+		t.Fatalf("ClaimMetaOrderPurchase failed: claimed=%v err=%v", claimed, err)
+	}
+	if err := store.ReleaseMetaOrderPurchaseClaim(t.Context(), order1, 123456); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, _, _, claimed2, err := store.ClaimMetaOrderPurchase(t.Context(), order1, 999999); err != nil || claimed2 {
+		t.Fatalf("mismatched claimedAt cleared active claim: claimed=%v err=%v", claimed2, err)
+	}
+	if err := store.ReleaseMetaOrderPurchaseClaim(t.Context(), order1, 999999); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Permanent HTTP 400 stays claimed (not infinitely retried).
+	mode.Store(2)
+	m.recordPaidOrder(t.Context(), order2)
+	flushMetaSlots(m)
+	pending, err = store.PendingMetaPurchaseOrders(t.Context(), 10)
+	if err != nil || len(pending) != 1 || pending[0] != order1 {
+		t.Fatalf("expected permanent 400 order2 to stay claimed, got %v (%v)", pending, err)
+	}
+
+	// 3. Admin /admin/meta shows active test-code warning, pending retry button, and Dataset Quality API.
+	views := metaTestViews(t, m)
+	adminMux := http.NewServeMux()
+	h := &metaAdminHTTP{store: store, views: views, meta: m, qualityEndpoint: "https://graph.example.test/v27.0/dataset_quality"}
+	adminMux.HandleFunc("GET "+metaAdminPath, h.adminPage)
+	adminMux.HandleFunc("POST "+metaAdminPath+"/retry-purchases", h.retryPurchases)
+
+	session := owner.cookies[sessionCookie]
+	formToken := metaFormToken(session.Value)
+
+	qReq := httptest.NewRequest(http.MethodGet, "/admin/meta?quality=1", nil)
+	qReq.AddCookie(session)
+	qRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(qRes, qReq)
+	qBody := qRes.Body.String()
+	for _, want := range []string{"EMQ 6.0 / 10", "EMQ 7.4 / 10", "Coverage 63.8%", "Clear it in .env", "Retry 1 pending paid Purchase"} {
+		if !strings.Contains(qBody, want) {
+			t.Fatalf("/admin/meta?quality=1 missing %q", want)
+		}
+	}
+	if strings.Contains(qBody, "retry-secret-token") {
+		t.Fatal("/admin/meta?quality=1 leaked token")
+	}
+
+	// 4. Retry-purchases requires CSRF token, retries pending orders, and reports purchases-none afterward.
+	badRetry := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {"invalid"}}.Encode()))
+	badRetry.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badRetry.AddCookie(session)
+	badRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(badRes, badRetry)
+	if badRes.Code != http.StatusForbidden {
+		t.Fatalf("invalid CSRF retry-purchases returned %d, want 403", badRes.Code)
+	}
+
+	mode.Store(1)
+	retryReq := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {formToken}}.Encode()))
+	retryReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	retryReq.AddCookie(session)
+	retryRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(retryRes, retryReq)
+	expectRedirect(t, retryRes, "/admin/meta?notice=purchases-retried")
+	flushMetaSlots(m)
+	if sentEvents.Load() != 1 {
+		t.Fatalf("expected 1 retried Purchase sent, got %d", sentEvents.Load())
+	}
+	pending, _ = store.PendingMetaPurchaseOrders(t.Context(), 10)
+	if len(pending) != 0 {
+		t.Fatalf("expected 0 pending purchases after retry, got %v", pending)
+	}
+	noneReq := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {formToken}}.Encode()))
+	noneReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	noneReq.AddCookie(session)
+	noneRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(noneRes, noneReq)
+	expectRedirect(t, noneRes, "/admin/meta?notice=purchases-none")
+
+	// 5. GET /orders/{id} auto-retries a transiently failed paid Purchase once and deduplicates repeat views.
+	order3 := placePaidOrder()
+	flushMetaSlots(m)
+	orderMux := http.NewServeMux()
+	registerOrderHistory(orderMux, store, views, true, nil, m)
+	// First simulate transient failure on order3 so purchase_sent_at stays 0.
+	if _, err := store.Exec(`UPDATE meta_order_attribution SET purchase_sent_at=0 WHERE order_id=?`, order3); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		orderReq := httptest.NewRequest(http.MethodGet, "/orders/"+strconv.FormatInt(order3, 10), nil)
+		orderReq.AddCookie(guest.cookies[guestCheckoutCookie])
+		orderReq.AddCookie(consent)
+		orderReq.AddCookie(fbp)
+		orderRes := httptest.NewRecorder()
+		orderMux.ServeHTTP(orderRes, orderReq)
+		if orderRes.Code != http.StatusOK {
+			t.Fatalf("GET /orders/%d attempt %d returned %d", order3, attempt, orderRes.Code)
+		}
+		flushMetaSlots(m)
+	}
+	if sentEvents.Load() != 3 { // order1 retried + order3 initial before reset + order3 once on first /orders view
+		t.Fatalf("expected 3 total successful Purchase sends without duplicate on repeat /orders view, got %d", sentEvents.Load())
+	}
 }

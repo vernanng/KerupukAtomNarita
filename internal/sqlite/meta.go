@@ -86,17 +86,18 @@ func (s *Store) HasMetaOrderAttribution(ctx context.Context, orderID int64) (boo
 }
 
 // ClaimMetaOrderPurchase atomically claims a paid, consented order for a
-// single Purchase Conversions API dispatch and loads its totals and lines.
-func (s *Store) ClaimMetaOrderPurchase(ctx context.Context, orderID, sentAt int64) (attr MetaOrderAttribution, total, totalKg int64, lines []MetaOrderLine, claimed bool, err error) {
+// single Purchase Conversions API dispatch and loads its totals, owner keys,
+// and lines.
+func (s *Store) ClaimMetaOrderPurchase(ctx context.Context, orderID, sentAt int64) (attr MetaOrderAttribution, total, totalKg, accountID int64, guestHash []byte, lines []MetaOrderLine, claimed bool, err error) {
 	if orderID <= 0 {
-		return attr, 0, 0, nil, false, nil
+		return attr, 0, 0, 0, nil, nil, false, nil
 	}
 	if sentAt <= 0 {
 		sentAt = time.Now().Unix()
 	}
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
 	}
 	defer tx.Rollback()
 
@@ -106,45 +107,108 @@ func (s *Store) ClaimMetaOrderPurchase(ctx context.Context, orderID, sentAt int6
 		  AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='paid')`,
 		sentAt, orderID, orderID)
 	if err != nil {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
 	}
 	n, err := res.RowsAffected()
 	if err != nil || n == 0 {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
 	}
 
 	err = tx.QueryRowContext(ctx, `SELECT order_id,fbp,fbc,client_user_agent,client_ip_address,purchase_sent_at,created_at
 		FROM meta_order_attribution WHERE order_id=?`, orderID).
 		Scan(&attr.OrderID, &attr.FBP, &attr.FBC, &attr.ClientUserAgent, &attr.ClientIPAddress, &attr.PurchaseSentAt, &attr.CreatedAt)
 	if err != nil {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT total,total_kg FROM orders WHERE id=?`, orderID).Scan(&total, &totalKg)
+	err = tx.QueryRowContext(ctx, `SELECT total,total_kg,COALESCE(account_id,0),guest_browser_hash FROM orders WHERE id=?`, orderID).
+		Scan(&total, &totalKg, &accountID, &guestHash)
 	if err != nil {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT variant,kg,unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	lines, err = loadMetaOrderLines(ctx, tx, orderID)
 	if err != nil {
-		return attr, 0, 0, nil, false, err
+		return attr, 0, 0, 0, nil, nil, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return attr, 0, 0, 0, nil, nil, false, err
+	}
+	return attr, total, totalKg, accountID, guestHash, lines, true, nil
+}
+
+type metaLineQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func loadMetaOrderLines(ctx context.Context, q metaLineQuerier, orderID int64) ([]MetaOrderLine, error) {
+	rows, err := q.QueryContext(ctx, `SELECT variant,kg,unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
+	var lines []MetaOrderLine
 	for rows.Next() {
 		var line MetaOrderLine
 		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
-			return attr, 0, 0, nil, false, err
+			return nil, err
 		}
 		lines = append(lines, line)
 	}
 	if err := rows.Err(); err != nil {
-		return attr, 0, 0, nil, false, err
+		return nil, err
 	}
 	if err := rows.Close(); err != nil {
-		return attr, 0, 0, nil, false, err
+		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
-		return attr, 0, 0, nil, false, err
+	return lines, nil
+}
+
+// OrderForMetaEvent loads order totals and item lines for Meta event payloads.
+func (s *Store) OrderForMetaEvent(ctx context.Context, orderID int64) (total, totalKg int64, lines []MetaOrderLine, err error) {
+	if orderID <= 0 {
+		return 0, 0, nil, sql.ErrNoRows
 	}
-	return attr, total, totalKg, lines, true, nil
+	err = s.QueryRowContext(ctx, `SELECT total,total_kg FROM orders WHERE id=?`, orderID).Scan(&total, &totalKg)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	lines, err = loadMetaOrderLines(ctx, s, orderID)
+	return total, totalKg, lines, err
+}
+
+// ReleaseMetaOrderPurchaseClaim resets purchase_sent_at to 0 when a transient
+// dispatch failure allows a later retry.
+func (s *Store) ReleaseMetaOrderPurchaseClaim(ctx context.Context, orderID, claimedAt int64) error {
+	if orderID <= 0 || claimedAt <= 0 {
+		return nil
+	}
+	_, err := s.ExecContext(ctx, `UPDATE meta_order_attribution SET purchase_sent_at=0 WHERE order_id=? AND purchase_sent_at=?`, orderID, claimedAt)
+	return err
+}
+
+// PendingMetaPurchaseOrders returns paid order IDs that have consented Meta
+// attribution awaiting a successful Purchase dispatch.
+func (s *Store) PendingMetaPurchaseOrders(ctx context.Context, limit int) ([]int64, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := s.QueryContext(ctx, `SELECT a.order_id
+		FROM meta_order_attribution a
+		JOIN orders o ON o.id=a.order_id
+		WHERE a.purchase_sent_at=0 AND o.status='paid'
+		ORDER BY a.order_id ASC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // PaidOrderForDokuReference returns the paid order ID for a DOKU reference, or

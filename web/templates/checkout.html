@@ -112,7 +112,7 @@
 </div>
 {{end}}
 </main>
-<footer class="design">{{template "storefront-information-links"}}</footer>
+<footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "meta-statistics"}}{{end}}</footer>
 {{template "page-end"}}</body></html>{{end}}
 
 {{define "checkout-delivery"}}
@@ -162,7 +162,7 @@
 {{define "delivery-field-error"}}{{if .}}<p class="delivery-field-error" id="{{.ErrorField}}-error">{{.Error}}</p>{{end}}{{end}}
 
 {{define "checkout-summary"}}
-<aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan">
+<aside class="checkout-panel checkout-summary" aria-labelledby="ringkasan-pesanan"{{if and (eq .Step "quote") metaEvents}} data-meta-checkout="{{.Quote.ID}}" data-meta-checkout-path="/pesan/checkout"{{end}}>
 {{if eq .Step "quote"}}<form method="post" action="/checkout/quotes" id="delivery-form">
 {{range .Cart.Lines}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}
 <input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
