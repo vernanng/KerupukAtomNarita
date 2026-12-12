@@ -208,7 +208,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	accepted, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
+	accepted, created, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
 	if err != nil {
 		log.Printf("quick order quote: %v", err)
 		authUnavailable(w)
@@ -217,6 +217,9 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	if !accepted {
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
+	}
+	if created {
+		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
 	}
 	if intent == "order" {
 		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")

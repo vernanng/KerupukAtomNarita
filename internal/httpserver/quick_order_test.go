@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"encoding/json"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -173,5 +174,102 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), payURL)
 	if calls != 1 {
 		t.Fatalf("DOKU started %d times for a single order", calls)
+	}
+}
+
+func TestQuickOrderBeginCheckout(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec("UPDATE online_stock SET kg=40 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan []byte, 2)
+	sender := &storeAnalytics{
+		endpoint: "https://analytics.example.test/collect",
+		client: &http.Client{Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+			body, err := io.ReadAll(r.Body)
+			if err == nil {
+				events <- body
+			}
+			return &http.Response{StatusCode: 204, Body: http.NoBody}, err
+		})},
+		slots: make(chan struct{}, 1),
+	}
+	checkout := shopperCheckout{
+		store: store, analytics: sender, ready: true,
+		views: template.Must(template.New("home-page").Parse("Quick checkout")),
+	}
+	const privateAddress = "Alamat Uji untuk Pengiriman"
+	form := quickOrderFixture()
+	form.Del("panjang")
+	form.Set("bulat", "20")
+	form.Set("method", "batam")
+	form.Set("address", privateAddress)
+	form.Set("payment_method", "online")
+	guest := browser()
+	form.Set("key", startQuickOrderFixture(t, guest))
+	form.Set("intent", "place")
+	form.Set("total", "1599999")
+	request := func(consent bool, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(guest.cookies[guestCheckoutCookie])
+		req.AddCookie(&http.Cookie{Name: "narita_ga_client", Value: "123.456"})
+		if consent {
+			req.AddCookie(&http.Cookie{Name: "narita_statistik", Value: "yes"})
+		}
+		res := httptest.NewRecorder()
+		checkout.submitQuickOrder(res, req, nil)
+		sender.slots <- struct{}{}
+		<-sender.slots
+		return res
+	}
+	const path = "/pesan/cepat"
+	accessCode(t, request(true, path), 409, "")
+	if len(events) != 0 {
+		t.Fatal("invalid total queued a begin_checkout event")
+	}
+	form.Set("intent", "order")
+	accessCode(t, request(false, path), 303, "")
+	if len(events) != 0 {
+		t.Fatal("checkout without consent queued a begin_checkout event")
+	}
+	accessCode(t, request(true, path), 303, "")
+	if len(events) != 1 {
+		t.Fatal("consented checkout did not queue exactly one event")
+	}
+	body := <-events
+	var data struct {
+		Events []struct {
+			Name   string
+			Params struct {
+				Currency string
+				Value    int
+				Items    []struct{ Quantity int }
+			}
+		}
+	}
+	if err := json.Unmarshal(body, &data); err != nil || len(data.Events) != 1 {
+		t.Fatalf("invalid event body: %s", body)
+	}
+	event := data.Events[0]
+	if event.Name != "begin_checkout" || event.Params.Value != 1600000 || event.Params.Currency != "IDR" ||
+		len(event.Params.Items) != 1 || event.Params.Items[0].Quantity != 20 {
+		t.Fatalf("unexpected event payload: %s", body)
+	}
+	for _, field := range []string{privateAddress, form.Get("guest_name"), form.Get("contact_phone"), form.Get("key")} {
+		if strings.Contains(string(body), field) {
+			t.Fatal("event payload exposes checkout data")
+		}
+	}
+
+	form.Set("intent", "place")
+	form.Set("payment_method", "at_pickup")
+	form.Set("method", "pickup")
+	form.Del("address")
+	form.Set("total", "1600000")
+	expectRedirect(t, request(true, path), "/orders/1")
+	expectRedirect(t, request(true, path), "/orders/1")
+	if len(events) != 1 {
+		t.Fatalf("quick checkout retries queued %d events", len(events))
 	}
 }

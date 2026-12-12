@@ -403,7 +403,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusBadRequest, p)
 		return
 	}
-	accepted, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
+	accepted, _, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
 		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
@@ -440,26 +440,31 @@ func quoteWithContact(basket cart, method, address, payment, guestName, phone st
 }
 
 // Each form key can be retried with the same buyer and purchase details.
-func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer, basket cart, q deliveryQuote) (bool, error) {
+func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer, basket cart, q deliveryQuote) (accepted, created bool, err error) {
 	now := time.Now()
+	storedCart := basket.storedQuery()
 	result, err := c.store.ExecContext(ctx, `INSERT INTO delivery_quotes
 		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
 		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
-		ON CONFLICT(id) DO UPDATE SET id=excluded.id
-		WHERE delivery_quotes.account_id IS excluded.account_id AND delivery_quotes.guest_browser_hash IS excluded.guest_browser_hash
-		  AND delivery_quotes.guest_name IS excluded.guest_name AND delivery_quotes.cart=excluded.cart
-		  AND delivery_quotes.method=excluded.method AND delivery_quotes.address=excluded.address
-		  AND delivery_quotes.subtotal=excluded.subtotal AND delivery_quotes.shipping_fee=excluded.shipping_fee
-		  AND delivery_quotes.total_kg=excluded.total_kg
-		  AND delivery_quotes.contact_phone IS excluded.contact_phone AND delivery_quotes.payment_method=excluded.payment_method
-		  AND delivery_quotes.created_at>=?`,
-		q.ID, b.accountValue(), basket.storedQuery(), q.Method, q.Address, basket.Total, q.ShippingFee, basket.Weight,
-		now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod, now.Add(-quoteLifetime).Unix())
+		ON CONFLICT(id) DO NOTHING`, q.ID, b.accountValue(), storedCart, q.Method, q.Address, basket.Total,
+		q.ShippingFee, basket.Weight, now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	accepted, err := result.RowsAffected()
-	return accepted != 0, err
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, false, err
+	}
+	if count != 0 {
+		return true, true, nil
+	}
+	err = c.store.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM delivery_quotes
+		WHERE id=? AND account_id IS ? AND guest_browser_hash IS ? AND guest_name IS NULLIF(?,'')
+		  AND cart=? AND method=? AND address=? AND subtotal=? AND shipping_fee=? AND total_kg=?
+		  AND contact_phone IS NULLIF(?,'') AND payment_method=? AND created_at>=?)`,
+		q.ID, b.accountValue(), b.guest, q.GuestName, storedCart, q.Method, q.Address, basket.Total,
+		q.ShippingFee, basket.Weight, q.ContactPhone, q.PaymentMethod, now.Add(-quoteLifetime).Unix()).Scan(&accepted)
+	return accepted, false, err
 }
 
 func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {

@@ -69,7 +69,13 @@ func analyticsConsent(r *http.Request) bool {
 var analyticsID = regexp.MustCompile(`^[0-9]{1,20}\.[0-9]{1,20}$`)
 
 func (a *storeAnalytics) viewCart(r *http.Request, c cart) {
-	if a == nil || r.Method != http.MethodGet || !analyticsConsent(r) || c.Weight == 0 || c.Error != "" {
+	if r.Method == http.MethodGet {
+		a.sendBasketEvent(r, c, "view_cart")
+	}
+}
+
+func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) {
+	if a == nil || !analyticsConsent(r) || c.Weight == 0 || c.Error != "" {
 		return
 	}
 	cookie, err := r.Cookie("narita_ga_client")
@@ -91,7 +97,7 @@ func (a *storeAnalytics) viewCart(r *http.Request, c cart) {
 	payload, _ := json.Marshal(map[string]any{
 		"client_id": cookie.Value,
 		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
-		"events":    []any{map[string]any{"name": "view_cart", "params": params}}})
+		"events":    []any{map[string]any{"name": event, "params": params}}})
 	select {
 	case a.slots <- struct{}{}:
 	default:
@@ -101,12 +107,12 @@ func (a *storeAnalytics) viewCart(r *http.Request, c cart) {
 		defer func() { <-a.slots }()
 		response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
 		if err != nil {
-			log.Print("Google Analytics cart event delivery failed")
+			log.Print("Google Analytics basket event delivery failed")
 			return
 		}
 		response.Body.Close()
 		if response.StatusCode/100 != 2 {
-			log.Print("Google Analytics cart event rejected: ", response.StatusCode)
+			log.Print("Google Analytics basket event rejected: ", response.StatusCode)
 		}
 	}()
 }
