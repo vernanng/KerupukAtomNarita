@@ -1,19 +1,25 @@
 {{define "owner-dashboard"}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
   <header class="desk-bar">
-    <h1>Admin Console</h1>
+    <div><small>Narita &nbsp; / &nbsp; Operations</small><h1>Admin Console</h1></div>
+    {{template "desk-coast"}}
     <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
   <div class="desk-grid">
     <section class="desk-card">
-      <header><h2>Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
+      <header><h2>{{template "desk-box"}}Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
+      <nav class="desk-tabs" aria-label="Fulfillment">
+        <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All</a>
+        <a href="/admin?view=pickup" {{if eq .OrderFilter "pickup"}}aria-current="page"{{end}}>Store pickup</a>
+        <a href="/admin?view=shipping" {{if eq .OrderFilter "shipping"}}aria-current="page"{{end}}>Delivery & ports</a>
+      </nav>
       {{if not .Console.OrdersReady}}
         <p role="status">The work queue is unavailable. <a href="/admin/orders">Try again</a></p>
       {{else if .Console.Orders}}
         <ul>{{range .Console.Orders}}
           <li><a class="desk-row" href="{{.URL}}">
-            <span><strong>Order #{{.ID}}</strong><small>{{adminDeliveryLabel .Method}}</small></span>
+            <span><strong>Order #{{.ID}}</strong>{{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}<small>{{adminDeliveryLabel .Method}}</small></span>
             <span class="desk-pill" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
             <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
           </a></li>
@@ -21,13 +27,13 @@
       {{else}}
         <div class="desk-empty" role="status">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-          <strong>You’re all caught up.</strong>
-          <span>New orders that need action will appear here.</span>
+          {{if .OrderFilter}}<strong>No orders in this view.</strong><a href="/admin">Show all orders</a>{{else}}<strong>You’re all caught up.</strong>
+          <span>New orders that need action will appear here.</span>{{end}}
         </div>
       {{end}}
     </section>
     <section class="desk-card">
-      <header><h2>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
+      <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
       {{if .Console.Stock}}
         <ul>{{range .Console.Stock}}
           <li class="desk-stock">
@@ -45,7 +51,8 @@
 {{define "customer-dashboard"}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
   <header class="desk-bar">
-    <h1>Akun saya</h1>
+    <div><small>Narita &nbsp; / &nbsp; Pelanggan</small><h1>Akun saya</h1></div>
+    {{template "desk-coast"}}
     {{if eq .Next "/"}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
     {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
   </header>
@@ -58,13 +65,17 @@
   {{end}}
   <div class="desk-grid">
     <section class="desk-card">
-      <header><h2>Pesanan saya</h2><a href="/orders">Lihat semua</a></header>
+      <header><h2>{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua</a></header>
+      <nav class="desk-tabs" aria-label="Filter pesanan">
+        <a href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
+        <a href="/masuk?view=unpaid&amp;next={{urlquery .Next}}" {{if .OrderFilter}}aria-current="page"{{end}}>Belum dibayar</a>
+      </nav>
       {{if .OrdersUnavailable}}
         <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
       {{else if .RecentOrders}}
         <ul>{{range .RecentOrders}}
           <li><a class="desk-row" href="/orders/{{.ID}}">
-            <span><strong>Pesanan #{{.ID}}</strong><small>{{deliveryLabel .Method}}</small></span>
+            <span><strong>Pesanan #{{.ID}}</strong>{{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}<small>{{deliveryLabel .Method}}</small></span>
             <span class="desk-pill" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
             <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
           </a></li>
@@ -72,8 +83,9 @@
       {{else}}
         <div class="desk-empty">
           <img src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="88" height="88">
+          {{if .OrderFilter}}<strong>Tidak ada pesanan yang perlu dibayar.</strong><a href="/masuk?next={{urlquery .Next}}">Lihat pesanan terbaru</a>{{else}}
           <strong>Belum ada pesanan.</strong>
-          <a href="/#produk">Pilih produk {{template "desk-arrow"}}</a>
+          <a href="/#produk">Pilih produk {{template "desk-arrow"}}</a>{{end}}
         </div>
       {{end}}
     </section>
@@ -84,7 +96,7 @@
 
 {{define "desk-profile"}}
 <section class="desk-card">
-  <header><h2>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
+  <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
   <div class="desk-access">
     {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
     {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
@@ -106,3 +118,15 @@
   {{if .Message}}<p class="desk-card" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 {{end}}
 {{define "desk-arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>{{end}}
+
+{{define "desk-box"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>{{end}}
+{{define "desk-coast"}}
+<svg aria-hidden="true" class="desk-coast" viewBox="0 0 480 140" preserveAspectRatio="xMidYMax slice">
+  <circle cx="275" cy="75" r="47" fill="#ffb572" stroke="none"/>
+  <path d="M0 98h480M0 106h480M0 114h480M0 122h480M0 130h480M0 138h480" opacity=".45"/>
+  <path fill="#465ba4" d="M0 98q75-62 133-25t99 25zm310 0q35-23 52-21t47-11 71-7v39z"/>
+  <path fill="#182d67" d="M0 140V92q30-25 63-15t42 13 53 14 68 36zm315 0q27-26 45-24t21-12 44-10 55-21v67z"/>
+  <g fill="#fff6dc" stroke="#182d67"><path d="M247 112h55l-9 8h-37zM273 108h-24l24-39zm4 0V81l18 27z"/></g>
+  <path d="M391 98l4-44h10l5 41m-18-41h16m-13-1V42h10v11m-14-11 9-8 9 8zM400 34v-5m-5 34h10m-11 11h13m-14 11h15M220 43q7-3 11 4 3-8 11-8m-55 19q5-3 10 3 3-7 9-6M222 125h43m10 0h31m-66 7h40"/>
+</svg>
+{{end}}

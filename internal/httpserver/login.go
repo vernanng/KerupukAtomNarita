@@ -29,6 +29,7 @@ type authHTTP struct {
 }
 
 type loginView struct {
+	OrderFilter                            string
 	RecentOrders                           []orderSummary
 	OrdersUnavailable                      bool
 	Console                                consoleView
@@ -196,9 +197,15 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 					data.Message = "The account request could not be completed. Please try again."
 				}
 			}
-			data.Console = readConsole(r.Context(), a.store, a.includePending)
+			if f := r.URL.Query().Get("view"); f == "pickup" || f == "shipping" {
+				data.OrderFilter = f
+			}
+			data.Console = readConsoleFor(r.Context(), a.store, a.includePending, data.OrderFilter)
 		} else {
-			data.RecentOrders, err = customerOrders(r, a.store, account, 3)
+			if r.URL.Query().Get("view") == "unpaid" {
+				data.OrderFilter = "unpaid"
+			}
+			data.RecentOrders, err = customerDashboardOrders(r, a.store, account, data.OrderFilter)
 			data.OrdersUnavailable = err != nil
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""

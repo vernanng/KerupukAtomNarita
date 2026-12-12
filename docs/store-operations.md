@@ -4,7 +4,7 @@ Open **Masuk** and use the configured owner’s Google account. The verified own
 
 ## Prepare and hand over orders
 
-**Needs attention** shows up to five tickets, oldest first. Select a ticket to open that order directly. **Prepare orders** opens the full queue. The **Online stock** list shows the kilograms available per variety. If either list fails to load, use its direct link to retry. Only a successful empty queue shows “You’re all caught up.”
+**Needs attention** shows up to five tickets, oldest first. Use **Store pickup** for pickups at the shop or **Delivery & ports** for other destinations. **All** restores the combined queue. Each view shows the five oldest matching tickets with varieties and weights. Select a ticket to open that order directly. **Prepare orders** opens the full queue. The **Online stock** list shows the kilograms available per variety. If either list fails to load, use its direct link to retry. Only a successful empty queue shows “You’re all caught up.”
 
 Start in **Needs attention** or choose **Menu → Prepare orders**. Find the customer by registered name or Narita account number, then check the saved items, total, WhatsApp contact, and fulfillment method. **Order history** contains completed orders and canceled pickups. Preserve the saved shipping details on existing Moro delivery orders.
 
