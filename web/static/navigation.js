@@ -400,17 +400,33 @@
     return res.status === 401 || res.status === 403 || finalPath === '/masuk';
   }
 
-  async function fetchTextWithTimeout(url, options = {}, timeoutMs = 30000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Each background operation needs its own HTMX queue, independent of navigation.
+  async function backgroundRequest(url, { body, headers, redirect, timeout = 30000 } = {}) {
+    const source = document.createElement('span');
+    source.hidden = true;
+    document.body.append(source);
+    let result;
+    source.addEventListener('htmx:config:request', event => {
+      const request = event.detail.ctx.request;
+      if (body) request.body = body;
+      if (redirect) request.redirect = redirect;
+      request.timeout = timeout;
+    });
+    source.addEventListener('htmx:after:request', event => {
+      // Validate tickets and receipts before changing the screen.
+      event.preventDefault();
+      const { response, text } = event.detail.ctx;
+      result = { res: response.raw, text };
+    });
     try {
-      const res = await fetch(url, { ...options, signal: controller.signal });
-      const text = await res.text();
-      return { res, text };
+      await window.htmx.ajax(body ? 'POST' : 'GET', url, { source, headers, swap: 'none' });
+      if (!result) throw new Error('Request interrupted');
+      return result;
     } finally {
-      clearTimeout(timer);
+      source.remove();
     }
   }
+  window.naritaRequest = backgroundRequest;
 
   function currentOpenOrderPopup(orderId) {
     const curDialog = document.getElementById('order-popup');
@@ -487,7 +503,7 @@
 
   async function loadOrderTicket(bodyEl, url, token, { notice = '', statusText = '' } = {}) {
     try {
-      const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      const { res, text } = await backgroundRequest(url);
       if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
       const finalPath = new URL(res.url || url, location.href).pathname;
       if (isAuthError(res, finalPath)) {
@@ -616,7 +632,7 @@
   }
 
   async function refreshAdminConsoleInBackground({ confirmed = true } = {}) {
-    const expectedDashboard = document.getElementById('konten-utama');
+    const expectedDashboard = document.getElementById('owner-orders');
     const expectedRoute = location.pathname + location.search;
     if (!expectedDashboard || location.pathname !== '/admin') return;
     const refreshToken = ++dashboardRefreshToken;
@@ -626,7 +642,9 @@
       ? 'Order updated, but the dashboard could not refresh automatically.'
       : 'The dashboard could not refresh automatically. Check the latest order status before trying again.';
     try {
-      const { res, text } = await fetchTextWithTimeout(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+      const { res, text } = await backgroundRequest(expectedRoute, {
+        headers: { 'Narita-Fragment': 'owner-orders', 'Narita-Account': expectedDashboard.dataset.account }
+      });
       if (!isCurrent()) return;
       const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
       if (!res.ok || finalPath !== '/admin') {
@@ -639,6 +657,9 @@
       }
       const doc = new DOMParser().parseFromString(text, 'text/html');
       if (!isCurrent()) return;
+      if (doc.getElementById('owner-orders')?.dataset.account !== expectedDashboard.dataset.account) {
+        throw new Error('Dashboard account changed');
+      }
       const nextKpis = doc.querySelector('.admin-kpis');
       const nextQueue = doc.getElementById('needs-attention');
       const nextSide = doc.querySelector('.admin-side-stack');
@@ -777,11 +798,9 @@
         actionLabel: 'Inspect order',
       });
       persistConsoleNotices();
-      const writePromise = fetchTextWithTimeout(actionURL.href, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: params.toString(),
+      const writePromise = backgroundRequest(actionURL.href, {
+        headers: { 'Narita-Fragment': 'order-ticket' },
+        body: params,
       });
       pendingOrderWrites.set(submitToken, writePromise);
 
@@ -1188,7 +1207,7 @@
     // page response still uses the inherited shell target after a redirect.
     const { form, submitter, headers } = ctx.request;
     const orders = link && sourceElement.closest('.desk-tabs, .customer-filter')?.closest('[data-account]');
-    if (orders) {
+    if (orders && !document.getElementById('auth-alert')) {
       headers['Narita-Fragment'] = orders.id;
       headers['Narita-Account'] = orders.dataset.account;
       ctx.fragmentTarget = orders;
@@ -1308,6 +1327,7 @@
     } else if (main.querySelector('.stock-form')) {
       setupStockControls();
     }
+    if (ctx.hx?.retarget) syncConsoleNoticesForCurrentRoute({ clearAuth: ctx.response.status < 400 });
     const isError = ctx.response.status >= 400;
     const alert = isError && (
       main.querySelector('p[role="alert"]:not([data-console-notice])') ||
@@ -1352,7 +1372,7 @@
       event.preventDefault();
       return;
     }
-    if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
+    if (event.target.matches('.warisan-order') && !event.submitter?.formTarget && window.htmx) return;
     if (event.target.getAttribute?.('action') === '/keluar') {
       try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
     }

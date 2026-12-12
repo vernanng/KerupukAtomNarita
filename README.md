@@ -8,6 +8,8 @@ Pos Reguler uses a stored rate per kilogram for the selected province. Checkout 
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
+Internal links and forms inherit HTMX navigation, including account completion, owner access and payment status checks. Quick pickup and the order popup use HTMX requests with separate queues so a late response cannot replace the page. The client checks the receipt or ticket before showing success. External sign-in, online payment launches and links to other sites use browser navigation. Swipe gestures and quantity previews run locally.
+
 | Guide | What it covers |
 | --- | --- |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
