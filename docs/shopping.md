@@ -25,7 +25,7 @@ Checkout shows the methods available for the selected stock, order weight, and p
 
 Choose **Bayar online** when offered. DOKU opens for the order’s saved amount and the reservation normally holds stock for 15 minutes. Return to Narita to check the order status. A provider result can show as pending until Narita verifies payment. If the hold expires, available stock returns to the catalog. If an eligible late payment arrives after stock sells out, the order page shows the available resolution.
 
-For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. Open **Akun → Pesanan saya** to review signed-in orders. For a guest order, save the order link and reopen it in the original browser. The guest cookie lasts 30 days from the last guest checkout visit. Signing in later keeps the guest order with that browser.
+For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. From the storefront with JavaScript enabled, the confirmation shows the order number and pickup total in **Pesanan Anda**. Choose **Lihat status pesanan** for ongoing updates. Open **Akun → Pesanan saya** to review signed-in orders. For a guest order, save the order link and reopen it in the original browser. The guest cookie lasts 30 days from the last guest checkout visit. Signing in later keeps the guest order with that browser.
 
 ## Sign in or recover your account
 
