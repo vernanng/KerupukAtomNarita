@@ -5,7 +5,7 @@
 <div><dt>Referensi</dt><dd>{{.Reference}}</dd></div>
 <div><dt>Nominal</dt><dd>{{rupiah .Amount}}</dd></div>
 <div><dt>Verifikasi</dt><dd>{{if eq .Status "paid"}}Terverifikasi{{else if eq .Status "refunded"}}Pengembalian terverifikasi{{else if eq .Status "expired"}}Kedaluwarsa{{else}}Menunggu verifikasi{{end}}</dd></div>
-<div><dt>Waktu pembayaran</dt><dd>{{wibPaymentTime .Time}}</dd></div>
+{{if .Time}}<div><dt>Waktu pembayaran</dt><dd>{{wibPaymentTime .Time}}</dd></div>{{end}}
 </dl>
 {{end}}
 

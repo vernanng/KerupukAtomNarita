@@ -12,10 +12,10 @@ func TestShopInformationNavigation(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
 	for path, wants := range map[string][]string{
-		contactPagePath:             {">081268415522</a>", "kerupukatomnarita@gmail.com", "Jl. Jend. Sudirman"},
-		"/policies/shipping-policy": {"Rp 40.000 per 20 kg", "Rp 30.000 per 20 kg", "Rp 20.000 per 20 kg", "Gratis"},
-		"/policies/refund-policy":   {"cacat, rusak, atau keliru", "metode pembayaran awal"},
-		"/policies/privacy-policy":  {"DOKU", "Google Maps", "kontrol statistik"},
+		contactPagePath:             {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, ">081268415522</a>", "kerupukatomnarita@gmail.com", "Jl. Jend. Sudirman", `href="https://wa.me/628983703325" target="_blank" rel="noopener noreferrer"`, `target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>`},
+		"/policies/shipping-policy": {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "Rp 40.000 per 20 kg", "Rp 30.000 per 20 kg", "Rp 20.000 per 20 kg", "Gratis"},
+		"/policies/refund-policy":   {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "cacat, rusak, atau keliru", "metode pembayaran awal", `<a href="/policies/contact-information">Hubungi Narita</a> untuk menanyakan status pengembalian dana.`},
+		"/policies/privacy-policy":  {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "DOKU", "Google Maps", "kontrol statistik"},
 	} {
 		res := guest.request(http.MethodGet, path, nil)
 		for _, want := range wants {

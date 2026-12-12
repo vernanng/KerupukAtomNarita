@@ -1,5 +1,5 @@
 {{define "bon-start"}}<!doctype html><html lang="{{if .Staff}}en{{else}}id{{end}}"><head>{{template "page-head"}}<title>Bon · Narita</title></head>
-<body>{{if .Staff}}{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "masthead" true}}{{end}}<main class="sheet" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if and .Staff .Sandbox}}<a href="/admin/buku/doku">DOKU payments</a>{{end}}{{if .Staff}}<a href="/admin/bon">Store Bon list</a>{{else}}<a href="/bon">Bon saya</a>{{end}}</nav>{{end}}
+<body>{{if .Staff}}{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "masthead" true}}{{end}}<main class="{{if .Staff}}sheet{{else}}design sheet commerce-sheet{{end}}" id="konten-utama" tabindex="-1"><nav class="local-nav">{{if and .Staff .Sandbox}}<a href="/admin/buku/doku">DOKU payments</a>{{end}}{{if .Staff}}<a href="/admin/bon">Store Bon list</a>{{else}}<a href="/masuk">‹ Akun Narita</a>{{if .Pickup.ID}}<a href="/bon">Bon saya</a>{{end}}{{end}}</nav>{{end}}
 {{define "bon-state"}}{{if eq .State "requested"}}Pengajuan ditutup{{else if eq .State "reserved"}}Disisihkan untuk diambil{{else if eq .State "cancelled"}}Dibatalkan{{else if eq .Due 0}}Diambil · Lunas{{else if gt .Paid 0}}Diambil · Dibayar sebagian{{else}}Diambil · Belum dibayar{{end}}{{end}}
 {{define "bon-channel"}}<label>Cara bayar <select name="channel"><option value="cash">Tunai</option><option value="transfer">Transfer langsung</option></select></label>{{end}}
 {{define "admin-bon-state"}}{{if eq .State "requested"}}Unapproved · closed{{else if eq .State "reserved"}}Reserved for pickup{{else if eq .State "cancelled"}}Cancelled{{else if eq .Due 0}}Picked up · paid in full{{else if gt .Paid 0}}Picked up · partly paid{{else}}Picked up · unpaid{{end}}{{end}}
@@ -17,7 +17,7 @@
 <h2>{{if $.Staff}}Pickups{{else}}Daftar pengambilan{{end}}</h2>
 {{if .Pickups}}<ul class="ledger">{{range .Pickups}}<li><a href="/bon/{{.ID}}">Bon #{{.ID}}</a> · {{.Kg}} kg · {{if $.Staff}}{{template "admin-bon-state" .}}{{else}}{{template "bon-state" .}}{{end}}{{if $.Staff}} {{if $.Staff}}· Narita account #{{else}}· Akun Narita #{{end}}{{.AccountID}}{{if and $.Owner .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</li>{{end}}</ul>{{else}}<p>{{if $.Staff}}No Bon records.{{else}}Belum ada bon.{{end}}</p>{{end}}
 {{if .Next}}<a href="?{{if and .Staff .AccountID}}pelanggan={{.AccountID}}&amp;{{end}}sebelum={{.Next}}">{{if $.Staff}}Earlier pickups{{else}}Pengambilan sebelumnya{{end}}</a>{{end}}
-</main>{{template "page-end"}}</body></html>{{end}}
+</main>{{if not .Staff}}<footer class="design">{{template "storefront-information-links"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
 {{define "bon-detail"}}{{template "bon-start" .}}
 <h1>Bon #{{.Pickup.ID}}</h1>
 <p><strong class="badge">{{if .Staff}}{{template "admin-bon-state" .Pickup}}{{else}}{{template "bon-state" .Pickup}}{{end}}</strong> · {{if eq .Pickup.Source "online"}}{{if $.Staff}}Online order{{else}}Pesanan online{{end}}{{else}}{{if $.Staff}}At the store{{else}}Langsung di toko{{end}}{{end}}</p>
@@ -33,10 +33,11 @@
 {{if gt .Pickup.Due 0}}
 {{if .Staff}}<form method="post" action="/admin/bon/{{.Pickup.ID}}/cicilan"><fieldset><legend>Record money received</legend>
 <input type="hidden" name="key" value="{{.Key}}"><label>Amount (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" required></label> {{template "admin-bon-channel"}} <button>Record installment</button></fieldset></form>{{end}}
+{{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
 {{if .PaymentHeld}}<p>{{if $.Staff}}Review the earlier installment before proceeding.{{else}}Hubungi toko untuk memeriksa cicilan sebelumnya.{{end}}</p>{{end}}
 {{if and .DokuReady (not .Staff) (not .PaymentHeld)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" target="_top" hx-boost="false"><label>Cicilan lewat {{dokuName}} (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat {{dokuName}}</button></form>{{end}}
 {{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa" hx-boost="false"><button>{{if $.Staff}}Check DOKU payment{{else}}Periksa pembayaran DOKU{{end}}</button></form>{{end}}
 {{end}}
 {{range .Doku}}{{if $.Staff}}{{template "admin-payment-details" .}}{{else}}{{template "payment-details" .}}{{end}}{{end}}
 {{if .Receipts}}<h2>{{if $.Staff}}Payments received{{else}}Pembayaran diterima{{end}}</h2><ul class="ledger">{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}{{if $.Staff}}Cash{{else}}Tunai{{end}}{{else if eq .Channel "transfer"}}{{if $.Staff}}Direct transfer{{else}}Transfer langsung{{end}}{{else if eq .Channel "doku"}}DOKU · {{.Reference}}{{else}}{{if $.Staff}}Earlier online payment{{else}}Pembayaran online terdahulu{{end}}{{end}} · {{wibPaymentTime .CreatedAt.Unix}}</li>{{end}}</ul>{{end}}
-</main>{{template "page-end"}}</body></html>{{end}}
+</main>{{if not .Staff}}<footer class="design">{{template "storefront-information-links"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}

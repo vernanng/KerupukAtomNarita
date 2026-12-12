@@ -67,11 +67,21 @@ func TestBlogArticles(t *testing.T) {
 		t.Fatal("expected a single archive page with only the new Moro articles")
 	}
 	for _, page := range []string{"0", "2", "bad", "9999999999999999999999"} {
-		if get("/blog?page="+page).Code != http.StatusNotFound {
-			t.Fatal("accepted invalid page " + page)
+		res := get("/blog?page=" + page)
+		if res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), "Halaman tidak ditemukan.") || strings.Contains(res.Body.String(), "404 page not found") {
+			t.Fatalf("invalid page %s returned %d %q", page, res.Code, res.Body.String())
 		}
 	}
-	checkBlogLocalURLs(t, body)
+	fullBody := index.Body.String()
+	for _, policyPath := range []string{"/policies/contact-information", "/policies/shipping-policy", "/policies/refund-policy", "/policies/privacy-policy"} {
+		if !strings.Contains(fullBody, `href="`+policyPath+`"`) {
+			t.Errorf("Blog index footer is missing %s", policyPath)
+		}
+	}
+	if strings.Index(fullBody, "</main>") >= strings.Index(fullBody, `<footer class="journal-footer">`) {
+		t.Error("Blog footer does not appear after </main>")
+	}
+	checkBlogLocalURLs(t, fullBody)
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
 		if strings.Contains(body, promotion) {
 			t.Errorf("Blog index still includes %q", promotion)

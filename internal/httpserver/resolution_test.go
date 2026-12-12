@@ -31,6 +31,14 @@ func TestReplacementStock(t *testing.T) {
 	offer := url.Values{"action": {"offer"}, "date": {day}}
 	allocate := url.Values{"action": {"allocate"}}
 	accessCode(t, browser().request(http.MethodGet, path, nil), http.StatusUnauthorized, "Masuk untuk melihat pesanan.")
+	customerPage := customer.request(http.MethodGet, path, nil)
+	accessCode(t, customerPage, http.StatusOK, `class="design sheet commerce-sheet"`)
+	accessCode(t, customerPage, http.StatusOK, `<footer class="design">`)
+	staffPage := staff.request(http.MethodGet, path, nil)
+	accessCode(t, staffPage, http.StatusOK, `class="sheet"`)
+	if strings.Contains(staffPage.Body.String(), "commerce-sheet") || strings.Contains(staffPage.Body.String(), `<footer class="design">`) {
+		t.Fatal("staff resolution page used customer commerce layout or footer")
+	}
 	accessCode(t, customer.request(http.MethodPost, path, offer), http.StatusConflict, conflict)
 	accessCode(t, formerStaff.request(http.MethodGet, path, nil), 404, "")
 	accessCode(t, formerStaff.request(http.MethodPost, path, offer), 404, "")

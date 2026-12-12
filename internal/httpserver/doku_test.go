@@ -541,7 +541,11 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		t.Fatalf("read unconfirmed refund event: %v", err)
 	}
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
-	check(owner, "GET", "/orders/2/resolution", nil, 200, "Check refund with DOKU")
+	resPage := check(owner, "GET", "/orders/2/resolution", nil, 200, "Check refund with DOKU")
+	if !strings.Contains(resPage.Body.String(), "Submit a full refund for this transaction through the eligible") ||
+		strings.Contains(resPage.Body.String(), "Ajukan pengembalian penuh") {
+		t.Fatalf("staff resolution page leaked Indonesian refund instructions: %s", resPage.Body.String())
+	}
 	beforeRefundCheck := statusChecks
 	check(owner, "POST", "/orders/2/resolution", url.Values{"action": {"reconcile"}}, 303, "")
 	if statusChecks != beforeRefundCheck+1 {
@@ -727,4 +731,157 @@ func TestDokuProductionSettingsAndLinks(t *testing.T) {
 	if (doku.Client{}).CheckoutURL("https://jokul.doku.com/checkout/link/fixture") {
 		t.Fatal("sandbox accepted a production checkout link")
 	}
+}
+
+func TestOrderStatusAndDokuErrorUX(t *testing.T) {
+	s, err := sqlite.Open(filepath.Join(t.TempDir(), "order-ux.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	unix := time.Now().Unix()
+	if _, err := s.Exec(`
+		INSERT INTO accounts(id,phone,role) VALUES(1,'62811111111','customer'),(2,'62822222222','customer'),(3,'62833333333','customer');
+		INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','fixture-owner',3);
+		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'pickup','counter','requested',2,160000);
+		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,3);
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=1;
+		UPDATE bon_pickups SET state='collected' WHERE id=1;
+		INSERT INTO bon_lines VALUES(1,'bulat',2,80000);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	guestToken, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Exec(`INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+		(1,1,NULL,NULL,NULL,'pickup','',80000,0,80000,1,?,?,'signed-pending','pending','online'),
+		(2,NULL,?,'Tamu Narita','628111111111','pickup','',80000,0,80000,1,?,?,'guest-pickup','pickup_unpaid','at_pickup')`, unix, unix+600, hash(guestToken), unix, unix+600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Exec(`INSERT INTO order_lines VALUES(1,'bulat',1,80000),(2,'bulat',1,80000)`); err != nil {
+		t.Fatal(err)
+	}
+	p := &dokuPayments{
+		store:  s,
+		origin: "https://fixture.example.test",
+		ready:  true,
+		client: doku.Client{
+			Merchant: "fixture-merchant",
+			Secret:   "fixture-secret",
+			Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusBadGateway, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("bad gateway"))}, nil
+			}),
+		},
+	}
+	handler, err := serverWithDoku(s, nil, "", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newBrowser := func(id int64) *authBrowser {
+		b := &authBrowser{t: t, handler: handler, cookies: map[string]*http.Cookie{}}
+		if id > 0 {
+			cookie, err := token()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(cookie), id, unix+3600); err != nil {
+				t.Fatal(err)
+			}
+			b.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: cookie}
+		}
+		return b
+	}
+	reqHTML := func(b *authBrowser, method, path string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, testOrigin+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Accept", "text/html,application/xhtml+xml")
+		for _, cookie := range b.cookies {
+			req.AddCookie(cookie)
+		}
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", testOrigin)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	anon := newBrowser(0)
+	customer := newBrowser(1)
+	emptyCustomer := newBrowser(2)
+	guest := newBrowser(0)
+	guest.cookies[guestCheckoutCookie] = &http.Cookie{Name: guestCheckoutCookie, Value: guestToken}
+
+	// Unauthenticated GET /orders/{id} redirects to /masuk?next=...
+	expectRedirect(t, anon.request(http.MethodGet, "/orders/1", nil), "/masuk?next=%2Forders%2F1")
+	expectRedirect(t, anon.request(http.MethodGet, "/orders/1?pembayaran=gagal", nil), "/masuk?next=%2Forders%2F1%3Fpembayaran%3Dgagal")
+
+	// Guest order page UX, header section, status badge, actions, and footer.
+	guestOrder := guest.request(http.MethodGet, "/orders/2", nil)
+	accessCode(t, guestOrder, http.StatusOK, `<a class="checkout-home-link" href="/">‹ Kembali ke toko</a><p>Pesanan tamu</p>`)
+	guestBody := guestOrder.Body.String()
+	for _, want := range []string{
+		`href="/pesan" aria-current="location">Pesan</a>`,
+		`href="/masuk?next=%2Forders%2F2">Masuk</a>`,
+		`<span class="badge" data-status="pickup_unpaid">`,
+		`<strong>Bayar saat ambil</strong>`,
+		`<div class="order-actions">`,
+		`href="/#produk">Belanja lagi</a>`,
+		`<footer class="design">`,
+		`href="/policies/contact-information"`,
+	} {
+		if !strings.Contains(guestBody, want) {
+			t.Errorf("guest /orders/2 missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"5 dari 5 · Pembayaran", `aria-current="location">Masuk</a>`} {
+		if strings.Contains(guestBody, unwanted) {
+			t.Errorf("guest /orders/2 unexpectedly contained %q", unwanted)
+		}
+	}
+
+	// Signed-in order list empty vs populated states.
+	emptyList := emptyCustomer.request(http.MethodGet, "/orders", nil)
+	accessCode(t, emptyList, http.StatusOK, `<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>`)
+	accessCode(t, emptyList, http.StatusOK, `<footer class="design">`)
+	populatedList := customer.request(http.MethodGet, "/orders", nil)
+	accessCode(t, populatedList, http.StatusOK, `<span class="badge" data-status="pending">`)
+	accessCode(t, populatedList, http.StatusOK, `<footer class="design">`)
+	if strings.Contains(populatedList.Body.String(), "orders-empty") || strings.Contains(populatedList.Body.String(), "Pesan produk") {
+		t.Fatalf("populated /orders rendered empty state or retired copy")
+	}
+
+	// Missing order POST /orders/999/pay returns Indonesian 404 without Bon wording.
+	missingPay := customer.request(http.MethodPost, "/orders/999/pay", nil)
+	accessCode(t, missingPay, http.StatusNotFound, "Halaman tidak ditemukan.")
+	if strings.Contains(missingPay.Body.String(), "Bon") {
+		t.Fatalf("missing order payment leaked Bon wording: %s", missingPay.Body.String())
+	}
+
+	// Order DOKU Checkout failure (HTML vs non-HTML) and 60s pending retry.
+	expectRedirect(t, reqHTML(customer, http.MethodPost, "/orders/1/pay", nil), "/orders/1?pembayaran=gagal")
+	failedOrder := customer.request(http.MethodGet, "/orders/1?pembayaran=gagal", nil)
+	accessCode(t, failedOrder, http.StatusOK, dokuLinkFailure)
+	accessCode(t, failedOrder, http.StatusOK, `<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>`)
+	if strings.Contains(failedOrder.Body.String(), "Waktu pembayaran") || strings.Contains(failedOrder.Body.String(), "Belum diketahui") {
+		t.Fatalf("pending order payment details should not display unknown payment time")
+	}
+	expectRedirect(t, reqHTML(customer, http.MethodPost, "/orders/1/pay", nil), "/orders/1?pembayaran=menunggu")
+	accessCode(t, customer.request(http.MethodGet, "/orders/1?pembayaran=menunggu", nil), http.StatusOK, dokuPaymentPending)
+	accessCode(t, customer.request(http.MethodPost, "/orders/1/pay", nil), http.StatusConflict, "")
+
+	// Bon DOKU Checkout failure (HTML vs non-HTML) and 60s pending retry.
+	bonForm := url.Values{"amount": {"80000"}}
+	expectRedirect(t, reqHTML(customer, http.MethodPost, "/bon/1/bayar", bonForm), "/bon/1?pembayaran=gagal")
+	accessCode(t, customer.request(http.MethodGet, "/bon/1?pembayaran=gagal", nil), http.StatusOK, `<p role="alert">`+dokuBonLinkFailure+`</p>`)
+	expectRedirect(t, reqHTML(customer, http.MethodPost, "/bon/1/bayar", bonForm), "/bon/1?pembayaran=menunggu")
+	accessCode(t, customer.request(http.MethodGet, "/bon/1?pembayaran=menunggu", nil), http.StatusOK, `<p role="alert">`+dokuPaymentPending+`</p>`)
+	accessCode(t, customer.request(http.MethodPost, "/bon/1/bayar", bonForm), http.StatusConflict, "")
+	if _, err := s.Exec("UPDATE doku_attempts SET creating_at=? WHERE pickup_id=1", unix-120); err != nil {
+		t.Fatal(err)
+	}
+	accessCode(t, customer.request(http.MethodPost, "/bon/1/bayar", bonForm), http.StatusBadGateway, dokuBonLinkFailure)
 }
