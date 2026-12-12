@@ -23,31 +23,22 @@
         <span>Moro · Kepulauan Riau</span>
       </p>
       <h1 class="et-hero__title">
-        Kerupuk Atom
-        <span>Ikan Tenggiri</span>
+        Kerupuk Atom <span>Ikan Tenggiri</span>
       </h1>
-      <p class="et-hero__intro">Camilan khas Kepulauan Riau yang renyah dan gurih alami, diproduksi segar setiap hari dengan ikan tenggiri pilihan.</p>
-        <p class="et-hero__meta">Kemasan 1 kg · Siap kirim eceran &amp; grosir dari Moro</p>
+      <p class="et-hero__intro">Renyah dan gurih, dibuat di Moro dengan ikan tenggiri dan resep keluarga Narita.</p>
+        <p class="et-hero__meta">Kemasan 1 kg · Eceran dan grosir</p>
 
       <div class="et-hero__actions">
-        <a href="#produk" class="et-cta-primary">
-          <span>Pesan sekarang</span>
-          <span aria-hidden="true">↓</span>
+        <a href="/?bulat=1#quick-order" data-quick-buy="bulat" class="et-cta-primary">
+          <span>Pesan 1 kg Bulat</span>
+          <span class="et-cta-price">{{rupiah .Price}}</span>
         </a>
-          <a
-            class="et-cta-ghost"
-            href="https://wa.me/628983703325?text=Halo+Narita%2C+saya+ingin+memesan+Kerupuk+Atom+Narita."
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>Chat WhatsApp</span>
-            <span class="sr-only"> (buka di tab baru)</span>
-          </a>
+        <a href="#produk" class="et-cta-ghost">Lihat semua varian <span aria-hidden="true">↓</span></a>
       </div>
     </div>
 
     <figure class="et-hero__stage">
-        <img src="{{staticAsset "static/narita-hero.webp"}}" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
+        <img src="{{staticAsset "static/narita-hero.webp"}}" srcset="{{staticAsset "static/narita-hero-384.webp"}} 384w, {{staticAsset "static/narita-hero.webp"}} 576w" sizes="(max-width: 740px) 85vw, (max-width: 1280px) 43vw, 550px" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
 
     </figure>
   </div>
@@ -101,7 +92,7 @@
 <div class="choices">
 {{range $index, $product := .Products}}
 <article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
 <p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
