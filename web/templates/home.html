@@ -105,7 +105,7 @@
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
 <p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
-<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" aria-describedby="quick-stock-{{.Key}}" type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="{{with $.Quick}}{{with index .Cart.Lines $index}}{{.Quantity}}{{end}}{{else}}0{{end}}"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
+<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" aria-describedby="quick-stock-{{.Key}}{{if and $.Quick (eq $.Quick.ErrorField "products")}} quick-order-error{{end}}"{{if and $.Quick (eq $.Quick.ErrorField "products")}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="{{with $.Quick}}{{with index .Cart.Lines $index}}{{.Quantity}}{{end}}{{else}}0{{end}}"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
 </article>
 {{end}}
 </div>
@@ -264,7 +264,7 @@
 </main>{{if googleEvents}}<footer class="wrap">{{template "store-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
 
 {{define "quick-order-fields"}}
-<section class="quick-order-panel" aria-labelledby="quick-order-title">
+<section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
 <h3 id="quick-order-title">Pesanan Anda</h3>
 <div class="quick-order-fields">
 {{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
@@ -300,7 +300,7 @@
 {{end}}
 
 {{define "quick-order-review"}}
-<section class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
+<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
 <h3 id="quick-review-title">Tinjau pesanan</h3>
 {{with .Quick}}
 <dl class="quick-totals">
