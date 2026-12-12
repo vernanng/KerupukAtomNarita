@@ -128,7 +128,13 @@ body { margin: 0; background: #fff9ec; }
   font-size: clamp(1.9rem, 4.6vw, 4.65rem);
 }
 
+.blog-entry:first-child :focus-visible {
+  outline-color: var(--journal-gold);
+}
+
 .journal-card-copy h2 a {
+  display: inline-block;
+  padding-block: .3rem;
   color: inherit;
   text-decoration: none;
 }
@@ -194,6 +200,44 @@ body { margin: 0; background: #fff9ec; }
 
 .journal-return { padding-bottom: 2rem; }
 
+.journal-footer {
+  padding-block: clamp(1.25rem, 3vw, 2.5rem);
+  background: var(--journal-ink, #411c13);
+  color: var(--journal-paper, #fff9ec);
+}
+
+.journal-footer .shop-service-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1.5rem;
+  width: min(100% - clamp(2rem, 8vw, 7rem), 82rem);
+  margin: 0 auto;
+  padding-block: .5rem;
+  border-block: 1px solid #fff9ec38;
+}
+
+.journal-footer .shop-service-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--journal-paper, #fff9ec);
+  font: 650 .92rem/1.3 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  text-decoration-color: #fff9ec73;
+}
+
+.journal-footer .shop-service-links a:hover {
+  color: var(--journal-gold, #ffbe27);
+  text-decoration-color: currentColor;
+}
+
+.blog-article-heading :focus-visible,
+.journal-footer :focus-visible {
+  outline-color: var(--journal-gold, #ffbe27);
+}
+
 .blog-article-heading {
   padding-block: clamp(1.25rem, 4vw, 4rem) clamp(2rem, 6vw, 6rem);
   background: var(--journal-red);
@@ -232,8 +276,15 @@ body { margin: 0; background: #fff9ec; }
 
 .journal-prose a {
   color: var(--journal-red);
+  padding-block: .15em;
   text-decoration: underline;
-  text-underline-offset: .15em;
+  text-underline-offset: .2em;
+  text-decoration-thickness: 1.5px;
+}
+
+.journal-prose a:focus-visible {
+  outline-color: var(--journal-ink);
+  border-radius: .2rem;
 }
 
 .journal-prose figure {

@@ -1,4 +1,5 @@
 html { --header-height: 4rem; scroll-padding-block-start: calc(var(--header-height) + 1rem); }
+html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }
 
 .skip-link {
   position: fixed;
@@ -153,6 +154,18 @@ form[aria-busy="true"] button { cursor: wait; }
 #narita-page[lang=id] .is-inline .site-menu { gap:clamp(.15rem,1vw,1rem); align-items:center; }
 #narita-page[lang=id] .is-inline .bag { order:5; }
 #narita-page[lang=id] .is-inline .bag a { background:var(--accent); color:white; padding:0 1.4rem; gap:.6rem; }
-.bag a:before { content:""; width:18px; height:20px; background:currentColor; mask:url(/static/shopping-bag.svg) center/contain no-repeat; }
+@media (width > 27rem) {
+  #narita-page[lang=id] .masthead:not(.is-compact) .site-menu { gap:clamp(.15rem,1vw,1rem); align-items:center; }
+  #narita-page[lang=id] .masthead:not(.is-compact) .bag { order:5; }
+  #narita-page[lang=id] .masthead:not(.is-compact) .bag a { background:var(--accent); color:white; padding:0 1.4rem; gap:.6rem; }
+}
+@media (hover: hover) {
+  #narita-page[lang=id] .is-inline .bag a:hover { background: var(--accent-dark); }
+}
+@media (hover: hover) and (width > 27rem) {
+  #narita-page[lang=id] .masthead:not(.is-compact) .bag a:hover { background: var(--accent-dark); }
+}
+.bag a { gap:.5rem; }
+.bag a:before { content:""; flex:none; width:18px; height:20px; background:currentColor; mask:url(/static/shopping-bag.svg) center/contain no-repeat; }
 #narita-page[lang=id] .site-menu-toggle { border:1.5px solid; border-radius:2rem; gap:8px; }
 #narita-page[lang=id] .site-menu-toggle:before { content:""; width:15px; height:5px; border-block:2px solid; }

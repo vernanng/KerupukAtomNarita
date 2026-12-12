@@ -197,3 +197,105 @@ func TestCartImportAfterSignIn(t *testing.T) {
 	accessCode(t, page, 200, "7 kg")
 	accessCode(t, page, 200, "Rp 560.000")
 }
+
+func TestNavigationScriptsAndStylesContracts(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	guest := browser()
+
+	home := guest.request(http.MethodGet, "/", nil)
+	if home.Code != http.StatusOK {
+		t.Fatalf("home returned HTTP %d", home.Code)
+	}
+	_, nav, ok := strings.Cut(home.Body.String(), `<nav id="brand-navigation"`)
+	nav, _, closed := strings.Cut(nav, "</nav>")
+	if !ok || !closed {
+		t.Fatal("missing brand navigation")
+	}
+	accountIdx := strings.Index(nav, `>Masuk</a>`)
+	bagIdx := strings.Index(nav, `<li class="bag">`)
+	if accountIdx < 0 || bagIdx < 0 || bagIdx < accountIdx {
+		t.Errorf("expected Pesan (.bag) after Masuk in DOM order to match visual order; nav=%s", nav)
+	}
+
+	checks := []struct {
+		path string
+		want []string
+	}{
+		{
+			"/static/navigation.js",
+			[]string{
+				`location.pathname !== '/'`,
+				`setupPasswordToggles`,
+				`.password-toggle[hidden]`,
+				`Sembunyikan kata sandi`,
+				`main.querySelector('p[role="alert"]')`,
+				`main.querySelector('[aria-invalid="true"]')`,
+			},
+		},
+		{
+			"/static/navigation.css",
+			[]string{
+				`html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }`,
+				`#narita-page[lang=id] .masthead:not(.is-compact) .bag`,
+				`.bag a { gap:.5rem; }`,
+			},
+		},
+		{
+			"/static/home.css",
+			[]string{
+				`scroll-margin-top:calc(var(--header-height, 4rem) + 1rem)`,
+				`.warisan-footer :focus-visible {outline-color:var(--sun)}`,
+				`:user-invalid`,
+			},
+		},
+		{
+			"/static/site.css",
+			[]string{
+				`.password-field`,
+				`.password-toggle`,
+				`.badge[data-status="paid"]`,
+				`.order-actions`,
+				`.orders-empty`,
+				`.checkout-empty-note`,
+				`.commerce-sheet`,
+				`:user-invalid`,
+			},
+		},
+		{
+			"/static/dashboard.css",
+			[]string{
+				`.dashboard-footer`,
+				`.dashboard .password-field`,
+				`.dashboard form .password-toggle`,
+			},
+		},
+		{
+			"/static/warisan.css",
+			[]string{
+				`.shop-policy__back`,
+			},
+		},
+		{
+			"/static/blog.css",
+			[]string{
+				`.journal-footer .shop-service-links`,
+				`.blog-article-heading :focus-visible`,
+				`.journal-footer :focus-visible`,
+			},
+		},
+	}
+	for _, tc := range checks {
+		t.Run(tc.path, func(t *testing.T) {
+			w := guest.request(http.MethodGet, tc.path, nil)
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s returned HTTP %d", tc.path, w.Code)
+			}
+			body := w.Body.String()
+			for _, snippet := range tc.want {
+				if !strings.Contains(body, snippet) {
+					t.Errorf("%s missing %q", tc.path, snippet)
+				}
+			}
+		})
+	}
+}
