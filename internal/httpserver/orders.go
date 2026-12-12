@@ -96,28 +96,35 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			http.Error(w, "Status belum tersedia.", 500)
 			return
 		}
-		rows, err := store.QueryContext(r.Context(), "SELECT id,total,status FROM orders WHERE account_id=? ORDER BY id DESC", account)
+		orders, err := customerOrders(r, store, account, -1)
 		if err != nil {
-			http.Error(w, "Pesanan belum tersedia.", 500)
-			return
-		}
-		defer rows.Close()
-		var orders []orderSummary
-		for rows.Next() {
-			var o orderSummary
-			if err := rows.Scan(&o.ID, &o.Total, &o.Status); err != nil {
-				http.Error(w, "Pesanan belum tersedia.", 500)
-				return
-			}
-			orders = append(orders, o)
-		}
-		if err := rows.Err(); err != nil {
 			http.Error(w, "Pesanan belum tersedia.", 500)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-list", orders)
 	})
+}
+
+// SQLite accepts -1 for the full history. Project expired payments on the
+// account page without running the store-wide stock release on sign-in.
+func customerOrders(r *http.Request, store *sqlite.Store, account int64, limit int) ([]orderSummary, error) {
+	rows, err := store.QueryContext(r.Context(), `SELECT id,total,
+		CASE WHEN status='pending' AND expires_at<=? THEN 'expired' ELSE status END
+		FROM orders WHERE account_id=? ORDER BY id DESC LIMIT ?`, time.Now().Unix(), account, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var orders []orderSummary
+	for rows.Next() {
+		var o orderSummary
+		if err := rows.Scan(&o.ID, &o.Total, &o.Status); err != nil {
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	return orders, rows.Err()
 }
 
 func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, error) {
