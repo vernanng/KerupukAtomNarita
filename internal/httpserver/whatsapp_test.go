@@ -156,7 +156,7 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 			case "/v27.0/100200300400":
 				_, _ = w.Write([]byte(`{"id":"100200300400","display_phone_number":"+62 898-3703-325","verified_name":"Kerupuk Atom Narita","status":"CONNECTED","quality_rating":"GREEN"}`))
 			case "/v27.0/1668240228122324/message_templates":
-				_, _ = w.Write([]byte(`{"data":[{"name":"narita_order_paid","status":"PENDING","category":"UTILITY","language":"id"},{"name":"promo_lebaran","status":"APPROVED","category":"MARKETING","language":"id"}]}`))
+				_, _ = w.Write([]byte(`{"data":[{"name":"narita_order_paid","status":"PENDING","category":"UTILITY","language":"id"},{"name":"promo_lebaran","status":"REJECTED","category":"MARKETING","language":"id","rejected_reason":"PROMOTIONAL_CONTENT"}]}`))
 			default:
 				http.NotFound(w, r)
 			}
@@ -347,14 +347,17 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 	accessCode(t, adminPage, http.StatusOK, "Inbound opt-out (STOP) from 6281233334444")
 	accessCode(t, adminPage, http.StatusOK, `<option value="CLOUD_API_FALLBACK" selected>`)
 
-	// Live connection check requires CSRF token, displays connected phone + templates on 200,
-	// and surfaces expired token errors on 502.
+	// Live connection check requires verified-owner access and CSRF token, displays connected phone + templates on 200,
+	// and surfaces expired token errors on 502 and missing credentials on 503.
+	anon := browser()
+	accessCode(t, anon.request(http.MethodPost, "/admin/whatsapp/check", nil), http.StatusUnauthorized, "")
 	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/check", nil), http.StatusForbidden, "")
 	checkOK := owner.request(http.MethodPost, "/admin/whatsapp/check", url.Values{"form_token": {formToken}})
 	accessCode(t, checkOK, http.StatusOK, "&#43;62 898-3703-325")
 	accessCode(t, checkOK, http.StatusOK, "CONNECTED")
 	accessCode(t, checkOK, http.StatusOK, "narita_order_paid")
 	accessCode(t, checkOK, http.StatusOK, "PENDING")
+	accessCode(t, checkOK, http.StatusOK, "Rejected: PROMOTIONAL_CONTENT")
 
 	mu.Lock()
 	failHealth = true
@@ -362,8 +365,9 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 	checkExpired := owner.request(http.MethodPost, "/admin/whatsapp/check", url.Values{"form_token": {formToken}})
 	accessCode(t, checkExpired, http.StatusBadGateway, "code 190/463")
 
-	// Missing credentials returns 503 with clear error message.
+	// Missing credentials returns 503 with clear error message on both check and campaign send.
 	t.Setenv("WHATSAPP_ACCESS_TOKEN", "")
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/check", url.Values{"form_token": {formToken}}), http.StatusServiceUnavailable, "WhatsApp Cloud API credentials")
 	unconfigured := owner.request(http.MethodPost, "/admin/whatsapp/campaigns", url.Values{
 		"form_token":        {formToken},
 		"template_name":     {"promo_lebaran"},

@@ -164,6 +164,7 @@ func TestConfigDefaultPolicyAndPhoneNormalization(t *testing.T) {
 }
 
 func TestCheckHealthSuccessAndExpiredToken(t *testing.T) {
+	var failTemplates bool
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer valid-token" {
 			t.Fatalf("unexpected auth header: %q", r.Header.Get("Authorization"))
@@ -173,6 +174,11 @@ func TestCheckHealthSuccessAndExpiredToken(t *testing.T) {
 		case "/v27.0/1495408460319290":
 			_, _ = w.Write([]byte(`{"id":"1495408460319290","display_phone_number":"+62 898-3703-325","verified_name":"Kerupuk Atom Narita","status":"CONNECTED","quality_rating":"GREEN"}`))
 		case "/v27.0/1668240228122324/message_templates":
+			if failTemplates {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"error":{"message":"Missing whatsapp_business_management permission","code":200}}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"data":[{"name":"narita_order_paid","status":"PENDING","category":"UTILITY","language":"id"},{"name":"narita_promo_stok","status":"APPROVED","category":"MARKETING","language":"id"}]}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -192,6 +198,41 @@ func TestCheckHealthSuccessAndExpiredToken(t *testing.T) {
 	}
 	if report.Status != "CONNECTED" || report.DisplayPhoneNumber != "+62 898-3703-325" || len(report.Templates) != 2 {
 		t.Fatalf("unexpected health report: %+v", report)
+	}
+
+	// Empty WABAID skips template fetch while still checking phone status.
+	noWABA, err := NewClient(Config{
+		AccessToken:   "valid-token",
+		PhoneNumberID: "1495408460319290",
+		GraphVersion:  "v27.0",
+		BaseURL:       okServer.URL,
+	}).CheckHealth(t.Context())
+	if err != nil || noWABA.PhoneID != "1495408460319290" || len(noWABA.Templates) != 0 {
+		t.Fatalf("unexpected empty-WABA CheckHealth result: %+v err=%v", noWABA, err)
+	}
+
+	// Non-numeric WABAID is rejected without calling the template endpoint.
+	if _, err := NewClient(Config{
+		AccessToken:   "valid-token",
+		PhoneNumberID: "1495408460319290",
+		WABAID:        "bad-waba",
+		GraphVersion:  "v27.0",
+		BaseURL:       okServer.URL,
+	}).CheckHealth(t.Context()); err == nil {
+		t.Fatal("expected invalid WABAID error")
+	}
+
+	// Partial failure: phone check succeeds, template fetch fails, PhoneID preserved.
+	failTemplates = true
+	partial, err := NewClient(Config{
+		AccessToken:   "valid-token",
+		PhoneNumberID: "1495408460319290",
+		WABAID:        "1668240228122324",
+		GraphVersion:  "v27.0",
+		BaseURL:       okServer.URL,
+	}).CheckHealth(t.Context())
+	if err == nil || partial.PhoneID != "1495408460319290" || !strings.Contains(err.Error(), "whatsapp_business_management") {
+		t.Fatalf("expected partial CheckHealth error preserving PhoneID, got partial=%+v err=%v", partial, err)
 	}
 
 	expiredServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
