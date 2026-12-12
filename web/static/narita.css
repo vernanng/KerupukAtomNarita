@@ -180,6 +180,7 @@ html:has(#narita-page[lang=id]) {
     text-align: center;
   }
   .buy-now { max-width: 100%; }
+  .quick-receipt-links .buy-now { color: white; background: var(--accent); }
   .buy-now span + span { color: var(--accent); border-color: #ddd; white-space: nowrap; }
   .more { text-decoration: none; }
   .more:hover { text-decoration: underline; }
@@ -249,7 +250,7 @@ html:has(#narita-page[lang=id]) {
   }
   .et-choice__img { background: var(--soft); border-radius: 1.4rem; }
   .et-choice__img img { aspect-ratio: 1; }
-  .choice.picked .et-choice__img { outline: 2px solid var(--red); outline-offset: 2px; }
+  .choice.picked .et-choice__img:not(:focus-visible) { outline: 2px solid var(--red); outline-offset: 2px; }
   .et-choice__head { margin-bottom: .5rem; }
   .et-choice__head strong { font: 720 clamp(1.04rem, 1.55vw, 1.55rem)/1.15 var(--display); letter-spacing: -.035em; }
   .et-detail {

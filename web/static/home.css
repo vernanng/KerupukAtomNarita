@@ -8,7 +8,7 @@ a {color:inherit;text-decoration:none}
 .warisan-home :is(h2, .et-order__head h1) {font:400 clamp(2.3rem,4.8vw,5.3rem)/.99 var(--display);color:var(--red);letter-spacing:-.035em;text-wrap:balance}
 .warisan-home :is(button,input,select,textarea) {font:inherit;color:inherit}
 .warisan-home button {cursor:pointer}
-.warisan-home [hidden] {display:none}
+.warisan-home [hidden] {display:none!important}
 .warisan-home a,.warisan-home button {touch-action:manipulation}
 .sun {
   background:radial-gradient(ellipse at 72% 52%,#ffdf78 0%,transparent 46%),linear-gradient(115deg,#ffcf47,#ffc431 53%,#ffb522);
