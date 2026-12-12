@@ -366,7 +366,8 @@
 
   async function reloadLiveTicketWithNotice(orderId, orderHref, noticeMsg) {
     const orderNoticeKey = 'order-' + orderId;
-    showConsoleNotice(orderNoticeKey, noticeMsg, orderHref, 'Inspect order');
+    const consoleMsg = noticeMsg.includes('#' + orderId) ? noticeMsg : `Order #${orderId}: ${noticeMsg}`;
+    showConsoleNotice(orderNoticeKey, consoleMsg, orderHref, 'Inspect order');
     const livePopup = currentOpenOrderPopup(orderId);
     if (!livePopup) return;
     const liveToken = ++activeOrderToken;
@@ -549,7 +550,8 @@
     });
 
     if (fullLink) {
-      fullLink.addEventListener('click', () => {
+      fullLink.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         if (dialog.open) dialog.close();
       });
     }
@@ -855,7 +857,7 @@
     const form = source instanceof HTMLFormElement ? source : null;
     const container = form || document.getElementById('konten-utama');
     if (!container) return;
-    let error = container.querySelector(':scope > .navigation-error');
+    let error = container.querySelector(':scope > .navigation-error:not([data-console-notice])');
     if (!error) {
       error = document.createElement('p');
       error.className = 'navigation-error';
