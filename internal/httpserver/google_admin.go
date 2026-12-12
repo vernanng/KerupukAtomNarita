@@ -226,6 +226,10 @@ func (h *googleAdminHTTP) validateMP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign in to continue.", http.StatusUnauthorized)
 		return
 	}
+	if owner, err := verifiedOwner(h.store, r); err != nil || !owner {
+		http.Error(w, "Verified owner access is required.", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "The form is invalid.", http.StatusBadRequest)

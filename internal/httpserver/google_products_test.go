@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -490,10 +491,25 @@ func TestGoogleAdminConsoleAndDebugValidation(t *testing.T) {
 	debugMode = "invalid"
 	accessCode(t, owner.request(http.MethodPost, "/admin/google/validate-mp", url.Values{"form_token": {formToken}}), http.StatusBadRequest, "events[0].params.currency: invalid currency")
 
+	// Transport error must never leak api_secret from debugEndpoint.
+	analytics.debugEndpoint = "https://analytics.invalid/debug/mp/collect?measurement_id=G-WFMQGQ7MTS&api_secret=top-secret-ga4-key"
+	analytics.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp: connection refused")
+	})}
+	errRes := owner.request(http.MethodPost, "/admin/google/validate-mp", url.Values{"form_token": {formToken}})
+	accessCode(t, errRes, http.StatusBadGateway, "Could not reach Google&#39;s /debug/mp/collect endpoint")
+	if strings.Contains(errRes.Body.String(), "top-secret-ga4-key") {
+		t.Fatal("502 error response leaked NARITA_GA4_API_SECRET")
+	}
+
 	// Missing debug endpoint returns 400 with actionable guidance.
 	analytics.debugEndpoint = ""
 	accessCode(t, owner.request(http.MethodPost, "/admin/google/validate-mp", url.Values{"form_token": {formToken}}), http.StatusBadRequest, "Configure NARITA_GA4_API_SECRET")
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 type capturedGAEvent struct {
 	clientID          string

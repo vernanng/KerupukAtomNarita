@@ -159,7 +159,7 @@
             <strong>OAuth Web Client</strong>
             <small>{{if .OAuthClientMasked}}Client {{.OAuthClientMasked}}{{else}}Set NARITA_GOOGLE_CLIENT_ID{{end}} · Secret {{if .OAuthSecretSet}}configured{{else}}unset{{end}}</small>
           </div>
-          <span class="desk-pill" data-status="{{if and .OAuthClientMasked .OAuthSecretSet}}paid{{else}}inactive{{end}}">{{if and .OAuthClientMasked .OAuthSecretSet}}Ready{{else}}Incomplete{{end}}</span>
+          <span class="desk-pill" data-status="{{if and .OAuthEnabled .OAuthClientMasked .OAuthSecretSet}}paid{{else if and .OAuthClientMasked .OAuthSecretSet}}pending{{else}}inactive{{end}}">{{if and .OAuthEnabled .OAuthClientMasked .OAuthSecretSet}}Ready{{else if and .OAuthClientMasked .OAuthSecretSet}}Credentials set{{else}}Incomplete{{end}}</span>
         </li>
         <li class="desk-meta-row">
           <div>

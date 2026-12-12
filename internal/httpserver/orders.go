@@ -72,12 +72,10 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		o.CheckAction = fmt.Sprintf("/orders/%d/periksa", o.ID)
 		applyOrderNotices(&o, r.URL.Query())
 		if o.Status == "paid" && analytics != nil && analytics.config.AdsPurchaseTarget() != "" && analyticsConsent(r) {
-			if ready, err := store.OrderGoogleAdsPurchaseReady(r.Context(), o.ID); err == nil && ready {
-				if err := store.MarkOrderGoogleAdsConversionSent(r.Context(), o.ID); err == nil {
-					o.GoogleAdsPurchase = &googleAdsPurchaseView{
-						TransactionID: fmt.Sprintf("NARITA-%d", o.ID),
-						Value:         o.Subtotal,
-					}
+			if claimed, err := store.ClaimOrderGoogleAdsPurchase(r.Context(), o.ID); err == nil && claimed {
+				o.GoogleAdsPurchase = &googleAdsPurchaseView{
+					TransactionID: fmt.Sprintf("NARITA-%d", o.ID),
+					Value:         o.Subtotal,
 				}
 			}
 		}

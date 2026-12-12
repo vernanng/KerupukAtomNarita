@@ -51,8 +51,8 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 	if claim, err := store.ClaimOrderGooglePurchase(ctx, 10); err != nil || claim != nil {
 		t.Fatalf("pending order claimed: %+v err=%v", claim, err)
 	}
-	if ready, err := store.OrderGoogleAdsPurchaseReady(ctx, 10); err != nil || ready {
-		t.Fatalf("pending order ready for Ads conversion: %v %v", ready, err)
+	if claimed, err := store.ClaimOrderGoogleAdsPurchase(ctx, 10); err != nil || claimed {
+		t.Fatalf("pending order claimed for Ads conversion: %v %v", claimed, err)
 	}
 
 	// Mark paid and claim once.
@@ -76,14 +76,11 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 	if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, "sent"); err != nil {
 		t.Fatal(err)
 	}
-	if ready, err := store.OrderGoogleAdsPurchaseReady(ctx, 10); err != nil || !ready {
-		t.Fatalf("paid order should be ready for Ads conversion: %v %v", ready, err)
+	if claimed, err := store.ClaimOrderGoogleAdsPurchase(ctx, 10); err != nil || !claimed {
+		t.Fatalf("paid order should be claimed for Ads conversion: %v %v", claimed, err)
 	}
-	if err := store.MarkOrderGoogleAdsConversionSent(ctx, 10); err != nil {
-		t.Fatal(err)
-	}
-	if ready, err := store.OrderGoogleAdsPurchaseReady(ctx, 10); err != nil || ready {
-		t.Fatalf("Ads conversion should only be ready once: %v %v", ready, err)
+	if claimed, err := store.ClaimOrderGoogleAdsPurchase(ctx, 10); err != nil || claimed {
+		t.Fatalf("Ads conversion should only be claimed once: %v %v", claimed, err)
 	}
 
 	stats, logs, err := store.GoogleAnalyticsOverview(ctx)

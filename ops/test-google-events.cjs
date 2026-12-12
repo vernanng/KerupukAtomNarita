@@ -173,4 +173,8 @@ assert.doesNotMatch(JSON.stringify(purchaseResult.entries), /orders\/42|person@e
 const denied = run('/', {consent: false});
 assert.deepEqual(denied.entries, []);
 assert.deepEqual(denied.loads, []);
+
+// Verify home.js dispatches bubbling 'change' events when [data-by] or [data-quick-buy] changes quantities.
+const homeScript = readFileSync(join(__dirname, '../web/static/home.js'), 'utf8');
+assert.match(homeScript, /input\.dispatchEvent\(new Event\('change', \{bubbles: true\}\)\)/);
 console.log('Google queue verified for storefront, add_to_cart, purchase, variant, and private routes');

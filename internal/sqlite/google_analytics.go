@@ -131,26 +131,22 @@ func (s *Store) RecordOrderGooglePurchaseStatus(ctx context.Context, orderID int
 	return err
 }
 
-func (s *Store) OrderGoogleAdsPurchaseReady(ctx context.Context, orderID int64) (bool, error) {
+func (s *Store) ClaimOrderGoogleAdsPurchase(ctx context.Context, orderID int64) (bool, error) {
 	if orderID <= 0 {
 		return false, nil
 	}
-	var ready bool
-	err := s.QueryRowContext(ctx, `SELECT EXISTS(
-		SELECT 1 FROM order_google_analytics g
-		JOIN orders o ON o.id = g.order_id
-		WHERE g.order_id=? AND o.status='paid' AND g.ads_conversion_sent_at=0
-	)`, orderID).Scan(&ready)
-	return ready, err
-}
-
-func (s *Store) MarkOrderGoogleAdsConversionSent(ctx context.Context, orderID int64) error {
-	if orderID <= 0 {
-		return nil
+	res, err := s.ExecContext(ctx, `UPDATE order_google_analytics
+		SET ads_conversion_sent_at=unixepoch()
+		WHERE order_id=? AND ads_conversion_sent_at=0
+		AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='paid')`, orderID, orderID)
+	if err != nil {
+		return false, err
 	}
-	_, err := s.ExecContext(ctx, `UPDATE order_google_analytics SET ads_conversion_sent_at=unixepoch()
-		WHERE order_id=? AND ads_conversion_sent_at=0`, orderID)
-	return err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 func (s *Store) OrderIDForDokuReference(ctx context.Context, ref string) (int64, error) {
