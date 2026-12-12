@@ -200,7 +200,11 @@ html:has(#narita-page[lang=id]) {
     filter: drop-shadow(8px 23px 14px #53000961);
     transform: rotate(10deg);
   }
-  .puff { filter: drop-shadow(4px 9px 5px #58000f55); }
+  .is-swipeable .packet {
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+  }
+  .puff { pointer-events: none; filter: drop-shadow(4px 9px 5px #58000f55); }
   .puff-a { left: 6%; bottom: 27%; width: 11%; }
   .puff-b { right: 9%; bottom: 22%; width: 13%; }
   .puff-c { left: 21%; top: 7%; width: 7%; }
@@ -371,15 +375,19 @@ html:has(#narita-page[lang=id]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   #narita-page[lang=id] .warisan-home {
-    .packet { animation: pack-in .28s var(--ease-out); transition: transform .26s var(--ease-out); }
-    .snack:hover .packet { transform: rotate(6deg) translateY(-1%); }
+    .packet { translate: 0; transition: translate .18s var(--ease-out), transform .26s var(--ease-out); }
+    .packet img { animation: pack-in .24s var(--ease-out); }
+    .packet.is-dragging { transition: none; }
     .order-jump, .answers details[open] p { animation: reveal-order .19s var(--ease-out); }
     :is(.kg button, .pack-picker button, .buy-now, .quick-submit):active { scale: .96; }
     .et-choice__img:hover img { transform: scale(1.035); }
   }
 }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] .warisan-home .snack:hover .packet { transform: rotate(6deg) translateY(-1%); }
+}
 @keyframes pack-in {
-  from { opacity: .6; translate: 4% 2%; rotate: 6deg; }
+  from { opacity: .6; }
 }
 @keyframes reveal-order {
   from { opacity: .4; translate: 0 .45rem; }
