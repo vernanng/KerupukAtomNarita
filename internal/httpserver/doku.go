@@ -217,6 +217,9 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		http.Error(w, "Tautan DOKU tidak valid.", 502)
 		return
 	}
+	if !installment {
+		p.meta.addPaymentInfo(r, id)
+	}
 	http.Redirect(w, r, a.URL, 303)
 }
 

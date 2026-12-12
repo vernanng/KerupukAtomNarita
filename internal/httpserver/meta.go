@@ -104,8 +104,8 @@ type metaEvent struct {
 	Data   map[string]any    `json:"custom_data,omitempty"`
 }
 
-func metaClientIP(r *http.Request) string {
-	raw := strings.TrimSpace(r.RemoteAddr)
+func parsePublicIP(raw string) string {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
 	}
@@ -124,6 +124,51 @@ func metaClientIP(r *http.Request) string {
 	return addr.String()
 }
 
+func metaTrustProxyIP() bool {
+	return os.Getenv("NARITA_TRUST_PROXY_IP") == "true"
+}
+
+func metaClientIP(r *http.Request) string {
+	if metaTrustProxyIP() {
+		for _, header := range []string{"CF-Connecting-IP", "X-Real-IP"} {
+			if ip := parsePublicIP(r.Header.Get(header)); ip != "" {
+				return ip
+			}
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			for _, part := range strings.Split(xff, ",") {
+				if ip := parsePublicIP(part); ip != "" {
+					return ip
+				}
+			}
+		}
+	}
+	return parsePublicIP(r.RemoteAddr)
+}
+
+func metaExternalIDForBuyer(accountID int64, guestHash []byte) string {
+	if accountID > 0 {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("narita:meta:acct:%d", accountID))))
+	}
+	if len(guestHash) > 0 {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("narita:meta:guest:%x", guestHash))))
+	}
+	return ""
+}
+
+func (m *metaEvents) requestExternalID(r *http.Request) string {
+	if m != nil && m.store != nil {
+		buyer, _ := requestBuyer(m.store, r)
+		if extID := metaExternalIDForBuyer(buyer.account, buyer.guest); extID != "" {
+			return extID
+		}
+	}
+	if guest := readCookieToken(r, guestCheckoutCookie); guest != "" {
+		return metaExternalIDForBuyer(0, hash(guest))
+	}
+	return ""
+}
+
 func metaCookiesFromRequest(r *http.Request) (fbp, fbc string) {
 	if cookie, err := r.Cookie("narita_meta_fbp"); err == nil && metaBrowserID.MatchString(cookie.Value) {
 		fbp = cookie.Value
@@ -139,6 +184,9 @@ func (m *metaEvents) event(r *http.Request, name, id, path string, created time.
 	if ip := metaClientIP(r); ip != "" {
 		user["client_ip_address"] = ip
 	}
+	if extID := m.requestExternalID(r); extID != "" {
+		user["external_id"] = extID
+	}
 	fbp, fbc := metaCookiesFromRequest(r)
 	if fbp != "" {
 		user["fbp"] = fbp
@@ -151,6 +199,10 @@ func (m *metaEvents) event(r *http.Request, name, id, path string, created time.
 
 func metaCheckoutID(key string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte("narita:meta:checkout:"+key)))
+}
+
+func metaPaymentInfoID(orderID int64) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("narita:meta:payment_info:%d", orderID))))
 }
 
 func metaPurchaseID(orderID int64) string {
@@ -263,6 +315,19 @@ func (m *metaEvents) completeRegistration(r *http.Request) {
 	m.send(event)
 }
 
+func (m *metaEvents) addPaymentInfo(r *http.Request, orderID int64) {
+	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
+		return
+	}
+	total, totalKg, lines, err := m.store.OrderForMetaEvent(r.Context(), orderID)
+	if err != nil || len(lines) == 0 {
+		return
+	}
+	event := m.event(r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
+	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
+	m.sendWithOrder(event, orderID, 0)
+}
+
 func (m *metaEvents) recordOrderAttribution(r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
@@ -280,12 +345,17 @@ func (m *metaEvents) recordPaidOrder(ctx context.Context, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 {
 		return
 	}
-	attr, total, totalKg, lines, claimed, err := m.store.ClaimMetaOrderPurchase(ctx, orderID, time.Now().Unix())
+	claimedAt := time.Now().Unix()
+	attr, total, totalKg, accountID, guestHash, lines, claimed, err := m.store.ClaimMetaOrderPurchase(ctx, orderID, claimedAt)
 	if err != nil {
 		log.Printf("meta purchase claim: %v", err)
 		return
 	}
 	if !claimed {
+		return
+	}
+	if m.token == "" || (attr.FBP == "" && attr.FBC == "") {
+		_ = m.store.ReleaseMetaOrderPurchaseClaim(context.Background(), orderID, claimedAt)
 		return
 	}
 	user := map[string]string{}
@@ -294,6 +364,9 @@ func (m *metaEvents) recordPaidOrder(ctx context.Context, orderID int64) {
 	}
 	if attr.ClientIPAddress != "" {
 		user["client_ip_address"] = attr.ClientIPAddress
+	}
+	if extID := metaExternalIDForBuyer(accountID, guestHash); extID != "" {
+		user["external_id"] = extID
 	}
 	if attr.FBP != "" {
 		user["fbp"] = attr.FBP
@@ -310,7 +383,7 @@ func (m *metaEvents) recordPaidOrder(ctx context.Context, orderID int64) {
 		User:   user,
 		Data:   metaOrderCustomData(orderID, total, totalKg, lines),
 	}
-	m.sendWithOrder(event, orderID)
+	m.sendWithOrder(event, orderID, claimedAt)
 }
 
 func (m *metaEvents) recordPaidDokuReference(ctx context.Context, ref string) {
@@ -379,16 +452,23 @@ func dispatchMetaEvent(ctx context.Context, client *http.Client, endpoint, token
 }
 
 func (m *metaEvents) send(event metaEvent) {
-	m.sendWithOrder(event, 0)
+	m.sendWithOrder(event, 0, 0)
 }
 
-func (m *metaEvents) sendWithOrder(event metaEvent, orderID int64) {
+func (m *metaEvents) sendWithOrder(event metaEvent, orderID, purchaseClaimedAt int64) {
+	releaseClaim := func() {
+		if orderID > 0 && purchaseClaimedAt > 0 && m != nil && m.store != nil {
+			_ = m.store.ReleaseMetaOrderPurchaseClaim(context.Background(), orderID, purchaseClaimedAt)
+		}
+	}
 	if m == nil || m.token == "" || (event.User["fbp"] == "" && event.User["fbc"] == "") {
+		releaseClaim()
 		return
 	}
 	select {
 	case m.slots <- struct{}{}:
 	default:
+		releaseClaim()
 		return
 	}
 	go func() {
@@ -397,6 +477,9 @@ func (m *metaEvents) sendWithOrder(event metaEvent, orderID int64) {
 		defer cancel()
 		result := dispatchMetaEvent(ctx, m.client, m.endpoint, m.token, m.testCode, event)
 		if result.Status != "sent" {
+			if result.HTTPStatus == 0 || result.HTTPStatus == http.StatusTooManyRequests || result.HTTPStatus >= 500 {
+				releaseClaim()
+			}
 			if result.HTTPStatus > 0 {
 				log.Printf("Meta %s rejected: HTTP %d", event.Name, result.HTTPStatus)
 			} else {
@@ -420,6 +503,23 @@ func (m *metaEvents) sendWithOrder(event metaEvent, orderID int64) {
 	}()
 }
 
+func metaPublicPageAllowed(path string) (product, bool) {
+	for _, item := range products {
+		if path == "/produk/"+item.Key {
+			return item, true
+		}
+	}
+	for _, info := range shopInformationPages {
+		if path == info.Path {
+			return product{}, true
+		}
+	}
+	if path == "/" || path == "/pesan" || path == "/blog" {
+		return product{}, true
+	}
+	return product{}, false
+}
+
 func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 	if m == nil {
 		return
@@ -441,14 +541,8 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			return
 		}
 		path := r.URL.Query().Get("page")
-		var matched product
-		for _, item := range products {
-			if path == "/produk/"+item.Key {
-				matched = item
-				break
-			}
-		}
-		if path != "/" && path != "/pesan" && path != "/blog" && matched.Key == "" {
+		matched, allowed := metaPublicPageAllowed(path)
+		if !allowed {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -513,7 +607,11 @@ func (m *metaEvents) checkoutPixel(w http.ResponseWriter, r *http.Request, store
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), "/", time.Unix(timestamp, 0))
+	source := "/"
+	if r.URL.Query().Get("source") == "/pesan/checkout" {
+		source = "/pesan/checkout"
+	}
+	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), source, time.Unix(timestamp, 0))
 	event.Data = metaBasketData(basket)
 	m.renderPixels(w, []metaEvent{event})
 }
@@ -538,22 +636,8 @@ func (m *metaEvents) purchasePixel(w http.ResponseWriter, r *http.Request, store
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	rows, err := store.QueryContext(r.Context(), `SELECT variant,kg,unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
-	if err != nil {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	defer rows.Close()
-	var lines []sqlite.MetaOrderLine
-	for rows.Next() {
-		var line sqlite.MetaOrderLine
-		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		lines = append(lines, line)
-	}
-	if rows.Err() != nil || len(lines) == 0 {
+	_, _, lines, err := store.OrderForMetaEvent(r.Context(), orderID)
+	if err != nil || len(lines) == 0 {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -575,6 +659,9 @@ func (m *metaEvents) renderPixels(w http.ResponseWriter, events []metaEvent) {
 			if value := event.User[name]; value != "" {
 				qs.Set(name, value)
 			}
+		}
+		if extID := event.User["external_id"]; extID != "" {
+			qs.Set("ud[external_id]", extID)
 		}
 		for name, value := range event.Data {
 			switch v := value.(type) {

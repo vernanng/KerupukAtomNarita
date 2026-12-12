@@ -75,6 +75,7 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		if o.Status == "paid" && meta != nil && metaConsent(r) {
 			if attributed, attrErr := store.HasMetaOrderAttribution(r.Context(), o.ID); attrErr == nil && attributed {
 				o.MetaPurchase = o.ID
+				meta.recordPaidOrder(r.Context(), o.ID)
 			}
 		}
 		if o.Status == "paid" && analytics != nil && analytics.config.AdsPurchaseTarget() != "" && analyticsConsent(r) {

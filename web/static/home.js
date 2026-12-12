@@ -86,7 +86,11 @@ function setupMetaMeasurement() {
   const checkout = document.querySelector('[data-meta-checkout]');
   if (checkout && granted() && !checkout.dataset.metaMeasured) {
     checkout.dataset.metaMeasured = 'true';
-    measurement(checkout, { checkout: checkout.dataset.metaCheckout });
+    const params = { checkout: checkout.dataset.metaCheckout };
+    if (checkout.dataset.metaCheckoutPath) {
+      params.source = checkout.dataset.metaCheckoutPath;
+    }
+    measurement(checkout, params);
   }
   const purchase = document.querySelector('[data-meta-purchase]');
   if (purchase && granted() && !purchase.dataset.metaMeasured) {
