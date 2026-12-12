@@ -62,3 +62,23 @@ func TestCustomerDashboardOrderScopeAndFailure(t *testing.T) {
 		t.Error("read failure displayed an empty history")
 	}
 }
+
+func TestDashboardFilterNavigation(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner, customer := browser(), browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	legacySession(t, store, customer, 102, "customer")
+	accessExec(t, store, `INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
+	VALUES (91,102,'pickup','',80000,0,80000,1,1000,1900,'pick','paid');
+	INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(91,'bulat',1,80000)`)
+	page := owner.request("GET", "/admin?view=shipping", nil)
+	accessCode(t, page, 200, "No orders in this view.")
+	accessCode(t, page, 200, `href="/admin?view=shipping" aria-current="page"`)
+	accessCode(t, owner.request("GET", "/admin?view=pickup", nil), 200, "Bulat 1 kg")
+	accessCode(t, customer.request("GET", "/admin?view=pickup", nil), 403, "pemilik")
+	empty := customer.request("GET", "/masuk?view=unpaid&next=%2Fpesan", nil)
+	accessCode(t, empty, 200, "Tidak ada pesanan yang perlu dibayar.")
+	accessCode(t, empty, 200, `href="/masuk?next=%2Fpesan"`)
+	accessCode(t, customer.request("GET", "/masuk?view=shipping", nil), 200, "Pesanan #91")
+}

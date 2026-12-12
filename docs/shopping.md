@@ -35,7 +35,7 @@ Use **Masuk** from a page to return there after authentication. The picker, cart
 
 In **Keranjang**, choose **Tambahkan ke akun** to combine the saved guest draft with the account cart once, or **Lewati** to keep the account cart. Either action keeps you in the cart.
 
-After signing in, open **Akun**. **Pesanan saya** shows your three newest orders with totals and payment status. Select a row for details or **Lihat semua** for the full history. **Pilih produk** starts a first order. If the list cannot load, **Coba lagi** opens the order history.
+After signing in, open **Akun**. **Pesanan saya** shows your three newest orders with totals and payment status. Choose **Belum dibayar** for up to three orders awaiting online payment or payment at pickup. Expired payment windows are excluded. **Terbaru** restores the recent list. Select a row for details or **Lihat semua** for the full history. **Pilih produk** starts a first order. If the list cannot load, **Coba lagi** opens the order history.
 
 Use **Masuk** to sign in with email and password or select **Lanjutkan dengan Google**. For a new email account choose **Daftar** and enter your name, email, Indonesian WhatsApp number, and a password of at least eight characters. For a new Google account, complete **Lengkapi pendaftaran Google** with your name. An account WhatsApp contact may be shared and can be updated for a specific order.
 
