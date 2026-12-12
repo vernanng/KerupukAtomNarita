@@ -66,13 +66,13 @@ func target(kind, customer string) destination {
 		lang = "id"
 	}
 	if kind == "paid" {
-		return destination{os.Getenv("NARITA_STAFF_WHATSAPP"), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(os.Getenv("NARITA_STAFF_WHATSAPP")), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang, kind}
 	}
 	if kind == "pickup_ready" {
-		return destination{customer, os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(customer), os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang, kind}
 	}
 	if kind == "dispatched" {
-		return destination{customer, os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(customer), os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang, kind}
 	}
 	return destination{}
 }
@@ -82,14 +82,14 @@ func target(kind, customer string) destination {
 func deliver(ctx context.Context, store *sqlite.Store, send sender) (bool, error) {
 	var id int64
 	var kind, phone string
-	err := store.QueryRowContext(ctx, `SELECT q.order_id,q.kind,COALESCE(o.contact_phone,a.phone,'') FROM order_alerts q
+	err := store.QueryRowContext(ctx, `SELECT q.order_id,q.kind,COALESCE(NULLIF(o.contact_phone,''),a.phone,'') FROM order_alerts q
  JOIN orders o ON o.id=q.order_id LEFT JOIN accounts a ON a.id=o.account_id
  WHERE q.state='pending' AND ((q.kind='paid' AND ?) OR
  ((q.kind='pickup_ready' AND ? AND NOT EXISTS(
      SELECT 1 FROM order_pickup_collections c WHERE c.order_id=q.order_id
  ) OR q.kind='dispatched' AND ?)
-  AND COALESCE(o.contact_phone,a.phone,'')<>''))
- ORDER BY q.order_id,q.kind LIMIT 1`, os.Getenv("NARITA_STAFF_WHATSAPP") != "" && os.Getenv("WHATSAPP_PAID_TEMPLATE") != "",
+  AND COALESCE(NULLIF(o.contact_phone,''),a.phone,'')<>''))
+ ORDER BY q.order_id,q.kind LIMIT 1`, whatsapp.NormalizeRecipientPhone(os.Getenv("NARITA_STAFF_WHATSAPP")) != "" && os.Getenv("WHATSAPP_PAID_TEMPLATE") != "",
 		os.Getenv("WHATSAPP_PICKUP_TEMPLATE") != "", os.Getenv("WHATSAPP_DISPATCH_TEMPLATE") != "").Scan(&id, &kind, &phone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -98,6 +98,12 @@ func deliver(ctx context.Context, store *sqlite.Store, send sender) (bool, error
 		return false, err
 	}
 	d := target(kind, phone)
+	if d.phone == "" && d.template != "" && (kind == "pickup_ready" || kind == "dispatched") {
+		if _, err := store.ExecContext(ctx, "UPDATE order_alerts SET state='unknown' WHERE order_id=? AND kind=? AND state='pending'", id, kind); err != nil {
+			return false, err
+		}
+		return true, fmt.Errorf("invalid WhatsApp destination for order %d (%s)", id, kind)
+	}
 	if d.phone == "" || d.template == "" {
 		return false, fmt.Errorf("missing WhatsApp destination or template for %s", kind)
 	}

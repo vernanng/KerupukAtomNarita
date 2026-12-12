@@ -71,6 +71,7 @@ type whatsappAdminPage struct {
 	Campaigns         []whatsappCampaignRow
 	Messages          []whatsappMessageRow
 	Events            []whatsappEventRow
+	Health            *whatsapp.HealthReport
 	FormToken         string
 	Message           string
 	Invalid           bool
@@ -100,6 +101,7 @@ func registerWhatsApp(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("GET /webhooks/whatsapp", h.verifyWebhook)
 	mux.HandleFunc("POST /webhooks/whatsapp", h.receiveWebhook)
 	mux.HandleFunc("GET "+whatsappAdminPath, h.adminPage)
+	mux.HandleFunc("POST "+whatsappAdminPath+"/check", h.checkConnection)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/templates", h.saveTemplate)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/campaigns", h.sendCampaign)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/consents", h.saveConsent)
@@ -346,6 +348,54 @@ func (h *whatsappHTTP) adminPage(w http.ResponseWriter, r *http.Request) {
 	noticeKey := r.URL.Query().Get("notice")
 	h.renderAdmin(w, r, http.StatusOK, whatsappAdminPage{
 		Message: whatsappAdminNotices[noticeKey],
+	})
+}
+
+func (h *whatsappHTTP) checkConnection(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.requireAdminPost(w, r); !ok {
+		return
+	}
+	cfg := whatsapp.ConfigFromEnv()
+	if !cfg.SenderConfigured() {
+		h.renderAdmin(w, r, http.StatusServiceUnavailable, whatsappAdminPage{
+			Message: "WhatsApp Cloud API credentials (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID) are not configured.",
+		})
+		return
+	}
+	report, err := whatsapp.NewClient(cfg).CheckHealth(r.Context())
+	if err != nil {
+		page := whatsappAdminPage{
+			Message: err.Error(),
+		}
+		if report.PhoneID != "" {
+			page.Health = &report
+		}
+		h.renderAdmin(w, r, http.StatusBadGateway, page)
+		return
+	}
+	summary := fmt.Sprintf("Meta Graph API connected (%s, status: %s).", report.DisplayPhoneNumber, report.Status)
+	if report.DisplayPhoneNumber == "" {
+		summary = fmt.Sprintf("Meta Graph API connected (Phone ID %s, status: %s).", report.PhoneID, report.Status)
+	}
+	if len(report.Templates) > 0 {
+		var approved, pending, rejected int
+		for _, t := range report.Templates {
+			switch strings.ToUpper(t.Status) {
+			case "APPROVED":
+				approved++
+			case "REJECTED":
+				rejected++
+			default:
+				pending++
+			}
+		}
+		summary += fmt.Sprintf(" Templates: %d approved, %d pending, %d rejected.", approved, pending, rejected)
+	} else if cfg.WABAID == "" {
+		summary += " Set WHATSAPP_WABA_ID to also inspect template approval status."
+	}
+	h.renderAdmin(w, r, http.StatusOK, whatsappAdminPage{
+		Health:  &report,
+		Message: summary,
 	})
 }
 
