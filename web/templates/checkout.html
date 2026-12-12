@@ -42,7 +42,7 @@
 <div class="checkout-products">
 {{range .Cart.Lines}}
 <div class="checkout-product">
-<img src="/static/{{.Image}}" width="256" height="256" alt="{{.Alt}}">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="128px" width="256" height="256" alt="{{.Alt}}">
 <div>
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
@@ -63,7 +63,7 @@
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
 <div class="checkout-item" data-item id="product-{{.Key}}">
-<img src="/static/{{.Image}}" width="256" height="256" alt="">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="128px" width="256" height="256" alt="">
 <div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "product-stepper" .}}
 <p>Stok online {{.Available}} kg</p>{{if gt .Kg .Available}}<p id="short-{{.Key}}">{{.Kg}} kg diminta, {{.Available}} kg tersedia.{{if $.LosesBatam .}} Jika dikurangi, pengiriman Batam tidak tersedia. Pilih ambil di Narita, Moro.{{end}}</p>{{if .Available}}<button form="edit-cart" name="action" value="{{.Key}}:available:{{.Available}}" aria-describedby="short-{{.Key}}">Pakai {{.Available}} kg · {{rupiah .AvailablePrice}}</button>{{end}}{{end}}{{if .PreorderURL}}<p>Staf akan membalas di WhatsApp. Keranjang tetap tersimpan.</p><a href="{{.PreorderURL}}" hx-boost="false" target="_blank" rel="noopener noreferrer">Tanya {{.Kg}} kg via WhatsApp</a>{{end}}
 </div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><button form="edit-cart" name="action" value="{{.Key}}:remove" aria-label="Hapus {{.Name}}">Hapus</button></div>
@@ -78,7 +78,7 @@
 {{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>
-{{else}}<p>Keranjang masih kosong.</p><a class="button" href="{{.PickerURL}}">Pilih produk</a>{{end}}
+{{else}}<section class="cart-empty"><img src="{{staticAsset "static/narita-hero.webp"}}" width="576" height="576" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
 {{else}}
 <div class="checkout-layout">
 <section class="checkout-panel">
@@ -102,7 +102,9 @@
 {{if .Quote.ID}}{{template "checkout-summary" .}}{{end}}
 </div>
 {{end}}
-</main>{{template "page-end"}}</body></html>{{end}}
+</main>
+<footer class="design">{{template "storefront-information-links"}}</footer>
+{{template "page-end"}}</body></html>{{end}}
 
 {{define "checkout-delivery"}}
 <form id="delivery-form" class="checkout-delivery" method="post" action="/checkout/quotes">

@@ -1,10 +1,10 @@
-# Narita design reference library
+# Choosing a Narita design guide
 
-[Ask Emil](ask-emil/SKILL.md) maps the design workflow. Use this catalog to find the matching local guide and open it before acting. The [Narita design skill](../skills/narita-design/SKILL.md) defines project scope, preview isolation, the web stack and delivery. The upstream guides and their companion files are preserved verbatim as references outside Codex skill discovery.
+Start with the visitor task, use [Ask Emil](ask-emil/SKILL.md) to identify a guide, and read its linked references. The [project design workflow](../skills/narita-design/SKILL.md) controls preview scope, accessibility checks and delivery. The table indexes vendored upstream material.
 
-Source: [emilkowalski/skills at `f2a50de0df80919bea4a498af1c7d2b38bce5ebf`](https://github.com/emilkowalski/skills/tree/f2a50de0df80919bea4a498af1c7d2b38bce5ebf). See the [MIT license](LICENSE-emilkowalski).
+Upstream revision [emilkowalski/skills at `f2a50de0df80919bea4a498af1c7d2b38bce5ebf`](https://github.com/emilkowalski/skills/tree/f2a50de0df80919bea4a498af1c7d2b38bce5ebf). See the [MIT license](LICENSE-emilkowalski).
 
-| If the work calls for | Guide | Companion files |
+| Design task | Local guide | Supporting material |
 | --- | --- | --- |
 | Routing between guides | [Ask Emil](ask-emil/SKILL.md) | |
 | Comparing working directions | [Prototype](prototype/SKILL.md) | [Picker](prototype/PICKER.md) |

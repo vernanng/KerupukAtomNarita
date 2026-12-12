@@ -30,6 +30,7 @@ func TestStoreEvents(t *testing.T) {
 		t.Fatal("an event was queued without consent")
 	}
 	r.AddCookie(&http.Cookie{Name: "narita_statistik", Value: "yes"})
+	r.AddCookie(&http.Cookie{Name: "narita_ga_session", Value: "1734000000"})
 	sender.viewCart(r, readCart(url.Values{"bulat": {"-1"}}))
 	sender.viewCart(r, basket)
 	select {
@@ -38,8 +39,12 @@ func TestStoreEvents(t *testing.T) {
 		event := events[0].(map[string]any)
 		params := event["params"].(map[string]any)
 		items := params["items"].([]any)
+		consent := body["consent"].(map[string]any)
 		if body["client_id"] != "123.456" || event["name"] != "view_cart" || params["value"] != float64(240000) || len(items) != 2 || items[0].(map[string]any)["item_id"] != products[0].ShopifyVariant {
 			t.Fatalf("unexpected event %#v", body)
+		}
+		if params["session_id"] != float64(1734000000) || params["engagement_time_msec"] != float64(1) || consent["ad_user_data"] != "DENIED" || consent["ad_personalization"] != "DENIED" {
+			t.Fatalf("unexpected session or advertising consent %#v", body)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("event missing")
@@ -60,7 +65,7 @@ func TestShopifyLandingPages(t *testing.T) {
 		t.Fatalf("bad legacy link: %d %v", alias.Code, alias.Header())
 	}
 	page := guest.request("GET", "/produk/bulat", nil)
-	if !strings.Contains(page.Body.String(), "Stok online 7 kg") || !strings.Contains(page.Body.String(), `"availability":"https://schema.org/InStock"`) {
+	if !strings.Contains(page.Body.String(), `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(page.Body.String(), "data-store-statistics") || !strings.Contains(page.Body.String(), "Stok online 7 kg") || !strings.Contains(page.Body.String(), `"availability":"https://schema.org/InStock"`) {
 		t.Fatalf("missing visible or structured inventory: %s", page.Body)
 	}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 204 {
@@ -69,5 +74,53 @@ func TestShopifyLandingPages(t *testing.T) {
 	guest.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "yes"}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 200 || !strings.Contains(w.Body.String(), measurementID) || strings.Contains(w.Body.String(), "api_secret") {
 		t.Fatal("invalid browser tag configuration")
+	}
+}
+
+func TestStoreMeasurementDocument(t *testing.T) {
+	t.Setenv("NARITA_GA4_API_SECRET", "fixture-secret")
+	t.Setenv("NARITA_GOOGLE_EVENTS", "true")
+	t.Setenv("NARITA_SEARCH_INDEXING", "false")
+	preview := http.NewServeMux()
+	if registerAnalytics(preview) != nil {
+		t.Fatal("measurement sender enabled in private preview")
+	}
+	r := httptest.NewRequest("GET", "/statistik/toko", nil)
+	w := httptest.NewRecorder()
+	preview.ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("tag document available in private preview: %d", w.Code)
+	}
+
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	public := http.NewServeMux()
+	if registerAnalytics(public) == nil {
+		t.Fatal("public measurement sender unavailable")
+	}
+	w = httptest.NewRecorder()
+	public.ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent || w.Header().Get("Cache-Control") != "private, no-store" || w.Body.Len() != 0 {
+		t.Fatal("non-consenting view may expose or cache the tag document")
+	}
+	r.AddCookie(&http.Cookie{Name: "narita_statistik", Value: "yes"})
+	w = httptest.NewRecorder()
+	public.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "fixture-secret") {
+		t.Fatal("consented tag document unavailable or exposes the private secret")
+	}
+	directives := strings.Split(w.Header().Get("Content-Security-Policy"), "; ")
+	for _, prefix := range []string{"connect-src ", "img-src "} {
+		found := false
+		for _, directive := range directives {
+			if strings.HasPrefix(directive, prefix) && strings.Contains(directive, "https://*.merchant-center-analytics.goog") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("tag document blocks Merchant Center %s", prefix)
+		}
+	}
+	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-src https://www.googletagmanager.com; frame-ancestors 'self'") {
+		t.Fatal("Google tag frame or storefront-only containment missing")
 	}
 }

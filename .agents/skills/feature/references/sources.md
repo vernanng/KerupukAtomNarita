@@ -1,8 +1,8 @@
-# Source register
+# Research behind the delivery workflow
 
-Each entry gives a discovery point, the deep sources behind a decision, and the last successful research date.
+Use the publication links below when refreshing project practices. Dates record the last successful source review.
 
-| Discovery point | Practice and evidence | Verified |
+| Publication | Material to review | Last source check |
 |---|---|---|
 | [GitHub Blog](https://blog.github.com) | Issue-sized tasks and pairing in [WRAP](https://github.blog/ai-and-ml/github-copilot/wrap-up-your-backlog-with-github-copilot-coding-agent/). Research through observed rollout in the [Secret Protection team case study](https://github.blog/ai-and-ml/github-copilot/how-we-accelerated-secret-protection-engineering-with-copilot/). | 2026-12-03 |
 | [ChatGPT Learn](https://learn.chatgpt.com/docs) | [Diff and checks during review](https://learn.chatgpt.com/docs/code-review) and [worktree isolation](https://learn.chatgpt.com/docs/environments/git-worktrees) are documented capabilities. [How OpenAI uses Codex](https://openai.com/business/learn/how-openai-uses-codex/) and [one team's engineering experiment](https://openai.com/index/harness-engineering/) describe repository tracing, runnable environments and evidence-driven iteration. | 2026-12-03 |

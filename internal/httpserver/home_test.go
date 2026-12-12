@@ -28,9 +28,9 @@ func TestStorefrontShowcase(t *testing.T) {
 				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`,
-				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `No. 21410025678310823`,
+				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `No. 21410025678310823`,
 				`class="warisan-order"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.`,
-				`src="/static/htmx.min.js?v=4.0.2"`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
+				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
 			}

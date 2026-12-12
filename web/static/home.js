@@ -48,14 +48,21 @@ function setupStoreStatistics() {
   }
   input.addEventListener('change', () => {
     document.cookie = 'narita_statistik=' + (input.checked ? 'yes' : 'no') + '; Path=/; Max-Age=15552000; SameSite=Lax; Secure';
-    if (!input.checked) document.cookie = 'narita_ga_client=; Path=/; Max-Age=0; Secure';
+    if (!input.checked) {
+      for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
+        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+      }
+    }
     updateFrame();
   });
   control.hidden = false;
   updateFrame();
 }
 setupStoreStatistics();
-document.addEventListener('htmx:after:swap', setupStoreStatistics);
+document.addEventListener('htmx:after:swap', () => {
+  // HTMX updates the public URL and title after dispatching the swap event.
+  queueMicrotask(setupStoreStatistics);
+});
 
 function setupStorePicker() {
   const form = document.querySelector('.warisan-order');

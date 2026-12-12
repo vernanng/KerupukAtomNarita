@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -15,6 +16,13 @@ import (
 const measurementID = "G-WFMQGQ7MTS"
 const adsPageView = "AW-18162754374/ZXQcCOCewskdEMbG1tRD"
 const merchantTag = "MC-EHZ6ZQGRFJ"
+
+// Allow Google destinations only inside the opt-in measurement document.
+const storeAnalyticsCSP = "default-src 'none'; " +
+	"script-src 'self' https://www.googletagmanager.com https://www.googleadservices.com https://www.google.com; " +
+	"connect-src https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.googleadservices.com https://*.doubleclick.net https://pagead2.googlesyndication.com https://www.google.com https://www.google.co.id https://*.merchant-center-analytics.goog; " +
+	"img-src https://*.google-analytics.com https://www.googletagmanager.com https://*.googleadservices.com https://*.doubleclick.net https://pagead2.googlesyndication.com https://www.google.com https://www.google.co.id https://*.merchant-center-analytics.goog; " +
+	"frame-src https://www.googletagmanager.com; frame-ancestors 'self'"
 
 type storeAnalytics struct {
 	endpoint string
@@ -27,13 +35,13 @@ func registerAnalytics(mux *http.ServeMux) *storeAnalytics {
 		return nil
 	}
 	mux.HandleFunc("GET /statistik/toko", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
 		if !analyticsConsent(r) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' https://www.googletagmanager.com; connect-src https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.googleadservices.com https://*.doubleclick.net https://www.google.com; img-src https://*.google-analytics.com https://*.googleadservices.com https://*.doubleclick.net https://www.google.com; frame-ancestors 'self'")
+		w.Header().Set("Content-Security-Policy", storeAnalyticsCSP)
 		w.Write([]byte(`<!doctype html><html lang="id" data-stream="` + measurementID + `" data-ads="` + adsPageView + `" data-merchant="` + merchantTag + `"><title>Statistik toko</title><script src="/static/store-events.js" defer></script></html>`))
 	})
 	secret := os.Getenv("NARITA_GA4_API_SECRET")
@@ -41,7 +49,16 @@ func registerAnalytics(mux *http.ServeMux) *storeAnalytics {
 		return nil
 	}
 	query := url.Values{"measurement_id": {measurementID}, "api_secret": {secret}}
-	return &storeAnalytics{"https://www.google-analytics.com/mp/collect?" + query.Encode(), &http.Client{Timeout: 3 * time.Second}, make(chan struct{}, 8)}
+	return &storeAnalytics{
+		endpoint: "https://www.google-analytics.com/mp/collect?" + query.Encode(),
+		client: &http.Client{
+			Timeout: 3 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+		slots: make(chan struct{}, 8),
+	}
 }
 
 func analyticsConsent(r *http.Request) bool {
@@ -65,8 +82,16 @@ func (a *storeAnalytics) viewCart(r *http.Request, c cart) {
 			items = append(items, map[string]any{"item_id": line.ShopifyVariant, "item_name": line.Name, "price": pricePerKg, "quantity": line.Kg})
 		}
 	}
-	params := map[string]any{"currency": "IDR", "value": c.Total, "items": items}
-	payload, _ := json.Marshal(map[string]any{"client_id": cookie.Value, "events": []any{map[string]any{"name": "view_cart", "params": params}}})
+	params := map[string]any{"currency": "IDR", "value": c.Total, "items": items, "engagement_time_msec": 1}
+	if session, err := r.Cookie("narita_ga_session"); err == nil {
+		if id, err := strconv.ParseUint(session.Value, 10, 53); err == nil && id > 0 {
+			params["session_id"] = id
+		}
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"client_id": cookie.Value,
+		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
+		"events":    []any{map[string]any{"name": "view_cart", "params": params}}})
 	select {
 	case a.slots <- struct{}{}:
 	default:

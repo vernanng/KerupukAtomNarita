@@ -1,10 +1,7 @@
-# Kerupuk Atom Narita order flow
+# Verifying a Narita order
 
-Use Shopify's customer journey as the reference for this storefront. Apply the part relevant to the requested feature.
+Follow a shopper from the variant selector through cart correction, fulfillment selection, final review and confirmation. Inspect the saved order and stock movement in disposable SQLite data.
 
-- A shopper chooses variants and quantities, reviews the cart, and can correct it before placing the order.
-- Checkout collects the contact and delivery details needed for supported fulfillment methods. Show the items, quantities, delivery charges when applicable, and final amount before the shopper commits.
-- Derive prices and totals on the server. Link the resulting order to its own payment attempt. A static test link cannot establish the amount or payment status of an individual order.
-- Confirmation identifies the order and displays its actual payment and fulfillment states. A customer returning from a provider may still have a pending payment. A returning shopper should be able to revisit their own order status without exposing another customer's data.
+Derive quantities, item prices, freight and the payable total on the server. Show the final charge before submission. Capture the contact and fulfillment details required for the chosen method. A payment attempt must belong to its order. Confirm settlement using the configured provider’s authenticated status flow. A browser return can arrive while payment is pending.
 
-Use the shop's configured payment provider and confirmed delivery rules. Shopify supplies a behavioral reference. The engineer decides any new provider, shipping promise or business policy. Consult the local AGENTS.md for the checks required for money, stock, migrations and browser navigation.
+Check that the confirmation identifies the order and its real payment and fulfillment states. Test a returning shopper and access from a different account. Use the owner’s confirmed shipping and payment rules for new promises or charges. Shopify’s checkout and order-status documentation in the [research register](sources.md) describes the reference journey.

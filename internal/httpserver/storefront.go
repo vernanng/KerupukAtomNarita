@@ -12,9 +12,14 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/routing"
+	laravelweb "go.laravel.com/web"
+
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
+
+const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
 
 type product struct {
 	Key, Name, Image, Alt, ShopifyVariant string
@@ -133,22 +138,32 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		w.Write(page.html.Bytes())
 	})
 	// Retain the landing URLs published by Shopify's Google channel.
-	mux.HandleFunc("GET /products/kerupuk-atom-narita-1-kg", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("variant")
-		if id == "" {
-			http.Redirect(w, r, "/#produk", http.StatusMovedPermanently)
-			return
-		}
-		for _, item := range products {
-			if id == item.ShopifyVariant {
-				http.Redirect(w, r, "/produk/"+item.Key, http.StatusMovedPermanently)
+	mux.HandleFunc("GET /products/"+storefrontProductGroup, func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		variant := query.Get("variant")
+		query.Del("variant")
+		destination := url.URL{Path: "/", Fragment: "produk", RawQuery: query.Encode()}
+		if variant != "" {
+			found := false
+			for _, item := range products {
+				if item.ShopifyVariant == variant {
+					destination.Path = "/produk/" + item.Key
+					destination.Fragment = ""
+					found = true
+					break
+				}
+			}
+			if !found {
+				pageNotFound(w)
 				return
 			}
 		}
-		pageNotFound(w)
+		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
 	})
+	routes := routing.New()
+	registerShopInformation(routes, store, views)
 	for _, item := range products {
-		mux.HandleFunc("GET /produk/"+item.Key, func(w http.ResponseWriter, r *http.Request) {
+		routes.Handle("GET /produk/"+item.Key, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			stock, err := store.OnlineStock(r.Context())
 			if err != nil {
 				http.Error(w, "Stok belum dapat dimuat.", 503)
@@ -170,8 +185,9 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 				}
 				page.Schema = map[string]any{
 					"@context": "https://schema.org", "@type": "Product",
-					"name":  "Kerupuk Atom Narita " + item.Name + " 1 kg",
-					"image": origin + "/static/" + item.Image, "sku": item.Key,
+					"inProductGroupWithID": storefrontProductGroup,
+					"name":                 "Kerupuk Atom Narita " + item.Name + " 1 kg",
+					"image":                origin + "/static/" + item.Image, "sku": item.Key,
 					"brand": map[string]string{"@type": "Brand", "name": "Narita"},
 					"offers": map[string]any{
 						"@type": "Offer", "url": origin + r.URL.Path, "priceCurrency": "IDR",
@@ -182,7 +198,15 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			views.ExecuteTemplate(w, "variant-page", page)
-		})
+		})).Name("produk." + item.Key)
+	}
+	dispatch, err := routes.Handler()
+	if err != nil {
+		return err
+	}
+	kernel := &laravelweb.Kernel{Handler: dispatch}
+	for _, route := range routes.Routes() {
+		mux.Handle("GET "+route.URI, kernel)
 	}
 	return nil
 }

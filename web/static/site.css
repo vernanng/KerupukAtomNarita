@@ -239,7 +239,24 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .checkout-panel form, .checkout-actions { margin-block: 1rem; }
 .checkout-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .checkout .checkout-secondary { color: var(--accent); background: var(--paper); }
-.checkout-summary { background: var(--surface); font-variant-numeric: tabular-nums; }
+.checkout-summary {
+  background: var(--surface);
+  border-radius: .3rem;
+  border-block-start: .35rem solid var(--accent-dark);
+  font-variant-numeric: tabular-nums;
+}
+.checkout-summary > h2 { padding-block-end: .7rem; border-bottom: 1px dashed var(--line); }
+.cart-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(1rem, 5vw, 4rem);
+  padding: clamp(1rem, 4vw, 3rem);
+  background: var(--gray-1);
+}
+.cart-empty img { width: min(10rem, 36%); height: auto; }
+.cart-empty h2 { margin: 0 0 1rem; }
+
 .checkout-summary-items, .checkout-costs { margin: 0; padding: 0; list-style: none; background: transparent; border: 0; }
 .checkout-costs { display: block; }
 .checkout-summary-items { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }

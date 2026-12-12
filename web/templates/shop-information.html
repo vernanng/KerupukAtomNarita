@@ -1,0 +1,56 @@
+{{define "storefront-information-links"}}
+<nav class="shop-service-links" aria-label="Informasi belanja">
+<a href="/policies/contact-information">Kontak</a>
+<a href="/policies/shipping-policy">Pengiriman</a>
+<a href="/policies/refund-policy">Pengembalian</a>
+<a href="/policies/privacy-policy">Privasi</a>
+</nav>
+{{end}}
+
+{{define "shop-information"}}<!doctype html>
+<html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title>
+<meta name="description" content="{{.Description}}"></head>
+<body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id">
+{{template "site-header" (navigation .SignedIn "information")}}
+<div class="wrap"><main id="konten-utama" tabindex="-1">
+<article class="blog-article">
+<div class="blog-article-heading"><h1>{{.Title}}</h1></div>
+{{if eq .Path "/policies/contact-information"}}
+{{template "showcase-address" .Shop}}
+<ul>
+<li>Email dukungan pelanggan <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
+<li>Telepon <a href="tel:+6281268415522">081268415522</a></li>
+<li><a href="https://wa.me/628983703325" hx-boost="false">Chat WhatsApp</a></li>
+<li><a href="{{.Shop.MapsURL}}" hx-boost="false">Buka lokasi di Google Maps</a></li>
+</ul>
+{{else if eq .Path "/policies/shipping-policy"}}
+<p>Pesanan disiapkan di Moro, Kepulauan Riau. Pilihan yang tersedia dan total biaya ditampilkan sebelum Anda membuat pesanan.</p>
+<h2>Ambil di toko Narita, Moro</h2>
+<p>Gratis. Pilih bayar saat pengambilan atau pembayaran online jika tersedia. Buka halaman pesanan Anda untuk melihat status persiapan sebelum datang.</p>
+<h2>Batam, Karimun, dan Tanjung Batu</h2>
+<p>Pilihan berikut memerlukan pembayaran online dan berat total tepat {{.BlockKg}} kg atau kelipatannya.</p>
+<ul>
+<li>Antar ke alamat di Batam · {{rupiah .Batam}} per {{.BlockKg}} kg.</li>
+<li>Ambil di pelabuhan tujuan Kabupaten Karimun di luar Moro dan Tanjung Batu · {{rupiah .Karimun}} per {{.BlockKg}} kg.</li>
+<li>Ambil di pelabuhan Tanjung Batu · {{rupiah .TanjungBatu}} per {{.BlockKg}} kg.</li>
+</ul>
+<p>Isi alamat Batam atau nama pelabuhan tujuan di Karimun sesuai pilihan Anda. Apabila pesanan terlambat, hilang, atau tiba dalam keadaan rusak, <a href="/policies/contact-information">hubungi Narita</a> dengan nomor pesanan Anda.</p>
+{{else if eq .Path "/policies/refund-policy"}}
+<p>Narita menerima pengembalian jika diwajibkan oleh hukum yang berlaku atau jika ketentuan pada produk atau pesanan Anda secara khusus mengizinkannya.</p>
+<h2>Pesanan cacat, rusak, atau keliru</h2>
+<p>Periksa pesanan saat diterima. Segera <a href="/policies/contact-information">hubungi Narita</a> jika barang cacat, rusak, atau berbeda dari yang Anda pesan. Sertakan nomor pesanan dan jelaskan masalahnya.</p>
+<h2>Cara meminta pengembalian atau penukaran</h2>
+<p>Hubungi Narita sebelum mengirim barang kembali. Jika pengembalian disetujui, ikuti petunjuk yang diberikan dan gunakan kemasan asli jika sesuai dengan petunjuk tersebut.</p>
+<h2>Pengembalian dana</h2>
+<p>Narita akan memberi kabar setelah memeriksa pengembalian. Dana yang disetujui dikembalikan melalui metode pembayaran awal, kecuali jika diinformasikan lain. Waktu dana tercatat dapat bergantung pada bank atau penyedia pembayaran. Hubungi Narita untuk menanyakan status pengembalian dana.</p>
+<p>Hak Anda berdasarkan perlindungan konsumen yang berlaku tetap berlaku.</p>
+{{else if eq .Path "/policies/privacy-policy"}}
+<p>Narita menggunakan data yang Anda masukkan untuk mengelola akun, menyimpan keranjang, memenuhi pesanan, dan menghubungi Anda mengenai pesanan. Data pesanan mencakup nama penerima, nomor WhatsApp, produk, dan alamat atau tujuan pengambilan jika diperlukan.</p>
+<h2>Akun, pesanan, dan pembayaran</h2>
+<p>Cookie toko menjaga sesi akun dan mengaitkan keranjang serta pesanan tamu dengan browser yang sama. Jika Anda memilih masuk dengan Google, Narita memakai identitas Google yang terverifikasi untuk masuk. Pembayaran online yang tersedia dilakukan di DOKU. Narita menyimpan informasi pesanan dan status pembayaran.</p>
+<h2>Pengukuran Google</h2>
+<p>Jika fitur pengukuran tersedia, Anda dapat mengaktifkannya atau mematikannya dari kontrol statistik di beranda dan halaman produk. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Nama, nomor kontak, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
+<p>Untuk pertanyaan privasi atau permintaan terkait data Anda, <a href="/policies/contact-information">hubungi Narita</a>.</p>
+{{end}}
+</article></main><footer>{{template "storefront-information-links"}}</footer></div>
+{{template "page-end"}}</body></html>{{end}}
