@@ -142,6 +142,7 @@ func (p checkoutPage) RegisterURL() string {
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
+	analytics  *storeAnalytics
 	lastBasket *atomic.Pointer[orderBasketCache]
 	store      *sqlite.Store
 	views      *template.Template
@@ -155,8 +156,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP) {
-	c := shopperCheckout{lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics) {
+	c := shopperCheckout{analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}
@@ -258,6 +259,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if line.Kg > line.Available {
 			p.Short = true
 		}
+	}
+	if p.Step == "cart" && status == http.StatusOK {
+		c.analytics.viewCart(r, p.Cart)
 	}
 	if p.Step == "delivery" && !p.SignedIn && p.Error == "" {
 		c.renderDelivery(w, r, status, p)

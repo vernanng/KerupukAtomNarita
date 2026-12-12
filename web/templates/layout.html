@@ -13,6 +13,7 @@
 {{define "layout-head"}}{{template "common-head"}}
 <link rel="stylesheet" href="/static/site.css" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
 <link rel="stylesheet" href="/static/home.css" data-layout-style="showcase blog-page"{{if and (ne . "showcase") (ne . "blog-page")}} media="not all"{{end}}>
+<link rel="stylesheet" href="/static/warisan.css" data-layout-style="showcase"{{if ne . "showcase"}} media="not all"{{end}}>
 <link rel="stylesheet" href="/static/blog.css" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>
 <link rel="stylesheet" href="/static/buku.css" data-layout-style="buku"{{if ne . "buku"}} media="not all"{{end}}>{{end}}
 

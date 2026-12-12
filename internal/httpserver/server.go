@@ -114,6 +114,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			}
 			return "DOKU Sandbox"
 		},
+		"googleEvents":   googleEventsEnabled,
 		"rupiah":         rupiah,
 		"wibPaymentTime": wibPaymentTime,
 		"dokuOutcome":    dokuOutcome,
@@ -202,8 +203,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			serveAsset(w, r, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
 		})
 	}
-	registerStorefront(mux, store, views)
-	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth)
+	if err := registerStorefront(mux, store, views); err != nil {
+		return nil, err
+	}
+	registerCheckout(mux, store, views, sandbox != nil && sandbox.ready, auth, registerAnalytics(mux))
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path

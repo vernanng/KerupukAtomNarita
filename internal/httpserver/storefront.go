@@ -1,9 +1,12 @@
 package httpserver
 
 import (
+	"bytes"
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 
 	"example.com/go-web-app/internal/catalog"
@@ -11,15 +14,15 @@ import (
 )
 
 type product struct {
-	Key, Name, Image, Alt string
+	Key, Name, Image, Alt, ShopifyVariant string
 }
 
 // Update a variant's image URL version when replacing its WebP.
 var products = []product{
-	{Key: catalog.Bulat, Name: "Bulat", Image: "varian-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: catalog.WarnaWarniBulat, Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
-	{Key: catalog.Panjang, Name: "Panjang", Image: "varian-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih"},
-	{Key: catalog.WarnaWarniPanjang, Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.Bulat, ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.WarnaWarniBulat, ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
+	{Key: catalog.Panjang, ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih"},
+	{Key: catalog.WarnaWarniPanjang, ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
 }
 
 func (p product) LegacyKey() string {
@@ -72,17 +75,81 @@ type storefrontPage struct {
 	Products []product
 }
 
-func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
-	showcase := func(w http.ResponseWriter, r *http.Request) {
+func (storefrontPage) Price() int64 { return pricePerKg }
+
+func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
+	// The shop address and catalog are release data. Only the navigation differs by session.
+	shop, err := store.Shop(context.Background())
+	if err != nil {
+		return err
+	}
+	var pages [2]bytes.Buffer
+	for i := range pages {
+		if err := views.ExecuteTemplate(&pages[i], "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products}); err != nil {
+			return err
+		}
+	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(store, r)
+		page := &pages[0]
+		if signedIn {
+			page = &pages[1]
+		}
 		w.Header().Set("Cache-Control", "private, no-store")
-		shop, err := store.Shop(r.Context())
-		if err != nil {
-			http.Error(w, "Lokasi belum dapat dimuat.", http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page.Bytes())
+	})
+	// Retain the landing URLs published by Shopify's Google channel.
+	mux.HandleFunc("GET /products/kerupuk-atom-narita-1-kg", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("variant")
+		if id == "" {
+			http.Redirect(w, r, "/#produk", http.StatusMovedPermanently)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		views.ExecuteTemplate(w, "home-page", storefrontPage{Shop: shop, SignedIn: signedIn, Products: products})
+		for _, item := range products {
+			if id == item.ShopifyVariant {
+				http.Redirect(w, r, "/produk/"+item.Key, http.StatusMovedPermanently)
+				return
+			}
+		}
+		pageNotFound(w)
+	})
+	for _, item := range products {
+		mux.HandleFunc("GET /produk/"+item.Key, func(w http.ResponseWriter, r *http.Request) {
+			stock, err := store.OnlineStock(r.Context())
+			if err != nil {
+				http.Error(w, "Stok belum dapat dimuat.", 503)
+				return
+			}
+			kg := stock[catalog.StorageKey(item.Key)]
+			_, _, signedIn := currentAccount(store, r)
+			page := struct {
+				product
+				Price, Available int64
+				SignedIn         bool
+				Schema           any
+			}{item, pricePerKg, kg, signedIn, nil}
+			if os.Getenv("NARITA_SEARCH_INDEXING") == "true" {
+				origin := os.Getenv("NARITA_PUBLIC_URL")
+				availability := "OutOfStock"
+				if kg > 0 {
+					availability = "InStock"
+				}
+				page.Schema = map[string]any{
+					"@context": "https://schema.org", "@type": "Product",
+					"name":  "Kerupuk Atom Narita " + item.Name + " 1 kg",
+					"image": origin + "/static/" + item.Image, "sku": item.Key,
+					"brand": map[string]string{"@type": "Brand", "name": "Narita"},
+					"offers": map[string]any{
+						"@type": "Offer", "url": origin + r.URL.Path, "priceCurrency": "IDR",
+						"price": pricePerKg, "availability": "https://schema.org/" + availability,
+					},
+				}
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			views.ExecuteTemplate(w, "variant-page", page)
+		})
 	}
-	mux.HandleFunc("GET /{$}", showcase)
+	return nil
 }

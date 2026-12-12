@@ -44,10 +44,10 @@ func TestSharedNavigation(t *testing.T) {
 		path, account, content, current string
 		signedIn, private               bool
 	}{
-		{"/", "Masuk", "Oleh-oleh", `aria-current="page">Narita.</a>`, false, false},
-		{"/?bulat=-1&panjang=1", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
-		{"/?lang=en", "Masuk", "Varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
-		{"/?lang=en", "Akun", "Varian kerupuk", `aria-current="page">Narita.</a>`, true, false},
+		{"/", "Masuk", "Ikan Tenggiri", `aria-current="page">Narita.</a>`, false, false},
+		{"/?bulat=-1&panjang=1", "Masuk", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
+		{"/?lang=en", "Masuk", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
+		{"/?lang=en", "Akun", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, true, false},
 		{"/blog", "Masuk", "Blog Narita", `aria-current="page">Blog</a>`, false, false},
 		{"/blog?lang=en", "Akun", "Blog Narita", `aria-current="page">Blog</a>`, true, false},
 		{"/blog/asal-usul-kerupuk-atom", "Masuk", "Kembali ke Blog Narita", `aria-current="location">Blog</a>`, false, false},

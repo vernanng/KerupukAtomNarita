@@ -341,7 +341,7 @@ func TestGoogleSignInCreatesAndResumesCustomer(t *testing.T) {
 		t.Fatal("Google sign-in assigned a phone, password or registration contact", err)
 	}
 	expectNotice(t, b.request("GET", callbackPath(q), nil), "expired")
-	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {
+	if res := b.request("GET", "/?lang=en", nil); res.Code != 200 || !strings.Contains(res.Body.String(), "Pilih varian kerupuk") || !strings.Contains(res.Body.String(), ">Akun</a>") {
 		t.Fatal("signed-in showcase unavailable")
 	}
 	another := browser()

@@ -24,12 +24,12 @@ func TestStorefrontShowcase(t *testing.T) {
 			}
 			want := []string{
 				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
-				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Oleh-oleh`,
-				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="hero hero-poster"`,
-				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `<figcaption>No. 21410025678310823</figcaption>`,
-				`<details name="variety"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.`,
+				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
+				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`,
+				`fetchpriority="high"`, `src="/static/halal-mark.webp"`, `alt="Logo Halal"`, `No. 21410025678310823`,
+				`class="warisan-order"`, `alt="Kerupuk atom bulat berwarna keemasan"`, `Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.`,
 				`src="/static/htmx.min.js?v=4.0.2"`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
-				`Varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
+				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
 			}
 			for _, content := range want {
@@ -39,10 +39,10 @@ func TestStorefrontShowcase(t *testing.T) {
 			}
 			rest := body
 			for _, card := range []string{
-				`aria-label="Bulat"><img src="/static/varian-bulat.webp?v=3"`,
-				`aria-label="Warna Warni Bulat"><img src="/static/varian-warna-warni-bulat.webp?v=3"`,
-				`aria-label="Panjang"><img src="/static/varian-panjang.webp?v=3"`,
-				`aria-label="Warna Warni Panjang"><img src="/static/varian-warna-warni-panjang.webp?v=3"`,
+				`href="/produk/bulat"><img src="/static/varian-bulat.webp?v=3"`,
+				`href="/produk/warna-warni-bulat"><img src="/static/varian-warna-warni-bulat.webp?v=3"`,
+				`href="/produk/panjang"><img src="/static/varian-panjang.webp?v=3"`,
+				`href="/produk/warna-warni-panjang"><img src="/static/varian-warna-warni-panjang.webp?v=3"`,
 			} {
 				_, after, found := strings.Cut(rest, card)
 				if !found {
@@ -50,7 +50,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				}
 				rest = after
 			}
-			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "<form", "keranjang", "Rp 80.000"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}
