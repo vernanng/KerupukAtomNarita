@@ -22,15 +22,15 @@ import (
 const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
 
 type product struct {
-	Key, Name, Image, Alt, ShopifyVariant string
+	Key, Name, Image, Alt, ShopifyVariant, Color string
 }
 
 // Update a variant's image URL version when replacing its WebP.
 var products = []product{
-	{Key: catalog.Bulat, ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna keemasan"},
-	{Key: catalog.WarnaWarniBulat, ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
-	{Key: catalog.Panjang, ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih"},
-	{Key: catalog.WarnaWarniPanjang, ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
+	{Key: catalog.Bulat, Color: "Keemasan", ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna keemasan"},
+	{Key: catalog.WarnaWarniBulat, Color: "Krem, merah muda, hijau, dan kuning", ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=3", Alt: "Kerupuk atom bulat berwarna krem, merah muda, hijau, dan kuning"},
+	{Key: catalog.Panjang, Color: "Putih", ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih"},
+	{Key: catalog.WarnaWarniPanjang, Color: "Putih, merah muda, hijau, dan kuning", ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=3", Alt: "Kerupuk atom panjang berwarna putih, merah muda, hijau, dan kuning"},
 }
 
 func (p product) LegacyKey() string {
@@ -200,22 +200,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 				Schema           any
 			}{item, pricePerKg, kg, signedIn, nil}
 			if os.Getenv("NARITA_SEARCH_INDEXING") == "true" {
-				origin := os.Getenv("NARITA_PUBLIC_URL")
-				availability := "OutOfStock"
-				if kg > 0 {
-					availability = "InStock"
-				}
-				page.Schema = map[string]any{
-					"@context": "https://schema.org", "@type": "Product",
-					"inProductGroupWithID": storefrontProductGroup,
-					"name":                 "Kerupuk Atom Narita " + item.Name + " 1 kg",
-					"image":                origin + "/static/" + item.Image, "sku": item.Key,
-					"brand": map[string]string{"@type": "Brand", "name": "Narita"},
-					"offers": map[string]any{
-						"@type": "Offer", "url": origin + r.URL.Path, "priceCurrency": "IDR",
-						"price": pricePerKg, "availability": "https://schema.org/" + availability,
-					},
-				}
+				page.Schema = productGroupSchema(os.Getenv("NARITA_PUBLIC_URL"), item, kg)
 			}
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")

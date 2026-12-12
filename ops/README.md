@@ -198,10 +198,17 @@ go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPe
 
 On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. The existing Shopify web stream is `G-WFMQGQ7MTS`. Server-side cart and direct checkout measurement uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.
 
-1. Open the storefront and check that Google tags wait for visitor consent. After opting in, inspect the homepage and a product detail page with Google tag diagnostics. Check GA4 Realtime for the applicable page, catalog and product event.
+1. Open the storefront and check that Google tags wait for visitor consent. After opting in, inspect the homepage and a product detail page with Google tag diagnostics. Check GA4 Realtime for the applicable page, catalog and product event. Google Ads uses the existing Shopify page-view and product-view conversion actions. The product detail page sends both actions. The Google tag keeps ad storage, ad user data and ad personalization denied.
 2. Open a nonempty cart in the same browser and check GA4 Realtime for `view_cart`. Compare its IDR subtotal and variant quantities with the checkout.
 3. Submit a new quick checkout and check GA4 Realtime for `begin_checkout`. Compare the reported product subtotal and quantities with the order. Repeating the same checkout submission should produce one event for that quote.
 4. Withdraw consent and check subsequent visits, cart views and quick checkout.
+
+Run the local Google smoke checks with a disposable SQLite database. The JavaScript fixture validates the browser command queue and strips unrelated campaign fields without requesting third-party resources. The Go fixtures check consent, basket values and private-page boundaries.
+
+```sh
+node ops/test-google-events.cjs
+go test ./internal/httpserver -run 'Test(PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect|ShopifyLandingPages|StoreMeasurementDocument|StoreEvents|QuickOrderBeginCheckout)'
+```
 
 Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload structure without adding events to reports or validating the secret. Use Realtime on the public store to check that the intended property received the event. [Google Measurement Protocol ecommerce events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#begin_checkout) · [Google Measurement Protocol validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events)
 
@@ -209,7 +216,7 @@ Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload struct
 
 Shopify manages the current Merchant Center feed. A future Go feed needs publicly accessible landing pages on the verified merchant domain. Compare each variant's image, price and availability with the feed and complete the guest checkout on that domain. Review the merchant's contact, shipping, return and refund details in Merchant Center before changing feed destinations. [Merchant Center landing URLs](https://support.google.com/merchants/answer/6324416)
 
-Submit `/sitemap.txt` in the corresponding Search Console property and inspect the home page and a variant. Confirm their canonical URLs and crawlability and check the variant's Product and Offer markup with Rich Results Test. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
+Submit `/sitemap.txt` in the corresponding Search Console property and inspect the home page and a variant. Confirm their canonical URLs and crawlability and check the variant’s ProductGroup, Product and Offer markup with Rich Results Test. Each variant has its own canonical URL and current stock and price. The group links the other product URLs, so each detail page can be evaluated independently. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
 
 ## GTA operations archive
 

@@ -40,7 +40,10 @@ func TestShopInformationNavigation(t *testing.T) {
 func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
 	t.Setenv("NARITA_SEARCH_INDEXING", "true")
-	_, browser := authFixture(t, nil)
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec("UPDATE online_stock SET kg=7 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
 	guest := browser()
 	for _, item := range products {
 		query := url.Values{
@@ -61,11 +64,49 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 		_, rest, ok := strings.Cut(res.Body.String(), `<script type="application/ld+json">`)
 		raw, _, end := strings.Cut(rest, "</script>")
 		var value struct {
-			Group string `json:"inProductGroupWithID"`
-			SKU   string `json:"sku"`
+			Type     string `json:"@type"`
+			Group    string `json:"productGroupID"`
+			Variants []struct {
+				Group string `json:"inProductGroupWithID"`
+				SKU   string `json:"sku"`
+				Color string `json:"color"`
+				URL   string `json:"url"`
+				Image string `json:"image"`
+				Offer struct {
+					URL          string `json:"url"`
+					Price        int64  `json:"price"`
+					Currency     string `json:"priceCurrency"`
+					Availability string `json:"availability"`
+				} `json:"offers"`
+			} `json:"hasVariant"`
 		}
-		if !ok || !end || json.Unmarshal([]byte(raw), &value) != nil || value.Group != storefrontProductGroup || value.SKU != item.Key {
-			t.Fatalf("wrong product variant schema %s", raw)
+		if !ok || !end || json.Unmarshal([]byte(raw), &value) != nil || value.Type != "ProductGroup" ||
+			value.Group != storefrontProductGroup || len(value.Variants) != len(products) {
+			t.Fatalf("wrong product group schema %s", raw)
+		}
+		primary := value.Variants[0]
+		landing := "https://shop.example.com" + target.Path
+		wantAvailability := "https://schema.org/OutOfStock"
+		if item.Key == "bulat" {
+			wantAvailability = "https://schema.org/InStock"
+		}
+		if primary.Group != storefrontProductGroup || primary.SKU != item.Key || primary.Color != item.Color ||
+			primary.URL != landing || primary.Image != "https://shop.example.com/static/"+item.Image ||
+			primary.Offer.URL != landing || primary.Offer.Price != pricePerKg || primary.Offer.Currency != "IDR" ||
+			primary.Offer.Availability != wantAvailability {
+			t.Fatalf("wrong active product and offer %s", raw)
+		}
+		seen := map[string]bool{landing: true}
+		for _, sibling := range value.Variants[1:] {
+			if seen[sibling.URL] || sibling.SKU != "" || sibling.Offer.URL != "" {
+				t.Fatalf("expected an unfilled link for a sibling variant, got %s", raw)
+			}
+			seen[sibling.URL] = true
+		}
+		for _, sibling := range products {
+			if !seen["https://shop.example.com/produk/"+sibling.Key] {
+				t.Errorf("missing sibling variant %s", sibling.Key)
+			}
 		}
 	}
 	res := guest.request(http.MethodGet, "/products/"+storefrontProductGroup+"?gclid=fixture-click", nil)
