@@ -18,6 +18,7 @@
   let dashboardRefreshToken = 0;
   let nextSubmitToken = 0;
   let deferredNavToken = 0;
+  let isDeferringNav = false;
   const consoleNotices = new Map();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
@@ -318,8 +319,11 @@
     } else if (statusText) {
       const statusNote = document.createElement('p');
       statusNote.setAttribute('role', 'status');
+      statusNote.tabIndex = -1;
       statusNote.textContent = statusText;
       bodyEl.replaceChildren(statusNote, imported);
+      statusNote.focus();
+      statusNote.scrollIntoView({ block: 'nearest' });
     } else {
       bodyEl.replaceChildren(imported);
     }
@@ -667,6 +671,10 @@
         event.preventDefault();
         event.stopPropagation();
         deferredNavToken++;
+        if (isDeferringNav) {
+          isDeferringNav = false;
+          if (!request) status.textContent = '';
+        }
 
         if (request) {
           if (!request.link) return;
@@ -677,7 +685,8 @@
 
         const token = ++activeOrderToken;
         const orderId = link.dataset.orderPopup;
-        activeOrderId = String(orderId || '');
+        const reopenedId = String(orderId || '');
+        activeOrderId = reopenedId;
         const currentTitle = document.getElementById('order-popup-title');
         const currentBody = document.getElementById('order-popup-body');
         const currentFull = currentDialog.querySelector('[data-order-popup-full]');
@@ -691,7 +700,14 @@
           currentBody.replaceChildren(loading);
         }
         currentDialog.showModal();
-        loadOrderTicket(currentBody, link.href, token);
+        const noticeKey = 'order-' + reopenedId;
+        const existingNotice = (!pendingOrderSubmits.has(reopenedId) && consoleNotices.get(noticeKey)?.message) || '';
+        void loadOrderTicket(currentBody, link.href, token, { notice: existingNotice }).then(loaded => {
+          if (loaded && existingNotice && consoleNotices.get(noticeKey)?.message === existingNotice && currentOpenOrderPopup(reopenedId)) {
+            consoleNotices.delete(noticeKey);
+            renderConsoleNotices();
+          }
+        });
       }, true);
     }
   }
@@ -739,6 +755,7 @@
     if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
 
     const navToken = ++deferredNavToken;
+    isDeferringNav = true;
     const targetHref = url.href;
     status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
 
@@ -747,6 +764,7 @@
         await Promise.allSettled(Array.from(pendingOrderWrites.values()));
         if (navToken !== deferredNavToken) return;
       }
+      isDeferringNav = false;
       if (!request) status.textContent = '';
       if (link.isConnected) {
         link.click();
@@ -847,6 +865,8 @@
         return;
       }
     }
+    deferredNavToken++;
+    isDeferringNav = false;
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
