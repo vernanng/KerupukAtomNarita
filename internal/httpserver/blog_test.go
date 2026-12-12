@@ -86,7 +86,9 @@ func TestBlogArticles(t *testing.T) {
 	}
 	content, footer, _ := strings.Cut(fullBody, `<footer class="journal-footer">`)
 	checkBlogLocalURLs(t, content)
-	checkBlogLocalURLs(t, strings.Replace(footer, `href="https://www.facebook.com/kerupukatomnarita"`, "", 1))
+	footer = strings.Replace(footer, `href="https://www.facebook.com/kerupukatomnarita"`, "", 1)
+	footer = strings.Replace(footer, `href="https://www.instagram.com/kerupukatomnarita/"`, "", 1)
+	checkBlogLocalURLs(t, footer)
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
 		if strings.Contains(body, promotion) {
 			t.Errorf("Blog index still includes %q", promotion)

@@ -32,6 +32,7 @@ func TestShopInformationNavigation(t *testing.T) {
 		}
 		if path != "/produk/bulat" {
 			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
+			accessCode(t, res, http.StatusOK, `href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
 			accessCode(t, res, http.StatusOK, `href="/#produk"><svg`)
 		}
 	}
