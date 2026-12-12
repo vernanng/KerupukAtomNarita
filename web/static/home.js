@@ -129,6 +129,8 @@ function setupStorePicker() {
   const money = amount => 'Rp ' + currency.format(amount);
   const action = form.querySelector('[data-quick-action]');
   const method = form.elements.method;
+  const provinceWrap = form.querySelector('[data-province]');
+  const provinceSelect = form.elements.province;
   const payment = form.elements.payment_method;
   const address = form.querySelector('[data-address]');
   const shipNote = form.querySelector('[data-ship-note]');
@@ -209,30 +211,68 @@ function setupStorePicker() {
       inputs[0].setCustomValidity('Pilih minimal 1 kg untuk memesan.');
     }
     const shipping = method.value !== 'pickup';
+    const isKantorPos = method.value === 'kantor_pos';
     if (payment instanceof HTMLSelectElement) {
       payment.options[0].disabled = shipping;
       if (shipping) payment.value = 'online';
     }
+    if (provinceWrap && provinceSelect) {
+      provinceWrap.hidden = !isKantorPos;
+      provinceSelect.disabled = !isKantorPos;
+      provinceSelect.required = isKantorPos;
+      if (!isKantorPos) provinceSelect.setCustomValidity('');
+    }
     if (address) {
       const wording = address.querySelector('[data-address-label]');
       const field = address.querySelector('textarea');
-      address.hidden = !['batam', 'karimun'].includes(method.value);
+      address.hidden = !['batam', 'karimun', 'kantor_pos'].includes(method.value);
       field.disabled = address.hidden;
       field.required = !address.hidden;
-      wording.textContent = method.value === 'karimun' ? 'Nama pelabuhan tujuan' : 'Alamat pengiriman di Batam';
+      if (method.value === 'karimun') {
+        wording.textContent = 'Nama pelabuhan tujuan';
+      } else if (isKantorPos) {
+        wording.textContent = 'Alamat lengkap tujuan pengiriman (jalan, kota/kabupaten, kode pos)';
+      } else {
+        wording.textContent = 'Alamat pengiriman di Batam';
+      }
       address.querySelector('small').hidden = true;
     }
-    const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
-    if (shipNote) {
-      shipNote.hidden = !shipping;
-      shipNote.textContent = method.value === 'karimun'
-        ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
-        : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
-      method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
-    }
-    const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
-    const fee = shipping && validBlock ? kg / 20 * rate : 0;
+    let validShipping = true;
+    let fee = 0;
     const subtotal = kg * Number(form.dataset.price);
+    if (isKantorPos) {
+      const selectedProvince = provinceSelect?.selectedOptions?.[0];
+      const perKgRate = Number(selectedProvince?.dataset.rate || 0);
+      const etaDays = selectedProvince?.dataset.eta || '';
+      const validWeight = kg >= 1 && kg <= 50;
+      const hasProvince = Boolean(provinceSelect?.value) && perKgRate > 0;
+      validShipping = validWeight && hasProvince;
+      if (shipNote) {
+        shipNote.hidden = false;
+        if (!validWeight && kg > 50) {
+          shipNote.textContent = 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.';
+        } else if (hasProvince) {
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + money(perKgRate) + '/kg · estimasi ' + etaDays + ' hari · pembayaran online.';
+        } else {
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · 1–50 kg ke seluruh Indonesia · pilih provinsi untuk melihat ongkir.';
+        }
+      }
+      method.setCustomValidity(kg > 50 ? 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.' : '');
+      provinceSelect?.setCustomValidity(hasProvince ? '' : 'Pilih provinsi tujuan untuk pengiriman Kantor Pos.');
+      fee = validShipping ? kg * perKgRate : 0;
+    } else {
+      const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
+      validShipping = validBlock;
+      if (shipNote) {
+        shipNote.hidden = !shipping;
+        shipNote.textContent = method.value === 'karimun'
+          ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
+          : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
+        method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
+      }
+      const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
+      fee = shipping && validBlock ? kg / 20 * rate : 0;
+    }
     const total = subtotal + fee;
     if (shortcut) {
       if (kg > 0) {
@@ -267,8 +307,19 @@ function setupStorePicker() {
     }
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
-    shippingOutput.textContent = validBlock ? money(fee) : 'Perlu kelipatan 20 kg';
-    totalOutput.textContent = validBlock ? money(total) : '—';
+    if (isKantorPos) {
+      if (kg > 50) {
+        shippingOutput.textContent = 'Maksimal 50 kg';
+      } else if (!provinceSelect?.value) {
+        shippingOutput.textContent = 'Pilih provinsi';
+      } else {
+        shippingOutput.textContent = money(fee);
+      }
+      totalOutput.textContent = validShipping ? money(total) : '—';
+    } else {
+      shippingOutput.textContent = validShipping ? money(fee) : 'Perlu kelipatan 20 kg';
+      totalOutput.textContent = validShipping ? money(total) : '—';
+    }
     totalInput.value = String(total);
     totalInput.disabled = !checkoutKey.value;
     action.value = checkoutKey.value ? 'place' : 'order';

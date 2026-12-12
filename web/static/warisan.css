@@ -338,6 +338,54 @@
   align-items: center;
   min-height: 44px;
 }
+.shop-policy__table-wrap {
+  margin-block: 1rem 1.25rem;
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(32rem, 70vh);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: #fffdf8;
+}
+.shop-policy__table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .92rem;
+  font-variant-numeric: tabular-nums;
+}
+.shop-policy__table caption {
+  padding: .75rem .95rem;
+  text-align: start;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff2cc;
+  border-block-end: 1px solid var(--line);
+}
+.shop-policy__table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: #fff7df;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: start;
+  border-block-end: 1px solid var(--line);
+}
+.shop-policy__table th,
+.shop-policy__table td {
+  padding: .55rem .85rem;
+  border-block-end: 1px solid #eadcc6;
+  white-space: nowrap;
+}
+.shop-policy__table tbody th {
+  text-align: start;
+  font-weight: 650;
+}
+.shop-policy__table tbody tr:nth-child(even) td,
+.shop-policy__table tbody tr:nth-child(even) th {
+  background: #fffaf0;
+}
 
 @media (max-width: 740px) {
   .variant-sheet__layout {

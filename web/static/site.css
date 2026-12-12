@@ -164,7 +164,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   border-color: var(--commerce-primary);
   background: #fff0e7;
 }
-:is(.checkout, .auth) :is(input:not([type=hidden],[type=radio]), textarea):user-invalid {
+:is(.checkout, .auth) :is(input:not([type=hidden],[type=radio]), select, textarea):user-invalid {
   border-color: var(--commerce-primary);
   background: #fff0e7;
 }
@@ -395,11 +395,12 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   background: var(--commerce-secondary);
 }
 .checkout-delivery input[type=radio] { flex: none; inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--commerce-primary); }
-.checkout-delivery :is(textarea, #guest-name, #contact-phone) {
+.checkout-delivery :is(select, textarea, #guest-name, #contact-phone) {
   display: block;
   inline-size: 100%;
   margin-block: .25rem .9rem;
 }
+.checkout-province-note { margin: -.45rem 0 .9rem; font-size: .875rem; color: var(--commerce-muted); }
 .checkout-delivery textarea { min-block-size: 5rem; resize: vertical; }
 .checkout-delivery fieldset p { margin-block: .5rem; color: var(--commerce-muted); }
 .checkout-delivery p.delivery-field-error { color: var(--commerce-primary-hover); font-weight: 700; }

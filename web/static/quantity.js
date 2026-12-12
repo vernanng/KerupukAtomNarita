@@ -103,9 +103,18 @@ function syncDeliveryForm(form) {
   if (!form) return;
   const selected = form.querySelector('input[name="method"]:checked');
   const method = selected?.value || '';
+  const isKantorPos = method === 'kantor_pos';
+  const provinceWrap = form.querySelector('[data-shipping-province]');
+  const provinceSelect = form.querySelector('#shipping-province');
+  const provinceNote = form.querySelector('[data-kantor-pos-note]');
+  if (provinceWrap && provinceSelect) {
+    provinceWrap.hidden = !isKantorPos;
+    provinceSelect.disabled = !isKantorPos;
+    provinceSelect.required = isKantorPos;
+  }
   const addressWrap = form.querySelector('[data-delivery-address]');
   if (addressWrap) {
-    const needsAddress = method === 'batam' || method === 'karimun';
+    const needsAddress = method === 'batam' || method === 'karimun' || isKantorPos;
     const field = addressWrap.querySelector('#delivery-address');
     const label = addressWrap.querySelector('label[for="delivery-address"]');
     addressWrap.hidden = !needsAddress;
@@ -114,9 +123,13 @@ function syncDeliveryForm(form) {
       field.required = needsAddress;
     }
     if (label) {
-      label.textContent = method === 'karimun'
-        ? 'Nama pelabuhan tujuan di Kabupaten Karimun'
-        : 'Alamat lengkap pengantaran di Batam';
+      if (method === 'karimun') {
+        label.textContent = 'Nama pelabuhan tujuan di Kabupaten Karimun';
+      } else if (isKantorPos) {
+        label.textContent = 'Alamat lengkap tujuan pengiriman (jalan, kota/kabupaten, kode pos)';
+      } else {
+        label.textContent = 'Alamat lengkap pengantaran di Batam';
+      }
     }
   }
   const online = form.querySelector('input[name="payment_method"][value="online"]');
@@ -130,11 +143,33 @@ function syncDeliveryForm(form) {
   }
   const total = document.querySelector('[data-review-total]');
   const feeOutput = document.querySelector('[data-review-fee]');
+  const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
   if (selected && total && feeOutput) {
-    const fee = Number(selected.dataset.fee);
-    const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
-    feeOutput.textContent = rupiah(fee);
-    total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+    if (isKantorPos) {
+      const weight = Number(selected.dataset.weight || 0);
+      const option = provinceSelect?.selectedOptions?.[0];
+      const rate = Number(option?.dataset.rate || 0);
+      const eta = option?.dataset.eta || '';
+      if (provinceSelect?.value && rate > 0 && weight > 0) {
+        const fee = weight * rate;
+        feeOutput.textContent = rupiah(fee);
+        total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+        if (provinceNote) {
+          provinceNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + rupiah(rate) + '/kg · estimasi ' + eta + ' hari.';
+        }
+      } else {
+        feeOutput.textContent = 'Pilih provinsi tujuan';
+        total.textContent = '—';
+        if (provinceNote) {
+          provinceNote.textContent = 'Pilih provinsi untuk menghitung ongkir Pos Reguler dari Moro (29663).';
+        }
+      }
+    } else {
+      if (provinceNote) provinceNote.textContent = '';
+      const fee = Number(selected.dataset.fee);
+      feeOutput.textContent = rupiah(fee);
+      total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+    }
   }
 }
 
@@ -143,6 +178,6 @@ document.addEventListener('htmx:after:swap', () => {
   syncDeliveryForm(document.querySelector('.checkout-delivery'));
 });
 document.addEventListener('change', event => {
-  if (!event.target.matches('.checkout-delivery input[name="method"]')) return;
+  if (!event.target.matches('.checkout-delivery input[name="method"], .checkout-delivery select[name="province"]')) return;
   syncDeliveryForm(event.target.closest('.checkout-delivery'));
 });

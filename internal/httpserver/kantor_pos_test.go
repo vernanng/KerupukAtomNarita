@@ -1,0 +1,418 @@
+package httpserver
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"example.com/go-web-app/internal/doku"
+)
+
+func TestKantorPosProvincesAndFees(t *testing.T) {
+	if got := len(kantorPosProvinces); got != 38 {
+		t.Fatalf("province count = %d, want 38", got)
+	}
+	seen := make(map[string]bool, 38)
+	grouped := 0
+	for _, group := range kantorPosRegionGroups() {
+		for _, prov := range group.Provinces {
+			grouped++
+			if prov.Code == "" || prov.Name == "" || prov.Reference == "" || prov.PostalCode == "" {
+				t.Fatalf("incomplete province metadata: %+v", prov)
+			}
+			if prov.RatePerKg <= 0 || prov.ETADays <= 0 {
+				t.Fatalf("invalid rate or ETA for %s: %+v", prov.Code, prov)
+			}
+			if seen[prov.Code] {
+				t.Fatalf("duplicate province code %q", prov.Code)
+			}
+			seen[prov.Code] = true
+		}
+	}
+	if grouped != 38 {
+		t.Fatalf("grouped province count = %d, want 38", grouped)
+	}
+	for _, tc := range []struct {
+		province string
+		kg       int64
+		wantFee  int64
+		wantOK   bool
+	}{
+		{"kepulauan_riau", 1, 19_800, true},
+		{"dki_jakarta", 3, 130_950, true},
+		{"papua_barat_daya", 50, 9_630_000, true},
+		{"dki_jakarta", 0, 0, false},
+		{"dki_jakarta", 51, 0, false},
+		{"unknown", 1, 0, false},
+	} {
+		fee, ok := kantorPosShippingFee(tc.province, tc.kg)
+		if ok != tc.wantOK || fee != tc.wantFee {
+			t.Errorf("kantorPosShippingFee(%q, %d) = (%d, %v), want (%d, %v)", tc.province, tc.kg, fee, ok, tc.wantFee, tc.wantOK)
+		}
+	}
+}
+
+func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
+	configureDokuCheckoutFixture(t)
+	store, browser := authFixture(t, nil)
+	guest, shopper, staff := browser(), browser(), browser()
+	legacySession(t, store, shopper, 1, "customer")
+	legacySession(t, store, staff, 2, "owner")
+	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
+	if _, err := store.Exec("UPDATE online_stock SET kg=120"); err != nil {
+		t.Fatal(err)
+	}
+
+	keyPattern := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`)
+	makeForm := func(buyer *authBrowser, quantities url.Values, province, address, payment string) url.Values {
+		t.Helper()
+		page := buyer.request(http.MethodGet, "/pesan/checkout?"+quantities.Encode(), nil)
+		expectCheckoutPage(t, page, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler", `name="province"`)
+		match := keyPattern.FindStringSubmatch(page.Body.String())
+		if len(match) != 2 {
+			t.Fatal("missing quote key")
+		}
+		form := url.Values{
+			"key":            {match[1]},
+			"method":         {"kantor_pos"},
+			"province":       {province},
+			"address":        {address},
+			"payment_method": {payment},
+			"contact_phone":  {"081234567891"},
+		}
+		if buyer == guest {
+			form.Set("guest_name", "Budi Tamu")
+		}
+		for variant, quantity := range quantities {
+			form[variant] = quantity
+		}
+		return form
+	}
+
+	// Signed-in and guest buyers across near, capital, and eastern provinces.
+	cases := []struct {
+		buyer        *authBrowser
+		province     string
+		provinceName string
+		address      string
+		bulatKg      string
+		panjangKg    string
+		subtotal     int
+		fee          int
+		displayTotal string
+	}{
+		{
+			buyer:        shopper,
+			province:     "kepulauan_riau",
+			provinceName: "Kepulauan Riau",
+			address:      "Jl. Merdeka No. 12, Tanjungpinang 29111",
+			bulatKg:      "2",
+			panjangKg:    "1",
+			subtotal:     240_000,
+			fee:          59_400,
+			displayTotal: "Rp 299.400",
+		},
+		{
+			buyer:        guest,
+			province:     "dki_jakarta",
+			provinceName: "DKI Jakarta",
+			address:      "Jl. Medan Merdeka Selatan No. 8, Gambir, Jakarta Pusat 10110",
+			bulatKg:      "1",
+			panjangKg:    "1",
+			subtotal:     160_000,
+			fee:          87_300,
+			displayTotal: "Rp 247.300",
+		},
+		{
+			buyer:        shopper,
+			province:     "papua_barat_daya",
+			provinceName: "Papua Barat Daya",
+			address:      "Jl. Basuki Rahmat Km 8, Kota Sorong 98411",
+			bulatKg:      "1",
+			panjangKg:    "0",
+			subtotal:     80_000,
+			fee:          192_600,
+			displayTotal: "Rp 272.600",
+		},
+	}
+
+	for i, tc := range cases {
+		orderID := i + 1
+		form := makeForm(tc.buyer, url.Values{"bulat": {tc.bulatKg}, "panjang": {tc.panjangKg}}, tc.province, tc.address, "online")
+		quote := "/checkout/quotes/" + form.Get("key")
+		expectRedirect(t, tc.buyer.request(http.MethodPost, "/checkout/quotes", form), quote)
+		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, quote, nil), http.StatusOK,
+			"Kirim via Kantor Pos (Pos Reguler)", tc.provinceName, tc.address, tc.displayTotal)
+		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, quote+"?ubah=1", nil), http.StatusOK,
+			`value="kantor_pos" checked`, `value="`+tc.province+`"`, `selected>`+tc.provinceName, tc.address)
+
+		orderPath := fmt.Sprintf("/orders/%d", orderID)
+		for range 2 {
+			expectRedirect(t, tc.buyer.request(http.MethodPost, quote+"/reserve", nil), orderPath)
+		}
+		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, orderPath, nil), http.StatusOK,
+			"Kirim via Kantor Pos (Pos Reguler) · "+tc.provinceName+" · "+tc.address, tc.displayTotal)
+
+		var method, prov, addr, payment, status string
+		var subtotal, weight, fee, total int
+		err := store.QueryRow("SELECT method,shipping_province,address,payment_method,status,subtotal,total_kg,shipping_fee,total FROM orders WHERE id=?", orderID).
+			Scan(&method, &prov, &addr, &payment, &status, &subtotal, &weight, &fee, &total)
+		if err != nil || method != "kantor_pos" || prov != tc.province || addr != tc.address || payment != "online" ||
+			status != "pending" || subtotal != tc.subtotal || weight != tc.subtotal/80_000 || fee != tc.fee || total != tc.subtotal+tc.fee {
+			t.Fatalf("order %d mismatch: %s/%s/%s/%s/%s %d kg subtotal=%d fee=%d total=%d: %v",
+				orderID, method, prov, addr, payment, status, weight, subtotal, fee, total, err)
+		}
+
+		if _, err := store.Exec("UPDATE orders SET status='paid' WHERE id=?", orderID); err != nil {
+			t.Fatal(err)
+		}
+		expectCheckoutPage(t, staff.request(http.MethodGet, "/admin/orders", nil), http.StatusOK,
+			"Kantor Pos (Pos Reguler) · "+tc.provinceName+" · "+tc.address)
+		expectRedirect(t, staff.request(http.MethodPost, fmt.Sprintf("/admin/orders/%d/fulfill", orderID), url.Values{"action": {"dispatched"}}),
+			fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", orderID, orderID))
+		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, orderPath, nil), http.StatusOK, "Dikirim")
+	}
+
+	// ±5 kg review edit recalculates Kantor Pos fee while preserving the chosen province.
+	editForm := makeForm(shopper, url.Values{"bulat": {"5"}}, "dki_jakarta", "Jl. Thamrin No. 1, Jakarta Pusat 10110", "online")
+	firstQuote := "/checkout/quotes/" + editForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", editForm), firstQuote)
+	editForm.Set("review", "1")
+	editForm.Set("adjust", "bulat:5")
+	adjusted := shopper.request(http.MethodPost, "/checkout/quotes", editForm)
+	if adjusted.Code != http.StatusSeeOther {
+		t.Fatalf("review adjust returned %d: %s", adjusted.Code, adjusted.Body)
+	}
+	secondQuote := adjusted.Header().Get("Location")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, secondQuote, nil), http.StatusOK,
+		"DKI Jakarta", "Rp 436.500", "Rp 1.236.500")
+
+	// Adjusting above 50 kg in review returns the buyer to delivery selection with Kantor Pos unavailable.
+	overLimitForm := makeForm(shopper, url.Values{"bulat": {"50"}}, "dki_jakarta", "Jl. Thamrin No. 1, Jakarta Pusat 10110", "online")
+	overLimitForm.Set("adjust", "bulat:5")
+	overLimitRes := shopper.request(http.MethodPost, "/checkout/quotes", overLimitForm)
+	expectCheckoutPage(t, overLimitRes, http.StatusOK, "Berat berubah. Pilih kembali cara menerima pesanan.")
+	if strings.Contains(overLimitRes.Body.String(), `value="kantor_pos"`) {
+		t.Fatal("kantor_pos remained selectable at 55 kg")
+	}
+
+	// Failure paths.
+	missingProv := makeForm(shopper, url.Values{"bulat": {"2"}}, "", "Jl. Sudirman No. 1", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", missingProv), http.StatusBadRequest,
+		`href="#shipping-province"`, kantorPosProvinceError)
+
+	invalidProv := makeForm(shopper, url.Values{"bulat": {"2"}}, "atlantis", "Jl. Sudirman No. 1", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", invalidProv), http.StatusBadRequest,
+		`href="#shipping-province"`, kantorPosProvinceError)
+
+	missingAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", "   ", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", missingAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, kantorPosAddressError)
+
+	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", strings.Repeat("a", 501), "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, kantorPosAddressError)
+
+	over50Page := shopper.request(http.MethodGet, "/pesan/checkout?bulat=51", nil)
+	expectCheckoutPage(t, over50Page, http.StatusOK, "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg")
+	if strings.Contains(over50Page.Body.String(), `value="kantor_pos"`) {
+		t.Fatal("kantor_pos offered at 51 kg")
+	}
+	if strings.Contains(over50Page.Body.String(), `name="address"`) {
+		t.Fatal("a pickup-only cart over 50 kg requests a delivery address")
+	}
+	over50Form := makeForm(shopper, url.Values{"bulat": {"50"}}, "dki_jakarta", "Jl. Sudirman No. 1", "online")
+	over50Form.Set("bulat", "51")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", over50Form), http.StatusBadRequest,
+		`href="#delivery-method"`, kantorPosWeightError)
+
+	atPickup := makeForm(shopper, url.Values{"bulat": {"2"}}, "dki_jakarta", "Jl. Sudirman No. 1", "at_pickup")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", atPickup), http.StatusBadRequest,
+		"Bayar saat ambil hanya tersedia di toko Narita, Moro.")
+
+	// Stale quote fee is rejected when confirming.
+	if _, err := store.Exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('stale-kantor-pos',1,'bulat=2','kantor_pos','Jl. Sudirman','dki_jakarta',160000,1000,2,unixepoch(),'6281234567891','online')`); err != nil {
+		t.Fatal(err)
+	}
+	expectCheckoutPage(t, shopper.request(http.MethodGet, "/checkout/quotes/stale-kantor-pos", nil), http.StatusOK,
+		"Ongkir Kantor Pos pada tinjauan ini sudah tidak berlaku.")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes/stale-kantor-pos/reserve", nil), "/checkout/quotes/stale-kantor-pos")
+}
+
+func TestKantorPosUnavailableWithoutOnlinePayment(t *testing.T) {
+	t.Setenv("NARITA_DOKU_MODE", "")
+	store, browser := authFixture(t, nil)
+	shopper := browser()
+	legacySession(t, store, shopper, 1, "customer")
+	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	page := shopper.request(http.MethodGet, "/pesan/checkout?bulat=2", nil)
+	expectCheckoutPage(t, page, http.StatusOK, "Pengiriman ke seluruh Indonesia via Kantor Pos (Pos Reguler) memerlukan pembayaran online yang sementara belum tersedia.")
+	if strings.Contains(page.Body.String(), `value="kantor_pos"`) {
+		t.Fatal("kantor_pos offered when online payment is disabled")
+	}
+	if strings.Contains(page.Body.String(), `name="address"`) {
+		t.Fatal("a pickup-only cart without online payment requests a delivery address")
+	}
+	match := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(page.Body.String())
+	if len(match) != 2 {
+		t.Fatal("missing quote key")
+	}
+	form := url.Values{
+		"key":            {match[1]},
+		"bulat":          {"2"},
+		"method":         {"kantor_pos"},
+		"province":       {"dki_jakarta"},
+		"address":        {"Jl. Merdeka No. 1"},
+		"payment_method": {"online"},
+		"contact_phone":  {"081234567891"},
+	}
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", form), http.StatusBadRequest,
+		"Pembayaran online sementara tidak tersedia.")
+}
+
+func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	guest, stranger := browser(), browser()
+	if _, err := store.Exec("UPDATE online_stock SET kg=30 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	const merchant, secret = "fixture-merchant", "fixture-key"
+	const origin, payURL = "https://shop.example", "https://staging.doku.com/checkout-link-v2/kantor-pos"
+	var returnURL string
+	d := &dokuPayments{store: store, origin: origin, ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
+	d.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		var sent struct {
+			Order struct {
+				doku.Order
+				Return string `json:"callback_url"`
+			} `json:"order"`
+		}
+		// 3 kg Bulat (240,000) + DKI Jakarta Pos Reguler (3 * 43,650 = 130,950) = 370,950.
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 370_950 {
+			t.Fatalf("DOKU amount = %d, want 370950 (%v)", sent.Order.Amount, err)
+		}
+		returnURL = sent.Order.Return
+		body, _ := json.Marshal(map[string]any{"response": map[string]any{"order": sent.Order.Order, "payment": map[string]string{"url": payURL}}})
+		stamp, id := r.Header.Get("Request-Timestamp"), r.Header.Get("Request-Id")
+		headers := make(http.Header)
+		headers.Set("Client-Id", merchant)
+		headers.Set("Request-Id", id)
+		headers.Set("Response-Timestamp", stamp)
+		headers.Set("Signature", fixtureDokuSign(secret, merchant, id, stamp, r.URL.Path, body, true))
+		return &http.Response{StatusCode: 200, Header: headers, Body: io.NopCloser(bytes.NewReader(body))}, nil
+	})
+	handler, err := serverWithDoku(store, nil, "", d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest.handler = handler
+	stranger.handler = handler
+
+	// No-JS native review path on quick order.
+	reviewForm := url.Values{
+		"bulat":          {"3"},
+		"method":         {"kantor_pos"},
+		"province":       {"dki_jakarta"},
+		"address":        {"Jl. Kebon Sirih No. 5, Jakarta Pusat 10110"},
+		"payment_method": {"online"},
+		"guest_name":     {"Tamu Pos"},
+		"contact_phone":  {"081234567890"},
+		"intent":         {"order"},
+	}
+	reviewRedirect := guest.request(http.MethodPost, "/pesan/cepat", reviewForm)
+	if reviewRedirect.Code != http.StatusSeeOther {
+		t.Fatalf("native quick review returned %d: %s", reviewRedirect.Code, reviewRedirect.Body)
+	}
+	reviewPath, _, _ := strings.Cut(reviewRedirect.Header().Get("Location"), "#")
+	expectCheckoutPage(t, guest.request(http.MethodGet, reviewPath, nil), http.StatusOK,
+		"Kirim via Kantor Pos (Pos Reguler) · DKI Jakarta · Jl. Kebon Sirih No. 5, Jakarta Pusat 10110", "Rp 370.950")
+
+	// Tampered total is rejected on quick place.
+	placeForm := url.Values{
+		"bulat":          {"3"},
+		"method":         {"kantor_pos"},
+		"province":       {"dki_jakarta"},
+		"address":        {"Jl. Kebon Sirih No. 5, Jakarta Pusat 10110"},
+		"payment_method": {"online"},
+		"guest_name":     {"Tamu Pos"},
+		"contact_phone":  {"081234567890"},
+		"intent":         {"place"},
+		"key":            {startQuickOrderFixture(t, guest)},
+		"total":          {"240000"},
+	}
+	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), http.StatusConflict, "")
+
+	placeForm.Set("total", strconv.Itoa(370_950))
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
+
+	// Unauthenticated DOKU return view must hide both address and destination province.
+	parsedReturn, err := url.Parse(returnURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
+	expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
+	for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih"} {
+		if strings.Contains(thankYou.Body.String(), secretText) {
+			t.Fatalf("unauthenticated DOKU return page leaked %q", secretText)
+		}
+	}
+}
+
+func TestKantorPosShippingPolicyAndCatalogFeed(t *testing.T) {
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	_, browser := authFixture(t, nil)
+	guest := browser()
+
+	policy := guest.request(http.MethodGet, "/policies/shipping-policy", nil)
+	if policy.Code != http.StatusOK {
+		t.Fatalf("shipping policy returned %d", policy.Code)
+	}
+	body := policy.Body.String()
+	for _, prov := range kantorPosProvinces {
+		if !strings.Contains(body, prov.Name) || !strings.Contains(body, prov.PostalCode) {
+			t.Errorf("shipping policy missing province %s (%s)", prov.Name, prov.PostalCode)
+		}
+	}
+
+	feed := guest.request(http.MethodGet, "/feeds/products.json", nil)
+	if feed.Code != http.StatusOK {
+		t.Fatalf("products.json returned %d", feed.Code)
+	}
+	var payload struct {
+		Shipping []struct {
+			Method           string              `json:"method"`
+			OriginPostalCode string              `json:"originPostalCode"`
+			ProvincesCovered int                 `json:"provincesCovered"`
+			MinKg            int64               `json:"minKg"`
+			MaxKg            int64               `json:"maxKg"`
+			Provinces        []kantorPosProvince `json:"provinces"`
+		} `json:"shipping"`
+	}
+	if err := json.Unmarshal(feed.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range payload.Shipping {
+		if item.Method == "kantor_pos" {
+			found = true
+			if item.OriginPostalCode != "29663" || item.ProvincesCovered != 38 || item.MinKg != 1 || item.MaxKg != 50 || len(item.Provinces) != 38 {
+				t.Fatalf("unexpected kantor_pos feed payload: %+v", item)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("products.json missing kantor_pos shipping entry")
+	}
+}

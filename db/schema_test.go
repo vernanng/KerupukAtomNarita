@@ -244,3 +244,76 @@ func TestImportPaymentHolds(t *testing.T) {
 		t.Fatalf("unexpected imported holds: %v", err)
 	}
 }
+
+func TestMigration037KantorPosShipping(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre037.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "037_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62811111001','customer');
+		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('pre037-quote',1,'bulat=2','pickup','',160000,0,2,1000,'62811111001','at_pickup');
+		INSERT INTO quote_whatsapp_consents(quote_id,opted_in) VALUES('pre037-quote',1);
+		INSERT INTO quote_google_analytics(quote_id,ga_client_id,ga_session_id) VALUES('pre037-quote','123.456',1);
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(1,1,'pickup','',160000,0,160000,2,1000,0,'pickup_unpaid','pre037-quote','62811111001','at_pickup');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000);
+		INSERT INTO order_google_analytics(order_id,ga_client_id,ga_session_id) VALUES(1,'123.456',1);`)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	var enabled bool
+	if err := conn.QueryRow("PRAGMA foreign_keys").Scan(&enabled); err != nil || !enabled {
+		t.Fatal("foreign-key enforcement was not restored")
+	}
+	var table string
+	if err := conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table); err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s (%v)", table, err)
+	}
+	var method, payment, gaClient string
+	var optedIn bool
+	if err := conn.QueryRow(`SELECT o.method, o.payment_method, qwc.opted_in, oga.ga_client_id
+		FROM orders o
+		JOIN quote_whatsapp_consents qwc ON qwc.quote_id=o.request_key
+		JOIN order_google_analytics oga ON oga.order_id=o.id
+		WHERE o.id=1`).Scan(&method, &payment, &optedIn, &gaClient); err != nil || method != "pickup" || payment != "at_pickup" || !optedIn || gaClient != "123.456" {
+		t.Fatalf("preserved order check failed: %s %s %v %s (%v)", method, payment, optedIn, gaClient, err)
+	}
+	exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('kantor-pos-quote',1,'bulat=2','kantor_pos','Jl. Merdeka No. 1, Jakarta Pusat','dki_jakarta',160000,87300,2,2000,'62811111001','online');
+		INSERT INTO orders(id,account_id,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(2,1,'kantor_pos','Jl. Merdeka No. 1, Jakarta Pusat','dki_jakarta',160000,87300,247300,2,2000,2900,'pending','kantor-pos-quote','62811111001','online');`)
+	exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('legacy-quote',1,'bulat=1','pickup','',80000,0,1,3000,'62811111001','at_pickup');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(3,1,'pickup','',80000,0,80000,1,3000,0,'pickup_unpaid','legacy-quote','62811111001','at_pickup');`)
+	var prov string
+	if err := conn.QueryRow("SELECT shipping_province FROM orders WHERE id=3").Scan(&prov); err != nil || prov != "" {
+		t.Fatalf("legacy insert shipping_province=%q, err=%v", prov, err)
+	}
+}

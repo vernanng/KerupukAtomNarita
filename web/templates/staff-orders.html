@@ -34,7 +34,7 @@
     </div>
     <div class="ticket-meta-block">
       <span class="ticket-meta-label">Fulfillment</span>
-      <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
+      <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{with kantorPosProvinceName .ShippingProvince}} · {{.}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
     </div>
   </div>
   <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.Kg}} kg</span></li>{{end}}</ul>

@@ -211,12 +211,19 @@
 {{if .OnlineReady}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="pickup">Ambil di toko Narita, Moro · gratis</option>
+<option value="kantor_pos"{{if and .Quick (eq .Quick.Quote.Method "kantor_pos")}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 <option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
 <option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun lainnya · Rp 30.000 / 20 kg</option>
 <option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
 </select></label>
-<p class="quick-order-hint" aria-live="polite" data-ship-note>Pengiriman memerlukan kelipatan 20 kg dan pembayaran online. Pelabuhan Karimun lainnya berlaku di luar Moro dan Tanjung Batu.</p>
-<label for="delivery-address" data-address><span data-address-label>Alamat di Batam atau pelabuhan tujuan Karimun</span><textarea id="delivery-address" name="address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.Address}}{{end}}</textarea><small>Untuk pilihan ambil di toko atau Tanjung Batu, kosongkan isian ini.</small></label>
+<label for="shipping-province" data-province>Provinsi tujuan (Kantor Pos · asal Moro 29663)<select id="shipping-province" name="province" autocomplete="address-level1"{{if and .Quick (eq .Quick.ErrorField "shipping-province")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
+<option value="">Pilih provinsi tujuan...</option>
+{{range kantorPosRegions}}<optgroup label="{{.Region}}">
+{{range .Provinces}}<option value="{{.Code}}" data-rate="{{.RatePerKg}}" data-eta="{{.ETADays}}"{{if and $.Quick (eq $.Quick.Quote.ShippingProvince .Code)}} selected{{end}}>{{.Name}} · {{rupiah .RatePerKg}}/kg ({{.ETADays}} hari)</option>{{end}}
+</optgroup>{{end}}
+</select></label>
+<p class="quick-order-hint" aria-live="polite" data-ship-note>Kantor Pos (Pos Reguler) melayani 1–50 kg ke 38 provinsi. Pengiriman Batam, Karimun, dan Tanjung Batu memerlukan kelipatan 20 kg. Semua pengiriman memerlukan pembayaran online.</p>
+<label for="delivery-address" data-address><span data-address-label>Alamat lengkap tujuan pengiriman atau pelabuhan Karimun</span><textarea id="delivery-address" name="address" autocomplete="street-address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.Address}}{{end}}</textarea><small>Untuk pilihan ambil di toko atau Tanjung Batu, kosongkan isian ini. Untuk Kantor Pos, pilih provinsi tujuan.</small></label>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>
 <option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>
@@ -249,7 +256,7 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
 <div class="quick-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
 </dl>
-<p>{{.Quote.MethodLabel}}{{with .Quote.Address}} · {{.}}{{end}}</p>
+<p>{{.Quote.MethodLabel}}{{with .Quote.ProvinceName}} · {{.}}{{end}}{{with .Quote.Address}} · {{.}}{{end}}</p>
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 <p>WhatsApp · {{.Quote.ContactPhone}}</p>
 {{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}

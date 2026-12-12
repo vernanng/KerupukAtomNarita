@@ -100,6 +100,7 @@
 {{if not .Cart.Weight}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
 {{else}}
 <h2>{{.Quote.MethodLabel}}</h2>
+{{with .Quote.ProvinceName}}<p>Provinsi tujuan · {{.}}</p>{{end}}
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
@@ -134,6 +135,13 @@
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
 <label><input id="delivery-method" type="radio" data-fee="{{.PreviewFee "pickup"}}" name="method" value="pickup" required{{if eq .Quote.Method "pickup"}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
+{{if and .Ready .Delivery.KantorPosReady}}
+<label><input type="radio" data-kantor-pos="1" data-weight="{{.Cart.Weight}}" data-fee="{{.PreviewFee "kantor_pos"}}" name="method" value="kantor_pos"{{if eq .Quote.Method "kantor_pos"}} checked{{end}}> Kirim via Kantor Pos (Pos Reguler · 38 provinsi) · {{if .Quote.ShippingProvince}}{{rupiah (.PreviewFee "kantor_pos")}}{{else}}mulai {{rupiah kantorPosMinRate}}/kg{{end}}</label>
+{{else if and (not .Ready) .Delivery.KantorPosReady}}
+<p>Pengiriman ke seluruh Indonesia via Kantor Pos (Pos Reguler) memerlukan pembayaran online yang sementara belum tersedia.</p>
+{{else if gt .Cart.Weight 50}}
+<p>Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan.</p>
+{{end}}
 {{if and .Ready .Delivery.BatamFee}}
 <label><input type="radio" data-fee="{{.PreviewFee "karimun"}}" name="method" value="karimun"{{if eq .Quote.Method "karimun"}} checked{{end}}> Ambil di pelabuhan tujuan, Kabupaten Karimun (di luar Tanjung Batu dan Moro) · {{rupiah (.PreviewFee "karimun")}} (Rp 30.000 per 20 kg)</label>
 <label><input type="radio" data-fee="{{.PreviewFee "tanjung_batu"}}" name="method" value="tanjung_batu"{{if eq .Quote.Method "tanjung_batu"}} checked{{end}}> Ambil di pelabuhan Tanjung Batu · {{rupiah (.PreviewFee "tanjung_batu")}} (Rp 20.000 per 20 kg)</label>
@@ -145,9 +153,19 @@
 {{end}}
 {{template "batam-delivery-rule"}}
 </fieldset>
-{{if and .Ready .Delivery.BatamFee}}<div data-delivery-address><label for="delivery-address">Nama pelabuhan tujuan di Karimun atau alamat lengkap untuk pengantaran</label>
+{{if and .Ready .Delivery.KantorPosReady}}<div data-shipping-province><label for="shipping-province">Provinsi tujuan (Kantor Pos · asal Moro 29663)</label>
+{{template "delivery-field-error" (and (eq .ErrorField "shipping-province") .)}}
+<select id="shipping-province" name="province" autocomplete="address-level1"{{if eq .ErrorField "shipping-province"}} aria-invalid="true" aria-describedby="shipping-province-error"{{end}}>
+<option value="">Pilih provinsi tujuan...</option>
+{{range kantorPosRegions}}<optgroup label="{{.Region}}">
+{{range .Provinces}}<option value="{{.Code}}" data-rate="{{.RatePerKg}}" data-eta="{{.ETADays}}"{{if eq $.Quote.ShippingProvince .Code}} selected{{end}}>{{.Name}} · {{rupiah .RatePerKg}}/kg ({{.ETADays}} hari)</option>{{end}}
+</optgroup>{{end}}
+</select>
+<p class="checkout-province-note" data-kantor-pos-note></p>
+</div>{{end}}
+{{if and .Ready (or .Delivery.KantorPosReady .Delivery.BatamFee)}}<div data-delivery-address><label for="delivery-address">Alamat lengkap tujuan pengiriman, atau nama pelabuhan tujuan di Karimun</label>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-address") .)}}
-<textarea id="delivery-address" name="address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.Address}}</textarea></div>{{end}}
+<textarea id="delivery-address" name="address" autocomplete="street-address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.Address}}</textarea></div>{{end}}
 <fieldset{{if eq .ErrorField "payment-method"}} aria-describedby="payment-method-error"{{end}}><legend>Cara pembayaran</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "payment-method") .)}}
 {{if .Ready}}<label><input id="payment-method" type="radio" name="payment_method" value="online" required{{if ne .Quote.PaymentMethod "at_pickup"}} checked{{end}}> Bayar online</label>{{end}}
@@ -166,7 +184,7 @@
 {{if eq .Step "quote"}}<form method="post" action="/checkout/quotes" id="delivery-form">
 {{range .Cart.Lines}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}
 <input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
-<input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
+<input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="province" value="{{.Quote.ShippingProvince}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
 <input type="hidden" name="guest_name" value="{{.Quote.GuestName}}"><input type="hidden" name="contact_phone" value="{{.Quote.ContactPhone}}">
 <input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}">{{if .Quote.MarketingOptIn}}<input type="hidden" name="whatsapp_marketing_opt_in" value="1">{{end}}</form>{{end}}
 {{template "checkout-cost-breakdown" .}}
@@ -187,8 +205,8 @@
 {{if eq .Step "quote"}}
 <div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
-{{else}}<div><dt>Ongkir</dt><dd data-review-fee>{{if .Quote.Method}}{{rupiah (.PreviewFee .Quote.Method)}}{{else}}Pilih cara menerima pesanan{{end}}</dd></div>
-<div class="checkout-total"><dt>Total</dt><dd data-review-total data-subtotal-value="{{.Cart.Total}}">{{if .Quote.Method}}{{rupiah .PreviewTotal}}{{else}}—{{end}}</dd></div>{{end}}
+{{else}}<div><dt>Ongkir</dt><dd data-review-fee>{{if and (eq .Quote.Method "kantor_pos") (not .Quote.ShippingProvince)}}Pilih provinsi tujuan{{else if .Quote.Method}}{{rupiah (.PreviewFee .Quote.Method)}}{{else}}Pilih cara menerima pesanan{{end}}</dd></div>
+<div class="checkout-total"><dt>Total</dt><dd data-review-total data-subtotal-value="{{.Cart.Total}}">{{if and (eq .Quote.Method "kantor_pos") (not .Quote.ShippingProvince)}}—{{else if .Quote.Method}}{{rupiah .PreviewTotal}}{{else}}—{{end}}</dd></div>{{end}}
 </dl>
 {{end}}
 

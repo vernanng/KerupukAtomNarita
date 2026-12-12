@@ -12,16 +12,17 @@ On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** 
 
 ## Arrange pickup or delivery
 
-Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
+Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. For **Kirim via Kantor Pos (Pos Reguler)**, choose any of Indonesia’s **38 provinces** and enter your complete street, city/regency, and postal code address. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
 
 | Method | When available | Fee |
 | --- | --- | --- |
 | Pickup at Narita in Moro | Any eligible order. Choose **Bayar saat ambil** to pay at the shop. | Free |
+| Kantor Pos (Pos Reguler) nationwide | Online prepayment, destination province (all 38 Indonesian provinces), full address, and total weight 1–50 kg | Rp 19.800–Rp 192.600 per kg from Kantor Pos Moro (`29663`) depending on province |
 | Delivery to an address in Batam | Online prepayment and a total in whole 20 kg blocks | Rp 40.000 per 20 kg |
 | Collection at a destination port in Karimun outside Moro and Tanjung Batu | Online prepayment, a destination port, and a total in whole 20 kg blocks | Rp 30.000 per 20 kg |
 | Collection at Tanjung Batu | Online prepayment and a total in whole 20 kg blocks | Rp 20.000 per 20 kg |
 
-Checkout shows the methods available for the selected stock, order weight, and payment configuration. For example, 40 kg of Batam delivery costs Rp 80.000. If an edit changes eligibility, choose the delivery method again. The shop continues to honor the saved fulfillment terms for existing Moro deliveries. New Moro orders use shop pickup.
+Checkout shows the methods available for the selected stock, order weight, and payment configuration. For example, 2 kg via Kantor Pos to DKI Jakarta costs Rp 87.300 (2 × Rp 43.650/kg), and 40 kg of Batam delivery costs Rp 80.000. See **Pengiriman** (`/policies/shipping-policy`) for the complete 38-province Kantor Pos tariff table. If an edit changes eligibility, choose the delivery method again. The shop continues to honor the saved fulfillment terms for existing Moro deliveries. New Moro orders use shop pickup.
 
 ## Pay and check the order
 
