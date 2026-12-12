@@ -47,13 +47,13 @@
 
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
-{{template "layout-style" (layoutStyle "site.css" "account" .)}}
-{{template "layout-style" (layoutStyle "dashboard.css" "account" .)}}
+{{template "layout-style" (layoutStyle "site.css" "account customer checkout" .)}}
+{{template "layout-style" (layoutStyle "dashboard.css" "account customer" .)}}
 {{template "layout-style" (layoutStyle "admin.css" "account" .)}}
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
-<link rel="stylesheet" href="{{staticAsset "static/daisyui.css"}}">
+{{template "layout-style" (layoutStyle "daisyui.css" "showcase account customer checkout" .)}}
 <link rel="stylesheet" href="{{staticAsset "static/narita.css"}}">
 {{end}}
 
@@ -65,7 +65,7 @@
 
 {{define "navigation-start"}}<p class="navigation-status" role="status"></p>
 <div id="narita-navigation" hx-boost:inherited="true" hx-target:inherited="#narita-navigation" hx-select:inherited="#narita-page" hx-swap:inherited="innerHTML settle:0 show:none" hx-sync:inherited="drop">{{end}}
-{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" data-private-navigation>{{end}}
+{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="{{or . "account"}}" lang="id" data-private-navigation>{{end}}
 {{define "admin-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{end}}
 {{define "page-end"}}</div></div>{{end}}
 

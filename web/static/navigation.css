@@ -280,5 +280,5 @@ form[aria-busy="true"] button { cursor: wait; }
   #narita-page[lang=id] #brand-navigation :is(a,button):active { scale: .96; }
 }
 @keyframes menu-in {
-  from { opacity: 0; transform: translateY(-5px) scale(.98); }
+  from { transform: translateY(-5px) scale(.98); }
 }

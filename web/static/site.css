@@ -806,7 +806,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 #narita-page[lang=id] .checkout-steps li {
   display: flex;
   align-items: stretch;
-  border-block-start: 3px solid var(--commerce-border);
+  justify-content: center;
   border-radius: 0 0 .4rem .4rem;
   padding-inline: clamp(.2rem, .7vw, .65rem);
   white-space: normal;
@@ -817,9 +817,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   align-items: center;
 }
 #narita-page[lang=id] .checkout-steps a { inline-size: 100%; text-underline-offset: .2em; }
-#narita-page[lang=id] .checkout-steps li:has(a), #narita-page[lang=id] .checkout-steps [aria-current] {
-  border-block-start-color: var(--commerce-primary);
-}
+
 #narita-page[lang=id] .checkout-steps [aria-current] {
   background: var(--commerce-secondary);
   color: var(--commerce-primary-hover);

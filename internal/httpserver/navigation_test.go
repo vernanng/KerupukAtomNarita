@@ -101,16 +101,17 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 		path   string
 		active []string
 	}{
-		{"/", []string{"showcase"}},
+		{"/", []string{"showcase", "showcase account customer checkout"}},
 		{"/blog", []string{"blog"}},
-		{"/pesan", []string{"account"}},
+		{"/pesan", []string{"account customer checkout", "showcase account customer checkout"}},
+		{"/masuk", []string{"account customer checkout", "showcase account customer checkout"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := guest.request(http.MethodGet, tc.path, nil)
 			if w.Code != http.StatusOK {
 				t.Fatalf("page returned HTTP %d", w.Code)
 			}
-			for _, layout := range []string{"account", "showcase", "blog"} {
+			for _, layout := range []string{"account", "account customer", "account customer checkout", "showcase account customer checkout", "showcase", "blog"} {
 				deferred := strings.Contains(w.Body.String(), `<template data-layout-style="`+layout+`">`)
 				if deferred == slices.Contains(tc.active, layout) {
 					t.Errorf("unexpected stylesheet state for %s, deferred %t", layout, deferred)
