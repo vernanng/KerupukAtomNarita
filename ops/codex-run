@@ -8,7 +8,8 @@ usage() {
 Usage: ops/codex-run sol|astra [--new] [--ephemeral] [--write] [--worktree]
                          [--json-schema FILE] [-o FILE] [--session KEY] [-C DIR] [--] PROMPT
        ops/codex-run review [--base BRANCH | --uncommitted | --commit SHA]
-                         [--title TITLE] [--ephemeral] [-o FILE] [-C DIR] [--] [PROMPT]
+                         [--title TITLE] [--ephemeral] [-o FILE] [-C DIR]
+       ops/codex-run review [--title TITLE] [--ephemeral] [-o FILE] [-C DIR] [--] PROMPT
        ops/codex-run queue --thread ID --message TEXT [--no-resume] [-C DIR]
        ops/codex-run session [show|clear|list] [--session KEY] [-C DIR]
        ops/codex-run -h|--help
@@ -20,6 +21,20 @@ fail() {
 	printf 'codex-run: %s\n' "$1" >&2
 	usage >&2
 	exit 2
+}
+
+abs_path() {
+	case $1 in
+	/*) printf '%s\n' "$1" ;;
+	*)
+		p_dir=$(dirname "$1")
+		p_base=$(basename "$1")
+		if [ -d "$p_dir" ]; then
+			printf '%s/%s\n' "$(cd "$p_dir" && pwd -P)" "$p_base"
+		else
+			printf '%s/%s\n' "$(pwd -P)" "$1"
+		fi ;;
+	esac
 }
 
 cmd=${1:-}
@@ -72,7 +87,11 @@ done
 prompt=${1:-}
 case $cmd in
 sol|astra) [ "$#" = 1 ] && [ -n "$prompt" ] || fail 'expected one prompt' ;;
-review) [ "$#" -le 1 ] || fail 'expected at most one review prompt' ;;
+review)
+	[ "$#" -le 1 ] || fail 'expected at most one review prompt'
+	if [ -n "$target" ] && [ -n "$prompt" ]; then
+		fail 'cannot combine review target (--base/--uncommitted/--commit) with a custom prompt'
+	fi ;;
 queue)
 	[ "$#" = 0 ] && [ -n "$thread" ] && [ -n "$message" ] || fail 'expected --thread ID --message TEXT' ;;
 session) [ "$#" = 0 ] || fail "unknown session argument: $1" ;;
@@ -87,6 +106,13 @@ if [ "$cmd" != session ]; then
 	esac || { printf 'codex-run: executable not found: %s\n' "$codex_bin" >&2; exit 127; }
 fi
 
+if [ -n "$schema" ]; then schema=$(abs_path "$schema"); fi
+if [ -n "$output" ]; then output=$(abs_path "$output"); fi
+if [ -n "$dir" ]; then
+	[ -d "$dir" ] || fail "directory not found: $dir"
+	dir=$(cd "$dir" && pwd -P)
+fi
+
 if [ "$cmd" = queue ]; then
 	set -- queue --thread "$thread" --message "$message"
 	if [ "$resume" = 1 ]; then set -- "$@" --resume; fi
@@ -94,12 +120,16 @@ if [ "$cmd" = queue ]; then
 	exec "$codex_bin" "$@"
 fi
 
-if [ -z "$dir" ]; then dir=$(git rev-parse --show-toplevel 2>/dev/null || pwd); fi
+if [ -z "$dir" ]; then
+	dir=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+	dir=$(cd "$dir" && pwd -P)
+fi
 effort='model_reasoning_effort="medium"'
 if [ "$cmd" = review ]; then
 	cd "$dir"
-	if [ -z "$target" ]; then target=--base; ref=main; fi
-	set -- exec review -m "$model" -c "$effort" "$target"
+	if [ -z "$target" ] && [ -z "$prompt" ]; then target=--base; ref=main; fi
+	set -- exec review -m "$model" -c "$effort"
+	if [ -n "$target" ]; then set -- "$@" "$target"; fi
 	if [ -n "$ref" ]; then set -- "$@" "$ref"; fi
 	if [ -n "$title" ]; then set -- "$@" --title "$title"; fi
 	if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
@@ -120,11 +150,21 @@ if [ "$ephemeral" = 0 ]; then
 			session_dir=${TMPDIR:-/tmp}/narita-codex-sessions
 		fi
 	fi
-	if [ -z "$key" ]; then
-		key=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null || printf default)
+	if [ -n "$key" ]; then
+		raw="custom:$key"
+		label=$key
+	elif branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null); then
+		raw="branch:$branch"
+		label=$branch
+	else
+		raw="dir:$dir"
+		label=$(basename "$dir")
+		[ -n "$label" ] || label=detached
 	fi
-	key=$(printf '%s' "$key" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
-	file=$session_dir/$key.id
+	safe=$(printf '%s' "$label" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
+	hash=$(printf '%s' "$raw" | cksum | awk '{print $1 "-" $2}')
+	file_key=${safe}_${hash}
+	file=$session_dir/$file_key.id
 	if [ "$cmd" = session ]; then
 		case $action in
 		show) if [ -f "$file" ]; then cat "$file"; fi ;;
@@ -141,9 +181,16 @@ if [ "$ephemeral" = 0 ]; then
 	if [ "$fresh" = 0 ] && [ -f "$file" ]; then saved=$(cat "$file"); fi
 fi
 
+mode=exec
 if [ -n "$saved" ]; then
 	cd "$dir"
-	set -- exec resume -m "$model" -c "$effort"
+	if [ "$worktree" = 1 ]; then
+		mode=fork
+		set -- exec fork -m "$model" -c "$effort"
+	else
+		mode=resume
+		set -- exec resume -m "$model" -c "$effort"
+	fi
 else
 	set -- exec -m "$model" -c "$effort" -s "$sandbox" -C "$dir"
 fi
@@ -152,7 +199,7 @@ if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
 if [ -n "$schema" ]; then set -- "$@" --output-schema "$schema"; fi
 if [ -n "$output" ]; then set -- "$@" -o "$output"; fi
 case $saved:$prompt in -*|*:-*) set -- "$@" -- ;; esac
-if [ -n "$saved" ]; then exec "$codex_bin" "$@" "$saved" "$prompt"; fi
+if [ "$mode" = resume ]; then exec "$codex_bin" "$@" "$saved" "$prompt"; fi
 if [ "$ephemeral" = 1 ]; then exec "$codex_bin" "$@" "$prompt"; fi
 
 tmp=$(mktemp -d)
@@ -160,7 +207,11 @@ trap 'rm -rf "$tmp"' EXIT
 # POSIX pipelines report tee's status, so record the producer's status separately.
 {
 	rc=0
-	"$codex_bin" "$@" "$prompt" 2>&1 || rc=$?
+	if [ "$mode" = fork ]; then
+		"$codex_bin" "$@" "$saved" "$prompt" 2>&1 || rc=$?
+	else
+		"$codex_bin" "$@" "$prompt" 2>&1 || rc=$?
+	fi
 	printf '%s\n' "$rc" > "$tmp/status"
 } | tee "$tmp/output" || :
 rc=$(cat "$tmp/status")

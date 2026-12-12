@@ -42,6 +42,6 @@ Use this workflow on Kerupuk Atom Narita when coordinating Antigravity with Open
 - `sh ops/codex-run sol "Scan internal/httpserver for ..."` — read-only fast query (`gpt-6.2-sol`, `medium`)
 - `sh ops/codex-run astra --write -C <wt> "..."` — write-enabled backend task (`gpt-6.3-astra`, `medium`), reusing branch session
 - `sh ops/codex-run astra --new --json-schema schema.json -o out.json "..."` — fresh structured JSON handoff
-- `sh ops/codex-run review --base origin/main` — fresh, read-only cross-model PR diff review
+- `sh ops/codex-run review --base origin/main` — fresh, read-only cross-model PR diff review (or `sh ops/codex-run review "Review against acceptance criteria ..."` for custom instructions without `--base`)
 - `sh ops/codex-run queue --thread <id-or-name> --message "..."` — push work to an existing Codex thread
 - `sh ops/codex-run session [show|list|clear]` — inspect or reset the saved per-branch Codex session ID
