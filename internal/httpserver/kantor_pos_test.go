@@ -76,7 +76,7 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 		t.Fatalf("Mappi 99871 unexpectedly matched papua_pegunungan")
 	}
 	// Papua split boundaries (2022 DOB across Papua, Papua Barat, Papua Barat Daya, Papua Tengah, Papua Pegunungan, Papua Selatan).
-	papuaSplitCases := []struct {
+	postalCases := []struct {
 		postalCode   string
 		wantProvince string
 		notProvinces []string
@@ -101,6 +101,8 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 		{"98311", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Manokwari
 		{"98411", "papua_barat_daya", []string{"papua", "papua_barat"}},                   // Sorong
 		{"98051", "papua_barat_daya", []string{"papua_barat"}},                            // Maybrat
+		{"96353", "sulawesi_tenggara", []string{"gorontalo"}},                             // Muna Barat
+		{"98373", "papua_barat_daya", []string{"papua_barat"}},                            // Sausapor
 		{"98372", "papua_barat_daya", []string{"papua_barat"}},                            // Tambrauw
 		{"99766", "papua_selatan", []string{"papua_pegunungan"}},                          // Asmat
 		{"99000", "papua_tengah", []string{"papua_pegunungan"}},                           // Mimika
@@ -108,7 +110,7 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 		{"99771", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Asmat
 		{"99871", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Mappi
 	}
-	for _, tc := range papuaSplitCases {
+	for _, tc := range postalCases {
 		wantProv, ok := lookupKantorPosProvince(tc.wantProvince)
 		if !ok || !wantProv.matchesPostalCode(tc.postalCode) {
 			t.Fatalf("postal %s did not match %s", tc.postalCode, tc.wantProvince)
