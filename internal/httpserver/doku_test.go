@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/doku"
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -68,7 +67,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		}
 	}
 	unix := time.Now().Unix()
-	example := time.Date(2025, 8, 18, 10, 0, 0, 0, buku.WIB)
+	example := time.Date(2025, 8, 18, 10, 0, 0, 0, time.FixedZone("WIB", 7*3600))
 	exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62811111111','customer'),(2,'62822222222','staff'),(3,'62833333333','customer');
 		INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','fixture-owner',3);
 		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'pickup','counter','requested',3,300000);
@@ -214,14 +213,6 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		accessCode(t, r, code, want)
 		return r
 	}
-	action := func(b *authBrowser, name string, f url.Values, code int) {
-		t.Helper()
-		if f == nil {
-			f = url.Values{}
-		}
-		f.Set("form_token", ledgerFormToken(b.cookies[sessionCookie].Value))
-		check(b, "POST", dokuReviewPath+"/"+name, f, code, "")
-	}
 	number := func(want int64, q string, args ...any) {
 		t.Helper()
 		var n int64
@@ -236,19 +227,6 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 			t.Fatalf("order %d: %s, want %s (%v)", id, got, want, err)
 		}
 	}
-	ledger := func(who *authBrowser, path string, form url.Values, code int) {
-		t.Helper()
-		form.Set("dari", "2025-08-17")
-		form.Set("sampai", "2025-08-21")
-		form.Set("form_token", ledgerFormToken(who.cookies[sessionCookie].Value))
-		check(who, "POST", "/admin/buku/"+path, form, code, "")
-	}
-	ledger(owner, "bukti/bukti", url.Values{"reference": {"FIXTURE-OPENING-BON"}, "source": {"Simulated Bon handover evidence"},
-		"day": {"2025-08-17"}, "amount": {"300000"}, "origin": {"bon"}, "origin_reference": {"1"}}, 303)
-	ledger(owner, "bukti/jurnal", url.Values{"id": {"1"}, "day": {"2025-08-17"}, "note": {"Opening Bon receivable"},
-		"account1": {"receivables"}, "side1": {"D"}, "amount1": {"300000"}, "account2": {"sales"}, "side2": {"K"}, "amount2": {"300000"}}, 303)
-	number(300000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='receivables' AND side='D'")
-	number(1, "SELECT COUNT(*) FROM buku_journals")
 	check(customer, "GET", "/bon/1", nil, 200, `method="post" action="/bon/1/bayar" target="_top" hx-boost="false"`)
 	doubleClick = func() { check(customer, "POST", "/orders/1/pay", nil, 409, "") }
 	for _, path := range []string{"/orders/1/pay", "/orders/1/pay", "/bon/1/bayar", "/bon/1/bayar", "/orders/2/pay"} {
@@ -299,23 +277,21 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	status(1, "pending")
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
 	check(owner, "POST", "/admin/bon/1/cicilan", url.Values{"channel": {"cash"}, "amount": {"210000"}, "key": {"cash-conflict"}}, 409, "")
-	check(customer, "GET", dokuReviewPath, nil, 403, "")
-	check(owner, "GET", dokuReviewPath+"?status=amount_mismatch", nil, 200, "Amount mismatch")
-	check(owner, "GET", dokuReviewPath+"?status=unmatched", nil, 200, "missing-invoice")
-	action(staff, "post", nil, 403)
-	action(staff, "review", nil, 403)
-	action(staff, "verify", nil, 403)
-	action(owner, "evidence", url.Values{"reference": {order.Reference}, "note": {"Fixture amount dispute"}}, 303)
-	action(owner, "review", url.Values{"id": {"1"}, "note": {"Evidence reviewed independently"}}, 303)
+	check(customer, "GET", "/admin/buku/doku", nil, 403, "")
+	check(owner, "GET", "/admin/buku/doku", nil, 404, "")
 	exec("UPDATE doku_attempts SET created_at=?", unix-61)
 	wrongStatusInvoice = true
-	action(owner, "recheck", url.Values{"reference": {order.Reference}}, 502)
+	if err := p.recheck(context.Background(), order.Reference); err == nil {
+		t.Fatal("expected recheck error for mismatched status invoice")
+	}
 	status(1, "pending")
 	status(2, "pending")
 	number(0, "SELECT COUNT(*) FROM doku_activity")
 	wrongStatusInvoice = false
 	exec("UPDATE doku_attempts SET checked_at=NULL WHERE reference=?", order.Reference)
-	action(owner, "recheck", url.Values{"reference": {order.Reference}}, 303)
+	if err := p.recheck(context.Background(), order.Reference); err != nil {
+		t.Fatalf("recheck order: %v", err)
+	}
 	status(1, "paid")
 	// Checkout has returned a signed IDR link. It cannot prove the currency
 	// of this currency-less notification, even when the latter is replayed.
@@ -323,9 +299,8 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	notify(bon, "bon-success", merchant, "SUCCESS", "", "", 100000, example, false)
 	number(300000, "SELECT due FROM bon_balances WHERE id=1")
 	number(1, "SELECT COUNT(*) FROM doku_events WHERE outcome='currency_unconfirmed'")
-	check(owner, "GET", dokuReviewPath+"?ref="+bon.Reference, nil, 200, "Currency unconfirmed")
 	check(staff, "POST", "/bon/1/periksa", nil, 404, "")
-	action(owner, "recheck", url.Values{"reference": {bon.Reference}}, 303)
+	check(owner, "POST", "/bon/1/periksa", nil, 303, "")
 	notify(order, "order-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	notify(bon, "bon-confirmed", merchant, "SUCCESS", "", "IDR", 100000, example, false)
 	notify(bon, "old-failed", merchant, "FAILED", "", "IDR", 100000, example.Add(-time.Minute), false)
@@ -339,7 +314,6 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	check(owner, "GET", "/admin/orders", nil, 200, order.Reference)
 
 	if production {
-		action(owner, "import", nil, 403)
 		page := check(customer, "GET", "/orders/1", nil, 200, "Lunas")
 		if strings.Contains(page.Body.String(), "DOKU Sandbox") {
 			t.Fatal("production receipt labeled Sandbox")
@@ -350,161 +324,14 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		return
 	}
 
-	fee, zero := int64(3000), int64(0)
-	batch := buku.DokuBatch{Reference: "fixture-payout", Day: "2025-08-19", Source: "Simulated settlement, worked example", EvidenceKind: "fixture", Items: []buku.DokuItem{
-		{Reference: order.Reference, ProviderReference: order.id, Kind: "payment", Amount: 80000, Fee: &fee},
-		{Reference: bon.Reference, ProviderReference: bon.id, Kind: "payment", Amount: 100000, Fee: &zero},
-	}}
-	importBatch := func(v buku.DokuBatch) {
-		t.Helper()
-		raw, _ := json.Marshal(v)
-		action(owner, "import", url.Values{"evidence": {string(raw)}}, 303)
-	}
-	incomplete := batch
-	incomplete.Items = append([]buku.DokuItem(nil), batch.Items...)
-	incomplete.Items[0].Fee = nil
-	importBatch(incomplete)
-	check(owner, "GET", dokuReviewPath, nil, 200, "Unknown")
-	check(owner, "GET", dokuReviewPath, nil, 200, "Awaiting evidence")
-	runReconcile := func() {
-		t.Helper()
-		if err := buku.ReconcileDokuPayouts(context.Background(), s.DB, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	bank := url.Values{"reference": {"fixture-bank"}, "payout": {batch.Reference}, "day": {"2025-08-20"}, "amount": {"177001"}, "source": {batch.Source}, "evidence_kind": {"fixture"}}
-	action(owner, "bank", bank, 409)
-	bank.Set("source", "Simulated later-day bank credit")
-	action(owner, "bank", bank, 303)
-	runReconcile()
-	number(0, "SELECT COUNT(*) FROM doku_journal_documents")
-	before, _, err := buku.ReadDokuPayouts(context.Background(), s.DB, batch.Reference)
-	if err != nil || len(before) != 1 || before[0].Fees.Valid || before[0].Expected.Valid || before[0].Variance.Valid || !before[0].Actual.Valid {
-		t.Fatalf("unexpected incomplete evidence: %v, %v", before, err)
-	}
-	batch.Source = "Simulated fee supplement, worked example"
-	importBatch(batch)
-	importBatch(incomplete)
-	runReconcile()
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Payout discrepancy · Rp 1")
-	number(0, "SELECT COUNT(*) FROM doku_journal_documents")
-	action(owner, "post", url.Values{"kind": {"payout"}, "reference": {batch.Reference}, "note": {"Must not post a difference"}}, 409)
-	bank.Set("amount", "177000")
-	bank.Set("revision", "0")
-	bank.Set("note", "Corrected transcription of an independently checked fixture bank credit")
-	action(staff, "bank-correction", bank, 403)
-	action(owner, "bank-correction", bank, 303)
-	action(owner, "bank-correction", bank, 409)
-	number(177001, "SELECT amount FROM doku_bank_credit_history WHERE payout='fixture-payout'")
-	bank.Set("amount", "177001")
-	action(owner, "bank", bank, 303)
-	number(0, "SELECT COUNT(*) FROM doku_reconciliation_conflicts")
-	bank.Set("amount", "177000")
-	exec(`CREATE TRIGGER fixture_reject_bank_journal BEFORE INSERT ON buku_journals
-		WHEN EXISTS(SELECT 1 FROM doku_journal_documents WHERE kind='payout' AND document_id=NEW.document_id)
-		BEGIN SELECT RAISE(ABORT,'simulated journal failure'); END;`)
-	if err := buku.ReconcileDokuPayouts(context.Background(), s.DB, time.Now()); err == nil {
-		t.Fatal("expected simulated journal failure")
-	}
-	number(0, "SELECT COUNT(*) FROM doku_journal_documents")
-	exec("DROP TRIGGER fixture_reject_bank_journal")
-	runReconcile()
-	number(2, "SELECT COUNT(*) FROM doku_journal_documents")
-	number(2, "SELECT COUNT(*) FROM buku_journals WHERE note LIKE 'Rekonsiliasi otomatis DOKU%' AND actor_id=3")
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Reconciled")
-	check(owner, "GET", dokuReviewPath+"?batch="+batch.Reference, nil, 200, "Bank credit correction history")
-	bank.Set("revision", "1")
-	action(owner, "bank-correction", bank, 409)
-	postWorkedExample := func() {
-		for _, j := range []struct{ kind, ref string }{{"payment", bon.id}, {"payment", order.id}, {"fee", batch.Reference}, {"payout", batch.Reference}} {
-			action(owner, "post", url.Values{"kind": {j.kind}, "reference": {j.ref}, "note": {"Reviewed fixture"}}, 303)
-		}
-	}
-	postWorkedExample()
-	type snapshot struct {
-		events, activity, receipts, paidWeight, collections, stock                               int64
-		payouts, payoutItems, imports, bankRows, documents, journals, journalLines, salesCredits int64
-		bonDue, receivables, sales, clearing, bank, expense, ledgerNet                           int64
-		gross, refundTotal, fees, expectedNet, actual, variance                                  int64
-	}
-	readSnapshot := func() (v snapshot) {
-		t.Helper()
-		err := s.QueryRow(`SELECT (SELECT COUNT(*) FROM doku_events),(SELECT COUNT(*) FROM doku_activity),
-			(SELECT COUNT(*) FROM bon_receipts),(SELECT COUNT(*) FROM moro_paid_weights),(SELECT COUNT(*) FROM order_alerts WHERE kind='paid'),
-			(SELECT kg FROM online_stock WHERE variant='bulat'),
-			(SELECT COUNT(*) FROM doku_payouts),(SELECT COUNT(*) FROM doku_payout_items),(SELECT COUNT(*) FROM doku_payout_imports),
-			(SELECT COUNT(*) FROM doku_bank_credits),(SELECT COUNT(*) FROM buku_documents),(SELECT COUNT(*) FROM buku_journals),
-			COUNT(*),COUNT(*) FILTER (WHERE account='sales' AND side='K'),
-			(SELECT due FROM bon_balances WHERE id=1),
-			SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FILTER(WHERE account='receivables'),
-			SUM(CASE side WHEN 'K' THEN amount ELSE -amount END) FILTER(WHERE account='sales'),
-			SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FILTER(WHERE account='clearing'),
-			SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FILTER(WHERE account='bank'),
-			SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FILTER(WHERE account='expense'),
-			SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FROM buku_journal_lines`).
-			Scan(&v.events, &v.activity, &v.receipts, &v.paidWeight, &v.collections, &v.stock,
-				&v.payouts, &v.payoutItems, &v.imports, &v.bankRows, &v.documents, &v.journals, &v.journalLines, &v.salesCredits,
-				&v.bonDue, &v.receivables, &v.sales, &v.clearing, &v.bank, &v.expense, &v.ledgerNet)
-		if err != nil {
-			t.Fatal(err)
-		}
-		payouts, _, err := buku.ReadDokuPayouts(context.Background(), s.DB, batch.Reference)
-		if err != nil || len(payouts) != 1 || !payouts[0].Ready {
-			t.Fatalf("snapshot: settlement not fully reconciled: %+v, %v", payouts, err)
-		}
-		payout := payouts[0]
-		v.gross, v.refundTotal, v.fees, v.expectedNet, v.actual, v.variance = payout.Gross, payout.Refunds, payout.Fees.Int64, payout.Expected.Int64, payout.Actual.Int64, payout.Variance.Int64
-
-		return
-	}
-	beforeReplay := readSnapshot()
-	want := snapshot{events: 11, activity: 2, receipts: 1, paidWeight: 1, collections: 1, stock: 10,
-		payouts: 1, payoutItems: 2, imports: 2, bankRows: 1, documents: 5, journals: 5, journalLines: 10, salesCredits: 2,
-		bonDue: 200000, receivables: 200000, sales: 380000, clearing: 0, bank: 177000, expense: 3000, ledgerNet: 0,
-		gross: 180000, refundTotal: 0, fees: 3000, expectedNet: 177000, actual: 177000, variance: 0}
-	if beforeReplay != want {
-		t.Fatalf("before replay: got %+v, want %+v", beforeReplay, want)
-	}
+	// Replay notifications to confirm idempotency.
 	notify(order, "order-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	notify(bon, "bon-confirmed", merchant, "SUCCESS", "", "IDR", 100000, example, false)
-	importBatch(batch)
-	importBatch(incomplete)
-	action(owner, "bank", bank, 303)
-	runReconcile()
-	postWorkedExample()
-	afterReplay := readSnapshot()
-	if afterReplay != beforeReplay {
-		t.Fatalf("replay changed persisted records from %+v to %+v", beforeReplay, afterReplay)
-	}
-	t.Logf("persisted before replay: %+v; after replay: %+v", beforeReplay, afterReplay)
+	number(2, "SELECT COUNT(*) FROM doku_activity")
+	number(1, "SELECT COUNT(*) FROM bon_receipts")
+	number(200000, "SELECT due FROM bon_balances WHERE id=1")
+	number(10, "SELECT kg FROM online_stock WHERE variant='bulat'")
 
-	payouts, _, err := buku.ReadDokuPayouts(context.Background(), s.DB, batch.Reference)
-	if err != nil || len(payouts) != 1 {
-		t.Fatalf("payout %v, %v", payouts, err)
-	}
-	b := payouts[0]
-	if !b.Ready || b.Gross != 180000 || b.Refunds != 0 || b.Fees.Int64 != 3000 || b.Expected.Int64 != 177000 || b.Actual.Int64 != 177000 || !b.Variance.Valid || b.Variance.Int64 != 0 {
-		t.Fatalf("unexpected payout evidence %+v", b)
-	}
-	number(5, "SELECT COUNT(*) FROM buku_journals")
-	number(2, "SELECT COUNT(*) FROM doku_payout_imports")
-	number(0, "SELECT COUNT(*) FROM (SELECT journal_id FROM buku_journal_lines GROUP BY journal_id HAVING SUM(CASE side WHEN 'D' THEN amount ELSE -amount END)<>0)")
-	number(1, "SELECT COUNT(*) FROM doku_bank_credits")
-	number(2, "SELECT COUNT(*) FROM doku_payout_items")
-	number(0, "SELECT SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FROM buku_journal_lines WHERE account='clearing'")
-	number(100000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='receivables' AND side='K'")
-	number(380000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='sales' AND side='K'")
-	number(177000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='bank' AND side='D'")
-	number(3000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='expense' AND side='D'")
-	for _, value := range []string{"Rp 180.000", "Rp 3.000", "Rp 177.000", "Simulated later-day bank credit", "Simulated bank evidence"} {
-		check(owner, "GET", dokuReviewPath+"?batch=fixture-payout", nil, 200, value)
-	}
-
-	duplicate := batch
-	duplicate.Reference = "fixture-duplicate"
-	importBatch(duplicate)
-	number(2, "SELECT COUNT(*) FROM doku_reconciliation_conflicts")
-	number(1, "SELECT COUNT(*) FROM doku_payouts")
 	exec("UPDATE orders SET expires_at=? WHERE id=2", unix-1)
 	if err = s.ExpireOrders(context.Background(), unix); err != nil {
 		t.Fatal(err)
@@ -573,58 +400,6 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(1, "SELECT COUNT(*) FROM doku_activity WHERE kind='refund' AND reference=? AND provider_reference=? AND amount=80000", late.Reference, refund.id)
 	number(1, "SELECT COUNT(*) FROM doku_attempts WHERE reference=? AND state='refunded'", late.Reference)
 	number(1, "SELECT COUNT(*) FROM payment_resolutions WHERE order_id=2 AND choice='refund' AND refund_state='SUCCEEDED' AND provider_reference=?", refund.id)
-	number(5, "SELECT COUNT(*) FROM buku_journals")
-	post := func(kind, ref string) {
-		t.Helper()
-		action(owner, "post", url.Values{"kind": {kind}, "reference": {ref}, "note": {"Reviewed separate refund payout fixture"}}, 303)
-	}
-	post("payment", late.id)
-	post("refund", refund.id)
-	number(7, "SELECT COUNT(*) FROM buku_journals")
-	number(80000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='sales' AND side='D'")
-
-	// The provider deducted the refund from a batch containing two receipts.
-	// The extra order is independent of the first worked example's balances.
-	const refundBatch = "fixture-refund-payout"
-	importBatch(buku.DokuBatch{Reference: refundBatch, Day: "2025-08-19", Source: "Simulated refund payout", EvidenceKind: "fixture", Items: []buku.DokuItem{
-		{Reference: late.Reference, ProviderReference: late.id, Kind: "payment", Amount: 80000, Fee: &zero},
-		{Reference: refund.Reference, ProviderReference: refund.id, Kind: "refund", Amount: 80000, Fee: &zero},
-		{Reference: offset.Reference, ProviderReference: offset.id, Kind: "payment", Amount: 80000, Fee: &zero},
-	}})
-	action(owner, "bank", url.Values{"reference": {"fixture-refund-bank"}, "payout": {refundBatch}, "day": {"2025-08-20"},
-		"amount": {"80000"}, "source": {"Simulated refund payout bank credit"}, "evidence_kind": {"fixture"}}, 303)
-	runReconcile()
-	number(0, "SELECT COUNT(*) FROM doku_journal_documents WHERE reference='fixture-refund-payout'")
-	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Transaction evidence missing")
-	notify(offset, "offset-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
-	post("payment", offset.id)
-	runReconcile()
-	refundPayout, _, err := buku.ReadDokuPayouts(context.Background(), s.DB, refundBatch)
-	if err != nil || len(refundPayout) != 1 || !refundPayout[0].Ready || refundPayout[0].Gross != 160000 ||
-		refundPayout[0].Refunds != 80000 || refundPayout[0].Expected.Int64 != 80000 ||
-		refundPayout[0].Actual.Int64 != 80000 || refundPayout[0].Variance.Int64 != 0 {
-		t.Fatalf("refund payout did not reconcile: %+v, %v", refundPayout, err)
-	}
-	number(1, "SELECT COUNT(*) FROM doku_journal_documents WHERE kind='payout' AND reference='fixture-refund-payout'")
-	number(0, "SELECT COUNT(*) FROM doku_journal_documents WHERE kind='fee' AND reference='fixture-refund-payout'")
-	check(owner, "GET", dokuReviewPath+"?ref="+refund.id, nil, 200, refundBatch)
-	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Simulated refund payout bank credit")
-	number(9, "SELECT COUNT(*) FROM buku_journals")
-	number(0, "SELECT SUM(CASE side WHEN 'D' THEN amount ELSE -amount END) FROM buku_journal_lines WHERE account='clearing'")
-	number(257000, "SELECT SUM(amount) FROM buku_journal_lines WHERE account='bank' AND side='D'")
-	reverse := func(b *authBrowser, code int) {
-		ledger(b, "jurnal/balik", url.Values{"id": {"7"}, "day": {"2025-08-21"}, "note": {"Audit reversal fixture"}}, code)
-	}
-	reverse(staff, 403)
-	reverse(owner, 303)
-	reverse(owner, 409)
-	number(1, "SELECT COUNT(*) FROM buku_journals WHERE reverses=7")
-	number(10, "SELECT COUNT(*) FROM buku_journals")
-	ledger(owner, "jurnal/balik", url.Values{"id": {"9"}, "day": {"2025-08-21"}, "note": {"Payout reversal fixture"}}, 303)
-	runReconcile()
-	check(owner, "GET", dokuReviewPath+"?batch="+refundBatch, nil, 200, "Journal entry reversed")
-	number(1, "SELECT COUNT(*) FROM buku_journals WHERE reverses=9")
-	number(11, "SELECT COUNT(*) FROM buku_journals")
 
 	exec(`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(2,1,'staff-methods','counter','requested',1,80000);
 		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(2,3);
@@ -635,7 +410,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	number(30000, "SELECT due FROM bon_balances WHERE id=2")
 	number(2, "SELECT COUNT(DISTINCT channel) FROM bon_receipts WHERE pickup_id=2 AND channel IN ('cash','transfer')")
 
-	t.Log("worked example: Bon due 200000; gross 180000, fees 3000, expected and bank 177000, variance 0; five journals including the opening receivable after replay. Separate refund batch: gross 160000, refund 80000, expected and bank 80000, variance 0. Late order did not allocate stock.")
+	t.Log("worked example: Bon due 200000; order 1 paid; order 2 late-paid and refunded; late order did not allocate stock.")
 }
 
 func dokuTestEvent(invoice, original, status, typ string, amount int64, currency, channel string, when time.Time) []byte {
@@ -697,7 +472,7 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 		t.Fatal("private HTTPS status-only checkout unavailable", err)
 	}
 	mux := http.NewServeMux()
-	p.register(mux, nil)
+	p.register(mux)
 	r := httptest.NewRecorder()
 	mux.ServeHTTP(r, httptest.NewRequest("POST", "/webhooks/doku", nil))
 	if r.Code != http.StatusNotFound {

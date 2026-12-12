@@ -10,14 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -94,7 +92,7 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 	}, nil
 }
 
-func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
+func (p *dokuPayments) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /orders/{id}/pay", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, false) })
 	mux.HandleFunc("POST /orders/{id}/periksa", p.checkOrder)
 	mux.HandleFunc("GET /orders/{id}/terima-kasih/{token}", func(w http.ResponseWriter, r *http.Request) { p.orderReturn(w, r, views) })
@@ -104,7 +102,6 @@ func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
 	if !p.privateInquiry {
 		mux.HandleFunc("POST /webhooks/doku", p.webhook)
 	}
-	p.registerReview(mux, views)
 }
 
 func dokuReturnToken(secret string, orderID int64, reference, requestID string) string {
@@ -487,16 +484,6 @@ func wibPaymentTime(seconds int64) string {
 		return "Belum diketahui"
 	}
 	return time.Unix(seconds, 0).In(time.FixedZone("WIB", 7*3600)).Format("02-01-2006 15:04 WIB")
-}
-
-func dokuEntity(order, pickup int64) string {
-	if order != 0 {
-		return "Pesanan #" + strconv.FormatInt(order, 10)
-	}
-	if pickup != 0 {
-		return "Pengambilan Bon #" + strconv.FormatInt(pickup, 10)
-	}
-	return "Belum cocok"
 }
 
 func adminPaymentTime(seconds int64) string {

@@ -67,7 +67,7 @@ func TestStorefrontImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-panjang", "sample-warna-warni-panjang", "sample-warna-warni-bulat", "halal-mark", "home-pack-labelled-560",
+		"sample-bulat", "halal-mark",
 		"varian-bulat", "varian-panjang", "varian-warna-warni-panjang", "varian-warna-warni-bulat",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -79,13 +79,6 @@ func TestStorefrontImages(t *testing.T) {
 				len(body) < 12 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WEBP" {
 				t.Fatalf("%s.webp: expected WebP, got %d %v", path, image.Code, image.Header())
 			}
-			if name == "sample-panjang" {
-				const original = "dd479ac03381f26eabdbf00547681a3a99d95c1e24115cd4fe7aeeb296103c6c"
-				if got := fmt.Sprintf("%x", sha256.Sum256(body)); got != original {
-					t.Fatalf("%s: changed image bytes, SHA-256 %s", path, got)
-				}
-				return
-			}
 			if strings.HasSuffix(name, "-warna-warni-bulat") {
 				legacy := strings.Replace(path, "-warna-warni-bulat", "-warna-warna-bulat", 1)
 				alias := httptest.NewRecorder()
@@ -96,19 +89,13 @@ func TestStorefrontImages(t *testing.T) {
 				}
 				return
 			}
-			if name == "halal-mark" || name == "home-pack-labelled-560" || strings.HasPrefix(name, "varian-") {
-				return
-			}
-			alias := httptest.NewRecorder()
-			handler.ServeHTTP(alias, httptest.NewRequest("GET", path+".jpg", nil))
-			if alias.Code != 200 || alias.Header().Get("Content-Type") != "image/webp" ||
-				!bytes.Equal(body, alias.Body.Bytes()) {
-				t.Fatalf("%s.jpg: expected the same WebP, got %d %v", path, alias.Code, alias.Header())
-			}
 		})
 	}
 	for _, path := range []string{
 		"/static/missing.jpg", "/static/missing.webp", "/static/sample-panjang.jpg",
+		"/static/sample-panjang.webp", "/static/sample-warna-warni-bulat.webp", "/static/sample-warna-warni-panjang.webp",
+		"/static/home-pack-labelled.webp", "/static/home-pack-labelled-560.webp", "/static/pesan-pack.webp",
+		"/static/home-pack-labelled.jpg", "/static/pesan-pack.jpg", "/static/sample-bulat.jpg", "/static/sample-warna-warni-panjang.jpg",
 		"/static/sample-lonjong.jpg", "/static/sample-lonjong.webp",
 		"/static/sample-longjong.jpg", "/static/sample-longjong.webp",
 	} {
@@ -165,7 +152,7 @@ func TestVisitorLocation(t *testing.T) {
 func TestStaticCacheValidation(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	handler := browser().handler
-	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter-4.1.woff2", "/static/varian-bulat.webp?v=4", "/static/sample-bulat.jpg"} {
+	for _, path := range []string{"/static/htmx.min.js?v=4.0.2", "/static/fonts/inter-4.1.woff2", "/static/varian-bulat.webp?v=4", "/static/sample-bulat.webp"} {
 		get := func(tag string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest("GET", path, nil)
 			r.Header.Set("If-None-Match", tag)
