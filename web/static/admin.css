@@ -306,7 +306,7 @@
 }
 
 /* Buttons & Links */
-#narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, main.sheet button, main.staff button, main.sheet .button) {
+#narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, main.sheet button, main.staff button, .admin-dialog button, main.sheet .button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -322,20 +322,20 @@
   width: auto;
 }
 
-#narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger)) {
+#narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger), .admin-dialog-body button:not(.admin-btn-danger):not(.admin-btn-secondary)) {
   background: var(--admin-accent);
   color: #ffffff;
   box-shadow: 0 1px 2px #1e3a8a26;
 }
 
-#narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary) {
+#narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary, .admin-dialog button.admin-btn-secondary) {
   background: var(--admin-surface);
   color: var(--admin-ink);
   border-color: var(--admin-border-strong);
   box-shadow: 0 1px 2px #0f172a08;
 }
 
-#narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger) {
+#narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger, .admin-dialog button.admin-btn-danger) {
   background: var(--admin-surface);
   color: var(--admin-crimson-ink);
   border-color: var(--admin-crimson-border);
@@ -343,18 +343,18 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  #narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger)):hover {
+  #narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger), .admin-dialog-body button:not(.admin-btn-danger):not(.admin-btn-secondary)):hover {
     background: var(--admin-accent-hover);
     text-decoration: none;
   }
 
-  #narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary):hover {
+  #narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary, .admin-dialog button.admin-btn-secondary):hover {
     background: var(--admin-surface-muted);
     border-color: #94a3b8;
     text-decoration: none;
   }
 
-  #narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger):hover {
+  #narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger, .admin-dialog button.admin-btn-danger):hover {
     background: var(--admin-crimson-bg);
     border-color: #fca5a5;
     text-decoration: none;
@@ -908,7 +908,7 @@
   flex: none;
 }
 
-#narita-page[lang="en"] .staff .ticket .checkout-costs {
+#narita-page[lang="en"] :is(.staff, .admin-dialog-body) .ticket .checkout-costs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .55rem 1rem;
@@ -919,12 +919,12 @@
   background: var(--admin-surface-muted);
 }
 
-#narita-page[lang="en"] .staff .ticket .checkout-costs > div {
+#narita-page[lang="en"] :is(.staff, .admin-dialog-body) .ticket .checkout-costs > div {
   display: grid;
   gap: .1rem;
 }
 
-#narita-page[lang="en"] .staff .ticket .checkout-costs dt {
+#narita-page[lang="en"] :is(.staff, .admin-dialog-body) .ticket .checkout-costs dt {
   color: var(--admin-muted);
   font-size: .72rem;
   font-weight: 600;
@@ -932,7 +932,7 @@
   letter-spacing: .04em;
 }
 
-#narita-page[lang="en"] .staff .ticket .checkout-costs dd {
+#narita-page[lang="en"] :is(.staff, .admin-dialog-body) .ticket .checkout-costs dd {
   margin: 0;
   text-align: start;
   color: var(--admin-ink);
@@ -1276,14 +1276,130 @@
   background: var(--admin-surface-muted);
 }
 
+#needs-attention,
+[data-console-notice] {
+  scroll-margin-top: calc(var(--header-height, 4rem) + 1rem);
+}
+
+/* Order Detail Quick-Action Modal Dialog */
+dialog.admin-dialog {
+  inline-size: min(42rem, calc(100dvw - 2rem));
+  max-inline-size: calc(100dvw - 2rem);
+  max-block-size: min(86dvh, 48rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  box-shadow: 0 24px 60px -16px rgba(15, 23, 42, .35);
+  overflow: hidden;
+}
+
+dialog.admin-dialog:not([open]) {
+  display: none;
+}
+
+dialog.admin-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+dialog.admin-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.admin-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, .48);
+  backdrop-filter: blur(4px);
+}
+
+.admin-dialog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  padding: 1rem 1.25rem;
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+#narita-page[lang="en"] .admin-dialog-head h1 {
+  margin: 0;
+  color: var(--admin-ink);
+  font: 700 1.2rem/1.2 Inter, system-ui, sans-serif;
+  letter-spacing: -.025em;
+}
+
+.admin-dialog-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.admin-dialog-head-actions form {
+  margin: 0;
+}
+
+.admin-dialog-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+}
+
+.admin-dialog-body .ticket {
+  display: grid;
+  gap: .95rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.admin-dialog-body .ticket-head {
+  padding-block-end: .75rem;
+}
+
+.admin-dialog-body .ticket-head h2 {
+  display: none;
+}
+
+.admin-dialog-loading {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: .95rem;
+}
+
 /* Responsive & Accessibility Adjustments */
 @media (prefers-reduced-motion: no-preference) {
-  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button) {
+  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button, .admin-dialog button) {
     transition: background-color 140ms var(--admin-ease-out), border-color 140ms var(--admin-ease-out), transform 140ms var(--admin-ease-out);
   }
 
-  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button):active {
+  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button, .admin-dialog button):active {
     transform: scale(0.97);
+  }
+
+  dialog.admin-dialog {
+    transition: opacity 180ms var(--admin-ease-out), transform 180ms var(--admin-ease-out), display 180ms, overlay 180ms;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog.admin-dialog:not([open]) {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+
+  @starting-style {
+    dialog.admin-dialog[open] {
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+    }
   }
 }
 
@@ -1329,11 +1445,17 @@
 }
 
 @media (max-width: 46rem) {
+  dialog.admin-dialog {
+    inline-size: calc(100dvw - 1rem);
+    max-inline-size: calc(100dvw - 1rem);
+    max-block-size: 90dvh;
+  }
+
   .ticket-meta {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #narita-page[lang="en"] .staff .ticket .checkout-costs {
+  #narita-page[lang="en"] :is(.staff, .admin-dialog-body) .ticket .checkout-costs {
     grid-template-columns: minmax(0, 1fr);
   }
 }
