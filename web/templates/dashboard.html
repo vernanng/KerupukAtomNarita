@@ -102,6 +102,7 @@
     {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
     {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
     {{if .GoogleLinked}}<span class="desk-pill" data-status="linked">Google terhubung</span>{{end}}
+    {{if .FacebookLinked}}<span class="desk-pill" data-status="linked">Facebook terhubung</span>{{end}}
     {{if and (not .Managed) (not .EmailLinked)}}
       {{if eq .Mode "link"}}<h3>Tambahkan email dan kata sandi</h3>
         {{template "email-auth-form" .}}
@@ -109,6 +110,9 @@
     {{end}}
     {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
       <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+    {{end}}
+    {{if and .FacebookReady (not .Staff) (not .Managed) (not .FacebookLinked)}}
+      <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Facebook</button></form>
     {{end}}
     <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
   </div>

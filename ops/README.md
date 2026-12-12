@@ -78,6 +78,7 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 | 023–024 | Sole-admin bindings and registration contacts are additive. An older binary can apply its earlier role policy. Use a sole-admin-capable release when that mode is active. |
 | 025–028 | Guest checkout, bank-credit corrections, customer names, Bon approvals and saved carts preserve prior records. Guest orders and new Bon approvals need their supporting binary. After 027, earlier reservation logic cannot bypass per-request Bon approval. |
 | 029–032 | The new regional and pickup flows retain existing orders. Use a compatible binary to process the newer fulfillment and collection states. The older binary can still show a prepaid pickup as ready even after the newer build records its collection. |
+| 034 | Adds `facebook_identities`, `facebook_login_flows`, `facebook_customer_registrations`, and allows `method='facebook'` in `account_recovery_requests`. Additive for existing accounts and orders; recover forward with a release supporting Facebook sign-in if shoppers use Facebook recovery or linking. |
 
 ## Measure storefront performance
 
@@ -87,10 +88,10 @@ Use the browser Network panel to distinguish first-party transfers, cached asset
 
 ## Account sign-in
 
-Email/password works with Google disabled. The sign-up form creates a customer account under a local email login, with a name, WhatsApp contact and a minimum eight-character password. Narita hashes passwords with Argon2id and limits login attempts. Claimant recovery uses the operator flow below. For a known email collision during Google sign-in, sign in to the existing account and use the explicit link under **Akun**.
+Email/password works with Google and Facebook disabled. The sign-up form creates a customer account under a local email login, with a name, WhatsApp contact and a minimum eight-character password. Narita hashes passwords with Argon2id and limits login attempts. Claimant recovery uses the operator flow below. For a known email collision during Google or Facebook sign-in, sign in to the existing account and use the explicit link under **Akun**.
 
 ```sh
-go test ./internal/httpserver -run 'Test(Email|Google|Login|ExclusiveAdmin|FirstAdmin|PreviewGoogle)'
+go test ./internal/httpserver -run 'Test(Email|Google|Facebook|Login|ExclusiveAdmin|FirstAdmin|Preview(Google|Facebook))'
 ```
 
 ### Google sign-in activation
@@ -102,6 +103,16 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 ### Google in the disposable preview
 
 Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
+
+### Facebook sign-in activation
+
+Use credentials from a Meta app configured with the consumer **Authenticate and request data from users with Facebook Login** use case (with `public_profile` and `email` permissions, not **Facebook Login for Business**). Set `NARITA_FACEBOOK_LOGIN_ENABLED=true`, `NARITA_FACEBOOK_APP_ID`, `NARITA_FACEBOOK_APP_SECRET`, and the canonical `NARITA_PUBLIC_URL`. Keep the app secret in the protected server environment. The normal redirect URI is the canonical origin plus `/masuk/facebook/callback`. Facebook sign-in is customer-only; owner and staff access remains pinned to Google (`NARITA_ADMIN_EMAIL`). [Facebook Login manual flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/)
+
+### Facebook in the disposable preview
+
+Store `NARITA_FACEBOOK_APP_ID` and `NARITA_FACEBOOK_APP_SECRET` in the primary checkout's `.env` (`0600`). When both are set (and `NARITA_FACEBOOK_LOGIN_ENABLED` is not `false`), `ops/local-preview` enables Facebook sign-in and `cmd/server` shares `https://127.0.0.1:3000/masuk/facebook/callback` across loopback HTTPS previews. Register `https://127.0.0.1:3000/masuk/facebook/callback` under **Valid OAuth Redirect URIs** in the Meta app's Facebook Login settings.
+
+To roll back Facebook sign-in without affecting orders, email login, or Google sign-in, set `NARITA_FACEBOOK_LOGIN_ENABLED=false` and restart the server.
 
 ### Customer names and historical credit
 
@@ -119,7 +130,7 @@ An unauthenticated `GET /admin/akses` redirects to sign-in. An ordinary signed-i
 
 ### Legacy account recovery
 
-A customer with an active session can link another method from **Akun**. A signed-out legacy claimant can request recovery from **Pulihkan akun lama**, choosing email/password or Google. Ask the claimant to enter their own credentials and show the reference. Use the reference to locate the request. Verify the original account ID independently against established shop records or in person. Verify privileged identities through an established owner channel.
+A customer with an active session can link another method from **Akun**. A signed-out legacy claimant can request recovery from **Pulihkan akun lama**, choosing email/password, Google, or Facebook. Ask the claimant to enter their own credentials and show the reference. Use the reference to locate the request. Verify the original account ID independently against established shop records or in person. Verify privileged identities through an established owner channel.
 
 Run the recovery tool on the intended existing database only after matching the specific request to the verified legacy account. This example uses synthetic IDs.
 

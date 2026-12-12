@@ -55,6 +55,9 @@
 .desk-empty > svg { width: 2.5rem; margin-bottom: .5rem; color: #078059; }
 .desk-empty a, .dashboard form[action="/keluar"] button { color: var(--ink); border: 1px solid var(--border); border-radius: .55rem; background: white; padding-inline: .9rem; }
 .desk-empty a:hover, .dashboard form[action="/keluar"] button:hover { background: #f4f4f5; text-decoration: none; }
+.dashboard .auth-facebook button { background: #166fe5; color: #fff; }
+.dashboard .auth-facebook button:hover { background: #125bc2; }
+.dashboard .auth-facebook button:active { background: #0e4aa3; }
 .desk-access, .dashboard .auth-email { display: grid; gap: 1rem; }
 .desk-access, .dashboard > .desk-card, .desk-card p { padding: 1.25rem; }
 .dashboard form { margin: 0; }
