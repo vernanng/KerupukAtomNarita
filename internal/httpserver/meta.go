@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -409,6 +410,16 @@ func (m *metaEvents) addPaymentInfo(w http.ResponseWriter, r *http.Request, orde
 	m.sendWithOrder(event, orderID, 0)
 }
 
+const metaRevokePrefix = "narita_meta_revoke_"
+const metaRevokePath = "/statistik/meta/revoke"
+
+// This cookie permits only withdrawal of an unsent event, even after logout.
+func (m *metaEvents) revokeProof(name string) string {
+	mac := hmac.New(sha256.New, []byte(m.token))
+	mac.Write([]byte(name))
+	return fmt.Sprintf("%x", mac.Sum(nil))
+}
+
 func (m *metaEvents) recordOrderAttribution(w http.ResponseWriter, r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
@@ -420,6 +431,11 @@ func (m *metaEvents) recordOrderAttribution(w http.ResponseWriter, r *http.Reque
 	}
 	if err := m.store.SaveMetaOrderAttribution(r.Context(), orderID, fbp, fbc, r.UserAgent(), metaClientIP(r)); err != nil {
 		log.Printf("meta order attribution save: %v", err)
+		return
+	}
+	if m.token != "" {
+		name := metaRevokePrefix + strconv.FormatInt(orderID, 10)
+		http.SetCookie(w, &http.Cookie{Name: name, Value: m.revokeProof(name), Path: metaRevokePath, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: int(metaLifetime.Seconds())})
 	}
 }
 
@@ -608,22 +624,23 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 	if m == nil {
 		return
 	}
-	mux.HandleFunc("POST /statistik/meta/revoke", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+metaRevokePath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Sec-Fetch-Site") != "same-origin" || store == nil {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		buyer, _ := requestBuyer(store, r)
-		fbp := r.Header.Get("X-Narita-Fbp")
-		if buyer.valid() && metaBrowserID.MatchString(fbp) {
-			_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution
-				WHERE purchase_sent_at=0 AND fbp=? AND order_id IN
-				(SELECT id FROM orders WHERE account_id=? OR guest_browser_hash=?)`, fbp, buyer.accountValue(), buyer.guest)
+		for _, cookie := range r.Cookies() {
+			raw, ok := strings.CutPrefix(cookie.Name, metaRevokePrefix)
+			if !ok || m.token == "" || !hmac.Equal([]byte(cookie.Value), []byte(m.revokeProof(cookie.Name))) {
+				continue
+			}
+			_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution WHERE purchase_sent_at=0 AND order_id=?`, raw)
 			if err != nil {
 				log.Printf("meta opt-out: %v", err)
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
+			http.SetCookie(w, &http.Cookie{Name: cookie.Name, Path: metaRevokePath, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

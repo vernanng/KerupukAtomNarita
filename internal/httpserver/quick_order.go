@@ -261,14 +261,16 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
-		c.meta.beginCheckout(w, r, q.ID, basket, "/")
 	}
 	if intent == "order" {
+		if created {
+			c.meta.beginCheckout(w, r, q.ID, basket, "/")
+		}
 		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
 		return
 	}
 
-	id, _, err := c.confirmOrder(r.Context(), b, q.ID)
+	id, reserved, err := c.confirmOrder(r.Context(), b, q.ID)
 	var shortage *sqlite.StockShortage
 	if errors.As(err, &shortage) {
 		if stockErr := c.readStock(r, &p.Cart); stockErr != nil {
@@ -293,7 +295,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		authUnavailable(w)
 		return
 	}
-	c.meta.recordOrderAttribution(w, r, id)
+	// ReserveQuote skips basket validation on an idempotent replay.
+	if reserved.Weight > 0 {
+		c.meta.beginCheckout(w, r, q.ID, reserved, "/")
+		c.meta.recordOrderAttribution(w, r, id)
+	}
 	if q.PaymentMethod == payOnline {
 		r.SetPathValue("id", strconv.FormatInt(id, 10))
 		payments.start(w, r, false)

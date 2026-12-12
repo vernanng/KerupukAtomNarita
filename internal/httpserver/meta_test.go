@@ -364,7 +364,12 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
 	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.123456"}
 	var handoff []*http.Cookie
-	for range 2 {
+	for attempt := range 3 {
+		if attempt < 2 {
+			if _, err := store.Exec("UPDATE online_stock SET kg=? WHERE variant='bulat'", 7*attempt); err != nil {
+				t.Fatal(err)
+			}
+		}
 		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
 		req.RemoteAddr = "203.0.113.55:1111"
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -373,6 +378,13 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 		req.AddCookie(fbp)
 		res := httptest.NewRecorder()
 		checkout.submitQuickOrder(res, req, nil)
+		if attempt == 0 {
+			flushMetaSlots(m)
+			if res.Code != 409 || len(events) != 0 || strings.Contains(res.Header().Get("Set-Cookie"), metaPendingPrefix) {
+				t.Fatal("stock rejection triggered tracking")
+			}
+			continue
+		}
 		handoff = append(handoff, res.Result().Cookies()...)
 		expectRedirect(t, res, "/orders/1")
 	}
@@ -626,15 +638,18 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	}
 	// Opting out after reservation must suppress the later server Purchase too.
 	reqNoConsent.AddCookie(consent)
-	m.recordOrderAttribution(httptest.NewRecorder(), reqNoConsent, id3)
-	revoke := httptest.NewRequest("POST", "/statistik/meta/revoke", nil)
+	saved := httptest.NewRecorder()
+	m.recordOrderAttribution(saved, reqNoConsent, id3)
+	revoke := httptest.NewRequest("POST", metaRevokePath, nil)
 	revoke.Header.Set("Sec-Fetch-Site", "same-origin")
-	revoke.Header.Set("X-Narita-Fbp", fbp.Value)
+	revoke.AddCookie(&http.Cookie{Name: metaRevokePrefix + strconv.FormatInt(id3, 10), Value: "invalid"})
 	mux.ServeHTTP(httptest.NewRecorder(), revoke)
 	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || !ok {
 		t.Fatal("unrelated browser revoked attribution")
 	}
-	revoke.AddCookie(guestNoConsent.cookies[guestCheckoutCookie])
+	for _, cookie := range saved.Result().Cookies() {
+		revoke.AddCookie(cookie)
+	}
 	mux.ServeHTTP(httptest.NewRecorder(), revoke)
 	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || ok {
 		t.Fatal("opt-out left attribution")

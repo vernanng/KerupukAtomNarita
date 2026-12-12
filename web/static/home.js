@@ -103,15 +103,16 @@ function setupMetaMeasurement() {
     if (input.checked) measurement(control, click ? {page, click} : {page});
   }
   input.addEventListener('change', () => {
+    // Give concurrent page and checkout requests the same first browser ID.
+    if (input.checked && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
+      const random = crypto.getRandomValues(new Uint32Array(1))[0];
+      document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
+        '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+    }
     document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
       '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
     if (!input.checked) {
-      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
-      if (fbp) {
-        fetch('/statistik/meta/revoke', {
-          method: 'POST', keepalive: true, headers: { 'X-Narita-Fbp': fbp.split('=')[1] }
-        }).catch(() => {});
-      }
+      navigator.sendBeacon('/statistik/meta/revoke');
       for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }

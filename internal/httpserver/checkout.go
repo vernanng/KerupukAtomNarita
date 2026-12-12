@@ -640,7 +640,9 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		log.Printf("checkout reservation: %v", err)
 		http.Error(w, "Stok belum dapat disisihkan.", http.StatusInternalServerError)
 	default:
-		c.meta.recordOrderAttribution(w, r, id)
+		if basket.Weight > 0 {
+			c.meta.recordOrderAttribution(w, r, id)
+		}
 		if strings.HasSuffix(r.URL.Path, "/reserve/pay") {
 			http.Redirect(w, r, fmt.Sprintf("/orders/%d/pay", id), http.StatusTemporaryRedirect)
 			return
