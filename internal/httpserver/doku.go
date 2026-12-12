@@ -336,6 +336,8 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 		return
 	}
 	o.Address = ""
+	o.ShippingProvince = ""
+	o.RecipientName = ""
 	o.ThankYou = true
 	o.ReturnView = true
 	o.CheckAction = fmt.Sprintf("/orders/%d/terima-kasih/%s/periksa", o.ID, rawToken)

@@ -245,6 +245,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				p.Quote.PaymentMethod = payOnline
 			}
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
+			if signedIn {
+				p.Quote.GuestName = p.Delivery.AccountName
+			}
 			if !signedIn && guestCheckoutSession(w, r) != nil {
 				authUnavailable(w)
 				return
@@ -346,7 +349,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		r.PostForm.Set(key, strconv.FormatInt(kg, 10))
 	}
-	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
+	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
 	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -357,14 +360,15 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Buka kembali pilihan pengiriman sebelum melanjutkan.", http.StatusBadRequest)
 		return
 	}
-	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
+	method, province, address := r.PostForm.Get("method"), strings.TrimSpace(r.PostForm.Get("province")), r.PostForm.Get("address")
+	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	rawPhone := strings.TrimSpace(r.PostForm.Get("contact_phone"))
 	payment := r.PostForm.Get("payment_method")
 	// Forms opened before the upgrade use online payment.
 	if !r.PostForm.Has("payment_method") {
 		payment = payOnline
 	}
-	q, err := quoteWithContact(basket, method, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
+	q, err := quoteWithContact(basket, method, province, city, postalCode, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
 	optIn, optErr := parseMarketingOptIn(r.PostForm)
 	if err == nil && optErr != nil {
 		err = optErr
@@ -392,16 +396,33 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		q.ID, p.Quote.ID = fresh, fresh
 		if r.PostForm.Get("review") != "1" || err != nil {
-			p.Quote.ContactPhone, p.Quote.Address = rawPhone, address
+			p.Quote.ContactPhone = rawPhone
+			if method != "moro" {
+				p.Quote.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
+				p.Quote.Address = address
+				p.Quote.ShippingProvince = province
+				p.Quote.ShippingCity = city
+				p.Quote.ShippingPostalCode = postalCode
+				p.Quote.ShippingStreet = address
+			}
 			if basket.Error != "" {
 				p.Error = basket.Error
 			}
 			if basket.Weight == 0 {
 				p.Error = "Keranjang kosong. Pilih produk untuk melanjutkan."
 			}
-			if method != "" && method != "pickup" && options.BatamFee == 0 {
-				p.Quote.Method = ""
-				p.Error = "Berat berubah. Pilih kembali cara menerima pesanan."
+			switch method {
+			case "", "pickup":
+			case "kantor_pos":
+				if !options.KantorPosReady {
+					p.Quote.Method = ""
+					p.Error = "Berat berubah. Pilih kembali cara menerima pesanan."
+				}
+			default:
+				if options.BatamFee == 0 {
+					p.Quote.Method = ""
+					p.Error = "Berat berubah. Pilih kembali cara menerima pesanan."
+				}
 			}
 			w.Header().Set("HX-Push-Url", "false")
 			c.renderDelivery(w, r, http.StatusOK, p)
@@ -410,8 +431,17 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		p.Quote.ContactPhone = rawPhone
+		if !signedIn || method == "kantor_pos" {
+			p.Quote.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
+		}
 		if method != "moro" {
 			p.Quote.Address = address
+		}
+		if method == "kantor_pos" {
+			p.Quote.ShippingProvince = province
+			p.Quote.ShippingCity = city
+			p.Quote.ShippingPostalCode = postalCode
+			p.Quote.ShippingStreet = address
 		}
 		p.Error = err.Error()
 		var fieldErr *deliveryError
@@ -454,9 +484,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
 }
 
-func quoteWithContact(basket cart, method, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
-	q, err := newQuote(basket, method, address, payment, ready)
-	if !signedIn {
+func quoteWithContact(basket cart, method, province, city, postalCode, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
+	q, err := newQuote(basket, method, province, city, postalCode, address, payment, ready)
+	if !signedIn || method == "kantor_pos" {
 		q.GuestName = strings.TrimSpace(guestName)
 		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
 			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
@@ -476,9 +506,9 @@ func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer,
 	now := time.Now()
 	storedCart := basket.storedQuery()
 	result, err := c.store.ExecContext(ctx, `INSERT INTO delivery_quotes
-		(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
-		VALUES(?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
-		ON CONFLICT(id) DO NOTHING`, q.ID, b.accountValue(), storedCart, q.Method, q.Address, basket.Total,
+		(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
+		VALUES(?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
+		ON CONFLICT(id) DO NOTHING`, q.ID, b.accountValue(), storedCart, q.Method, q.Address, q.ShippingProvince, basket.Total,
 		q.ShippingFee, basket.Weight, now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod)
 	if err != nil {
 		return false, false, err
@@ -492,9 +522,9 @@ func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer,
 	}
 	err = c.store.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM delivery_quotes
 		WHERE id=? AND account_id IS ? AND guest_browser_hash IS ? AND guest_name IS NULLIF(?,'')
-		  AND cart=? AND method=? AND address=? AND subtotal=? AND shipping_fee=? AND total_kg=?
+		  AND cart=? AND method=? AND address=? AND shipping_province=? AND subtotal=? AND shipping_fee=? AND total_kg=?
 		  AND contact_phone IS NULLIF(?,'') AND payment_method=? AND created_at>=?)`,
-		q.ID, b.accountValue(), b.guest, q.GuestName, storedCart, q.Method, q.Address, basket.Total,
+		q.ID, b.accountValue(), b.guest, q.GuestName, storedCart, q.Method, q.Address, q.ShippingProvince, basket.Total,
 		q.ShippingFee, basket.Weight, q.ContactPhone, q.PaymentMethod, now.Add(-quoteLifetime).Unix()).Scan(&accepted)
 	return accepted, false, err
 }
@@ -519,12 +549,12 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	var query string
 	var subtotal, kg int64
 	var order sql.NullInt64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,subtotal,shipping_fee,total_kg,payment_method,
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,payment_method,
 		COALESCE(contact_phone,''),COALESCE(guest_name,''),
 		(SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
 		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &subtotal, &q.ShippingFee, &kg, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &q.ShippingProvince, &subtotal, &q.ShippingFee, &kg, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -540,9 +570,12 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	q.Total = subtotal + q.ShippingFee
+	if q.Method == "kantor_pos" {
+		q.ShippingStreet, q.ShippingCity, q.ShippingPostalCode = splitKantorPosAddress(q.Address)
+	}
 	q.ContactPhone = normalizedPhone(q.ContactPhone)
 	q.MarketingOptIn, _ = c.store.QuoteWhatsAppOptIn(r.Context(), q.ID)
-	deliveryIssue := savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
+	deliveryIssue := savedDeliveryIssue(q.Method, q.ShippingProvince, basket.Weight, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	edit := queryValues.Get("ubah") == "1"
 	if order.Valid {
@@ -567,6 +600,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		if missingContact {
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
 		}
+		if p.SignedIn && p.Quote.GuestName == "" {
+			p.Quote.GuestName = p.Delivery.AccountName
+		}
 		if !edit && missingContact {
 			switch {
 			case deliveryIssue != "":
@@ -585,7 +621,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 			p.Error = moroDeliveryError
 			p.Quote.Method = "pickup"
 			p.Quote.Address = ""
-		case q.Method == "batam" && p.Delivery.BatamFee == 0:
+		case q.Method == "kantor_pos" && !p.Delivery.KantorPosReady:
+			p.Quote.Method = "pickup"
+		case (q.Method == "batam" || q.Method == "karimun" || q.Method == "tanjung_batu") && p.Delivery.BatamFee == 0:
 			p.Quote.Method = "pickup"
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
@@ -680,7 +718,7 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 		if q.PaymentMethod == payOnline && !c.ready {
 			return nil, "", errOnlinePaymentUnavailable
 		}
-		if savedDeliveryIssue(q.Method, q.Kg, q.ShippingFee) != "" {
+		if savedDeliveryIssue(q.Method, q.ShippingProvince, q.Kg, q.ShippingFee) != "" {
 			return nil, "", errStaleDeliveryQuote
 		}
 		phone := normalizedPhone(q.ContactPhone)
@@ -701,7 +739,7 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 			var phone, name string
 			var acctID int64
 			if scanErr := c.store.QueryRowContext(ctx, `SELECT COALESCE(o.contact_phone,''), COALESCE(o.account_id,0),
-				COALESCE(NULLIF(o.guest_name,''), a.customer_name, '')
+				CASE WHEN o.account_id IS NOT NULL THEN COALESCE(a.customer_name,'') ELSE COALESCE(o.guest_name,'') END
 				FROM orders o LEFT JOIN accounts a ON a.id=o.account_id WHERE o.id=?`, id).
 				Scan(&phone, &acctID, &name); scanErr == nil && normalizedPhone(phone) != "" {
 				_ = c.store.UpsertWhatsAppConsent(ctx, normalizedPhone(phone), acctID, name, true, "checkout")

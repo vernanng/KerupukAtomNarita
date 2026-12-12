@@ -47,7 +47,7 @@
 {{end}}
 <section class="et-order" id="produk" aria-labelledby="variants">
 {{if .Grosir}}
-<div class="et-order__head"><p class="eyeline">Pengiriman dari Moro</p><h1 id="variants">Pesanan grosir</h1><p>Gabungkan varian hingga total 20 kg, 40 kg, atau kelipatan 20 kg lainnya. Bayar online untuk pengiriman.</p></div>
+<div class="et-order__head"><p class="eyeline">Pengiriman dari Moro</p><h1 id="variants">Pesanan grosir</h1><p>Pilih <strong>Kirim via Kantor Pos</strong> (1–50 kg ke 38 provinsi) atau gabungkan varian hingga kelipatan 20 kg untuk pengiriman Batam dan Karimun. Bayar online untuk pengiriman.</p></div>
 {{else}}
 <div class="et-order__head"><p class="eyeline">Empat pilihan · Harga per kg</p><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Masukkan jumlah dalam kilogram.</p></div>
 {{end}}
@@ -218,7 +218,7 @@
 <p data-picked-lines hidden></p>
 <noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
-{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
+{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{else if and .Grosir .OnlineReady}}<label for="guest-name" data-kantor-pos-field>Nama penerima (Kantor Pos)<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
 <label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" placeholder="Contoh 081234567890" enterkeyhint="done"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
 <label class="quick-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if and .Quick .Quick.Quote.MarketingOptIn}} checked{{end}}> <span>Kirim info promo dan stok baru Narita via WhatsApp</span></label>
 {{if .Grosir}}
@@ -226,13 +226,22 @@
 <option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
 <option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun lainnya · Rp 30.000 / 20 kg</option>
 <option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
+<option value="kantor_pos"{{if and .Quick (eq .Quick.Quote.Method "kantor_pos")}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 </select></label>
-<p class="quick-order-hint" aria-live="polite" data-ship-note>Pengiriman memerlukan kelipatan 20 kg dan pembayaran online. Pelabuhan Karimun lainnya berlaku di luar Moro dan Tanjung Batu.</p>
-<label for="delivery-address" data-address><span data-address-label>Alamat di Batam atau pelabuhan tujuan Karimun</span><textarea id="delivery-address" name="address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.Address}}{{end}}</textarea><small>Untuk Tanjung Batu, kosongkan isian ini.</small></label>
+<label for="shipping-province" data-province data-kantor-pos-field>Provinsi tujuan (Kantor Pos · asal Moro 29663)<select id="shipping-province" name="province" autocomplete="address-level1"{{if and .Quick (eq .Quick.ErrorField "shipping-province")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
+<option value="">Pilih provinsi tujuan...</option>
+{{range kantorPosRegions}}<optgroup label="{{.Region}}">
+{{range .Provinces}}<option value="{{.Code}}" data-rate="{{.RatePerKg}}" data-eta="{{.ETADays}}"{{if and $.Quick (eq $.Quick.Quote.ShippingProvince .Code)}} selected{{end}}>{{.Name}} · {{rupiah .RatePerKg}}/kg ({{.ETADays}} hari)</option>{{end}}
+</optgroup>{{end}}
+</select></label>
+<label for="shipping-city" data-kantor-pos-field>Kota atau kabupaten tujuan<input id="shipping-city" name="city" autocomplete="address-level2" maxlength="100" value="{{with .Quick}}{{.Quote.ShippingCity}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "shipping-city")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
+<label for="shipping-postal-code" data-kantor-pos-field>Kode pos (5 digit)<input id="shipping-postal-code" name="postal_code" autocomplete="postal-code" inputmode="numeric" maxlength="5" value="{{with .Quick}}{{.Quote.ShippingPostalCode}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "shipping-postal-code")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
+<p class="quick-order-hint" aria-live="polite" data-ship-note>Kantor Pos (Pos Reguler) melayani 1–50 kg ke 38 provinsi. Pengiriman Batam, Karimun, dan Tanjung Batu memerlukan kelipatan 20 kg. Semua pengiriman memerlukan pembayaran online.</p>
+<label for="delivery-address" data-address><span data-address-label>Alamat di Batam, pelabuhan tujuan Karimun, atau alamat jalan</span><textarea id="delivery-address" name="address" autocomplete="street-address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.FormAddress}}{{end}}</textarea><small>Untuk Tanjung Batu, kosongkan isian ini. Untuk Kantor Pos, isi provinsi, kota/kabupaten, kode pos, dan alamat jalan.</small></label>
 <input type="hidden" name="payment_method" value="online">
 {{else if .OnlineReady}}
 <input type="hidden" name="method" value="pickup">
-<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis</p>
+<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), pilih Kirim via Grosir atau Buka di keranjang di bawah.</p>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>
 <option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>
@@ -252,7 +261,7 @@
 </dl>
 <p class="quick-order-error" data-submit-error role="alert" tabindex="-1" hidden></p>
 <button class="primary-action quick-submit" type="submit" name="intent" value="order" data-quick-action>Tinjau pesanan</button>
-<div class="quick-submission-links"><button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
+<div class="quick-submission-links">{{if and (not .Grosir) .OnlineReady}}<button type="submit" name="intent" value="grosir" formnovalidate>Kirim via Grosir</button>{{end}}<button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
 </div>
 </section>
 {{end}}
@@ -267,13 +276,13 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
 <div class="quick-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
 </dl>
-<p>{{.Quote.MethodLabel}}{{with .Quote.Address}} · {{.}}{{end}}</p>
+<p>{{.Quote.MethodLabel}}{{with .Quote.ProvinceName}} · {{.}}{{end}}{{with .Quote.Address}} · {{.}}{{end}}</p>
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 <p>WhatsApp · {{.Quote.ContactPhone}}</p>
 {{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
-<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
+{{if and (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
 <button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
-</form>
+</form>{{end}}
 <div class="quick-submission-links"><a href="/pesan/cepat/{{.Quote.ID}}?ubah=1#quick-order">Ubah pesanan</a></div>
 {{end}}
 </section>

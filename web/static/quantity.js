@@ -99,24 +99,60 @@
   });
 })();
 
-function syncDeliveryForm(form) {
+function syncDeliveryForm(form, fromMethodChange = false) {
   if (!form) return;
   const selected = form.querySelector('input[name="method"]:checked');
   const method = selected?.value || '';
+  const isKantorPos = method === 'kantor_pos';
+  const kantorPosWrap = form.querySelector('[data-kantor-pos-fields]');
+  const recipientInput = kantorPosWrap?.querySelector('#guest-name');
+  const provinceSelect = form.querySelector('#shipping-province');
+  const cityInput = form.querySelector('#shipping-city');
+  const postalInput = form.querySelector('#shipping-postal-code');
+  const provinceNote = form.querySelector('[data-kantor-pos-note]');
+  if (kantorPosWrap) {
+    kantorPosWrap.hidden = !isKantorPos;
+    for (const control of [recipientInput, provinceSelect, cityInput, postalInput]) {
+      if (!control) continue;
+      control.required = isKantorPos;
+      if (control === postalInput) {
+        if (isKantorPos) control.pattern = '[1-9][0-9]{4}';
+        else control.removeAttribute('pattern');
+      }
+    }
+  }
   const addressWrap = form.querySelector('[data-delivery-address]');
   if (addressWrap) {
-    const needsAddress = method === 'batam' || method === 'karimun';
+    const needsAddress = method === 'batam' || method === 'karimun' || isKantorPos;
     const field = addressWrap.querySelector('#delivery-address');
     const label = addressWrap.querySelector('label[for="delivery-address"]');
     addressWrap.hidden = !needsAddress;
     if (field) {
-      field.disabled = !needsAddress;
+      const drafts = form.addressDrafts ??= new Map();
+      const previous = form.addressMethod;
+      if (!fromMethodChange) {
+        if (needsAddress) {
+          form.addressMethod = method;
+        } else if (!previous && field.value && (provinceSelect?.value || cityInput?.value || postalInput?.value)) {
+          form.addressMethod = 'kantor_pos';
+        }
+      } else if (needsAddress) {
+        if (previous && previous !== method) {
+          drafts.set(previous, field.value);
+          field.value = drafts.get(method) || '';
+        }
+        form.addressMethod = method;
+      }
       field.required = needsAddress;
     }
     if (label) {
-      label.textContent = method === 'karimun'
-        ? 'Nama pelabuhan tujuan di Kabupaten Karimun'
-        : 'Alamat lengkap pengantaran di Batam';
+      if (method === 'karimun') {
+        label.textContent = 'Nama pelabuhan tujuan di Kabupaten Karimun';
+      } else if (isKantorPos) {
+        label.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
+      } else {
+        label.textContent = 'Alamat lengkap pengantaran di Batam';
+      }
     }
   }
   const online = form.querySelector('input[name="payment_method"][value="online"]');
@@ -130,11 +166,44 @@ function syncDeliveryForm(form) {
   }
   const total = document.querySelector('[data-review-total]');
   const feeOutput = document.querySelector('[data-review-fee]');
+  const labelFee = form.querySelector('[data-kantor-pos-label-fee]');
+  const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+  if (labelFee) {
+    const radio = form.querySelector('input[name="method"][value="kantor_pos"]');
+    const weight = Number(radio?.dataset.weight || 0);
+    const option = provinceSelect?.selectedOptions?.[0];
+    const rate = Number(option?.dataset.rate || 0);
+    const minRate = Number(labelFee.dataset.minRate || 0);
+    labelFee.textContent = provinceSelect?.value && rate > 0 && weight > 0
+      ? rupiah(weight * rate)
+      : 'mulai ' + rupiah(minRate) + '/kg';
+  }
   if (selected && total && feeOutput) {
-    const fee = Number(selected.dataset.fee);
-    const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
-    feeOutput.textContent = rupiah(fee);
-    total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+    if (isKantorPos) {
+      const weight = Number(selected.dataset.weight || 0);
+      const option = provinceSelect?.selectedOptions?.[0];
+      const rate = Number(option?.dataset.rate || 0);
+      const eta = option?.dataset.eta || '';
+      if (provinceSelect?.value && rate > 0 && weight > 0) {
+        const fee = weight * rate;
+        feeOutput.textContent = rupiah(fee);
+        total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+        if (provinceNote) {
+          provinceNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + rupiah(rate) + '/kg · estimasi ' + eta + ' hari.';
+        }
+      } else {
+        feeOutput.textContent = 'Pilih provinsi tujuan';
+        total.textContent = '—';
+        if (provinceNote) {
+          provinceNote.textContent = 'Pilih provinsi untuk menghitung ongkir Pos Reguler dari Moro (29663).';
+        }
+      }
+    } else {
+      if (provinceNote) provinceNote.textContent = '';
+      const fee = Number(selected.dataset.fee);
+      feeOutput.textContent = rupiah(fee);
+      total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+    }
   }
 }
 
@@ -143,6 +212,6 @@ document.addEventListener('htmx:after:swap', () => {
   syncDeliveryForm(document.querySelector('.checkout-delivery'));
 });
 document.addEventListener('change', event => {
-  if (!event.target.matches('.checkout-delivery input[name="method"]')) return;
-  syncDeliveryForm(event.target.closest('.checkout-delivery'));
+  if (!event.target.matches('.checkout-delivery input[name="method"], .checkout-delivery select[name="province"]')) return;
+  syncDeliveryForm(event.target.closest('.checkout-delivery'), event.target.matches('.checkout-delivery input[name="method"]'));
 });

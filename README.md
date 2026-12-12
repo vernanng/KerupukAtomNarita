@@ -2,7 +2,9 @@
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
-Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers online payment for regional delivery in exact 20 kg increments. The full cart checkout still supports both paths.
+Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers online payment for regional delivery in exact 20 kg increments and nationwide **Kantor Pos (Pos Reguler)** shipping (1–50 kg across all 38 provinces). The full cart checkout still supports all paths.
+
+Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
@@ -24,7 +26,7 @@ The storefront renders the [ReUI number field and shadcn/ui button ports](web/li
 
 Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter the recipient name and WhatsApp number for guest pickup, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
 
-Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
+Choose the kilograms for each variety under **Produk**. Enter your order contact and payment choice for free store pickup in **Pesanan Anda**, or open **Grosir** (`/grosir`) or full cart checkout (`/pesan/checkout`) for regional 20 kg routes (Batam, Karimun, Tanjung Batu) and nationwide **Kantor Pos (Pos Reguler)** shipping across all 38 Indonesian provinces (1–50 kg, dispatched from Kantor Pos Moro `29663`). Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
 Open **Kontak → Hubungi Kami** to chat with customer support on WhatsApp at +62 812 6841 5522. The homepage wholesale link remains separate.
 

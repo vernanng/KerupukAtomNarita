@@ -126,7 +126,7 @@ type storefrontPage struct {
 }
 
 func (p storefrontPage) Grosir() bool {
-	return p.Quick != nil && (p.Quick.Quote.Method == "batam" || portShippingRate(p.Quick.Quote.Method) > 0)
+	return p.Quick != nil && (p.Quick.Quote.Method == "batam" || p.Quick.Quote.Method == "kantor_pos" || portShippingRate(p.Quick.Quote.Method) > 0)
 }
 
 func (p storefrontPage) ReturnPath() string {

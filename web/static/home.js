@@ -195,6 +195,8 @@ function setupStorePicker() {
   const money = amount => 'Rp ' + currency.format(amount);
   const action = form.querySelector('[data-quick-action]');
   const method = form.elements.method;
+  const kantorPosWraps = Array.from(form.querySelectorAll('[data-kantor-pos-field]'));
+  const provinceSelect = form.elements.province;
   const payment = form.elements.payment_method;
   const address = form.querySelector('[data-address]');
   const shipNote = form.querySelector('[data-ship-note]');
@@ -243,7 +245,10 @@ function setupStorePicker() {
   const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#brand-navigation a[href="/pesan"]');
+  const grosirLink = document.querySelector('#brand-navigation a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
+  const addressDrafts = new Map();
+  let lastAddressMethod = ['batam', 'karimun', 'kantor_pos'].includes(method.value) ? method.value : '';
   function update() {
     const selected = [];
     let kg = 0;
@@ -285,6 +290,7 @@ function setupStorePicker() {
       }
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
+    if (grosirLink) grosirLink.href = quantities.size ? '/grosir?' + quantities : '/grosir';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
       const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
         : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
@@ -296,26 +302,78 @@ function setupStorePicker() {
       inputs[0].setCustomValidity('Pilih minimal 1 kg untuk memesan.');
     }
     const shipping = method.value !== 'pickup';
+    const isKantorPos = method.value === 'kantor_pos';
+    for (const wrap of kantorPosWraps) {
+      wrap.hidden = !isKantorPos;
+      for (const control of wrap.querySelectorAll('select, input')) {
+        control.disabled = !isKantorPos;
+        control.required = isKantorPos;
+        if (control.name === 'postal_code') {
+          if (isKantorPos) control.pattern = '[1-9][0-9]{4}';
+          else control.removeAttribute('pattern');
+        }
+        if (!isKantorPos) control.setCustomValidity('');
+      }
+    }
     if (address) {
       const wording = address.querySelector('[data-address-label]');
       const field = address.querySelector('textarea');
-      address.hidden = !['batam', 'karimun'].includes(method.value);
-      field.disabled = address.hidden;
-      field.required = !address.hidden;
-      wording.textContent = method.value === 'karimun' ? 'Nama pelabuhan tujuan' : 'Alamat pengiriman di Batam';
+      const needsAddress = ['batam', 'karimun', 'kantor_pos'].includes(method.value);
+      if (needsAddress) {
+        if (lastAddressMethod && lastAddressMethod !== method.value) {
+          addressDrafts.set(lastAddressMethod, field.value);
+          field.value = addressDrafts.get(method.value) || '';
+        }
+        lastAddressMethod = method.value;
+      }
+      address.hidden = !needsAddress;
+      field.disabled = !needsAddress;
+      field.required = needsAddress;
+      if (method.value === 'karimun') {
+        wording.textContent = 'Nama pelabuhan tujuan';
+      } else if (isKantorPos) {
+        wording.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
+      } else {
+        wording.textContent = 'Alamat pengiriman di Batam';
+      }
       address.querySelector('small').hidden = true;
     }
-    const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
-    if (shipNote) {
-      shipNote.hidden = !shipping;
-      shipNote.textContent = method.value === 'karimun'
-        ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
-        : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
-      method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
-    }
-    const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
-    const fee = shipping && validBlock ? kg / 20 * rate : 0;
+    let validShipping = true;
+    let fee = 0;
     const subtotal = kg * Number(form.dataset.price);
+    if (isKantorPos) {
+      const selectedProvince = provinceSelect?.selectedOptions?.[0];
+      const perKgRate = Number(selectedProvince?.dataset.rate || 0);
+      const etaDays = selectedProvince?.dataset.eta || '';
+      const validWeight = kg >= 1 && kg <= 50;
+      const hasProvince = Boolean(provinceSelect?.value) && perKgRate > 0;
+      validShipping = validWeight && hasProvince;
+      if (shipNote) {
+        shipNote.hidden = false;
+        if (!validWeight && kg > 50) {
+          shipNote.textContent = 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.';
+        } else if (hasProvince) {
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + money(perKgRate) + '/kg · estimasi ' + etaDays + ' hari · pembayaran online.';
+        } else {
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · 1–50 kg ke seluruh Indonesia · pilih provinsi untuk melihat ongkir.';
+        }
+      }
+      method.setCustomValidity(kg > 50 ? 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.' : '');
+      provinceSelect?.setCustomValidity(hasProvince ? '' : 'Pilih provinsi tujuan untuk pengiriman Kantor Pos.');
+      fee = validShipping ? kg * perKgRate : 0;
+    } else {
+      const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
+      validShipping = validBlock;
+      if (shipNote) {
+        shipNote.hidden = !shipping;
+        shipNote.textContent = method.value === 'karimun'
+          ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
+          : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
+        method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
+      }
+      const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
+      fee = shipping && validBlock ? kg / 20 * rate : 0;
+    }
     const total = subtotal + fee;
     if (shortcut) {
       if (kg > 0) {
@@ -340,8 +398,19 @@ function setupStorePicker() {
     jump.firstElementChild.textContent = kg + ' kg · ' + money(subtotal);
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
-    shippingOutput.textContent = validBlock ? money(fee) : 'Perlu kelipatan 20 kg';
-    totalOutput.textContent = validBlock ? money(total) : '—';
+    if (isKantorPos) {
+      if (kg > 50) {
+        shippingOutput.textContent = 'Maksimal 50 kg';
+      } else if (!provinceSelect?.value) {
+        shippingOutput.textContent = 'Pilih provinsi';
+      } else {
+        shippingOutput.textContent = money(fee);
+      }
+      totalOutput.textContent = validShipping ? money(total) : '—';
+    } else {
+      shippingOutput.textContent = validShipping ? money(fee) : 'Perlu kelipatan 20 kg';
+      totalOutput.textContent = validShipping ? money(total) : '—';
+    }
     totalInput.value = String(total);
     totalInput.disabled = !checkoutKey.value;
     action.value = checkoutKey.value ? 'place' : 'order';
@@ -355,9 +424,12 @@ function setupStorePicker() {
     try {
       const response = await fetch('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
       if (!response.ok || !form.isConnected) return;
-      const {key, contact_phone: contact, stock} = await response.json();
+      const {key, contact_phone: contact, guest_name: recipientName, stock} = await response.json();
       if (typeof key === 'string') checkoutKey.value = key;
       if (!form.elements.contact_phone.value && typeof contact === 'string') form.elements.contact_phone.value = contact;
+      if (form.elements.guest_name && !form.elements.guest_name.value && typeof recipientName === 'string') {
+        form.elements.guest_name.value = recipientName;
+      }
       for (const input of inputs) {
         const available = stock?.[input.name];
         if (Number.isSafeInteger(available) && available >= 0) {
@@ -383,7 +455,8 @@ function setupStorePicker() {
     submitError.hidden = true;
     checkoutKey.value = '';
     update();
-    (form.elements.guest_name || form.elements.contact_phone).focus();
+    const recipient = form.elements.guest_name;
+    (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus();
     await prepareOrder();
   });
 
@@ -449,6 +522,7 @@ function setupStorePicker() {
         gallery?.remove();
         jump.remove();
         if (shopLink) shopLink.href = '/pesan';
+        if (grosirLink) grosirLink.href = '/grosir';
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
@@ -529,7 +603,8 @@ function setupStorePicker() {
     }
     const panel = form.querySelector('#quick-order');
     panel.scrollIntoView({block: 'start'});
-    (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
+    const recipient = form.elements.guest_name;
+    (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus({preventScroll: true});
   });
   form.addEventListener('input', event => {
     if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');
