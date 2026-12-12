@@ -386,8 +386,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		q.ID, p.Quote.ID = fresh, fresh
 		if r.PostForm.Get("review") != "1" || err != nil {
-			p.Quote.ContactPhone, p.Quote.Address = rawPhone, address
-			if method == "kantor_pos" {
+			p.Quote.ContactPhone = rawPhone
+			if method != "moro" {
+				p.Quote.Address = address
 				p.Quote.ShippingProvince = province
 				p.Quote.ShippingCity = city
 				p.Quote.ShippingPostalCode = postalCode
@@ -404,7 +405,6 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 			case "kantor_pos":
 				if !options.KantorPosReady {
 					p.Quote.Method = ""
-					p.Quote.ShippingProvince = ""
 					p.Error = "Berat berubah. Pilih kembali cara menerima pesanan."
 				}
 			default:
@@ -603,10 +603,6 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 			p.Quote.Address = ""
 		case q.Method == "kantor_pos" && !p.Delivery.KantorPosReady:
 			p.Quote.Method = "pickup"
-			p.Quote.ShippingProvince = ""
-			p.Quote.ShippingCity = ""
-			p.Quote.ShippingPostalCode = ""
-			p.Quote.ShippingStreet = ""
 		case (q.Method == "batam" || q.Method == "karimun" || q.Method == "tanjung_batu") && p.Delivery.BatamFee == 0:
 			p.Quote.Method = "pickup"
 		}

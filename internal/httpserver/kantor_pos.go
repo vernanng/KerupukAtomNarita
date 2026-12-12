@@ -144,8 +144,8 @@ var kantorPosProvinces = []kantorPosProvince{
 	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"980", "983", "985", "986"}, RatePerKg: 177_300, ETADays: 9},
 	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", PostalPrefixes: []string{"984"}, RatePerKg: 192_600, ETADays: 9},
 	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"987", "988", "989", "999"}, RatePerKg: 189_900, ETADays: 12},
-	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"995", "9970", "9971", "9972", "9973", "9974", "9975", "9976", "998"}, RatePerKg: 188_550, ETADays: 13},
-	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"996", "9977", "9978", "9979"}, RatePerKg: 133_200, ETADays: 9},
+	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"995", "9970", "9971", "9972", "9973", "9974", "9975", "9976"}, RatePerKg: 188_550, ETADays: 13},
+	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"996", "9977", "9978", "9979", "998"}, RatePerKg: 133_200, ETADays: 9},
 }
 
 var kantorPosProvinceByCode = func() map[string]kantorPosProvince {
