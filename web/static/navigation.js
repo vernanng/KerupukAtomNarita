@@ -16,7 +16,10 @@
   let activeOrderToken = 0;
   let activeOrderId = '';
   let dashboardRefreshToken = 0;
-  const pendingOrderSubmits = new Set();
+  let nextSubmitToken = 0;
+  let deferredAdminNotice = null;
+  const pendingOrderSubmits = new Map();
+  const pendingOrderWrites = new Map();
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
   // Old shared links and cached redirects used homepage fragments.
@@ -213,6 +216,13 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
+    if (deferredAdminNotice) {
+      const pending = deferredAdminNotice;
+      deferredAdminNotice = null;
+      if (/^\/admin(?:\/|$)/.test(location.pathname) && !pending.staleRefresh) {
+        showConsoleNotice(pending.message, pending.actionHref, pending.actionLabel, { staleRefresh: pending.staleRefresh, defer: false });
+      }
+    }
   }
 
   function syncJournal() {
@@ -355,10 +365,13 @@
     target.focus({ preventScroll: true });
   }
 
-  function showConsoleNotice(message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+  function showConsoleNotice(message, actionHref, actionLabel, { staleRefresh = false, defer = true } = {}) {
     const container = document.getElementById('konten-utama');
-    if (!container || location.pathname !== '/admin') return;
-    if (staleRefresh && container.querySelector(':scope > .navigation-error:not([data-refresh-stale="true"])')) return;
+    if (!container || !/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    if (staleRefresh && (container.querySelector(':scope > .navigation-error:not([data-refresh-stale="true"])') || (deferredAdminNotice && !deferredAdminNotice.staleRefresh))) return;
+    if (defer && request && !(staleRefresh && deferredAdminNotice)) {
+      deferredAdminNotice = { message, actionHref, actionLabel, staleRefresh };
+    }
     let notice = container.querySelector(':scope > .navigation-error');
     if (!notice) {
       notice = document.createElement('p');
@@ -481,26 +494,37 @@
       const token = activeOrderToken;
       const submittedOrderId = match[1];
       if (pendingOrderSubmits.has(submittedOrderId)) return;
+      const submitToken = ++nextSubmitToken;
       const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
       const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
       const params = new URLSearchParams(new FormData(form));
       if (event.submitter?.name) params.set(event.submitter.name, event.submitter.value);
-      pendingOrderSubmits.add(submittedOrderId);
+      pendingOrderSubmits.set(submittedOrderId, submitToken);
 
       const allForms = Array.from(body.querySelectorAll('form'));
       const allButtons = Array.from(body.querySelectorAll('form button'));
       for (const f of allForms) f.setAttribute('aria-busy', 'true');
       for (const btn of allButtons) btn.disabled = true;
 
+      const clearSubmitLock = () => {
+        if (pendingOrderSubmits.get(submittedOrderId) === submitToken) {
+          pendingOrderSubmits.delete(submittedOrderId);
+        }
+      };
+
+      const writePromise = fetchTextWithTimeout(actionURL.href, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      });
+      pendingOrderWrites.set(submitToken, writePromise);
+
       try {
-        const { res, text } = await fetchTextWithTimeout(actionURL.href, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: params.toString(),
-        });
+        const { res, text } = await writePromise;
+        pendingOrderWrites.delete(submitToken);
         const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
-        pendingOrderSubmits.delete(submittedOrderId);
+        clearSubmitLock();
 
         const livePopup = currentOpenOrderPopup(submittedOrderId);
         if (isAuthError(res, finalPath)) {
@@ -516,6 +540,16 @@
         }
         if (!res.redirected && res.status >= 400 && res.status < 500) {
           const msg = text.trim() || 'Could not update this order.';
+          if (res.status === 409) {
+            void refreshAdminConsoleInBackground({ confirmed: false });
+            if (livePopup) {
+              const liveToken = ++activeOrderToken;
+              await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
+              return;
+            }
+            showConsoleNotice(`Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+            return;
+          }
           if (livePopup && livePopup.body === body && token === activeOrderToken) {
             for (const f of allForms) f.removeAttribute('aria-busy');
             for (const btn of allButtons) btn.disabled = false;
@@ -551,7 +585,8 @@
         }
         throw new Error(unconfirmedMsg);
       } catch {
-        pendingOrderSubmits.delete(submittedOrderId);
+        pendingOrderWrites.delete(submitToken);
+        clearSubmitLock();
         void refreshAdminConsoleInBackground({ confirmed: false });
         const livePopup = currentOpenOrderPopup(submittedOrderId);
         if (livePopup) {
@@ -561,7 +596,8 @@
         }
         showConsoleNotice(unconfirmedMsg, submittedOrderHref, 'Inspect order');
       } finally {
-        pendingOrderSubmits.delete(submittedOrderId);
+        pendingOrderWrites.delete(submitToken);
+        clearSubmitLock();
       }
     }, true);
 
@@ -621,7 +657,21 @@
     return style.pending;
   }
 
+  async function awaitPendingOrderWrites(signal) {
+    if (!pendingOrderWrites.size) return;
+    signal?.throwIfAborted();
+    await Promise.race([
+      Promise.allSettled(Array.from(pendingOrderWrites.values())),
+      new Promise((_, reject) => {
+        if (!signal) return;
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }),
+    ]);
+    signal?.throwIfAborted();
+  }
+
   async function fetchWithLayoutStyles(action, options) {
+    await awaitPendingOrderWrites(options?.signal);
     const response = await fetch(action, options);
     if (!response.headers.get('Content-Type')?.startsWith('text/html') ||
         !styles.some(style => style.placeholder)) return response;
