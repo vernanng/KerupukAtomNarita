@@ -205,7 +205,8 @@ function setupStorePicker() {
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
+      const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
+        : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
       accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
     pickedLines.hidden = !selected.length;
@@ -214,10 +215,6 @@ function setupStorePicker() {
       inputs[0].setCustomValidity('Pilih minimal 1 kg untuk memesan.');
     }
     const shipping = method.value !== 'pickup';
-    if (payment instanceof HTMLSelectElement) {
-      payment.options[0].disabled = shipping;
-      if (shipping) payment.value = 'online';
-    }
     if (address) {
       const wording = address.querySelector('[data-address-label]');
       const field = address.querySelector('textarea');

@@ -2,6 +2,8 @@
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
+Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers online payment for regional delivery in exact 20 kg increments. The full cart checkout still supports both paths.
+
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
 | Guide | What it covers |
