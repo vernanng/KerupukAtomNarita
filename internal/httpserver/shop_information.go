@@ -18,7 +18,7 @@ type shopInformation struct {
 }
 
 var shopInformationPages = []shopInformation{
-	{contactPagePath, "Informasi kontak", "Alamat toko Kerupuk Atom Narita di Moro, nomor telepon, WhatsApp, dan email dukungan pelanggan."},
+	{contactPagePath, "Hubungi Kami", "Alamat toko Kerupuk Atom Narita di Moro, nomor telepon, WhatsApp, dan email dukungan pelanggan."},
 	{"/policies/shipping-policy", "Pengiriman dan pengambilan", "Pilihan pengambilan dan pengiriman Kerupuk Atom Narita serta biaya menurut tujuan dan berat pesanan."},
 	{"/policies/refund-policy", "Pengembalian dan pengembalian dana", "Cara menghubungi Kerupuk Atom Narita untuk melaporkan masalah pesanan dan menanyakan pengembalian atau pengembalian dana."},
 	{"/policies/privacy-policy", "Privasi belanja", "Cara Kerupuk Atom Narita memakai data pesanan, akun, cookie, dan pengukuran Google di toko ini."},
