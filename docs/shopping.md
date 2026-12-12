@@ -1,0 +1,40 @@
+# Shop at Kerupuk Atom Narita
+
+## Choose products and review the cart
+
+Open **Produk** on the homepage. Add kilograms of **Bulat**, **Warna Warni Bulat**, **Panjang**, or **Warna Warni Panjang**, then choose **Lihat keranjang**. The storefront lists Rp 80.000 per kilogram and updates the subtotal as you change the quantities. With JavaScript disabled, enter the number of kilograms and submit the same form. **Detail** opens a variant’s photo, price, and online stock.
+
+For example, 2 kg of Bulat and 1 kg of Panjang cost Rp 240.000 before delivery. **Keranjang tersimpan** opens the saved draft. If available stock is lower than requested, reduce the quantity, use the available amount offered by checkout, or select **Tanya … kg via WhatsApp** when the shop has enabled preorder enquiries. WhatsApp opens an editable message for you to send.
+
+On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** copies its quantities using the current price. If your cart already contains items, choose **Gabungkan** or **Ganti isi keranjang**. **Lanjutkan pembayaran** reopens the original order. A guest draft belongs to the current browser. After signing in, **Tambahkan ke akun** brings it into your account once and **Lewati** keeps it with the guest browser.
+
+## Arrange pickup or delivery
+
+Select **Lanjut ke pengiriman**. Enter the order’s WhatsApp contact. Guests also enter the name of the recipient. Review the address, method, fee, and total before you confirm.
+
+| Method | When available | Fee |
+| --- | --- | --- |
+| Pickup at Narita in Moro | Any eligible order. Choose **Bayar saat ambil** to pay at the shop. | Free |
+| Delivery to an address in Batam | Online prepayment and a total in whole 20 kg blocks | Rp 40.000 per 20 kg |
+| Collection at a destination port in Karimun outside Moro and Tanjung Batu | Online prepayment, a destination port, and a total in whole 20 kg blocks | Rp 30.000 per 20 kg |
+| Collection at Tanjung Batu | Online prepayment and a total in whole 20 kg blocks | Rp 20.000 per 20 kg |
+
+Checkout shows the methods available for the selected stock, order weight, and payment configuration. For example, 40 kg of Batam delivery costs Rp 80.000. If an edit changes eligibility, choose the delivery method again. The shop continues to honor the saved fulfillment terms for existing Moro deliveries. New Moro orders use shop pickup.
+
+## Pay and check the order
+
+Choose **Bayar online** when offered. DOKU opens for the order’s saved amount and the reservation normally holds stock for 15 minutes. Return to Narita to check the order status. A provider result can show as pending until Narita verifies payment. If the hold expires, available stock returns to the catalog. If an eligible late payment arrives after stock sells out, the order page shows the available resolution.
+
+For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. Open **Akun → Pesanan saya** to review signed-in orders. For a guest order, save the order link and reopen it in the original browser. The guest cookie lasts 30 days from the last guest checkout visit. Signing in later keeps the guest order with that browser.
+
+## Sign in or recover your account
+
+Use **Masuk** to sign in with email and password or select **Lanjutkan dengan Google**. For a new email account choose **Daftar** and enter your name, email, Indonesian WhatsApp number, and a password of at least eight characters. For a new Google account, complete **Lengkapi pendaftaran Google** with your name. An account WhatsApp contact may be shared and can be updated for a specific order.
+
+Use **Akun** to add a supported sign-in method, complete a missing name or sign out. Adding or recovering email sign-in for an existing account requires a password of at least 15 characters. If you lost access to a legacy account, open **Pulihkan akun lama** and give Narita the recovery reference from your browser so the shop can verify ownership. The reference expires after 24 hours.
+
+## Get help
+
+Use **Hubungi kami** at `/pages/contact` to open **Informasi Kontak** at `/policies/contact-information` for Narita’s address, support email and telephone. Read **Kebijakan Pengiriman** at `/policies/shipping-policy` for current ordering and delivery information. **Kebijakan Pengembalian** at `/policies/refund-policy` explains how to report a problem with an order. **Kebijakan Privasi** at `/policies/privacy-policy` explains how the Go store uses order information and how to turn off optional statistics. Use the WhatsApp button on the homepage for wholesale and stock enquiries.
+
+**Blog** contains Narita’s Indonesian articles and their sources. Use **Buka Google Maps** to find the shop or select the location code to copy it. On a narrow screen, open **Menu** to see the site links. From a keyboard, Tab to **Lewati ke konten utama** before the main navigation.
