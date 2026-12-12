@@ -1,5 +1,6 @@
 {{define "common-head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ab291f">
 <link rel="icon" type="image/svg+xml" sizes="any" href="{{staticAsset "static/narita-mark.svg"}}">
 <link rel="stylesheet" href="{{staticAsset "static/brand.css"}}">
 <link rel="stylesheet" href="{{staticAsset "static/navigation.css"}}">
@@ -9,10 +10,45 @@
 <script defer src="{{staticAsset "static/quantity.js"}}"></script>
 <script defer src="{{staticAsset "static/home.js"}}"></script>{{end}}
 
+{{define "seo-head"}}<meta name="description" content="{{.Description}}">
+{{if .PublicOrigin}}<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<link rel="canonical" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" hreflang="id-ID" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" hreflang="x-default" href="{{.PublicOrigin}}{{.CanonicalPath}}">
+<link rel="alternate" type="application/rss+xml" title="Katalog Kerupuk Atom Narita" href="{{.PublicOrigin}}/feeds/products.xml">
+<meta property="og:url" content="{{.PublicOrigin}}{{.CanonicalPath}}">
+{{if .ImagePath}}<meta property="og:image" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta property="og:image:secure_url" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="{{.ImageWidth}}">
+<meta property="og:image:height" content="{{.ImageHeight}}">
+<meta property="og:image:alt" content="{{.ImageAlt}}">
+<meta name="twitter:image" content="{{.PublicOrigin}}{{.ImagePath}}">
+<meta name="twitter:image:alt" content="{{.ImageAlt}}">
+{{end}}{{else}}<meta name="robots" content="noindex, nofollow">
+{{end}}<meta property="og:site_name" content="Kerupuk Atom Narita">
+<meta property="og:locale" content="id_ID">
+<meta property="og:type" content="{{.OGType}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{.Description}}">
+{{with .Product}}<meta property="product:brand" content="{{.Brand}}">
+<meta property="product:availability" content="{{.Availability}}">
+<meta property="product:condition" content="{{.Condition}}">
+<meta property="product:price:amount" content="{{.PriceAmount}}">
+<meta property="product:price:currency" content="{{.PriceCurrency}}">
+<meta property="product:retailer_item_id" content="{{.RetailerItemID}}">
+<meta property="product:item_group_id" content="{{.ItemGroupID}}">
+<meta property="product:category" content="{{.Category}}">
+{{end}}{{if .PublicOrigin}}{{range .Schemas}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}{{end}}
+
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
 {{template "layout-style" (layoutStyle "site.css" "account" .)}}
 {{template "layout-style" (layoutStyle "dashboard.css" "account" .)}}
+{{template "layout-style" (layoutStyle "admin.css" "account" .)}}
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
@@ -35,21 +71,21 @@
 
 {{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
 <header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
-<a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
+<a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{else if and $en (eq .ActiveAdmin "overview")}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
 {{if $en}}
-<li><a href="/admin/orders">Prepare orders</a></li>
-<li><a href="/admin/delivery">Moro delivery policy</a></li>
-<li><a href="/admin/stok">Online stock</a></li>
-<li><a href="/admin/whatsapp">WhatsApp API</a></li>
-<li><a href="/admin/akses">Owner access</a></li>
+<li><a {{if eq .ActiveAdmin "orders"}}aria-current="page" {{end}}href="/admin/orders">Prepare orders</a></li>
+<li><a {{if eq .ActiveAdmin "delivery"}}aria-current="page" {{end}}href="/admin/delivery">Moro delivery policy</a></li>
+<li><a {{if eq .ActiveAdmin "stock"}}aria-current="page" {{end}}href="/admin/stok">Online stock</a></li>
+<li><a {{if eq .ActiveAdmin "whatsapp"}}aria-current="page" {{end}}href="/admin/whatsapp">WhatsApp API</a></li>
+<li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
 <li><a href="/#produk">Produk</a></li>
 <li><a href="/#cerita">Cerita</a></li>
-<li class="bag"><a href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
 <li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+<li class="bag"><a href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
 {{end}}</ul></nav></div></header>{{end}}

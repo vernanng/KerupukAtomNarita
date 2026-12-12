@@ -53,9 +53,29 @@ func TestRetiredBonBlocksIssuanceAndPreservesExistingRecords(t *testing.T) {
 		}
 	}
 	accessCode(t, stranger.request("GET", "/bon/1", nil), 404, "")
+	customerBon := customer.request("GET", "/bon/1", nil)
+	accessCode(t, customerBon, 200, "Pengajuan ditutup")
+	for _, want := range []string{`class="design sheet commerce-sheet"`, `<a href="/masuk">‹ Akun Narita</a>`, `<a href="/bon">Bon saya</a>`, `<footer class="design">`} {
+		if !strings.Contains(customerBon.Body.String(), want) {
+			t.Fatalf("customer /bon/1 missing %q", want)
+		}
+	}
+	bonList := customer.request("GET", "/bon", nil)
+	accessCode(t, bonList, 200, `<a href="/masuk">‹ Akun Narita</a>`)
+	for _, want := range []string{`class="design sheet commerce-sheet"`, `<footer class="design">`} {
+		if !strings.Contains(bonList.Body.String(), want) {
+			t.Fatalf("customer /bon missing %q", want)
+		}
+	}
+	if strings.Contains(bonList.Body.String(), `<a href="/bon">Bon saya</a>`) {
+		t.Fatal("customer /bon still renders self-link to /bon")
+	}
 	for _, path := range []string{"/bon/1", "/admin/bon?pelanggan=1"} {
 		page := owner.request("GET", path, nil)
 		accessCode(t, page, 200, "Dewi Pelanggan")
+		if strings.Contains(page.Body.String(), "commerce-sheet") || strings.Contains(page.Body.String(), `<footer class="design">`) {
+			t.Fatalf("owner %s used customer commerce layout or footer", path)
+		}
 		for _, retired := range []string{"/setujui", "/izin", `action="/admin/bon"`} {
 			if strings.Contains(page.Body.String(), retired) {
 				t.Errorf("%s exposes %s", path, retired)

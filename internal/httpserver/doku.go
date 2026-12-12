@@ -3,12 +3,14 @@ package httpserver
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -131,13 +133,35 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 	}
 	a, err := p.store.ClaimDokuAttempt(r.Context(), b.accountValue(), b.guest, id, amount, installment, time.Now().Unix())
 	if err != nil {
+		if !installment {
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				pageNotFound(w)
+				return
+			case errors.Is(err, sqlite.ErrDokuOrderNotPayable):
+				http.Redirect(w, r, fmt.Sprintf("/orders/%d", id), http.StatusSeeOther)
+				return
+			case errors.Is(err, sqlite.ErrDokuPending):
+				if acceptsHTML(r) {
+					http.Redirect(w, r, fmt.Sprintf("/orders/%d?pembayaran=menunggu", id), http.StatusSeeOther)
+					return
+				}
+				http.Error(w, bon.ErrPending.Error(), http.StatusConflict)
+				return
+			default:
+				log.Printf("doku order %d: %v", id, err)
+				http.Error(w, "Pembayaran belum bisa diproses.", http.StatusInternalServerError)
+				return
+			}
+		}
 		switch {
-		case errors.Is(err, sqlite.ErrDokuOrderNotPayable):
-			http.Redirect(w, r, fmt.Sprintf("/orders/%d", id), 303)
-			return
 		case errors.Is(err, sqlite.ErrDokuAmount):
 			err = bon.ErrAmount
 		case errors.Is(err, sqlite.ErrDokuPending):
+			if acceptsHTML(r) {
+				http.Redirect(w, r, fmt.Sprintf("/bon/%d?pembayaran=menunggu", id), http.StatusSeeOther)
+				return
+			}
 			err = bon.ErrPending
 		}
 		bonError(w, err)
@@ -157,7 +181,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 			if !installment {
 				dokuLinkUnavailable(w, r, id)
 			} else {
-				http.Error(w, "Tautan belum tersedia. Periksa status sebelum mencoba lagi.", 502)
+				dokuBonLinkUnavailable(w, r, id)
 			}
 			return
 		}

@@ -356,3 +356,27 @@ func TestFiveKgReviewEditsAndReservation(t *testing.T) {
 	}
 	expectRedirect(t, buyer.request("GET", last, nil), "/orders/1")
 }
+
+func TestCheckoutDeliveryRuleAndCalculatedPortFees(t *testing.T) {
+	configureDokuCheckoutFixture(t)
+	store, browser := authFixture(t, nil)
+	buyer := browser()
+	if _, err := store.Exec("UPDATE online_stock SET kg=60 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Non-multiple of 20 kg explains that Batam, Karimun, and Tanjung Batu all require multiples of 20 kg.
+	notMultiple := buyer.request("GET", "/pesan/checkout?bulat=15", nil)
+	accessCode(t, notMultiple, 200, "Pengiriman ke Batam, Karimun, dan Tanjung Batu memerlukan total berat kelipatan 20 kg")
+
+	// At 40 kg, Karimun and Tanjung Batu display their calculated fee alongside per-20kg rates.
+	forty := buyer.request("GET", "/pesan/checkout?bulat=40", nil)
+	for _, want := range []string{
+		"Rp 60.000 (Rp 30.000 per 20 kg)",
+		"Rp 40.000 (Rp 20.000 per 20 kg)",
+		"Antar ke alamat di Batam · Rp 80.000",
+		"data-delivery-address",
+	} {
+		accessCode(t, forty, 200, want)
+	}
+}

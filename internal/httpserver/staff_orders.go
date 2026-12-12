@@ -39,6 +39,7 @@ const actionableOrder = `o.status IN ('late_paid','pickup_unpaid') OR (? AND o.s
 type staffOrdersPage struct {
 	Orders       []prepOrder
 	History      bool
+	IsOwner      bool
 	Selected     int64
 	Newer, Older string
 }
@@ -127,7 +128,7 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			http.Error(w, "The order link is invalid.", http.StatusBadRequest)
 			return
 		}
-		page := staffOrdersPage{History: q.Get("riwayat") == "1", Selected: selected}
+		page := staffOrdersPage{History: q.Get("riwayat") == "1", IsOwner: role == "owner", Selected: selected}
 		minID, maxID := int64(1), int64(math.MaxInt64)
 		if before > 0 {
 			maxID = before - 1

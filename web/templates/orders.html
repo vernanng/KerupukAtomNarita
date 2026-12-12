@@ -2,15 +2,15 @@
 
 {{define "order-status"}}<!doctype html>
 <html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account-area" (printf "/orders/%d" .ID))}}
+<body>{{template "private-page-start"}}{{if .SignedIn}}{{template "site-header" (navigation true "account-area" (printf "/orders/%d" .ID))}}{{else}}{{template "site-header" (navigation false "checkout" (printf "/orders/%d" .ID))}}{{end}}
 <main id="konten-utama" class="design checkout detail" tabindex="-1">
 <header class="checkout-heading">
-{{if .Guest}}<p>Pesanan tamu</p>{{else}}<p><a href="/orders">Semua pesanan saya</a></p>{{end}}
+{{if .Guest}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a><p>Pesanan tamu</p>{{else}}<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>{{end}}
 <h1>Pesanan #{{.ID}}</h1>
-<span class="badge">{{template "payment-status" .Status}}</span>
+<span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
 </header>
 {{if .Guest}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
-<p class="step-direction"><strong>5 dari 5 · Pembayaran</strong>
+<p class="step-direction"><strong>{{if eq .Status "pending"}}Menunggu pembayaran{{else if eq .Status "pickup_unpaid"}}Bayar saat ambil{{else if eq .Status "paid"}}Pembayaran lunas{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if eq .Status "expired"}}Waktu pembayaran habis{{else if eq .Status "cancelled"}}Pesanan dibatalkan{{else if eq .Status "refunded"}}Dana dikembalikan{{else}}Status pesanan{{end}}</strong>
 {{if eq .Status "pending"}}{{if .PaymentHeld}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else if .PaymentReady}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{else}}Pembayaran online belum tersedia.{{end}}
 {{else if eq .Status "pickup_unpaid"}}Bayar total saat mengambil pesanan di toko Narita, Moro. Periksa status penyiapan di bawah.
 {{else if eq .Status "cancelled"}}Pesanan pengambilan ini sudah dibatalkan.
@@ -44,8 +44,9 @@
 {{if and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}{{template "order-payment" .}}{{end}}
 </aside>
 </div>
-</main>{{template "page-end"}}</body></html>{{end}}
+<div class="order-actions"><a class="button" href="/#produk">Belanja lagi</a><a class="button checkout-secondary" href="/">Kembali ke toko</a></div>
+</main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
 
-{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge">{{template "payment-status" .Status}}</span></li>{{else}}<li>Belum ada pesanan.</li>{{end}}</ul></main>{{template "page-end"}}</body></html>{{end}}
+{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span></li>{{else}}<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>{{end}}</ul></main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
 
 {{define "admin-payment-status"}}{{if eq . "pending"}}Awaiting payment{{else if eq . "pickup_unpaid"}}Unpaid · pay at pickup{{else if eq . "cancelled"}}Cancelled{{else if eq . "expired"}}Payment window expired{{else if eq . "paid"}}Paid{{else if eq . "late_paid"}}Paid · awaiting stock resolution{{else if eq . "refunded"}}Refunded{{else}}{{.}}{{end}}{{end}}

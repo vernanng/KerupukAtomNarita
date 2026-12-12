@@ -3,7 +3,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Narita · Kerupuk Atom dari Moro</title>
-<meta name="description" content="Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau.">
+{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
@@ -57,7 +57,7 @@
 <a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
-<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
+<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
 {{template "store-number-field" (storeNumberField $product $index $.Quick)}}
 </article>
 {{end}}
@@ -130,13 +130,13 @@
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
 <iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
-<a hx-boost="false" href="{{.MapsURL}}">Buka Google Maps <span aria-hidden="true">↗</span></a>
+<a hx-boost="false" href="{{.MapsURL}}" target="_blank" rel="noopener noreferrer">Buka Google Maps <span aria-hidden="true">↗</span></a>
 </div>
 <div>
 {{template "showcase-address" .}}
 <button type="button" class="copy-code" aria-label="Salin kode lokasi {{.PlusCode}} Moro"
         data-copied="Kode lokasi tersalin"
-        data-copy-fallback="Pilih Salin untuk menyalin kode" hidden><span>{{.PlusCode}} Moro</span> <span aria-hidden="true">⧉</span></button>
+        data-copy-fallback="Kode dipilih. Salin teks yang tersorot." hidden><span>{{.PlusCode}} Moro</span> <span aria-hidden="true">⧉</span></button>
 <noscript><strong>{{.PlusCode}} Moro</strong></noscript>
 <div class="copy-status" role="status"></div>
 </div>
@@ -155,8 +155,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
-<meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
-{{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}
+{{template "seo-head" .SEO}}
 </head>
 <body class="showcase">
 {{template "navigation-start"}}
@@ -187,6 +186,10 @@
       <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
       {{end}}
       <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+      <nav class="variant-sheet__siblings" aria-label="Varian lainnya">
+        <span>Varian lain:</span>
+        {{range .OtherProducts}}<a href="/produk/{{.Key}}">{{.Name}}</a>{{end}}
+      </nav>
     </div>
   </div>
 </main>
@@ -202,8 +205,8 @@
 <p data-picked-lines hidden></p>
 <noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
-{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
-<label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
+{{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
+<label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" enterkeyhint="done" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
 <label class="quick-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if and .Quick .Quick.Quote.MarketingOptIn}} checked{{end}}> <span>Kirim info promo dan stok baru Narita via WhatsApp</span></label>
 {{if .OnlineReady}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>

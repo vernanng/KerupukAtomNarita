@@ -156,6 +156,58 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 			t.Fatalf("missing upgraded WhatsApp table %s (%v)", table, err)
 		}
 	}
+	exec(`INSERT INTO account_recovery_requests(method,identifier,password_hash,receipt_hash,expires_at)
+		VALUES('facebook','fb-sub-1',NULL,x'02',2000000000);
+		INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('fb-sub-2',20,1000)`)
+	if _, err := conn.Exec(`INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('fb-bad',9999,1000)`); err == nil {
+		t.Fatal("expected foreign-key rejection on facebook_identities")
+	}
+}
+
+func TestMigration034PreservesRecoverySequenceFloor(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre034.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "034_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role,customer_name) VALUES(41,'62811111041','customer','Lama');
+		INSERT INTO google_identities(subject,account_id,linked_at,recovery_request_id) VALUES('g-41',41,1000,42)`)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	res, err := conn.Exec(`INSERT INTO account_recovery_requests(method,identifier,password_hash,receipt_hash,expires_at)
+		VALUES('facebook','fb-41',NULL,x'03',2000000000)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil || id <= 42 {
+		t.Fatalf("new recovery request id=%d collided with or dropped below prior approved id 42 (%v)", id, err)
+	}
 }
 
 func TestImportPaymentHolds(t *testing.T) {

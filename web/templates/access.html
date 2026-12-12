@@ -1,13 +1,20 @@
 {{define "staff-access"}}<!doctype html>
 <html lang="en"><head>{{template "page-head"}}
 <title>{{if .Exclusive}}Owner access{{else}}Manage staff access{{end}} · Narita</title></head>
-<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "access")}}
 <main id="konten-utama" class="sheet access-sheet" tabindex="-1">
-  <nav class="local-nav" aria-label="Account"><a href="/admin">Back to Admin Console</a></nav>
-  <h1>{{if .Exclusive}}Owner access{{else}}Manage staff access{{end}}</h1>
+  <header class="admin-header">
+    <div class="admin-header-copy">
+      <span class="admin-breadcrumb"><a href="/admin">Admin Console</a> / {{if .Exclusive}}Owner access{{else}}Staff &amp; owner access{{end}}</span>
+      <h1>{{if .Exclusive}}Owner access{{else}}Manage staff access{{end}}</h1>
+      <p class="admin-subtitle">{{if .Exclusive}}Single-owner mode is active. Manage your owner password below.{{else}}Invite staff Google accounts for order fulfillment and manage your owner password.{{end}}</p>
+    </div>
+    <nav class="local-nav admin-header-actions" aria-label="Account"><a class="admin-btn-secondary" href="/admin">Back to Admin Console</a></nav>
+  </header>
   {{if .Message}}<p id="hasil-akses" tabindex="-1" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 
-      {{if not .Exclusive}}<section aria-labelledby="tambah-staf">
+  <div class="admin-panel-grid">
+      {{if not .Exclusive}}<section class="admin-card" aria-labelledby="tambah-staf">
         <h2 id="tambah-staf">Add staff</h2>
         <p id="petunjuk-staf">Use a Gmail or Google Workspace address. Ask staff to select <strong>Continue with Google</strong> with that address. Google verifies the address. Staff access does not grant access to owner tools.</p>
         <form method="post" action="/admin/akses/tambah" hx-boost="false">
@@ -20,7 +27,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="daftar-staf">
+      <section class="admin-card" aria-labelledby="daftar-staf">
         <h2 id="daftar-staf">Staff list</h2>
         {{if .Entries}}
         <p>Revoking access ends active staff sessions.</p>
@@ -30,7 +37,7 @@
             <div>
               <strong>{{if .Email}}{{.Email}}{{else}}Akun #{{.Account}}{{end}}</strong>
               <div class="access-state">
-                <span class="badge">{{if .Active}}Active{{else}}Awaiting verification{{end}}</span>
+                <span class="badge" data-status="{{if .Active}}active{{else}}awaiting{{end}}">{{if .Active}}Active{{else}}Awaiting verification{{end}}</span>
                 {{if .Legacy}}<span>Legacy staff{{if .Email}} · Akun #{{.Account}}{{end}}</span>{{end}}
               </div>
             </div>
@@ -48,22 +55,29 @@
 
       {{end}}
 
-      <section class="access-password" aria-labelledby="kata-sandi-pemilik">
+      <section class="admin-card access-password" aria-labelledby="kata-sandi-pemilik">
         <h2 id="kata-sandi-pemilik">Owner password</h2>
         {{if .RecentGoogle}}
         <p>Set a password to sign in with the owner email. Saving it ends other owner sessions.</p>
         <form method="post" action="/admin/akses/kata-sandi" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
           <label for="kata-sandi-baru">New password</label>
-          <input id="kata-sandi-baru" name="password" type="password" autocomplete="new-password" minlength="15" aria-describedby="petunjuk-sandi" required>
+          <div class="password-field">
+            <input id="kata-sandi-baru" name="password" type="password" autocomplete="new-password" minlength="15" aria-describedby="petunjuk-sandi" required>
+            <button type="button" class="password-toggle" hidden aria-pressed="false" aria-controls="kata-sandi-baru" aria-label="Show password">Show</button>
+          </div>
           <small id="petunjuk-sandi">Use at least 15 characters.</small>
           <label for="ulangi-kata-sandi">Confirm password</label>
-          <input id="ulangi-kata-sandi" name="confirm_password" type="password" autocomplete="new-password" minlength="15" required>
+          <div class="password-field">
+            <input id="ulangi-kata-sandi" name="confirm_password" type="password" autocomplete="new-password" minlength="15" required>
+            <button type="button" class="password-toggle" hidden aria-pressed="false" aria-controls="ulangi-kata-sandi" aria-label="Show password">Show</button>
+          </div>
           <button type="submit">Save password</button>
         </form>
         {{else}}
         <p>To set or change your password, sign out and sign back in with Google.</p>
-        <a href="/admin">Open Admin Console</a>
+        <div><a class="admin-btn-secondary" href="/admin">Open Admin Console</a></div>
         {{end}}
       </section>
+  </div>
 </main>{{template "page-end"}}</body></html>{{end}}

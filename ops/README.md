@@ -78,7 +78,8 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 | 023–024 | Sole-admin bindings and registration contacts are additive. An older binary can apply its earlier role policy. Use a sole-admin-capable release when that mode is active. |
 | 025–028 | Guest checkout, bank-credit corrections, customer names, Bon approvals and saved carts preserve prior records. Guest orders and new Bon approvals need their supporting binary. After 027, earlier reservation logic cannot bypass per-request Bon approval. |
 | 029–032 | The new regional and pickup flows retain existing orders. Use a compatible binary to process the newer fulfillment and collection states. The older binary can still show a prepaid pickup as ready even after the newer build records its collection. |
-| 034 | Adds WhatsApp API template routing, marketing opt-ins, campaigns, delivery logs, and webhook audit tables. Additive only; previous binaries continue serving storefront, order, and Buku routes while omitting `/admin/whatsapp` and `/webhooks/whatsapp`. |
+| 034 | Adds `facebook_identities`, `facebook_login_flows`, `facebook_customer_registrations`, and allows `method='facebook'` in `account_recovery_requests`. Additive for existing accounts and orders; recover forward with a release supporting Facebook sign-in if shoppers use Facebook recovery or linking. |
+| 035 | Adds WhatsApp API template routing, marketing opt-ins, campaigns, delivery logs, and webhook audit tables. Additive only; previous binaries continue serving storefront, order, and account routes while omitting `/admin/whatsapp` and `/webhooks/whatsapp`. |
 
 ## Measure storefront performance
 
@@ -88,10 +89,10 @@ Use the browser Network panel to distinguish first-party transfers, cached asset
 
 ## Account sign-in
 
-Email/password works with Google disabled. The sign-up form creates a customer account under a local email login, with a name, WhatsApp contact and a minimum eight-character password. Narita hashes passwords with Argon2id and limits login attempts. Claimant recovery uses the operator flow below. For a known email collision during Google sign-in, sign in to the existing account and use the explicit link under **Akun**.
+Email/password works with Google and Facebook disabled. The sign-up form creates a customer account under a local email login, with a name, WhatsApp contact and a minimum eight-character password. Narita hashes passwords with Argon2id and limits login attempts. Claimant recovery uses the operator flow below. For a known email collision during Google or Facebook sign-in, sign in to the existing account and use the explicit link under **Akun**.
 
 ```sh
-go test ./internal/httpserver -run 'Test(Email|Google|Login|ExclusiveAdmin|FirstAdmin|PreviewGoogle)'
+go test ./internal/httpserver -run 'Test(Email|Google|Facebook|Login|ExclusiveAdmin|FirstAdmin|Preview(Google|Facebook))'
 ```
 
 ### Google sign-in activation
@@ -103,6 +104,16 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 ### Google in the disposable preview
 
 Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
+
+### Facebook sign-in activation
+
+Use credentials from a Meta app configured with the consumer **Authenticate and request data from users with Facebook Login** use case (with `public_profile` and `email` permissions, not **Facebook Login for Business**). Set `NARITA_FACEBOOK_LOGIN_ENABLED=true`, `NARITA_FACEBOOK_APP_ID`, `NARITA_FACEBOOK_APP_SECRET`, and the canonical `NARITA_PUBLIC_URL`. Keep the app secret in the protected server environment. The normal redirect URI is the canonical origin plus `/masuk/facebook/callback`. Facebook sign-in is customer-only; owner and staff access remains pinned to Google (`NARITA_ADMIN_EMAIL`). [Facebook Login manual flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/)
+
+### Facebook in the disposable preview
+
+Store `NARITA_FACEBOOK_APP_ID` and `NARITA_FACEBOOK_APP_SECRET` in the primary checkout's `.env` (`0600`). When both are set (and `NARITA_FACEBOOK_LOGIN_ENABLED` is not `false`), `ops/local-preview` enables Facebook sign-in and `cmd/server` shares `https://127.0.0.1:3000/masuk/facebook/callback` across loopback HTTPS previews. Register `https://127.0.0.1:3000/masuk/facebook/callback` under **Valid OAuth Redirect URIs** in the Meta app's Facebook Login settings.
+
+To roll back Facebook sign-in without affecting orders, email login, or Google sign-in, set `NARITA_FACEBOOK_LOGIN_ENABLED=false` and restart the server.
 
 ### Customer names and historical credit
 
@@ -120,7 +131,7 @@ An unauthenticated `GET /admin/akses` redirects to sign-in. An ordinary signed-i
 
 ### Legacy account recovery
 
-A customer with an active session can link another method from **Akun**. A signed-out legacy claimant can request recovery from **Pulihkan akun lama**, choosing email/password or Google. Ask the claimant to enter their own credentials and show the reference. Use the reference to locate the request. Verify the original account ID independently against established shop records or in person. Verify privileged identities through an established owner channel.
+A customer with an active session can link another method from **Akun**. A signed-out legacy claimant can request recovery from **Pulihkan akun lama**, choosing email/password, Google, or Facebook. Ask the claimant to enter their own credentials and show the reference. Use the reference to locate the request. Verify the original account ID independently against established shop records or in person. Verify privileged identities through an established owner channel.
 
 Run the recovery tool on the intended existing database only after matching the specific request to the verified legacy account. This example uses synthetic IDs.
 
@@ -208,7 +219,9 @@ go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPe
 
 The Shopify storefront exposes Narita’s Pixel ID `1131900442997359`. For an approved public Go storefront, set `NARITA_META_PIXEL_ID` to this ID, configure the canonical public HTTPS `NARITA_PUBLIC_URL`, set `NARITA_SEARCH_INDEXING=true`, and enable `NARITA_META_EVENTS=true`. Set `NARITA_META_ACCESS_TOKEN` from that same dataset’s Events Manager to enable Conversions API. The browser Pixel uses the public ID. Keep the access token in the ignored `.env` with mode `0600`. Loopback previews keep measurement off.
 
-After a visitor enables Meta from the home or product footer, a first-party measurement frame makes the Pixel image requests. Its companion server events share the Pixel’s event name and ID. The homepage emits `PageView`, and detail pages also emit `ViewContent`. Accepted direct checkout quotes emit Conversions API `InitiateCheckout` once. The native quote review and inline pickup receipt can also emit the corresponding browser event. The online handoff from the enhanced checkout records its event server-side. Events contain the public page URL and product or settlement-independent checkout data, browser measurement identifiers, and the user agent. Checkout names, addresses, contact information and payment credentials do not enter the measurement payload. [Meta event deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+After a visitor enables Meta from the home or product footer, a first-party measurement frame makes the Pixel image requests. Its companion server events share the Pixel’s event name and ID. The homepage emits `PageView`, and detail pages also emit `ViewContent` (with `content_ids`, `content_name`, and `content_category` matching the page’s `product:retailer_item_id` microdata and catalog feeds). Accepted direct checkout quotes emit Conversions API `InitiateCheckout` once. The native quote review and inline pickup receipt can also emit the corresponding browser event. The online handoff from the enhanced checkout records its event server-side. Events contain the public page URL and product or settlement-independent checkout data, browser measurement identifiers, and the user agent. Checkout names, addresses, contact information and payment credentials do not enter the measurement payload. [Meta event deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+
+To sync the catalog into Meta Commerce Manager on a public Go storefront, register either the scheduled CSV feed (`/feeds/products.csv`) or RSS XML feed (`/feeds/products.xml`), or connect the Pixel (`1131900442997359`) to auto-ingest `product:*` Open Graph microdata from `/produk/<variant>`. Both the feeds and Open Graph tags serve 640×640 JPEG `image_link` URLs and live SQLite stock.
 
 Use Events Manager Test Events to verify the public domain and same dataset. Set `NARITA_META_TEST_EVENT_CODE` for the server side of a test and remove it afterward. Enable Meta consent, open a product, and start a direct checkout with an authorized test order. Verify the browser and server event names and matching IDs, and check the deduplication status. Revoke consent and repeat the navigation to verify no requests are emitted. [Meta setup verification](https://developers.facebook.com/documentation/ads-commerce/conversions-api/verifying-setup)
 
@@ -232,9 +245,13 @@ Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload struct
 
 ## Google Shopping and Search Console
 
-Shopify manages the current Merchant Center feed. A future Go feed needs publicly accessible landing pages on the verified merchant domain. Compare each variant's image, price and availability with the feed and complete the guest checkout on that domain. Review the merchant's contact, shipping, return and refund details in Merchant Center before changing feed destinations. [Merchant Center landing URLs](https://support.google.com/merchants/answer/6324416)
+When `NARITA_SEARCH_INDEXING=true` on a verified public HTTPS origin, Narita exposes `/feeds/products.xml` (RSS 2.0 XML with `g:` attributes, live SQLite stock, `80000 IDR` pricing, 640×640 JPEG `image_link`, `g:identifier_exists=no`, and `g:shipping` for Moro pickup), `/feeds/products.csv`, `/feeds/products.json`, and `/llms.txt`. Register `/feeds/products.xml` as a scheduled fetch in Google Merchant Center after confirming the domain’s contact, shipping, return, and refund pages. [Merchant Center landing URLs](https://support.google.com/merchants/answer/6324416)
 
-Submit `/sitemap.txt` in the corresponding Search Console property and inspect the home page and a variant. Confirm their canonical URLs and crawlability and check the variant’s ProductGroup, Product and Offer markup with Rich Results Test. Each variant has its own canonical URL and current stock and price. The group links the other product URLs, so each detail page can be evaluated independently. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
+Submit `/sitemap.xml` (with Image Sitemap entries) and `/sitemap.txt` in Google Search Console and inspect the home page, `/produk/<variant>`, `/pesan`, `/blog`, and policy pages. Confirm their canonical URLs, `hreflang`, and crawlability and check each variant’s `ProductGroup`, `Product`, `Offer` (`OfferShippingDetails`, `MerchantReturnPolicy`), and `BreadcrumbList` markup with Rich Results Test. Legacy `/produk/warna-warna-bulat` and `/products/kerupuk-atom-narita-1-kg` URLs redirect with HTTP 301 to the canonical variant pages while preserving campaign query strings. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
+
+```sh
+go test ./internal/httpserver -run 'Test(SEODisabledInPrivatePreview|PublicSEOAndUniversalCatalog|PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect)'
+```
 
 ## GTA operations archive
 

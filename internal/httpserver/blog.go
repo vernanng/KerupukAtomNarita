@@ -63,10 +63,11 @@ func loadJournal() ([]journalEntry, error) {
 	return entries, nil
 }
 
-func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template, entries []journalEntry) {
+func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template, entries []journalEntry, publicOrigin string) {
+	seo := blogSEO(publicOrigin, entries)
 	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
 		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
-			http.NotFound(w, r)
+			pageNotFound(w)
 			return
 		}
 		_, _, signedIn := currentAccount(store, r)
@@ -75,7 +76,8 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		if err := views.ExecuteTemplate(w, "blog-page", struct {
 			SignedIn bool
 			Entries  []journalEntry
-		}{signedIn, entries}); err != nil {
+			SEO      seoMeta
+		}{signedIn, entries, seo}); err != nil {
 			log.Printf("blog template: %v", err)
 		}
 	})

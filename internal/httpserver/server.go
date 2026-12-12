@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -38,6 +39,7 @@ func rupiah(amount int64) string {
 type navigationView struct {
 	SignedIn    bool
 	Section     string
+	ActiveAdmin string
 	AccountHref string
 	ShopHref    string
 }
@@ -66,6 +68,10 @@ func New(store *sqlite.Store) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	facebook, err := configuredFacebook()
+	if err != nil {
+		return nil, err
+	}
 	ownerEmail := store.AdminEmail()
 	if ownerEmail == "" {
 		ownerEmail, err = configuredMailbox("NARITA_OWNER_EMAIL")
@@ -73,7 +79,7 @@ func New(store *sqlite.Store) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return newServer(store, provider, ownerEmail)
+	return newServerWithAuth(store, provider, facebook, ownerEmail)
 }
 
 func ConfiguredAdminEmail() (string, error) {
@@ -90,14 +96,22 @@ func configuredMailbox(key string) (string, error) {
 }
 
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
+	return newServerWithAuth(store, provider, nil, ownerEmail)
+}
+
+func newServerWithAuth(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string) (http.Handler, error) {
 	sandbox, err := configuredDoku(store)
 	if err != nil {
 		return nil, err
 	}
-	return serverWithDoku(store, provider, ownerEmail, sandbox)
+	return serverWithAuthAndDoku(store, provider, facebook, ownerEmail, sandbox)
 }
 
 func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
+	return serverWithAuthAndDoku(store, provider, nil, ownerEmail, sandbox)
+}
+
+func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
 	if sandbox != nil {
 		mode := "sandbox"
 		if sandbox.client.Production {
@@ -157,10 +171,18 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
 		"productName":        productName,
+		"productSlug":        catalog.Slug,
 		"deliveryLabel":      deliveryLabel,
 		"adminDeliveryLabel": adminDeliveryLabel,
 		"adminPaymentTime":   adminPaymentTime,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
+			if section == "console" {
+				active := ""
+				if len(destinations) != 0 {
+					active = destinations[0]
+				}
+				return navigationView{SignedIn: signedIn, Section: section, ActiveAdmin: active}
+			}
 			account := "/masuk"
 			if len(destinations) != 0 && destinations[0] != "" && destinations[0] != "/" {
 				account += "?next=" + url.QueryEscape(localNext(destinations[0]))
@@ -174,11 +196,21 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
 	meta.register(mux, store)
-	searchHeaders, err := registerSearch(mux, sandbox != nil && !sandbox.client.Production)
+	searchSandbox := sandbox != nil && !sandbox.client.Production
+	publicOrigin, err := publicSearchOrigin(searchSandbox)
 	if err != nil {
 		return nil, err
 	}
-	registerBlog(mux, store, views, journal)
+	searchHeaders, err := registerSearch(mux, searchSandbox)
+	if err != nil {
+		return nil, err
+	}
+	if shop, err := store.Shop(context.Background()); err != nil {
+		return nil, err
+	} else {
+		registerCatalogFeeds(mux, store, shop, publicOrigin)
+	}
+	registerBlog(mux, store, views, journal, publicOrigin)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)
@@ -187,7 +219,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}
 
 	includePending := sandbox != nil
-	auth := registerAuth(mux, store, views, provider, ownerEmail, includePending)
+	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending)
 	registerStock(mux, store, views)
 	registerWhatsApp(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
@@ -210,10 +242,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		})
 	}
 	ready := sandbox != nil && sandbox.ready
-	if err := registerStorefront(mux, store, views, ready); err != nil {
+	if err := registerStorefront(mux, store, views, ready, publicOrigin); err != nil {
 		return nil, err
 	}
-	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta)
+	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta, publicOrigin)
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
@@ -242,6 +274,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		}
 		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
 			provider.previewCallback(w, r)
+			return
+		}
+		if r.URL.Path == previewFacebookCallback && facebook != nil && facebook.origin.String() == previewGoogleOrigin && strings.Contains(r.URL.Query().Get("state"), ".") {
+			facebook.previewCallback(w, r)
 			return
 		}
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.

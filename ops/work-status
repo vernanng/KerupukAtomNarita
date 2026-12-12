@@ -1,0 +1,252 @@
+#!/bin/sh
+# Show open GitHub issues, active board cards, open PRs, local git worktrees,
+# and active local Narita preview listeners in one preflight view.
+set -eu
+
+usage() {
+	cat <<'EOF'
+Usage: sh ops/work-status [--offline] [-h|--help]
+
+Options:
+  --offline    Skip GitHub CLI (gh) issue, board, and PR queries
+  -h, --help   Show this help message
+EOF
+}
+
+offline=${NARITA_WORK_STATUS_OFFLINE:-0}
+owner=${NARITA_WORK_STATUS_OWNER:-vernanng}
+project=${NARITA_WORK_STATUS_PROJECT:-9}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--offline)
+		offline=1
+		shift
+		;;
+	-h|--help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+done
+
+root=$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))
+
+base=${NARITA_WORK_STATUS_BASE:-}
+if [ -z "$base" ]; then
+	if git -C "$root" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+		base=origin/main
+	elif git -C "$root" rev-parse --verify --quiet main >/dev/null 2>&1; then
+		base=main
+	fi
+fi
+
+print_gh_issues() {
+	printf '== Open GitHub Issues ==\n'
+	if [ "$offline" = 1 ]; then
+		printf '(skipped: --offline)\n'
+		return 0
+	fi
+	if ! command -v gh >/dev/null 2>&1; then
+		printf '(unavailable: gh not found)\n'
+		return 0
+	fi
+
+	if issues=$(cd "$root" && gh issue list --state open --limit 50 --json number,title,updatedAt --template '{{range .}}#{{.number}} {{.title}} (updated {{.updatedAt}}){{"\n"}}{{end}}' 2>/dev/null); then
+		if [ -n "$issues" ]; then
+			printf '%s\n' "$issues"
+		else
+			printf '(none)\n'
+		fi
+	else
+		printf '(unavailable: gh issue list failed)\n'
+	fi
+
+	printf 'Board (Backlog Review / In Progress):\n'
+	if board=$(cd "$root" && gh project item-list "$project" --owner "$owner" --limit 1000 --format json --jq '.items[] | select(.status == "Backlog Review" or .status == "In Progress") | "#\(.content.number // "draft") [\(.status)] \(.title)"' 2>/dev/null); then
+		if [ -n "$board" ]; then
+			printf '%s\n' "$board"
+		else
+			printf '(none)\n'
+		fi
+	else
+		printf '(unavailable: gh project item-list failed)\n'
+	fi
+}
+
+print_gh_prs() {
+	printf '\n== Open Pull Requests ==\n'
+	if [ "$offline" = 1 ]; then
+		printf '(skipped: --offline)\n'
+		return 0
+	fi
+	if ! command -v gh >/dev/null 2>&1; then
+		printf '(unavailable: gh not found)\n'
+		return 0
+	fi
+
+	if prs=$(cd "$root" && gh pr list --state open --limit 50 --json number,title,headRefName,isDraft,files --template '{{range .}}#{{.number}} [{{if .isDraft}}DRAFT{{else}}READY{{end}}] {{.headRefName}} - {{.title}}{{"\n"}}{{range .files}}  file: {{.path}}{{"\n"}}{{end}}{{end}}' 2>/dev/null); then
+		if [ -n "$prs" ]; then
+			printf '%s\n' "$prs"
+		else
+			printf '(none)\n'
+		fi
+	else
+		printf '(unavailable: gh pr list failed)\n'
+	fi
+}
+
+flush_worktree() {
+	wt_path=$1
+	wt_branch=$2
+	wt_detached=$3
+
+	[ -n "$wt_path" ] || return 0
+	if [ "$wt_detached" = 1 ]; then
+		label=DETACHED
+	elif [ -n "$wt_branch" ]; then
+		label=$wt_branch
+	else
+		label=unknown
+	fi
+
+	if [ ! -d "$wt_path" ]; then
+		printf '[%s] missing %s\n' "$label" "$wt_path"
+		return 0
+	fi
+
+	if status_out=$(git -C "$wt_path" status --porcelain 2>/dev/null); then
+		if [ -z "$status_out" ]; then
+			dirty=clean
+		else
+			dirty_count=$(printf '%s\n' "$status_out" | wc -l | tr -d ' ')
+			dirty="dirty ($dirty_count)"
+		fi
+	else
+		dirty=unknown
+	fi
+
+	ab="+?/-?"
+	ahead=""
+	if [ -n "$base" ] && counts=$(git -C "$wt_path" rev-list --left-right --count "$base...HEAD" 2>/dev/null); then
+		set -- $counts
+		behind=${1:-0}
+		ahead=${2:-0}
+		ab="+${ahead}/-${behind}"
+	fi
+
+	merged_tag=""
+	if [ -n "$base" ] && [ "$label" != main ] && [ "$label" != "$base" ]; then
+		if git -C "$wt_path" merge-base --is-ancestor HEAD "$base" 2>/dev/null; then
+			if [ "$dirty" = clean ] && [ "$ahead" = 0 ]; then
+				merged_tag=" [merged stale-candidate]"
+			else
+				merged_tag=" [merged]"
+			fi
+		fi
+	fi
+
+	printf '[%s] %s %s%s %s\n' "$label" "$dirty" "$ab" "$merged_tag" "$wt_path"
+}
+
+print_worktrees() {
+	printf '\n== Git Worktrees ==\n'
+	{
+		git -C "$root" worktree list --porcelain
+		printf '\n'
+	} | {
+		wt_path=""
+		wt_branch=""
+		wt_detached=0
+		while IFS= read -r line; do
+			case "$line" in
+			worktree\ *)
+				wt_path=${line#worktree }
+				;;
+			branch\ refs/heads/*)
+				wt_branch=${line#branch refs/heads/}
+				;;
+			branch\ *)
+				wt_branch=${line#branch }
+				;;
+			detached)
+				wt_detached=1
+				;;
+			bare)
+				wt_branch=bare
+				;;
+			"")
+				flush_worktree "$wt_path" "$wt_branch" "$wt_detached"
+				wt_path=""
+				wt_branch=""
+				wt_detached=0
+				;;
+			esac
+		done
+	}
+}
+
+print_listeners() {
+	printf '\n== Local Preview Listeners ==\n'
+	if ! command -v lsof >/dev/null 2>&1; then
+		printf '(unavailable: lsof not found)\n'
+		return 0
+	fi
+
+	(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null || true) | awk '
+		NR > 1 && tolower($1) ~ /(narita|preview)/ {
+			addr = ""
+			for (i = 1; i <= NF; i++) {
+				if ($i ~ /^(127\.0\.0\.1:|\[::1\]:)[0-9]+$/) {
+					addr = $i
+					break
+				}
+			}
+			if (addr != "") {
+				printf "%s pid=%s %s\n", $1, $2, addr
+				found = 1
+			}
+		}
+		END {
+			if (!found) {
+				print "(none)"
+			}
+		}
+	'
+}
+
+print_gh_issues
+prs=
+print_gh_prs
+worktrees=$(print_worktrees)
+printf '%s\n' "$worktrees"
+listeners=$(print_listeners)
+printf '%s\n' "$listeners"
+
+printf '\n== Collision & Hygiene Warnings ==\n'
+printf '%s\n' "$prs" "$worktrees" "$listeners" | awk '
+	/^#[0-9]+[[:space:]]/ { pr = $1 }
+	/^  file: / && pr {
+		path = substr($0, 9)
+		if (seen[pr, path]++) next
+		if (!count[path]++) paths[++n] = path
+		ids[path] = ids[path] (count[path] > 1 ? ", " : "") pr
+	}
+	/^\[.*\] clean \+0\/-[0-9]+ \[merged stale-candidate\] / { stale++ }
+	/^[^ ]+ pid=[0-9]+ / { active++ }
+	END {
+		for (i = 1; i <= n; i++) {
+			path = paths[i]
+			if (count[path] < 2) continue
+			printf "WARNING: overlapping PR file: %s (PRs: %s)\n", path, ids[path]
+			overlap = 1
+		}
+		if (stale) printf "WARNING: %d merged stale worktree candidate(s) (run git worktree remove <path>)\n", stale
+		if (active > 4) printf "NOTE: %d local preview listener(s) active; stop unused previews to free ports\n", active
+		if (!overlap && !stale && active <= 4) print "(none)"
+	}
+'

@@ -86,3 +86,60 @@ func (a *authHTTP) googleRegistration(w http.ResponseWriter, r *http.Request) {
 		redirectPage(w, r, localNext(next))
 	}
 }
+
+func (a *authHTTP) facebookRegistration(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	now := time.Now()
+	ticket := readCookieToken(r, facebookRegistrationCookie)
+	_, _, signedIn := currentAccount(a.store, r)
+	if signedIn {
+		loginRedirect(w, r, "/", "session")
+		return
+	}
+	var suggestedName, next string
+	err := a.store.QueryRowContext(ctx, "SELECT suggested_name,next_url FROM facebook_customer_registrations WHERE token_hash=? AND expires_at>?",
+		hash(ticket), now.Unix()).Scan(&suggestedName, &next)
+	if errors.Is(err, sql.ErrNoRows) {
+		loginRedirect(w, r, a.facebookResumeNext(r), "expired")
+		return
+	}
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	view := loginView{Next: localNext(next), Mode: "facebook-name", CustomerName: suggestedName}
+	if r.Method == http.MethodGet {
+		a.render(w, r, http.StatusOK, view)
+		return
+	}
+	if !a.readForm(w, r) {
+		return
+	}
+	session, err := token()
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	submittedName := r.PostForm.Get("customer_name")
+	view.CustomerName = submittedName
+	next, err = a.store.CompleteFacebookRegistration(ctx, hash(ticket), hash(session), submittedName,
+		now.Unix(), now.Add(sessionLifetime).Unix())
+	switch {
+	case errors.Is(err, sqlite.ErrCustomerNameRequired):
+		view.CustomerNameInvalid = true
+		a.render(w, r, http.StatusBadRequest, view)
+	case errors.Is(err, sql.ErrNoRows):
+		loginRedirect(w, r, view.Next, "expired")
+	case errors.Is(err, sqlite.ErrEmailInUse):
+		loginRedirect(w, r, view.Next, "facebook-email-linked")
+	case errors.Is(err, sqlite.ErrAccountRecoveryDenied):
+		loginRedirect(w, r, view.Next, "recovery-conflict")
+	case err != nil:
+		authUnavailable(w)
+	default:
+		writeAuthCookie(w, r, facebookRegistrationCookie, "", -1)
+		writeAuthCookie(w, r, facebookCartCookie, "", -1)
+		writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
+		redirectPage(w, r, localNext(next))
+	}
+}

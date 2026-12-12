@@ -1,0 +1,1361 @@
+/* Unified Narita Admin Panel design system — scoped to English owner console pages. */
+#narita-page[lang="en"] {
+  --admin-bg: #f3f5fa;
+  --admin-surface: #ffffff;
+  --admin-surface-muted: #f8fafc;
+  --admin-border: #e2e8f0;
+  --admin-border-strong: #cbd5e1;
+  --admin-ink: #0f172a;
+  --admin-ink-soft: #334155;
+  --admin-muted: #5b677a;
+  --admin-accent: #2646a6;
+  --admin-accent-hover: #1d3787;
+  --admin-accent-soft: #eef3ff;
+  --admin-accent-border: #c7d6fe;
+  --admin-emerald-ink: #065f46;
+  --admin-emerald-bg: #ecfdf5;
+  --admin-emerald-border: #a7f3d0;
+  --admin-amber-ink: #92400e;
+  --admin-amber-bg: #fffbeb;
+  --admin-amber-border: #fde68a;
+  --admin-crimson-ink: #991b1b;
+  --admin-crimson-bg: #fef2f2;
+  --admin-crimson-border: #fecaca;
+  --admin-cobalt-ink: #1e40af;
+  --admin-cobalt-bg: #eff6ff;
+  --admin-cobalt-border: #bfdbfe;
+  --admin-radius: 1rem;
+  --admin-radius-sm: .65rem;
+  --admin-shadow: 0 1px 2px #0f172a0a, 0 8px 24px -14px #0f172a18;
+  --admin-shadow-hover: 0 4px 12px -4px #0f172a14, 0 16px 32px -16px #1e3a8a22;
+  --admin-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  display: flow-root;
+  min-block-size: 100dvb;
+  overflow-wrap: break-word;
+  background-color: var(--admin-bg);
+  background-image: radial-gradient(56rem 18rem at 12% -4rem, #e2eaff 0%, transparent 72%);
+  color: var(--admin-ink);
+  font: 400 .9375rem/1.5 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#narita-page[lang="en"] [hidden] {
+  display: none !important;
+}
+
+#narita-page[lang="en"] :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+/* Persistent Admin Masthead */
+.owner-masthead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(12px);
+  border-block-end: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px #0f172a08;
+}
+
+.owner-masthead .masthead-inner {
+  max-inline-size: 74rem;
+  min-block-size: 4rem;
+  padding-inline: clamp(1rem, 3.5vw, 2rem);
+}
+
+.owner-masthead .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  color: #162658;
+  font-size: 1.75rem;
+  letter-spacing: -.06em;
+}
+
+.owner-masthead .wordmark::after {
+  content: "Admin";
+  display: inline-flex;
+  align-items: center;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  border: 1px solid #c7d6fe;
+  background: #eef3ff;
+  color: #2646a6;
+  font: 650 .6875rem/1 Inter, system-ui, sans-serif;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.owner-masthead .site-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  padding: .45rem .9rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .6rem;
+  background: #ffffff;
+  color: #0f172a;
+  font: 600 .875rem/1 Inter, system-ui, sans-serif;
+  anchor-name: --owner-menu;
+}
+
+.owner-masthead .site-menu-toggle::before {
+  content: "";
+  width: 14px;
+  height: 6px;
+  border-block: 2px solid currentColor;
+}
+
+.owner-masthead .site-menu[popover] {
+  inset: auto;
+  inset-block-start: 4.5rem;
+  inset-block-start: anchor(--owner-menu bottom);
+  inset-inline-end: 1rem;
+  inline-size: min(17rem, calc(100dvw - 2rem));
+  margin: .45rem 0 0;
+  padding: .45rem;
+  gap: .15rem;
+  border: 1px solid #e2e8f0;
+  border-radius: .85rem;
+  background: #ffffff;
+  box-shadow: 0 12px 32px -8px #0f172a28;
+}
+
+.owner-masthead .site-menu a,
+.owner-masthead .site-menu form button {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: .45rem .8rem;
+  border-radius: .55rem;
+  color: #334155;
+  font: 560 .875rem/1.3 Inter, system-ui, sans-serif;
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.owner-masthead .site-menu a[aria-current="page"] {
+  background: #eef3ff;
+  border-color: #c7d6fe;
+  color: #2646a6;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.owner-masthead .site-menu form {
+  margin: 0;
+}
+
+.owner-masthead .site-menu form button {
+  color: #475569;
+  justify-content: flex-start;
+}
+
+.owner-masthead .menu-divider {
+  border-block-start: 1px solid #e2e8f0;
+  margin-block-start: .25rem;
+  padding-block-start: .25rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .owner-masthead .site-menu a:hover,
+  .owner-masthead .site-menu form button:hover,
+  .owner-masthead .site-menu-toggle:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+    text-decoration: none;
+  }
+
+  .owner-masthead .site-menu a[aria-current="page"]:hover {
+    background: #e4ecff;
+    color: #1d3787;
+  }
+}
+
+@media (width > 56rem) {
+  .masthead.owner-masthead:has(.site-menu) .site-menu-toggle {
+    display: none;
+  }
+
+  .masthead.owner-masthead .site-menu[popover]:not(:popover-open) {
+    display: flex;
+    position: static;
+    align-items: center;
+    gap: .25rem;
+    inline-size: auto;
+    max-inline-size: none;
+    block-size: auto;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .owner-masthead .site-menu a,
+  .owner-masthead .site-menu form button {
+    inline-size: auto;
+    min-block-size: 2.35rem;
+    padding: .4rem .8rem;
+    white-space: nowrap;
+  }
+
+  .owner-masthead .menu-divider {
+    border-block-start: 0;
+    margin-block-start: 0;
+    padding-block-start: 0;
+    border-inline-start: 1px solid #e2e8f0;
+    margin-inline-start: .35rem;
+    padding-inline-start: .6rem;
+  }
+
+  .owner-masthead .site-menu form button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 600;
+  }
+}
+
+/* Shared Admin Page Containers & Headers */
+#narita-page[lang="en"] .dashboard,
+#narita-page[lang="en"] main.staff,
+#narita-page[lang="en"] main.sheet {
+  width: min(74rem, calc(100% - 2rem));
+  max-width: none;
+  margin: 0 auto;
+  padding-block: clamp(1.25rem, 3vw, 2.25rem) 4rem;
+  color: var(--admin-ink);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+#narita-page[lang="en"] main.sheet {
+  padding-inline: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-block-end: 1.5rem;
+}
+
+.admin-header-copy {
+  display: grid;
+  gap: .35rem;
+}
+
+.admin-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--admin-muted);
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.admin-breadcrumb a {
+  color: var(--admin-accent);
+  text-decoration: none;
+  min-block-size: auto;
+}
+
+.admin-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+#narita-page[lang="en"] :is(.admin-header h1, main.sheet h1, main.staff h1) {
+  margin: 0;
+  color: var(--admin-ink);
+  font: 700 clamp(1.65rem, 3.2vw, 2.25rem)/1.12 Inter, system-ui, sans-serif;
+  letter-spacing: -.035em;
+}
+
+.admin-subtitle {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: .95rem;
+  max-inline-size: 62ch;
+}
+
+.admin-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+#narita-page[lang="en"] main.sheet > h1 {
+  margin-block-end: 1.25rem;
+}
+
+/* Buttons & Links */
+#narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, main.sheet button, main.staff button, main.sheet .button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  padding: .55rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm);
+  font: 600 .875rem/1.2 Inter, system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  margin-block: 0;
+  width: auto;
+}
+
+#narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger)) {
+  background: var(--admin-accent);
+  color: #ffffff;
+  box-shadow: 0 1px 2px #1e3a8a26;
+}
+
+#narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary) {
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  border-color: var(--admin-border-strong);
+  box-shadow: 0 1px 2px #0f172a08;
+}
+
+#narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger) {
+  background: var(--admin-surface);
+  color: var(--admin-crimson-ink);
+  border-color: var(--admin-crimson-border);
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] :is(.admin-btn, main.sheet button:not(.access-revoke):not(.password-toggle):not(.stock-step):not(.admin-btn-danger), main.staff button:not(.admin-btn-danger)):hover {
+    background: var(--admin-accent-hover);
+    text-decoration: none;
+  }
+
+  #narita-page[lang="en"] :is(.admin-btn-secondary, a.admin-btn-secondary):hover {
+    background: var(--admin-surface-muted);
+    border-color: #94a3b8;
+    text-decoration: none;
+  }
+
+  #narita-page[lang="en"] :is(.admin-btn-danger, main.sheet button.access-revoke, main.staff button.admin-btn-danger):hover {
+    background: var(--admin-crimson-bg);
+    border-color: #fca5a5;
+    text-decoration: none;
+  }
+}
+
+/* Status Pills & Badges */
+#narita-page[lang="en"] .desk-pill,
+#narita-page[lang="en"] .badge,
+#narita-page[lang="en"] .admin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  max-inline-size: none;
+  padding: .25rem .65rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink-soft);
+  font: 600 .75rem/1.3 Inter, system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+#narita-page[lang="en"] :is(.desk-pill, .badge, .admin-pill)::before {
+  content: "";
+  inline-size: .44rem;
+  block-size: .44rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+#narita-page[lang="en"] :is(.desk-pill, .badge, .admin-pill):is([data-status="paid"], [data-status="active"], [data-status="in-stock"], [data-status="dispatched"]) {
+  background: var(--admin-emerald-bg);
+  border-color: var(--admin-emerald-border);
+  color: var(--admin-emerald-ink);
+}
+
+#narita-page[lang="en"] :is(.desk-pill, .badge, .admin-pill):is([data-status="pickup_unpaid"], [data-status="pending"], [data-status="low-stock"], [data-status="awaiting"]) {
+  background: var(--admin-amber-bg);
+  border-color: var(--admin-amber-border);
+  color: var(--admin-amber-ink);
+}
+
+#narita-page[lang="en"] :is(.desk-pill, .badge, .admin-pill):is([data-status="late_paid"], [data-status="sold-out"], [data-status="closed"]) {
+  background: var(--admin-crimson-bg);
+  border-color: var(--admin-crimson-border);
+  color: var(--admin-crimson-ink);
+}
+
+#narita-page[lang="en"] :is(.desk-pill, .badge, .admin-pill)[data-status="ready"] {
+  background: var(--admin-cobalt-bg);
+  border-color: var(--admin-cobalt-border);
+  color: var(--admin-cobalt-ink);
+}
+
+/* Status & Alert Banners */
+#narita-page[lang="en"] :is([role="status"]:not(.desk-empty):not(.navigation-status), [role="alert"]) {
+  margin-block: 0 1.25rem;
+  padding: .9rem 1.15rem;
+  border: 1px solid var(--admin-emerald-border);
+  border-inline-start: 4px solid var(--admin-emerald-ink);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-emerald-bg);
+  color: var(--admin-emerald-ink);
+  font-weight: 550;
+}
+
+#narita-page[lang="en"] [role="alert"] {
+  border-color: var(--admin-crimson-border);
+  border-inline-start-color: var(--admin-crimson-ink);
+  background: var(--admin-crimson-bg);
+  color: var(--admin-crimson-ink);
+}
+
+#narita-page[lang="en"] #auth-alert.desk-card {
+  padding: .9rem 1.15rem;
+  box-shadow: none;
+}
+
+/* Owner Dashboard (/admin) */
+#narita-page[lang="en"] .desk-bar {
+  padding: clamp(1.35rem, 3vw, 2.1rem) clamp(1.25rem, 3.5vw, 2.25rem);
+  min-block-size: 9.5rem;
+  margin-block-end: 1.25rem;
+  border: 1px solid #243b82;
+  border-radius: var(--admin-radius);
+  background: linear-gradient(112deg, #12214f 0%, #244094 56%, #1a2f70 100%);
+  box-shadow: 0 12px 30px -16px #12214f88;
+}
+
+#narita-page[lang="en"] .desk-bar small {
+  color: #c7d6fe;
+  margin-block-end: .45rem;
+}
+
+#narita-page[lang="en"] .desk-bar h1 {
+  color: #ffffff;
+  font-size: clamp(1.65rem, 3.6vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+#narita-page[lang="en"] .desk-bar-lead {
+  margin: .35rem 0 0;
+  color: #dbe5ff;
+  font-size: .92rem;
+  max-inline-size: 44ch;
+}
+
+#narita-page[lang="en"] .desk-bar .desk-button {
+  background: #ffffff;
+  color: #162658;
+  border-color: #ffffff;
+  border-radius: var(--admin-radius-sm);
+  font-weight: 650;
+  box-shadow: 0 4px 12px #0b163b40;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] .desk-bar .desk-button:hover {
+    background: #eef3ff;
+  }
+}
+
+/* KPI Strip */
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block-end: 1.25rem;
+}
+
+#narita-page[lang="en"] .admin-kpi {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: .35rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+  color: inherit;
+  text-decoration: none;
+  min-block-size: auto;
+}
+
+.admin-kpi-label {
+  color: var(--admin-muted);
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.admin-kpi-value {
+  color: var(--admin-ink);
+  font-size: clamp(1.45rem, 2.6vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+
+.admin-kpi-meta {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--admin-muted);
+  font-size: .78rem;
+  font-weight: 500;
+}
+
+.admin-kpi-meta[data-tone="warn"] {
+  color: var(--admin-amber-ink);
+  font-weight: 600;
+}
+
+.admin-kpi-meta[data-tone="danger"] {
+  color: var(--admin-crimson-ink);
+  font-weight: 600;
+}
+
+.admin-kpi-meta[data-tone="ok"] {
+  color: var(--admin-emerald-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.admin-kpi:hover {
+    border-color: var(--admin-accent-border);
+    box-shadow: var(--admin-shadow-hover);
+    text-decoration: none;
+  }
+}
+
+#narita-page[lang="en"] .desk-grid {
+  grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 1fr);
+  gap: 1.25rem;
+}
+
+.admin-side-stack {
+  display: grid;
+  gap: 1.25rem;
+}
+
+#narita-page[lang="en"] .desk-card {
+  border-color: var(--admin-border);
+  border-radius: var(--admin-radius);
+  box-shadow: var(--admin-shadow);
+  overflow: clip;
+}
+
+#narita-page[lang="en"] .desk-card header {
+  min-block-size: 3.85rem;
+  padding: .75rem 1.25rem;
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+#narita-page[lang="en"] .desk-card header h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--admin-ink);
+}
+
+#narita-page[lang="en"] .desk-card header a {
+  min-block-size: 2.25rem;
+  padding: .3rem .65rem;
+  border-radius: .5rem;
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] .desk-card header a:hover {
+    background: var(--admin-accent-soft);
+    text-decoration: none;
+  }
+}
+
+#narita-page[lang="en"] .desk-tabs {
+  margin: .9rem 1.25rem .45rem;
+  padding: .25rem;
+  border: 1px solid var(--admin-border);
+  border-radius: .7rem;
+  background: var(--admin-surface-muted);
+}
+
+#narita-page[lang="en"] .desk-tabs a {
+  gap: .4rem;
+  color: var(--admin-muted);
+  font-weight: 600;
+}
+
+#narita-page[lang="en"] .desk-tabs a[aria-current="page"] {
+  background: #ffffff;
+  color: var(--admin-accent);
+  box-shadow: 0 1px 3px #0f172a18;
+}
+
+.desk-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.35rem;
+  padding: .05rem .38rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: var(--admin-ink-soft);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+#narita-page[lang="en"] .desk-tabs a[aria-current="page"] .desk-tab-count {
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent);
+}
+
+#narita-page[lang="en"] .desk-row {
+  padding: 1rem 1.25rem;
+  gap: .6rem 1rem;
+}
+
+.desk-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+
+.desk-row-customer {
+  color: var(--admin-muted);
+  font-size: .82rem;
+  font-weight: 500;
+}
+
+#narita-page[lang="en"] .desk-items {
+  color: var(--admin-ink-soft);
+  font-weight: 500;
+}
+
+.desk-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .75rem 1.25rem;
+  border-block-start: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+  font-size: .82rem;
+  color: var(--admin-muted);
+}
+
+.desk-card-foot a {
+  min-block-size: 2.25rem;
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+#narita-page[lang="en"] .desk-stock {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: .85rem 1.25rem;
+  gap: .75rem;
+}
+
+#narita-page[lang="en"] .desk-stock img {
+  border: 1px solid var(--admin-border);
+  border-radius: .6rem;
+  background: #ffffff;
+  padding: .15rem;
+}
+
+.desk-stock-info {
+  display: grid;
+  gap: .3rem;
+  min-inline-size: 0;
+}
+
+.desk-stock-name {
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+
+.desk-stock-meter {
+  appearance: none;
+  inline-size: 100%;
+  block-size: .38rem;
+  border: 0;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.desk-stock-meter::-webkit-progress-bar {
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+.desk-stock-meter::-webkit-progress-value {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.desk-stock-meter::-moz-progress-bar {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.desk-stock-meter[data-level="low"]::-webkit-progress-value {
+  background: #f59e0b;
+}
+
+.desk-stock-meter[data-level="low"]::-moz-progress-bar {
+  background: #f59e0b;
+}
+
+.desk-stock-meter[data-level="out"]::-webkit-progress-value {
+  background: #ef4444;
+}
+
+.desk-stock-meter[data-level="out"]::-moz-progress-bar {
+  background: #ef4444;
+}
+
+.admin-tool-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .85rem 1.25rem;
+  color: var(--admin-ink);
+  font-weight: 560;
+  text-decoration: none;
+}
+
+.admin-tool-list a small {
+  margin-block-start: .1rem;
+  font-weight: 400;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-tool-list a:hover {
+    background: var(--admin-accent-soft);
+    text-decoration: none;
+  }
+}
+
+/* Store Orders Queue (/admin/orders) */
+#narita-page[lang="en"] .staff .order-list-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  width: fit-content;
+  max-inline-size: 100%;
+  margin-block: 0 1.25rem;
+  padding: .28rem;
+  border: 1px solid var(--admin-border);
+  border-radius: .75rem;
+  background: var(--admin-surface);
+  box-shadow: 0 1px 2px #0f172a08;
+}
+
+#narita-page[lang="en"] .staff .order-list-links a {
+  min-block-size: 2.35rem;
+  padding: .35rem .95rem;
+  border-radius: .55rem;
+  color: var(--admin-muted);
+  font: 600 .875rem/1.2 Inter, system-ui, sans-serif;
+  text-decoration: none;
+}
+
+#narita-page[lang="en"] .staff .order-list-links a[aria-current="page"] {
+  background: var(--admin-accent);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] .staff .order-list-links a:not([aria-current="page"]):hover {
+    background: var(--admin-surface-muted);
+    color: var(--admin-ink);
+  }
+}
+
+#narita-page[lang="en"] .staff .queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.15rem;
+  align-items: start;
+}
+
+#narita-page[lang="en"] .staff .queue.queue--single {
+  grid-template-columns: minmax(0, 44rem);
+}
+
+#narita-page[lang="en"] .staff .ticket {
+  display: grid;
+  gap: .95rem;
+  padding: 1.25rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+}
+
+.ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  padding-block-end: .85rem;
+  border-block-end: 1px solid var(--admin-border);
+}
+
+.ticket-head-id {
+  display: grid;
+  gap: .35rem;
+}
+
+#narita-page[lang="en"] .staff .ticket h2 {
+  margin: 0;
+  color: var(--admin-ink);
+  font: 700 1.15rem/1.2 Inter, system-ui, sans-serif;
+  letter-spacing: -.025em;
+}
+
+.ticket-total {
+  color: var(--admin-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.ticket-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding: .8rem .95rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+}
+
+.ticket-meta-block {
+  display: grid;
+  gap: .2rem;
+  align-content: start;
+}
+
+.ticket-meta-label {
+  color: var(--admin-muted);
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.ticket-meta-value {
+  color: var(--admin-ink);
+  font-size: .875rem;
+  font-weight: 560;
+}
+
+.ticket-meta-sub {
+  color: var(--admin-muted);
+  font-size: .8125rem;
+}
+
+.ticket-items {
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ticket-items li {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--admin-border);
+  border-radius: .55rem;
+  background: #ffffff;
+  font-size: .875rem;
+  font-weight: 550;
+}
+
+.ticket-items img {
+  border-radius: .4rem;
+  background: var(--admin-surface-muted);
+  flex: none;
+}
+
+#narita-page[lang="en"] .staff .ticket .checkout-costs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem 1rem;
+  margin: 0;
+  padding: .85rem .95rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+}
+
+#narita-page[lang="en"] .staff .ticket .checkout-costs > div {
+  display: grid;
+  gap: .1rem;
+}
+
+#narita-page[lang="en"] .staff .ticket .checkout-costs dt {
+  color: var(--admin-muted);
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+#narita-page[lang="en"] .staff .ticket .checkout-costs dd {
+  margin: 0;
+  text-align: start;
+  color: var(--admin-ink);
+  font-size: .84rem;
+  font-weight: 600;
+}
+
+.ticket-callout {
+  display: grid;
+  gap: .55rem;
+  padding: .85rem .95rem;
+  border: 1px solid var(--admin-crimson-border);
+  border-inline-start: 4px solid var(--admin-crimson-ink);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-crimson-bg);
+  color: var(--admin-crimson-ink);
+  font-size: .875rem;
+}
+
+.ticket-callout p {
+  margin: 0;
+}
+
+.ticket-warn {
+  margin: 0;
+  padding: .65rem .85rem;
+  border: 1px solid var(--admin-amber-border);
+  border-radius: .55rem;
+  background: var(--admin-amber-bg);
+  color: var(--admin-amber-ink);
+  font-size: .82rem;
+  font-weight: 560;
+}
+
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  padding-block-start: .25rem;
+}
+
+.ticket-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  margin: 0;
+  width: 100%;
+}
+
+.ticket-actions-note {
+  margin: 0 0 .2rem;
+  flex-basis: 100%;
+  color: var(--admin-muted);
+  font-size: .82rem;
+}
+
+.ticket-empty {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: .55rem;
+  padding: 3rem 1.5rem;
+  border: 1px dashed var(--admin-border-strong);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  color: var(--admin-muted);
+}
+
+.ticket-empty strong {
+  color: var(--admin-ink);
+  font-size: 1.05rem;
+}
+
+.admin-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block-start: 1.5rem;
+}
+
+/* Online Stock Page (/admin/stok) */
+.stock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  inline-size: 100%;
+}
+
+#narita-page[lang="en"] .stock-form {
+  display: grid;
+  justify-items: stretch;
+  gap: 1.25rem;
+}
+
+#narita-page[lang="en"] .stock-field {
+  display: grid;
+  gap: .9rem;
+  padding: 1.25rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+  justify-items: stretch;
+}
+
+#narita-page[lang="en"] .stock-field:has([aria-invalid="true"]) {
+  border-color: var(--admin-crimson-border);
+  box-shadow: 0 0 0 3px #fef2f2;
+}
+
+.stock-card-head {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+}
+
+.stock-card-head img {
+  border: 1px solid var(--admin-border);
+  border-radius: .65rem;
+  background: var(--admin-surface-muted);
+  padding: .2rem;
+  flex: none;
+}
+
+.stock-card-title {
+  display: grid;
+  gap: .15rem;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.stock-card-title label {
+  font-weight: 650;
+  font-size: 1rem;
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+
+.stock-card-title small {
+  color: var(--admin-muted);
+  font-size: .8rem;
+}
+
+.stock-control {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+#narita-page[lang="en"] .stock-control input[type="number"] {
+  flex: 1;
+  inline-size: 100%;
+  min-inline-size: 5rem;
+  min-block-size: 2.85rem;
+  padding: .45rem .75rem;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+  font: 700 1.15rem/1.2 Inter, system-ui, sans-serif;
+  text-align: center;
+}
+
+#narita-page[lang="en"] .stock-control input[aria-invalid="true"] {
+  border-color: var(--admin-crimson-ink);
+  background: var(--admin-crimson-bg);
+}
+
+#narita-page[lang="en"] .stock-step {
+  min-inline-size: 2.85rem;
+  min-block-size: 2.85rem;
+  padding: .4rem .65rem;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: 650 .875rem/1 Inter, system-ui, sans-serif;
+  box-shadow: 0 1px 2px #0f172a08;
+}
+
+#narita-page[lang="en"] .stock-step[hidden] {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] .stock-step:hover {
+    background: var(--admin-accent-soft);
+    border-color: var(--admin-accent-border);
+    color: var(--admin-accent);
+  }
+}
+
+.stock-field-error {
+  margin: 0;
+  color: var(--admin-crimson-ink);
+  font-size: .84rem;
+  font-weight: 560;
+}
+
+.stock-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+}
+
+.stock-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  color: var(--admin-muted);
+  font-size: .875rem;
+}
+
+.stock-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+
+/* Admin Cards for Access, Delivery Policy, Resolution & Bon */
+.admin-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.admin-card {
+  display: grid;
+  gap: .9rem;
+  padding: 1.35rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+}
+
+.admin-card h2 {
+  margin: 0;
+  color: var(--admin-ink);
+  font: 650 1.08rem/1.25 Inter, system-ui, sans-serif;
+  letter-spacing: -.02em;
+}
+
+.admin-card p {
+  margin: 0;
+  color: var(--admin-ink-soft);
+  font-size: .9rem;
+}
+
+#narita-page[lang="en"] main.sheet :is(input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]), select, textarea) {
+  min-block-size: 2.75rem;
+  padding: .55rem .8rem;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-sm);
+  background: #ffffff;
+  color: var(--admin-ink);
+  font: 400 .95rem/1.3 Inter, system-ui, sans-serif;
+}
+
+.access-sheet .admin-panel-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#narita-page[lang="en"] .access-sheet .access-list {
+  border-top: 1px solid var(--admin-border);
+  margin: 0;
+}
+
+#narita-page[lang="en"] .access-sheet .access-list li {
+  border-bottom: 1px solid var(--admin-border);
+  padding-block: .9rem;
+  gap: .75rem 1.25rem;
+}
+
+#narita-page[lang="en"] .access-sheet .access-list li strong {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+#narita-page[lang="en"] .access-sheet .access-password .password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  max-inline-size: 26rem;
+}
+
+#narita-page[lang="en"] .access-sheet .access-password .password-field input {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+#narita-page[lang="en"] .access-sheet .access-password .password-toggle {
+  min-block-size: 2.75rem;
+  padding: .35rem .8rem;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink);
+  font-size: .82rem;
+  box-shadow: none;
+}
+
+#narita-page[lang="en"] .access-sheet .access-password .password-toggle[hidden] {
+  display: none;
+}
+
+.admin-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+/* Staff resolution & Bon fallback polish on #narita-page[lang="en"] main.sheet */
+#narita-page[lang="en"] main.sheet .order-layout {
+  padding: 1.35rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow);
+}
+
+#narita-page[lang="en"] main.sheet .receipt,
+#narita-page[lang="en"] main.sheet dl {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+}
+
+/* Responsive & Accessibility Adjustments */
+@media (prefers-reduced-motion: no-preference) {
+  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button) {
+    transition: background-color 140ms var(--admin-ease-out), border-color 140ms var(--admin-ease-out), transform 140ms var(--admin-ease-out);
+  }
+
+  #narita-page[lang="en"] :is(.admin-btn, .admin-btn-secondary, .admin-btn-danger, .stock-step, main.staff button, main.sheet button):active {
+    transform: scale(0.97);
+  }
+}
+
+@media (width <= 56rem) and (prefers-reduced-motion: no-preference) {
+  .owner-masthead .site-menu[popover] {
+    transition: opacity 160ms var(--admin-ease-out), transform 160ms var(--admin-ease-out), display 160ms, overlay 160ms;
+    transition-behavior: allow-discrete;
+  }
+
+  .owner-masthead .site-menu[popover]:not(:popover-open) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+
+  @starting-style {
+    .owner-masthead .site-menu[popover]:popover-open {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+}
+
+@media (max-width: 62rem) {
+  #narita-page[lang="en"] .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-channel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .access-sheet .admin-panel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 46rem) {
+  .ticket-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #narita-page[lang="en"] .staff .ticket .checkout-costs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 30rem) {
+  .stock-control {
+    gap: .3rem;
+  }
+
+  #narita-page[lang="en"] .stock-control input[type="number"] {
+    min-inline-size: 3.5rem;
+    padding-inline: .35rem;
+  }
+
+  #narita-page[lang="en"] .stock-step {
+    min-inline-size: 2.35rem;
+    padding-inline: .35rem;
+  }
+}
+
+@media (forced-colors: active) {
+  #narita-page[lang="en"] :is(.desk-card, .admin-kpi, .ticket, .stock-field, .admin-card, .desk-pill, .badge, .admin-pill) {
+    border: 1px solid CanvasText;
+  }
+}

@@ -40,7 +40,7 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		w.Header().Set("Cache-Control", "no-store")
 		b, _ := requestBuyer(store, r)
 		if !b.valid() {
-			http.Error(w, "Masuk untuk melihat pesanan.", 401)
+			loginRedirect(w, r, r.URL.RequestURI(), "")
 			return
 		}
 		o := orderSummary{PaymentReady: paymentReady, SignedIn: b.account > 0}
@@ -81,8 +81,13 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			http.Error(w, "Rincian pembayaran belum tersedia.", 500)
 			return
 		}
-		if o.Status == "pending" && r.URL.Query().Get("pembayaran") == "gagal" {
-			o.Notice = dokuLinkFailure
+		if o.Status == "pending" {
+			switch r.URL.Query().Get("pembayaran") {
+			case "gagal":
+				o.Notice = dokuLinkFailure
+			case "menunggu":
+				o.Notice = dokuPaymentPending
+			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-status", o)
