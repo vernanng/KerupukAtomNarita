@@ -20,6 +20,9 @@ func storefront(t testing.TB) (*httptest.Server, *sqlite.Store) {
 	t.Helper()
 	t.Setenv("NARITA_GOOGLE_LOGIN_ENABLED", "false")
 	t.Setenv("NARITA_DOKU_MODE", "")
+	t.Setenv("DOKU_API_BASE_URL", "")
+	t.Setenv("NARITA_SEARCH_INDEXING", "false")
+	t.Setenv("NARITA_OWNER_EMAIL", "")
 	t.Setenv("NARITA_PUBLIC_URL", "")
 	store, err := sqlite.OpenStorefront(filepath.Join(t.TempDir(), "shop.db"), "")
 	if err != nil {

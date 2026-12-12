@@ -49,7 +49,6 @@ Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for
 
 ## Develop on the MacBook
 
-
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
 
 ## Local preview toolbar
