@@ -60,6 +60,12 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 	if kaltara, ok := lookupKantorPosProvince("kalimantan_utara"); !ok || kaltara.matchesPostalCode("77311") {
 		t.Fatalf("Berau 77311 unexpectedly matched kalimantan_utara")
 	}
+	if pTengah, ok := lookupKantorPosProvince("papua_tengah"); !ok || !pTengah.matchesPostalCode("98711") {
+		t.Fatalf("Paniai 98711 did not match papua_tengah")
+	}
+	if pBarat, ok := lookupKantorPosProvince("papua_barat"); !ok || pBarat.matchesPostalCode("98711") {
+		t.Fatalf("Paniai 98711 unexpectedly matched papua_barat")
+	}
 	if grouped != 38 {
 		t.Fatalf("grouped province count = %d, want 38", grouped)
 	}
@@ -300,6 +306,20 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 
 	parepareForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "sulawesi_selatan", "Kota Parepare", "91111", "Jl. Bau Massepe No. 12", "online")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", parepareForm), "/checkout/quotes/"+parepareForm.Get("key"))
+
+	paniaiOnPapuaBarat := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_barat", "Kab. Paniai", "98711", "Jl. Enarotali No. 4", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", paniaiOnPapuaBarat), http.StatusBadRequest,
+		`href="#shipping-postal-code"`, "Kode pos 98711 tidak sesuai dengan provinsi Papua Barat.")
+
+	paniaiForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_tengah", "Kab. Paniai", "98711", "Jl. Enarotali No. 4", "online")
+	paniaiQuote := "/checkout/quotes/" + paniaiForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", paniaiForm), paniaiQuote)
+	expectCheckoutPage(t, shopper.request(http.MethodGet, paniaiQuote, nil), http.StatusOK, "Papua Tengah", "Rp 189.900", "Rp 269.900")
+
+	numericStreetForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Blok A 12", "online")
+	numericStreetQuote := "/checkout/quotes/" + numericStreetForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", numericStreetForm), numericStreetQuote)
+	expectCheckoutPage(t, shopper.request(http.MethodGet, numericStreetQuote, nil), http.StatusOK, "Blok A 12, Jakarta Pusat 10110")
 
 	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", "Kota Bandung", "40111", strings.Repeat("a", 351), "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,

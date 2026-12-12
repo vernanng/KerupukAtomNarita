@@ -41,19 +41,21 @@ func (p kantorPosProvince) matchesPostalCode(code string) bool {
 	return false
 }
 
-func letterCount(s string) int {
-	n := 0
+func addressCharCounts(s string) (letters, digits int) {
 	for _, r := range s {
 		if unicode.IsLetter(r) {
-			n++
+			letters++
+		} else if unicode.IsDigit(r) {
+			digits++
 		}
 	}
-	return n
+	return letters, digits
 }
 
 func validateKantorPosDestination(prov kantorPosProvince, city, postalCode, street string) (formatted, field, errMsg string) {
 	city = strings.TrimSpace(city)
-	if !utf8.ValidString(city) || len([]rune(city)) < 3 || len([]rune(city)) > 100 || strings.Contains(city, ",") || letterCount(city) < 3 {
+	cityLetters, _ := addressCharCounts(city)
+	if !utf8.ValidString(city) || len([]rune(city)) < 3 || len([]rune(city)) > 100 || strings.Contains(city, ",") || cityLetters < 3 {
 		return "", "shipping-city", kantorPosCityError
 	}
 	postalCode = strings.TrimSpace(postalCode)
@@ -64,7 +66,8 @@ func validateKantorPosDestination(prov kantorPosProvince, city, postalCode, stre
 		return "", "shipping-postal-code", fmt.Sprintf("Kode pos %s tidak sesuai dengan provinsi %s. Periksa kembali provinsi atau kode pos tujuan.", postalCode, prov.Name)
 	}
 	street = strings.TrimSpace(street)
-	if !utf8.ValidString(street) || len([]rune(street)) < 5 || len([]rune(street)) > 350 || letterCount(street) < 5 || strings.EqualFold(street, city) {
+	streetLetters, streetDigits := addressCharCounts(street)
+	if !utf8.ValidString(street) || len([]rune(street)) < 5 || len([]rune(street)) > 350 || streetLetters < 2 || streetLetters+streetDigits < 5 || strings.EqualFold(street, city) {
 		return "", "delivery-address", kantorPosAddressError
 	}
 	return fmt.Sprintf("%s, %s %s", street, city, postalCode), "", ""
@@ -137,10 +140,10 @@ var kantorPosProvinces = []kantorPosProvince{
 	// Maluku & Papua (8)
 	{Code: "maluku", Name: "Maluku", Region: "Maluku & Papua", Reference: "Ambon", PostalCode: "97111", PostalPrefixes: []string{"970", "971", "972", "973", "974", "975", "976"}, RatePerKg: 94_950, ETADays: 9},
 	{Code: "maluku_utara", Name: "Maluku Utara", Region: "Maluku & Papua", Reference: "Sofifi", PostalCode: "97827", PostalPrefixes: []string{"977", "978", "979"}, RatePerKg: 105_750, ETADays: 14},
-	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", PostalPrefixes: []string{"981", "982", "985", "990", "991", "992", "993", "994"}, RatePerKg: 131_850, ETADays: 9},
-	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"980", "983", "986", "987"}, RatePerKg: 177_300, ETADays: 9},
+	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", PostalPrefixes: []string{"981", "982", "990", "991", "992", "993", "994"}, RatePerKg: 131_850, ETADays: 9},
+	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"980", "983", "985", "986"}, RatePerKg: 177_300, ETADays: 9},
 	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", PostalPrefixes: []string{"984"}, RatePerKg: 192_600, ETADays: 9},
-	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"988", "989", "999"}, RatePerKg: 189_900, ETADays: 12},
+	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"987", "988", "989", "999"}, RatePerKg: 189_900, ETADays: 12},
 	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"995", "998"}, RatePerKg: 188_550, ETADays: 13},
 	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"996", "997"}, RatePerKg: 133_200, ETADays: 9},
 }

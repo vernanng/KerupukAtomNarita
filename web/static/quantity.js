@@ -115,6 +115,10 @@ function syncDeliveryForm(form) {
       if (!control) continue;
       control.disabled = !isKantorPos;
       control.required = isKantorPos;
+      if (control === postalInput) {
+        if (isKantorPos) control.pattern = '[1-9][0-9]{4}';
+        else control.removeAttribute('pattern');
+      }
     }
   }
   const addressWrap = form.querySelector('[data-delivery-address]');

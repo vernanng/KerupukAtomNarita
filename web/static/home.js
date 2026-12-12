@@ -221,6 +221,10 @@ function setupStorePicker() {
       for (const control of wrap.querySelectorAll('select, input')) {
         control.disabled = !isKantorPos;
         control.required = isKantorPos;
+        if (control.name === 'postal_code') {
+          if (isKantorPos) control.pattern = '[1-9][0-9]{4}';
+          else control.removeAttribute('pattern');
+        }
         if (!isKantorPos) control.setCustomValidity('');
       }
     }

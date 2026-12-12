@@ -168,7 +168,7 @@
 <input id="shipping-city" name="city" autocomplete="address-level2" maxlength="100" value="{{.Quote.ShippingCity}}"{{if eq .ErrorField "shipping-city"}} aria-invalid="true" aria-describedby="shipping-city-error"{{end}}>
 <label for="shipping-postal-code">Kode pos (5 digit)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "shipping-postal-code") .)}}
-<input id="shipping-postal-code" name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[1-9][0-9]{4}" maxlength="5" value="{{.Quote.ShippingPostalCode}}"{{if eq .ErrorField "shipping-postal-code"}} aria-invalid="true" aria-describedby="shipping-postal-code-error"{{end}}>
+<input id="shipping-postal-code" name="postal_code" autocomplete="postal-code" inputmode="numeric" maxlength="5" value="{{.Quote.ShippingPostalCode}}"{{if eq .ErrorField "shipping-postal-code"}} aria-invalid="true" aria-describedby="shipping-postal-code-error"{{end}}>
 </div>{{end}}
 {{if and .Ready (or .Delivery.KantorPosReady .Delivery.BatamFee)}}<div data-delivery-address><label for="delivery-address">Alamat jalan / rumah tujuan pengiriman, atau nama pelabuhan tujuan di Karimun</label>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-address") .)}}
