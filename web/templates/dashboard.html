@@ -104,48 +104,54 @@
 {{end}}
 
 {{define "customer-dashboard"}}
-<main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
-    <div><small>Narita &nbsp; / &nbsp; Pelanggan</small><h1>Akun saya</h1></div>
-    {{template "desk-coast"}}
-    {{if or (eq .Next "") (eq .Next "/") (eq .Next "/masuk")}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
-    {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
+<main id="konten-utama" class="dashboard customer-desk" tabindex="-1">
+  <header class="customer-hero du-card">
+    <div>
+      <h1>Akun saya</h1>
+      {{if .CustomerName}}<p>Halo, {{.CustomerName}}</p>{{end}}
+      {{if or (eq .Next "") (eq .Next "/") (eq .Next "/masuk")}}
+        <a class="customer-hero-action du-btn" href="/#produk">Belanja {{template "desk-arrow"}}</a>
+      {{else}}
+        <a class="customer-hero-action du-btn" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>
+      {{end}}
+    </div>
+    <img class="customer-hero-pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="208" height="208">
   </header>
   {{template "desk-notice" .}}
   {{if .NeedsPhone}}
-    <form class="desk-card auth-email" method="post" action="/masuk/profil">
+    <form class="desk-card du-card auth-email" method="post" action="/masuk/profil">
+      <h2>Lengkapi profil</h2>
       {{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}
-      <button type="submit">Simpan profil</button>
+      <button class="du-btn" type="submit">Simpan profil</button>
     </form>
   {{else if .NeedsName}}
-    <form class="desk-card auth-email" method="post" action="/masuk/nama">
+    <form class="desk-card du-card auth-email" method="post" action="/masuk/nama">
+      <h2>Lengkapi nama</h2>
       {{template "auth-fields" .}}{{template "customer-name-field" .}}
-      <button type="submit">Simpan nama</button>
+      <button class="du-btn" type="submit">Simpan nama</button>
     </form>
   {{end}}
-  <div class="desk-grid">
-    <section class="desk-card">
-      <header><h2>{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua</a></header>
-      <nav class="desk-tabs" aria-label="Filter pesanan">
-        <a href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
-        <a href="/masuk?view=unpaid&amp;next={{urlquery .Next}}" {{if .OrderFilter}}aria-current="page"{{end}}>Belum dibayar</a>
+  <div class="customer-grid">
+    <section class="desk-card du-card" aria-labelledby="customer-orders-title">
+      <header><h2 id="customer-orders-title">{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua {{template "desk-arrow"}}</a></header>
+      <nav class="customer-filter du-tabs du-tabs-box" aria-label="Filter pesanan">
+        <a class="du-tab{{if not .OrderFilter}} du-tab-active{{end}}" href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
+        <a class="du-tab{{if .OrderFilter}} du-tab-active{{end}}" href="/masuk?view=unpaid&amp;next={{urlquery .Next}}" {{if .OrderFilter}}aria-current="page"{{end}}>Belum dibayar</a>
       </nav>
       {{if .OrdersUnavailable}}
-        <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
+        <p class="customer-orders-error" role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
       {{else if .RecentOrders}}
-        <ul>{{range .RecentOrders}}
-          <li><a class="desk-row" href="/orders/{{.ID}}">
-            <span><strong>Pesanan #{{.ID}}</strong>{{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}<small>{{deliveryLabel .Method}}</small></span>
-            <span class="desk-pill" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
-            <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
-          </a></li>
-        {{end}}</ul>
+        <ul>{{range .RecentOrders}}{{template "customer-order-row" .}}{{end}}</ul>
       {{else}}
         <div class="desk-empty">
-          <img src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="88" height="88">
-          {{if .OrderFilter}}<strong>Tidak ada pesanan yang perlu dibayar.</strong><a href="/masuk?next={{urlquery .Next}}">Lihat pesanan terbaru</a>{{else}}
-          <strong>Belum ada pesanan.</strong>
-          <a href="/#produk">Pilih produk {{template "desk-arrow"}}</a>{{end}}
+          {{template "desk-box"}}
+          {{if .OrderFilter}}
+            <strong>Tidak ada pesanan yang perlu dibayar.</strong>
+            <a class="du-btn" href="/masuk?next={{urlquery .Next}}">Lihat pesanan terbaru</a>
+          {{else}}
+            <strong>Belum ada pesanan.</strong>
+            <a class="du-btn" href="/#produk">Pilih produk {{template "desk-arrow"}}</a>
+          {{end}}
         </div>
       {{end}}
     </section>
@@ -155,41 +161,65 @@
 <footer class="dashboard-footer">{{template "storefront-information-links"}}</footer>
 {{end}}
 
+{{define "customer-order-row"}}
+<li>
+  <a class="customer-order-row" href="/orders/{{.ID}}">
+    <span class="customer-order-icon">{{template "desk-box"}}</span>
+    <span class="customer-order-info">
+      <strong>Pesanan #{{.ID}}</strong>
+      {{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}
+      <small>{{deliveryLabel .Method}}</small>
+      <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
+    </span>
+    <strong class="customer-order-total">{{rupiah .Total}}</strong>
+    <span class="customer-order-arrow">{{template "desk-arrow"}}</span>
+  </a>
+</li>
+{{end}}
+
 {{define "desk-profile"}}
-<section class="desk-card">
-  <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
+<section class="desk-card du-card customer-profile" aria-labelledby="customer-profile-title">
+  <header><h2 id="customer-profile-title"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
   <div class="desk-access">
-    {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
-    {{if .RegistrationContact}}<span>Nomor HP / WhatsApp: {{.RegistrationContact}}</span>{{end}}
-    {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
-    {{if .GoogleLinked}}<span class="desk-pill" data-status="linked">Google terhubung</span>{{end}}
-    {{if .FacebookLinked}}<span class="desk-pill" data-status="linked">Facebook terhubung</span>{{end}}
+    {{if or .CustomerName .RegistrationContact}}
+      <dl class="customer-profile-info">
+        {{if .CustomerName}}<div><dt>Nama pelanggan</dt><dd>{{.CustomerName}}</dd></div>{{end}}
+        {{if .RegistrationContact}}<div><dt>Nomor HP / WhatsApp</dt><dd>{{.RegistrationContact}}</dd></div>{{end}}
+      </dl>
+    {{end}}
+    {{if or .EmailLinked .GoogleLinked .FacebookLinked}}
+      <div class="customer-linked">
+        {{if .EmailLinked}}<span class="desk-pill du-badge" data-status="linked">Email terhubung</span>{{end}}
+        {{if .GoogleLinked}}<span class="desk-pill du-badge" data-status="linked">Google terhubung</span>{{end}}
+        {{if .FacebookLinked}}<span class="desk-pill du-badge" data-status="linked">Facebook terhubung</span>{{end}}
+      </div>
+    {{end}}
     {{if and (not .Managed) (not .EmailLinked)}}
       {{if eq .Mode "link"}}<h3>Tambahkan email dan kata sandi</h3>
         {{template "email-auth-form" .}}
       {{else}}<a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a>{{end}}
     {{end}}
     {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
-      <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+      <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button class="du-btn" name="intent" value="link">Hubungkan akun Google</button></form>
     {{end}}
     {{if and .FacebookReady (not .Staff) (not .Managed) (not .FacebookLinked)}}
-      <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Facebook</button></form>
+      <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button class="du-btn" name="intent" value="link">Hubungkan akun Facebook</button></form>
     {{end}}
     <form class="desk-whatsapp-pref" method="post" action="/masuk/whatsapp">
       {{template "auth-fields" .}}
       <div class="desk-whatsapp-head">
         <strong>Promo WhatsApp</strong>
-        <span class="desk-pill" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
+        <span class="desk-pill du-badge" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
       </div>
       <label for="akun-whatsapp">Nomor WhatsApp</label>
       <input id="akun-whatsapp" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required placeholder="081234567890" value="{{.WhatsAppPhone}}">
       {{if .WhatsAppOptIn}}
-        <button type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
+        <button class="du-btn" type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
       {{else}}
-        <button type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
+        <button class="du-btn" type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
       {{end}}
     </form>
-    <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+    <form action="/keluar" method="post"><button class="du-btn" type="submit">Keluar</button></form>
   </div>
 </section>
 {{end}}
