@@ -227,6 +227,8 @@
   window.addEventListener('hashchange', syncJournal);
 
   let activeOrderToken = 0;
+  let dashboardRefreshToken = 0;
+  let activeSubmitToken = 0;
 
   function setupOrderPopup() {
     const dialog = document.getElementById('order-popup');
@@ -284,20 +286,25 @@
     }
 
     async function refreshAdminConsoleInBackground() {
-      if (location.pathname !== '/admin') return;
+      const expectedDashboard = document.getElementById('konten-utama');
+      const expectedRoute = location.pathname + location.search;
+      if (!expectedDashboard || location.pathname !== '/admin') return;
+      const refreshToken = ++dashboardRefreshToken;
       try {
         const res = await fetch(location.href, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
         if (!res.ok) return;
+        if (refreshToken !== dashboardRefreshToken || !expectedDashboard.isConnected || (location.pathname + location.search) !== expectedRoute) return;
         const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        const nextKpis = doc.querySelector('.admin-kpis');
-        const curKpis = document.querySelector('.admin-kpis');
-        if (nextKpis && curKpis) curKpis.replaceWith(document.importNode(nextKpis, true));
-        const nextQueue = doc.getElementById('needs-attention');
-        const curQueue = document.getElementById('needs-attention');
-        if (nextQueue && curQueue) curQueue.replaceWith(document.importNode(nextQueue, true));
-        const nextSide = doc.querySelector('.admin-side-stack');
-        const curSide = document.querySelector('.admin-side-stack');
-        if (nextSide && curSide) curSide.replaceWith(document.importNode(nextSide, true));
+        if (refreshToken !== dashboardRefreshToken || !expectedDashboard.isConnected || (location.pathname + location.search) !== expectedRoute) return;
+        const replaceSection = (cur, next) => {
+          if (!cur || !next) return;
+          const imported = document.importNode(next, true);
+          cur.replaceWith(imported);
+          window.htmx?.process(imported);
+        };
+        replaceSection(expectedDashboard.querySelector('.admin-kpis'), doc.querySelector('.admin-kpis'));
+        replaceSection(expectedDashboard.querySelector('#needs-attention'), doc.getElementById('needs-attention'));
+        replaceSection(expectedDashboard.querySelector('.admin-side-stack'), doc.querySelector('.admin-side-stack'));
       } catch {
         // Keep current dashboard intact if background refresh fails.
       }
@@ -313,10 +320,14 @@
       event.stopPropagation();
 
       const token = activeOrderToken;
+      if (activeSubmitToken === token) return;
       const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
-      const buttons = Array.from(form.querySelectorAll('button'));
-      form.setAttribute('aria-busy', 'true');
-      for (const btn of buttons) btn.disabled = true;
+      activeSubmitToken = token;
+
+      const allForms = Array.from(body.querySelectorAll('form'));
+      const allButtons = Array.from(body.querySelectorAll('form button'));
+      for (const f of allForms) f.setAttribute('aria-busy', 'true');
+      for (const btn of allButtons) btn.disabled = true;
 
       try {
         const res = await fetch(actionURL.href, {
@@ -325,20 +336,25 @@
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: params.toString(),
         });
-        if (token !== activeOrderToken) return;
         if (!res.ok) {
+          if (token !== activeOrderToken) return;
           const text = (await res.text()).trim();
           throw new Error(text || 'Could not update this order.');
+        }
+        const refreshPromise = refreshAdminConsoleInBackground();
+        if (token !== activeOrderToken) {
+          await refreshPromise;
+          return;
         }
         status.textContent = 'Order updated.';
         await Promise.all([
           loadOrderTicket(fullLink ? fullLink.href : actionURL.href, token),
-          refreshAdminConsoleInBackground(),
+          refreshPromise,
         ]);
       } catch (err) {
         if (token !== activeOrderToken) return;
-        form.removeAttribute('aria-busy');
-        for (const btn of buttons) btn.disabled = false;
+        for (const f of allForms) f.removeAttribute('aria-busy');
+        for (const btn of allButtons) btn.disabled = false;
         let alert = body.querySelector(':scope > [role="alert"]');
         if (!alert) {
           alert = document.createElement('p');
@@ -346,6 +362,8 @@
           body.prepend(alert);
         }
         alert.textContent = err?.message || 'Could not update this order.';
+      } finally {
+        if (activeSubmitToken === token) activeSubmitToken = 0;
       }
     }, true);
 
