@@ -130,6 +130,7 @@ function setupStorePicker() {
   let pickupBody;
   let lockedControls = [];
 
+  const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
     const selected = [];
@@ -179,6 +180,10 @@ function setupStorePicker() {
     const fee = shipping && validBlock ? kg / 20 * rate : 0;
     const subtotal = kg * Number(form.dataset.price);
     const total = subtotal + fee;
+    if (shortcut) {
+      shortcut.firstElementChild.textContent = kg ? 'Lanjutkan pesanan' : 'Pesan 1 kg Bulat';
+      shortcut.lastElementChild.textContent = money(kg ? subtotal : Number(form.dataset.price));
+    }
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
     shippingOutput.textContent = validBlock ? money(fee) : 'Perlu kelipatan 20 kg';
@@ -252,13 +257,15 @@ function setupStorePicker() {
           input.disabled = true;
         }
         form.dataset.orderReceived = 'true';
+        shortcut?.remove();
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
         form.querySelector('#quick-order').replaceWith(receipt);
         setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
         const previousError = form.parentElement.querySelector('#quick-order-error');
         if (previousError) previousError.hidden = true;
-        receipt.querySelector('h3').focus();
+        receipt.querySelector('h3').focus({preventScroll: true});
+        receipt.scrollIntoView({block: 'start'});
         return;
       }
 
@@ -293,13 +300,13 @@ function setupStorePicker() {
       update();
     });
   }
-  const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
   shortcut?.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || form.dataset.orderReceived) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || form.dataset.orderReceived) return;
     const input = inputs.find(field => field.name === shortcut.dataset.quickBuy);
     if (!input) return;
     event.preventDefault();
-    if (!input.disabled && !input.valueAsNumber) input.value = '1';
+    if (submitting || pickupBody) return;
+    if (!input.disabled && !inputs.some(field => field.valueAsNumber > 0)) input.value = '1';
     update();
     const panel = form.querySelector('#quick-order');
     panel.scrollIntoView({block: 'start'});

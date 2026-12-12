@@ -29,10 +29,14 @@
         <p class="et-hero__meta">Kemasan 1 kg · Eceran dan grosir</p>
 
       <div class="et-hero__actions">
-        <a href="/?bulat=1#quick-order" data-quick-buy="bulat" class="et-cta-primary">
+        {{if .Quick}}
+        <a href="#quick-order" class="et-cta-primary">Lihat pesanan</a>
+        {{else}}
+        <a href="/?bulat=1#quick-order" data-quick-buy="bulat" hx-boost="false" class="et-cta-primary">
           <span>Pesan 1 kg Bulat</span>
           <span class="et-cta-price">{{rupiah .Price}}</span>
         </a>
+        {{end}}
         <a href="#produk" class="et-cta-ghost">Lihat semua varian <span aria-hidden="true">↓</span></a>
       </div>
     </div>

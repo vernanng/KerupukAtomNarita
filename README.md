@@ -7,12 +7,15 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | Guide | What it covers |
 | --- | --- |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
+| [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, Bon, payment exceptions, and customer access |
 | [Buku guide](docs/buku.md) | Cash and production records, evidence, journals, DOKU reconciliation, and tax review |
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
 ## Order from the storefront
+
+Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter the recipient name and WhatsApp number for guest pickup, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
 
 Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
@@ -34,6 +37,6 @@ Describe the screen, behavior, and what you need to compare. Open design questio
 
 ## Public search and measurement
 
-Public search requires a public HTTPS Go origin and explicit enablement. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. With consent and an analytics client ID, the server sends `view_cart` for a nonempty cart and `begin_checkout` when a new direct checkout quote is accepted. These events use server-calculated quantities, currency, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).
+The four variant pages link sibling offers through ProductGroup structured data. Google Ads uses separate actions for landing and product views. Public search requires a public HTTPS Go origin and explicit enablement. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. With consent and an analytics client ID, the server sends `view_cart` for a nonempty cart and `begin_checkout` when a new direct checkout quote is accepted. These events use server-calculated quantities, currency, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).
 
 Narita can use the Shopify store’s existing Meta Pixel and Conversions API with its own opt-in control. See the [Meta measurement runbook](ops/README.md#meta-measurement).
