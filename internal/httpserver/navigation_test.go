@@ -228,6 +228,7 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`setupPasswordToggles`,
 				`setupStockControls`,
 				`setupOrderPopup`,
+				`expectedSelectorForAction`,
 				`showModal`,
 				`valueAsNumber`,
 				`.password-toggle[hidden]`,

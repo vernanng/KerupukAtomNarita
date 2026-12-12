@@ -292,6 +292,17 @@
     alert.scrollIntoView({ block: 'nearest' });
   }
 
+  function expectedSelectorForAction(action) {
+    switch (action) {
+      case 'pickup_ready': return '.ticket-actions [data-status="ready"]';
+      case 'dispatched': return '.ticket-actions [data-status="dispatched"]';
+      case 'pickup_paid':
+      case 'pickup_collected': return '.ticket-actions [data-status="paid"]';
+      case 'pickup_cancel': return '[data-status="cancelled"]';
+      default: return '';
+    }
+  }
+
   function renderTicketInto(bodyEl, html, url, token, notice = '', statusText = '') {
     if (token !== activeOrderToken || !bodyEl?.isConnected) return true;
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -585,7 +596,10 @@
       const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
       const params = new URLSearchParams(new FormData(form));
       if (event.submitter?.name) params.set(event.submitter.name, event.submitter.value);
+      const submittedAction = params.get('action') || '';
       pendingOrderSubmits.set(submittedOrderId, submitToken);
+      body.querySelector(':scope > [role="status"]')?.remove();
+      body.querySelector(':scope > [role="alert"]')?.remove();
 
       const allForms = Array.from(body.querySelectorAll('form'));
       const allButtons = Array.from(body.querySelectorAll('form button'));
@@ -640,6 +654,7 @@
           if (livePopup && livePopup.body === body && token === activeOrderToken) {
             for (const f of allForms) f.removeAttribute('aria-busy');
             for (const btn of allButtons) btn.disabled = false;
+            body.querySelector(':scope > [role="status"]')?.remove();
             let alert = body.querySelector(':scope > [role="alert"]');
             if (!alert) {
               alert = document.createElement('p');
@@ -656,6 +671,26 @@
           return;
         }
         if (res.ok && finalPath === '/admin/orders') {
+          const doc = new DOMParser().parseFromString(text, 'text/html');
+          const ticket = doc.querySelector(`.ticket[aria-labelledby="pesanan-${submittedOrderId}"]`);
+          if (!ticket) throw new Error(unconfirmedMsg);
+          const expectedSelector = expectedSelectorForAction(submittedAction);
+          const applied = !expectedSelector || Boolean(ticket.querySelector(expectedSelector));
+          if (!applied) {
+            const changedMsg = `Order #${submittedOrderId} changed before completion. Review the current status before trying again.`;
+            void refreshAdminConsoleInBackground({ confirmed: false });
+            if (livePopup) {
+              consoleNotices.delete(orderNoticeKey);
+              renderConsoleNotices();
+              const liveToken = ++activeOrderToken;
+              if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken, changedMsg)) {
+                await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, changedMsg);
+              }
+            } else {
+              showConsoleNotice(orderNoticeKey, changedMsg, submittedOrderHref, 'Inspect order');
+            }
+            return;
+          }
           consoleNotices.delete(orderNoticeKey);
           renderConsoleNotices();
           void refreshAdminConsoleInBackground();
