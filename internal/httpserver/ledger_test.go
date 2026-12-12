@@ -59,7 +59,7 @@ func TestLedgerEvidenceToJournalAndTax(t *testing.T) {
 
 	ownerToken := ledgerFormToken(owner.cookies[sessionCookie].Value)
 
-	accessCode(t, owner.request("GET", accessPath, nil), 200, "/admin/buku/pajak")
+	accessCode(t, owner.request("GET", "/admin/buku", nil), 200, "/admin/buku/pajak")
 	get(staff, "bukti", jan, 403, "Verified owner")
 	submit(guest, "bukti/bukti", "", "", 401, "")
 	submit(customer, "bukti/bukti", "", "", 403, "")
