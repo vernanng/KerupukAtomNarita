@@ -1,0 +1,293 @@
+html:has(#narita-page[lang=id]) {
+  background: #faf7ef;
+}
+
+#narita-page[lang=id] {
+  --paper: #faf7ef;
+  --cream: var(--paper);
+  --surface: #fffdf8;
+  --ink: #30231f;
+  --muted: #65564b;
+  --accent: #762720;
+  --accent-dark: #551b17;
+  --sun: #e5cfaa;
+  --gold: var(--sun);
+  --soft: #f1e9db;
+  --line: #d5c5b2;
+  --display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --ease-out: cubic-bezier(.22, .7, .25, 1);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+#narita-page[lang=id] .masthead {
+  box-shadow: 0 1px var(--line);
+}
+
+#narita-page[lang=id] .wordmark {
+  font-family: "Lilita One", "Arial Black", system-ui, sans-serif;
+}
+
+#narita-page[lang=id] .warisan-home {
+  --red: var(--accent);
+}
+
+#narita-page[lang=id] .sun {
+  background: linear-gradient(105deg, var(--paper), #f6ecdb);
+}
+
+#narita-page[lang=id] .et-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.03fr);
+  gap: clamp(1rem, 5vw, 5rem);
+  padding-block: clamp(1.8rem, 4.1vw, 4.35rem);
+}
+
+#narita-page[lang=id] .origin {
+  color: var(--accent);
+  gap: .65rem;
+  letter-spacing: .18em;
+}
+
+#narita-page[lang=id] .pitch h1 {
+  color: var(--ink);
+  font-size: clamp(3.1rem, 8.2vw, 8rem);
+  line-height: .85;
+  text-transform: none;
+  letter-spacing: -.064em;
+  text-shadow: none;
+  transform: none;
+  margin-block: .23em .18em;
+}
+
+#narita-page[lang=id] .pitch h1 span {
+  color: var(--accent);
+  font-size: 1.06em;
+  font-style: italic;
+  letter-spacing: -.08em;
+}
+
+#narita-page[lang=id] .flavour {
+  font-size: clamp(1.4rem, 3.2vw, 2.3rem);
+  line-height: 1.15;
+}
+
+#narita-page[lang=id] .pitch .intro {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+#narita-page[lang=id] .snack {
+  margin-inline: 0;
+  border-radius: 48% 48% .65rem .65rem / 43% 43% .65rem .65rem;
+  border: 1px solid #ded0b9;
+  background: radial-gradient(ellipse at 49% 38%, #f8eddb 8%, #e9d7ba 88%);
+}
+
+#narita-page[lang=id] .snack::before {
+  content: "";
+  position: absolute;
+  inset: .7rem;
+  border: 1px solid #a27f534f;
+  border-radius: inherit;
+}
+
+#narita-page[lang=id] .sun-art,
+#narita-page[lang=id] .puff-c {
+  display: none;
+}
+
+#narita-page[lang=id] .packet {
+  top: -2%;
+  filter: drop-shadow(10px 20px 14px #51402a52);
+  transform: rotate(7deg);
+}
+
+#narita-page[lang=id] .seal {
+  top: auto;
+  bottom: 9%;
+  right: 7%;
+  width: 23%;
+  border: 1px solid var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 50%;
+  transform: rotate(-7deg);
+  color: var(--accent);
+  background: var(--paper);
+}
+
+#narita-page[lang=id] .seal::before,
+#narita-page[lang=id] .seal::after {
+  content: none;
+}
+
+#narita-page[lang=id] .seal b {
+  font-size: clamp(1.03rem, 3.2vw, 2.4rem);
+  text-transform: none;
+}
+
+#narita-page[lang=id] .puff-a { left: 10%; bottom: 12%; width: 11%; }
+#narita-page[lang=id] .puff-b { right: 11%; top: 18%; bottom: auto; width: 10%; }
+
+#narita-page[lang=id] :is(.buy-now, .warisan-home .quick-submit) {
+  box-shadow: none;
+  border: 1px solid var(--accent);
+}
+
+#narita-page[lang=id] :is(.buy-now, .warisan-home .quick-submit):hover {
+  background: var(--accent-dark);
+}
+
+#narita-page[lang=id] .buy-now span + span { color: #f8e9d6; }
+
+#narita-page[lang=id] .ribbon {
+  background: var(--paper);
+  color: var(--accent);
+  border-block: 1px solid var(--line);
+}
+
+#narita-page[lang=id] .ribbon > div {
+  max-width: 90rem;
+  margin-inline: auto;
+  font: 650 clamp(.56rem, 1vw, .78rem)/1.4 system-ui, sans-serif;
+  letter-spacing: .09em;
+}
+
+#narita-page[lang=id] .ribbon span { color: var(--muted); }
+#narita-page[lang=id] .warisan-home h2 { color: var(--ink); line-height: 1; }
+#narita-page[lang=id] .et-order__head { text-align: start; }
+#narita-page[lang=id] .et-order__head .eyeline { justify-content: start; }
+
+#narita-page[lang=id] :is(.choice, .quick-order-panel) {
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: var(--surface);
+}
+
+#narita-page[lang=id] .choice.picked { border-color: transparent; }
+#narita-page[lang=id] .et-choice__img { border-radius: .5rem; background: var(--soft); }
+#narita-page[lang=id] .quick-order-panel { background: var(--soft); }
+#narita-page[lang=id] .quick-totals .quick-total { border-block-start-color: #8e7964; }
+#narita-page[lang=id] .kg button:enabled:hover { background: #d9bb90; }
+
+#narita-page[lang=id] .quick-order-fields :is(input:not([type=checkbox]), textarea, select):not([aria-invalid=true]):not(:user-invalid) {
+  border-color: #a68d78;
+  background: var(--surface);
+}
+
+#narita-page[lang=id] .et-trust {
+  background: var(--soft);
+  border-block: 1px solid var(--line);
+}
+
+#narita-page[lang=id] .story-pair img {
+  border-radius: .25rem;
+  box-shadow: 0 8px 24px #30231f24;
+}
+
+#narita-page[lang=id] .answers details { border-block-end-color: var(--line); }
+#narita-page[lang=id] .warisan-footer { background: #30231f; }
+
+#narita-page[lang=id] :is(.variant-sheet, .shop-policy) {
+  color: var(--ink);
+  --store-radius: 1rem;
+}
+
+#narita-page[lang=id] .variant-sheet__title h1 {
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+#narita-page[lang=id] .variant-sheet__photo {
+  border-color: var(--line);
+  background: var(--soft);
+}
+
+#narita-page[lang=id] .shop-policy__hero {
+  background: var(--soft);
+  color: var(--ink);
+  border-block-end: 1px solid var(--line);
+}
+
+#narita-page[lang=id] .shop-policy__hero :is(p, a) { color: var(--accent); }
+#narita-page[lang=id] .shop-policy__hero :focus-visible { outline-color: var(--focus); }
+
+#narita-page[lang=id] .narita-journal {
+  --journal-paper: var(--paper);
+  --journal-ink: var(--ink);
+  --journal-red: var(--accent);
+  --journal-gold: var(--sun);
+  --journal-rule: var(--line);
+}
+
+#narita-page[lang=id] .journal-masthead h1 { color: var(--ink); }
+#narita-page[lang=id] .blog-entry:first-child { background: #392823; border-color: #392823; }
+#narita-page[lang=id] .journal-card-photo { background: var(--soft); }
+
+#narita-page[lang=id] :is(.checkout, .auth, .history, .commerce-sheet) {
+  --commerce-foreground: var(--ink);
+  --commerce-muted: var(--muted);
+  --commerce-background: var(--paper);
+  --commerce-card: var(--surface);
+  --commerce-primary: var(--accent);
+  --commerce-primary-hover: var(--accent-dark);
+  --commerce-border: var(--line);
+  --commerce-secondary: var(--soft);
+  --commerce-accent: var(--sun);
+  --commerce-radius: .85rem;
+}
+
+#narita-page[lang=id] :is(.checkout-heading, .design.history .folio, .auth-intro) {
+  background: var(--soft);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+#narita-page[lang=id] .checkout-heading img { transform: none; }
+#narita-page[lang=id] :is(.checkout-heading, .auth-intro, .history .folio) :focus-visible { outline-color: var(--focus); }
+#narita-page[lang=id]:has(.dashboard) { --border: var(--line); --radius: .85rem; }
+#narita-page[lang=id] .desk-bar h1 { font: 400 clamp(2rem, 5vw, 3.75rem)/1 var(--display); }
+#narita-page[lang=id] .desk-card { background: var(--surface); }
+#narita-page[lang=id] .dashboard :is(.desk-button, button) { background: var(--accent); }
+
+@media (max-width: 620px) {
+  #narita-page[lang=id] .et-hero { gap: .65rem; }
+  #narita-page[lang=id] .pitch h1 { font-size: clamp(2.25rem, 11.3vw, 3.7rem); }
+  #narita-page[lang=id] .snack { width: min(77%, 18rem); margin-block: .35rem; }
+  #narita-page[lang=id] .ribbon > div { font-size: clamp(.48rem, 2.13vw, .68rem); letter-spacing: .035em; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] .packet { transition: transform .28s var(--ease-out); }
+  #narita-page[lang=id] .snack:hover .packet { transform: rotate(3deg) translateY(-1.5%); }
+  #narita-page[lang=id] .et-choice__img img { transition: transform .24s var(--ease-out); }
+  #narita-page[lang=id] .et-choice__img:hover img { transform: scale(1.035); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] .snack::before {
+    animation: ivory-frame-in .24s var(--ease-out) both;
+  }
+  #narita-page[lang=id] .seal {
+    animation: ivory-seal-in .26s var(--ease-out) .065s both;
+  }
+  #narita-page[lang=id] .answers details[open] > p {
+    animation: ivory-frame-in .16s var(--ease-out) both;
+  }
+}
+
+@keyframes ivory-frame-in {
+  from { opacity: .25; translate: 0 3px; }
+}
+
+@keyframes ivory-seal-in {
+  from { opacity: 0; translate: 0 5px; rotate: 5deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #narita-page[lang=id] :is(.packet, .et-choice__img img, .buy-now, .quick-submit) {
+    transition: none;
+  }
+  #narita-page[lang=id] .snack:hover .packet { transform: rotate(7deg); }
+  #narita-page[lang=id] :is(.et-choice__img:hover img, .buy-now:hover, .quick-submit:hover) { transform: none; }
+}
