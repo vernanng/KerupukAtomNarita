@@ -78,6 +78,7 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 | 023–024 | Sole-admin bindings and registration contacts are additive. An older binary can apply its earlier role policy. Use a sole-admin-capable release when that mode is active. |
 | 025–028 | Guest checkout, bank-credit corrections, customer names, Bon approvals and saved carts preserve prior records. Guest orders and new Bon approvals need their supporting binary. After 027, earlier reservation logic cannot bypass per-request Bon approval. |
 | 029–032 | The new regional and pickup flows retain existing orders. Use a compatible binary to process the newer fulfillment and collection states. The older binary can still show a prepaid pickup as ready even after the newer build records its collection. |
+| 034 | Adds WhatsApp API template routing, marketing opt-ins, campaigns, delivery logs, and webhook audit tables. Additive only; previous binaries continue serving storefront, order, and Buku routes while omitting `/admin/whatsapp` and `/webhooks/whatsapp`. |
 
 ## Measure storefront performance
 
@@ -134,11 +135,20 @@ The tool rejects expired or previously approved requests, occupied credentials a
 
 Before a sign-in change, verify the callback on a disposable copy and record how privileged operators retain access. Keep the account IDs, linked login methods, session history and business records together. Earlier WhatsApp-authentication builds expect a legacy phone number and can fail for customers created after the newer signup flow. Recover forward once those accounts exist. For a failure limited to Google, disabling `NARITA_GOOGLE_LOGIN_ENABLED` on the current build preserves email sign-in and order handling.
 
-### Order and fulfillment notifications
+### WhatsApp Cloud API and Marketing Messages API
 
-Set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` for the approved Business sender. Set `NARITA_STAFF_WHATSAPP` to the staff recipient in international format and `WHATSAPP_PAID_TEMPLATE` to the approved paid-order utility template. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` for the respective customer messages. Each template takes the order number as its single body parameter. The locale uses `WHATSAPP_ORDER_LANGUAGE` and defaults to `id`. The Graph version override is optional.
+Narita routes approved WhatsApp templates by Meta category to remain ready for Meta's October 13, 2027 Cloud API marketing sunset:
 
-Use **Admin Console → Prepare orders** to reconcile an uncertain notification against WhatsApp Business. A missing template leaves eligible messages pending while configured templates continue. The WhatsApp link used for stock inquiries is configured independently through `NARITA_PREORDER_WHATSAPP`, using the shop's confirmed Indonesian mobile number in international format.
+- **Utility, authentication, and service templates** route to Cloud API `POST /{version}/{phone_number_id}/messages`.
+- **Marketing templates** — including utility templates reclassified to `marketing` by Meta — route to the Marketing Messages API `POST /{version}/{phone_number_id}/marketing_messages`.
+
+Set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` for the approved Business sender. Set `NARITA_STAFF_WHATSAPP` to the staff recipient in international format and `WHATSAPP_PAID_TEMPLATE` to the approved paid-order utility template. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` for the respective customer messages. Each order template takes the order number as its single body parameter. The locale uses `WHATSAPP_ORDER_LANGUAGE` and defaults to `id`. The Graph version override (`WHATSAPP_GRAPH_VERSION`) is optional and defaults to `v27.0`.
+
+For marketing campaigns on `/marketing_messages`, accept Meta's Marketing Messages API terms in Business Manager and optionally set `WHATSAPP_MARKETING_TEMPLATE`, `WHATSAPP_MARKETING_API_ENABLED` (`true` by default), `WHATSAPP_MARKETING_PRODUCT_POLICY` (`STRICT` or `CLOUD_API_FALLBACK`), and `WHATSAPP_MESSAGE_ACTIVITY_SHARING` (`true`/`false`). Campaign sends also support a per-message TTL between `43200` and `2592000` seconds.
+
+To receive delivery receipts (`sent`, `delivered`, `read`, `failed`), automatic `template_category_update` reclassifications, and inbound `STOP` / `BERHENTI` opt-outs, configure `WHATSAPP_WEBHOOK_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` and point Meta's webhook callback URL to `https://<public-origin>/webhooks/whatsapp`. Narita verifies `GET` subscription challenges with constant-time token comparison and `POST` payloads using `X-Hub-Signature-256` HMAC-SHA256.
+
+Use **Admin Console → WhatsApp API** (`/admin/whatsapp`) to review configuration readiness, adjust template category routing, manage opted-in shoppers, send marketing campaigns, and inspect delivery and webhook logs. Use **Admin Console → Prepare orders** to reconcile uncertain order notifications. A missing order template leaves eligible messages pending while configured templates continue. The WhatsApp link used for stock inquiries is configured independently through `NARITA_PREORDER_WHATSAPP`, using the shop's confirmed Indonesian mobile number in international format.
 
 ## DOKU Sandbox preview
 

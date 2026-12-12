@@ -46,6 +46,8 @@ type loginView struct {
 	Invalid                                bool
 	PasswordMinimum                        int
 	Recovery, AccountID                    int64
+	WhatsAppPhone                          string
+	WhatsAppOptIn                          bool
 }
 
 var loginMessages = map[string]string{
@@ -59,6 +61,9 @@ var loginMessages = map[string]string{
 	"email-linked":       "Masuk dengan email dan kata sandi, lalu hubungkan Google dari Akun Narita.",
 	"linked":             "Metode masuk berhasil ditambahkan.",
 	"recovery-conflict":  "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
+	"wa-opt-in":          "Info promo WhatsApp diaktifkan.",
+	"wa-opt-out":         "Anda berhenti menerima info promo WhatsApp.",
+	"wa-phone-invalid":   "Masukkan nomor WhatsApp yang valid, misalnya 081234567890.",
 }
 
 var ownerLoginMessages = map[string]string{
@@ -85,6 +90,7 @@ func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 	mux.HandleFunc("GET /masuk/google/nama", authHeaders(a.googleRegistration))
 	mux.HandleFunc("POST /masuk/google/nama", authHeaders(a.googleRegistration))
 	mux.HandleFunc("POST /masuk/nama", authHeaders(a.completeCustomerName))
+	mux.HandleFunc("POST /masuk/whatsapp", authHeaders(a.updateWhatsAppConsent))
 	a.registerAccess(mux)
 	registerLogout(mux, store)
 	return a
@@ -207,6 +213,7 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 			}
 			data.RecentOrders, err = customerDashboardOrders(r, a.store, account, data.OrderFilter)
 			data.OrdersUnavailable = err != nil
+			data.WhatsAppPhone, data.WhatsAppOptIn, _ = a.store.AccountWhatsAppConsent(r.Context(), account)
 		}
 		data.NeedsName = !data.Staff && !data.Managed && data.CustomerName == ""
 	}
@@ -306,4 +313,37 @@ func (a *authHTTP) alternateGoogleLogin(next, mode string) string {
 	loginURL.Path = "/masuk"
 	loginURL.RawQuery = query.Encode()
 	return loginURL.String()
+}
+
+func (a *authHTTP) updateWhatsAppConsent(w http.ResponseWriter, r *http.Request) {
+	if !a.readForm(w, r) {
+		return
+	}
+	next := localNext(r.PostForm.Get("next"))
+	account, role, signedIn := currentAccount(a.store, r)
+	if !signedIn || role != "customer" {
+		http.Error(w, "Masuk dengan akun pelanggan untuk mengubah preferensi WhatsApp.", http.StatusForbidden)
+		return
+	}
+	phone := normalizedPhone(r.PostForm.Get("contact_phone"))
+	if phone == "" {
+		loginRedirect(w, r, next, "wa-phone-invalid")
+		return
+	}
+	action := r.PostForm.Get("action")
+	if action != "opt_in" && action != "opt_out" {
+		http.Error(w, "Tindakan tidak valid.", http.StatusBadRequest)
+		return
+	}
+	var customerName string
+	_ = a.store.QueryRowContext(r.Context(), "SELECT COALESCE(customer_name,'') FROM accounts WHERE id=?", account).Scan(&customerName)
+	if err := a.store.UpsertWhatsAppConsent(r.Context(), phone, account, customerName, action == "opt_in", "account"); err != nil {
+		authUnavailable(w)
+		return
+	}
+	notice := "wa-opt-out"
+	if action == "opt_in" {
+		notice = "wa-opt-in"
+	}
+	loginRedirect(w, r, next, notice)
 }

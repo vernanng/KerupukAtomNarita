@@ -147,6 +147,15 @@ func TestAccountMigrationPreservesReferencesWithForeignKeysEnabled(t *testing.T)
 	if err := conn.QueryRow("SELECT due FROM bon_balances WHERE id=34 AND state='collected' AND approved_by IS NULL").Scan(&total); err != nil || total != 80000 {
 		t.Fatalf("legacy reservation did not retain handover: %d (%v)", total, err)
 	}
+	for _, table := range []string{
+		"whatsapp_templates", "whatsapp_marketing_consents", "quote_whatsapp_consents",
+		"whatsapp_campaigns", "whatsapp_messages", "whatsapp_webhook_events",
+	} {
+		var exists bool
+		if err := conn.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)", table).Scan(&exists); err != nil || !exists {
+			t.Fatalf("missing upgraded WhatsApp table %s (%v)", table, err)
+		}
+	}
 }
 
 func TestImportPaymentHolds(t *testing.T) {

@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"example.com/go-web-app/internal/sqlite"
-	"os"
 )
 
 // This fixture isolates delivery behavior from unrelated order creation rules.
@@ -137,4 +140,73 @@ func TestAccountsWithoutLegacyPhonesDoNotBlockAlerts(t *testing.T) {
 	if worked || err != nil || len(expected) != 0 {
 		t.Fatal("missing contact blocked or generated an alert", err)
 	}
+}
+
+func TestOrderAlertsRouteReclassifiedTemplatesToMarketingEndpoint(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.route.` + strconvItoa(len(paths)) + `"}]}`))
+	}))
+	defer server.Close()
+
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "routing.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_, err = store.Exec(`INSERT INTO accounts(id) VALUES(1);
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone)
+		VALUES(10,1,'pickup','',80000,0,80000,1,1000,2000,'paid','req-10','62811222333');
+		INSERT INTO order_alerts(order_id,kind) VALUES(10,'pickup_ready'),(10,'dispatched')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordTemplateCategoryUpdate(context.Background(), "pickup_reclassified", "id", "utility", "marketing", "", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("WHATSAPP_API_BASE_URL", server.URL)
+	t.Setenv("WHATSAPP_ACCESS_TOKEN", "test-token")
+	t.Setenv("WHATSAPP_PHONE_NUMBER_ID", "99887766")
+	t.Setenv("WHATSAPP_GRAPH_VERSION", "v27.0")
+	t.Setenv("WHATSAPP_PICKUP_TEMPLATE", "pickup_reclassified")
+	t.Setenv("WHATSAPP_DISPATCH_TEMPLATE", "dispatch_utility")
+
+	send := sendOrderWhatsApp(store)
+	for i := 0; i < 2; i++ {
+		worked, err := deliver(context.Background(), store, send)
+		if !worked || err != nil {
+			t.Fatalf("deliver %d failed: worked=%t err=%v", i, worked, err)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 2 || paths[0] != "/v27.0/99887766/messages" || paths[1] != "/v27.0/99887766/marketing_messages" {
+		t.Fatalf("unexpected routed endpoints: %v", paths)
+	}
+
+	msgs, err := store.ListWhatsAppMessages(context.Background(), 10)
+	if err != nil || len(msgs) != 2 {
+		t.Fatalf("expected 2 audit messages, got %+v (err=%v)", msgs, err)
+	}
+	if msgs[0].APIEndpoint != "marketing_messages" || msgs[0].TemplateCategory != "marketing" || msgs[0].Status != "accepted" {
+		t.Fatalf("unexpected reclassified audit message: %+v", msgs[0])
+	}
+	if msgs[1].APIEndpoint != "messages" || msgs[1].TemplateCategory != "utility" || msgs[1].Status != "accepted" {
+		t.Fatalf("unexpected utility audit message: %+v", msgs[1])
+	}
+}
+
+func strconvItoa(n int) string {
+	if n == 1 {
+		return "1"
+	}
+	return "2"
 }

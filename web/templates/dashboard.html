@@ -109,6 +109,20 @@
     {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
       <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
     {{end}}
+    <form class="desk-whatsapp-pref" method="post" action="/masuk/whatsapp">
+      {{template "auth-fields" .}}
+      <div class="desk-whatsapp-head">
+        <strong>Promo WhatsApp</strong>
+        <span class="desk-pill" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
+      </div>
+      <label for="akun-whatsapp">Nomor WhatsApp</label>
+      <input id="akun-whatsapp" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required placeholder="081234567890" value="{{.WhatsAppPhone}}">
+      {{if .WhatsAppOptIn}}
+        <button type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
+      {{else}}
+        <button type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
+      {{end}}
+    </form>
     <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
   </div>
 </section>

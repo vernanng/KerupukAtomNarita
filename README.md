@@ -31,9 +31,9 @@ New Bon credit and approvals have been retired. [Existing record handling](docs/
 
 ## Store dashboards
 
-Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue or **Edit stock** to change availability by variety. The admin menu excludes accounting. Verified owners can open Buku directly at `/admin/buku`.
+Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue, **Edit stock** to change availability by variety, or **WhatsApp API** (`/admin/whatsapp`) to manage Cloud API & Marketing Messages API template routing, customer promo opt-ins, campaigns, and delivery/webhook logs. The admin menu excludes accounting. Verified owners can open Buku directly at `/admin/buku`.
 
-Open **Akun** after signing in to see the three newest orders and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
+Open **Akun** after signing in to see the three newest orders, manage sign-in methods, and opt in or out of **Promo WhatsApp** (also offered as an explicit opt-in checkbox during checkout). [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
 Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar** in Akun. SQLite filters before selecting the first five or three matching orders. Each row includes the saved varieties and weights. HTMX enhances the same filter URLs used for native navigation.
 

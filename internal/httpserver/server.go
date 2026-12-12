@@ -189,6 +189,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	includePending := sandbox != nil
 	auth := registerAuth(mux, store, views, provider, ownerEmail, includePending)
 	registerStock(mux, store, views)
+	registerWhatsApp(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
 	registerLoyalty(mux, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

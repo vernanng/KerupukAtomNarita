@@ -18,6 +18,7 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 	for path, title := range map[string]string{
 		"/admin/orders":      "Store orders",
 		"/admin/stok":        "Online stock",
+		"/admin/whatsapp":    "WhatsApp API",
 		"/admin/delivery":    "Moro delivery policy",
 		"/admin/buku":        "Cash close",
 		"/admin/buku/jurnal": "Journal and balances",
@@ -46,6 +47,7 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 	for _, visitor := range []*authBrowser{staff, shopper, legacyOwner} {
 		accessCode(t, visitor.request(http.MethodPost, "/admin/stok", stock), 403, "")
 		accessCode(t, visitor.request(http.MethodPost, "/admin/orders/1/fulfill", url.Values{"action": {"pickup_ready"}}), 403, "")
+		accessCode(t, visitor.request(http.MethodPost, "/admin/whatsapp/campaigns", url.Values{"template_name": {"promo"}}), 403, "")
 		if body := visitor.request(http.MethodGet, "/masuk", nil).Body.String(); strings.Contains(body, `href="/admin/`) {
 			t.Fatal("non-owner account exposes an admin tool")
 		}
