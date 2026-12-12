@@ -16,14 +16,11 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 	legacySession(t, store, shopper, 41, "customer")
 	legacySession(t, store, legacyOwner, 42, "owner")
 	for path, title := range map[string]string{
-		"/admin/orders":      "Store orders",
-		"/admin/stok":        "Online stock",
-		"/admin/whatsapp":    "WhatsApp API",
-		"/admin/delivery":    "Moro delivery policy",
-		"/admin/buku":        "Cash close",
-		"/admin/buku/jurnal": "Journal and balances",
-		"/admin/buku/pajak":  "Tax review",
-		"/admin/akses":       "Manage staff access",
+		"/admin/orders":   "Store orders",
+		"/admin/stok":     "Online stock",
+		"/admin/whatsapp": "WhatsApp API",
+		"/admin/delivery": "Moro delivery policy",
+		"/admin/akses":    "Manage staff access",
 	} {
 		page := owner.request(http.MethodGet, path, nil)
 		accessCode(t, page, 200, "<title>"+title+" · ")
@@ -31,6 +28,13 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 			!strings.Contains(page.Body.String(), `class="wordmark" href="/admin"`) {
 			t.Fatalf("%s is missing the English Admin Console layout", path)
 		}
+		expectRedirect(t, guest.request(http.MethodGet, path, nil), "/masuk?next="+url.QueryEscape(path))
+		for _, visitor := range []*authBrowser{staff, shopper, legacyOwner} {
+			accessCode(t, visitor.request(http.MethodGet, path, nil), 403, "Verified owner access is required")
+		}
+	}
+	for _, path := range []string{"/admin/buku", "/admin/buku/jurnal", "/admin/buku/pajak", "/admin/buku/doku"} {
+		accessCode(t, owner.request(http.MethodGet, path, nil), 404, "")
 		expectRedirect(t, guest.request(http.MethodGet, path, nil), "/masuk?next="+url.QueryEscape(path))
 		for _, visitor := range []*authBrowser{staff, shopper, legacyOwner} {
 			accessCode(t, visitor.request(http.MethodGet, path, nil), 403, "Verified owner access is required")

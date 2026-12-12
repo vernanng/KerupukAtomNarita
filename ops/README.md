@@ -73,7 +73,7 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 
 | Migration | Recovery impact |
 | --- | --- |
-| 013, 016–018 | Add Buku reporting, accounting and tax history. Older binaries show the reports they support. The accounting migration preserves historical evidence for review. |
+| 013, 016–018 | Historical Buku accounting and tax schema retained for existing SQLite databases. |
 | 019–021 | SQLite retains the `warna-warna-bulat` storage key behind the current public spelling. Migration 020 converts stock, orders, Bon lines and saved quotes to the Panjang key in one transaction. After migration 021 commits, the startup guard blocks binaries that predate the conversion. Recover forward with a release that includes 021. |
 | 023–024 | Sole-admin bindings and registration contacts are additive. An older binary can apply its earlier role policy. Use a sole-admin-capable release when that mode is active. |
 | 025–028 | Guest checkout, bank-credit corrections, customer names, Bon approvals and saved carts preserve prior records. Guest orders and new Bon approvals need their supporting binary. After 027, earlier reservation logic cannot bypass per-request Bon approval. |
@@ -117,7 +117,7 @@ To roll back Facebook sign-in without affecting orders, email login, or Google s
 
 ### Customer names and historical credit
 
-New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records). The financial ledger now opens Cash close. Use `/admin/buku/bon` for the historical receivables report.
+New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records).
 
 ### Managed owner and staff access
 
@@ -176,44 +176,11 @@ For a direct sandbox launch, `NARITA_DOKU_MODE=sandbox` requires a loopback list
 
 If a payment method fails, use the hosted page's retry or alternative method when available. If its state is unclear, recheck the existing attempt and confirm expiration before creating a replacement. For an eligible late sandbox payment, test the wait or full-refund flow and keep the refund activity reference. A successful Virtual Account inquiry without currency may use the saved IDR evidence when the service, channel and original transaction match exactly. An explicit mismatch and ambiguous refund evidence require review. [DOKU refund workflow](https://docs.doku.com/get-started/manage-business/manage-finances/refund)
 
-### DOKU settlement evidence
-
-In a disposable Sandbox database, start with verified activity for a prepaid order of Rp 80.000 and a Bon installment of Rp 100.000. Use **Financial ledger → DOKU Sandbox** to import normalized evidence. Use independent bank evidence for the credit. The example uses synthetic provider references and filenames.
-
-```json
-{
-  "reference": "FIXTURE-PAYOUT-01",
-  "day": "2025-08-19",
-  "source": "sandbox-settlements/example.csv line 8",
-  "evidence_kind": "fixture",
-  "items": [
-    {"provider_reference":"FIXTURE-ORDER-REQUEST","invoice":"FIXTURE-ORDER","kind":"payment","amount":80000,"fee":3000},
-    {"provider_reference":"FIXTURE-BON-REQUEST","invoice":"FIXTURE-BON","kind":"payment","amount":100000,"fee":0}
-  ]
-}
-```
-
-Use `sandbox_export` for evidence transcribed from a redacted Sandbox export. Include the complete activity list, use a positive whole rupiah amount for each payment or refund, and write `null` for an undocumented fee. Submit the same list with newly documented fees to complete the evidence. Record the bank credit under **Catat kredit bank** with its own unique reference and source, for example Rp 177.000 on 2025-08-20. Expected net is Rp 80.000 + Rp 100.000 − Rp 3.000. See the original exports for the amount and investigate any difference.
-
-Buku reconciles at Sandbox startup and every minute. Once the activity, fees and independent bank credit match, it posts applicable fee and payout journals in one transaction. Fees debit expense and credit clearing on the settlement date. The payout debits bank and credits clearing on the independent bank date. Payment and refund activity still goes through owner review. **In progress** identifies missing evidence. **Needs review** identifies conflicts. Correct a mistaken bank transcription before posting and record the reason. Use **Journal and balances** to reverse a posted journal and verify the audit record, then use the owner action if reposting is justified.
-
-```sh
-go test ./internal/httpserver -run '^TestDokuSandboxWorkedExample$' -v
-```
-
 ## DOKU production configuration
 
 Commission production only on the intended public HTTPS storefront with its own SQLite database and protected server environment. Set `NARITA_DOKU_MODE=production`, the matched `DOKU_PRODUCTION_CLIENT_ID` and `DOKU_PRODUCTION_SECRET_KEY`, and the canonical `NARITA_PUBLIC_URL` without a path or port. Register the exact `/webhooks/doku` URL for the enabled merchant channels. Forward the original request body, path and signature headers. Set `DOKU_PRODUCTION_CALLBACK_READY=true` after the route and merchant settings are in place. The optional API override must match `https://api.doku.com`. Verify the actual hosted redirect and notification delivery before releasing online payment. [DOKU backend integration](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/backend-integration) · [DOKU notification configuration](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url)
 
-Narita verifies provider signatures and correlates evidence to the saved merchant, request, invoice, currency and amount. The hosted Checkout redirect is limited to the selected environment. A payment-enabled database is bound to its DOKU environment. Preserve the original environment when reconciling pending attempts, and use separate databases and backups for Sandbox and production. The Mac preview launcher supports the disabled-payment and Sandbox modes. Production supports signed status inquiries and payment or refund evidence review. Sandbox payout import is a separate feature.
-
-## Verify Buku keuangan
-
-Open **Admin Console → Financial ledger** with a verified owner session. Read the Bon receivables, till close and production cost reports for a known period. Check journals, balances, and tax profile history against the selected date. The private routes redirect signed-out GET requests to `/masuk` and return HTTP 403 to signed-in customers. Use a disposable database for monetary writes and compare them with an independent total.
-
-```sh
-go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPeriodWIB|BukuUMKMMonthFromReviewedEvidence|BukuTaxProfileHistoryAndAccess|AdminToolsRequireVerifiedOwner)$'
-```
+Narita verifies provider signatures and correlates evidence to the saved merchant, request, invoice, currency and amount. The hosted Checkout redirect is limited to the selected environment. A payment-enabled database is bound to its DOKU environment. Preserve the original environment when reconciling pending attempts, and use separate databases and backups for Sandbox and production. The Mac preview launcher supports the disabled-payment and Sandbox modes. Production supports signed status inquiries.
 
 ## Meta measurement
 

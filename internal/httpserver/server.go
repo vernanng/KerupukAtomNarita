@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
@@ -151,25 +150,10 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 			}
 			return "DOKU Sandbox"
 		},
-		"metaEvents":     func() bool { return meta != nil },
-		"googleEvents":   googleEventsEnabled,
-		"rupiah":         rupiah,
-		"wibPaymentTime": wibPaymentTime,
-		"dokuOutcome":    dokuOutcome,
-		"knownRupiah":    knownRupiah,
-		"dokuEvidenceForm": func(token, reference string) map[string]string {
-			return map[string]string{"Token": token, "Reference": reference}
-		},
-		"dokuPayoutView": func(token, batch string, payout buku.DokuPayout) any {
-			return struct {
-				Token  string
-				Open   bool
-				Payout buku.DokuPayout
-			}{token, batch != "", payout}
-		},
-		"dokuPayoutPost": func(token, reference, kind string) map[string]string {
-			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
-		},
+		"metaEvents":         func() bool { return meta != nil },
+		"googleEvents":       googleEventsEnabled,
+		"rupiah":             rupiah,
+		"wibPaymentTime":     wibPaymentTime,
 		"productName":        productName,
 		"productSlug":        catalog.Slug,
 		"deliveryLabel":      deliveryLabel,
@@ -212,7 +196,6 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	}
 	registerBlog(mux, store, views, journal, publicOrigin)
 	registerBon(mux, store, views, sandbox)
-	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)
 	if sandbox != nil {
 		sandbox.register(mux, views)
@@ -227,20 +210,10 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assets.serve(w, r, strings.TrimPrefix(r.URL.Path, "/"))
 	})))
-	// Shared links to these former JPEGs still load the corresponding WebP.
-	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-warna-warni-panjang",
-	} {
-		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
-			assets.serve(w, r, "static/"+name+".webp")
-		})
-	}
-	for _, prefix := range []string{"sample-", "varian-"} {
-		// Preserve shared WebP URLs after correcting the variant's public slug.
-		mux.HandleFunc("GET /static/"+prefix+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
-			assets.serve(w, r, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
-		})
-	}
+	// Preserve the shared WebP URL after correcting the variant's public slug.
+	mux.HandleFunc("GET /static/varian-"+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
+		assets.serve(w, r, "static/varian-"+catalog.WarnaWarniBulat+".webp")
+	})
 	ready := sandbox != nil && sandbox.ready
 	if err := registerStorefront(mux, store, views, ready, publicOrigin); err != nil {
 		return nil, err
