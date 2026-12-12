@@ -174,7 +174,8 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 				Return string `json:"callback_url"`
 			} `json:"order"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 1640000 || sent.Order.Return != origin+"/orders/1" {
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 1640000 ||
+			sent.Order.Return != origin+"/orders/1/terima-kasih/"+dokuReturnToken(secret, 1, sent.Order.Reference, r.Header.Get("Request-Id")) {
 			t.Fatalf("DOKU did not use sealed order amount and return path: %#v, %v", sent.Order, err)
 		}
 		body, _ := json.Marshal(map[string]any{"response": map[string]any{"order": sent.Order.Order, "payment": map[string]string{"url": payURL}}})

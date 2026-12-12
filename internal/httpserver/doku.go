@@ -2,7 +2,9 @@ package httpserver
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -94,12 +96,37 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 
 func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
 	mux.HandleFunc("POST /orders/{id}/pay", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, false) })
+	mux.HandleFunc("POST /orders/{id}/periksa", p.checkOrder)
+	mux.HandleFunc("GET /orders/{id}/terima-kasih/{token}", func(w http.ResponseWriter, r *http.Request) { p.orderReturn(w, r, views) })
+	mux.HandleFunc("POST /orders/{id}/terima-kasih/{token}/periksa", p.checkOrderReturn)
 	mux.HandleFunc("POST /bon/{id}/bayar", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, true) })
 	mux.HandleFunc("POST /bon/{id}/periksa", p.checkBon)
 	if !p.privateInquiry {
 		mux.HandleFunc("POST /webhooks/doku", p.webhook)
 	}
 	p.registerReview(mux, views)
+}
+
+func dokuReturnToken(secret string, orderID int64, reference, requestID string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	fmt.Fprintf(mac, "narita-doku-return:%d:%s:%s", orderID, reference, requestID)
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func (p *dokuPayments) validReturnAttempt(ctx context.Context, orderID int64, rawToken string) (string, bool, error) {
+	if !p.client.Configured() || len(rawToken) != 32 {
+		return "", false, nil
+	}
+	var ref, reqID string
+	err := p.store.QueryRowContext(ctx, `SELECT reference, request_id FROM doku_attempts WHERE order_id=?`, orderID).Scan(&ref, &reqID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	expected := dokuReturnToken(p.client.Secret, orderID, ref, reqID)
+	return ref, subtle.ConstantTimeCompare([]byte(rawToken), []byte(expected)) == 1, nil
 }
 
 func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment bool) {
@@ -168,7 +195,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		return
 	}
 	if a.URL == "" {
-		path := fmt.Sprintf("/orders/%d", id)
+		path := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, dokuReturnToken(p.client.Secret, id, a.Ref, a.RequestID))
 		if installment {
 			path = fmt.Sprintf("/bon/%d", id)
 		}
@@ -217,12 +244,16 @@ func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *dokuPayments) recheck(ctx context.Context, ref string) error {
+	return p.recheckWithCooldown(ctx, ref, 60, 60)
+}
+
+func (p *dokuPayments) recheckWithCooldown(ctx context.Context, ref string, minAge, cooldown int64) error {
 	if !p.client.Configured() || !doku.ValidReference(ref) {
 		return bon.ErrInvalid
 	}
 	now := time.Now().Unix()
 	res, err := p.store.ExecContext(ctx, `UPDATE doku_attempts SET checked_at=? WHERE reference=? AND created_at<=?
-		AND COALESCE(checked_at,0)<=?`, now, ref, now-60, now-60)
+		AND COALESCE(checked_at,0)<=?`, now, ref, now-minAge, now-cooldown)
 	if err != nil {
 		return err
 	}
@@ -242,6 +273,179 @@ func (p *dokuPayments) recheck(ctx context.Context, ref string) error {
 		return err
 	}
 	return p.store.RecordDokuEvent(ctx, event, "status", request, "status")
+}
+
+func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views *template.Template) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	id, err := bonID(r)
+	if err != nil {
+		pageNotFound(w)
+		return
+	}
+	rawToken := r.PathValue("token")
+	_, ok, err := p.validReturnAttempt(r.Context(), id, rawToken)
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		pageNotFound(w)
+		return
+	}
+	b, _ := requestBuyer(p.store, r)
+	if b.valid() {
+		var owns bool
+		err = p.store.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM orders WHERE id=? AND (account_id=? OR guest_browser_hash=?))`,
+			id, b.accountValue(), b.guest).Scan(&owns)
+		if err != nil {
+			http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+			return
+		}
+		if owns {
+			target := fmt.Sprintf("/orders/%d?terima_kasih=1", id)
+			switch periksa := r.URL.Query().Get("periksa"); periksa {
+			case "tunggu", "gagal", "menunggu":
+				target += "&periksa=" + periksa
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
+			return
+		}
+	}
+	o, err := loadOrderSummary(r, p.store, id, p.ready, b.account > 0, nil)
+	if errors.Is(err, sql.ErrNoRows) {
+		pageNotFound(w)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	o.Address = ""
+	o.ThankYou = true
+	o.ReturnView = true
+	o.CheckAction = fmt.Sprintf("/orders/%d/terima-kasih/%s/periksa", o.ID, rawToken)
+	o.CanCheckPayment = p.ready && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
+	applyOrderNotices(&o, r.URL.Query())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = views.ExecuteTemplate(w, "order-status", o)
+}
+
+func (p *dokuPayments) performOrderStatusCheck(ctx context.Context, orderID int64, status, ref, attemptState string) (string, error) {
+	if status != "pending" || ref == "" || attemptState != "pending" {
+		return "", nil
+	}
+	err := p.recheckWithCooldown(ctx, ref, 0, 15)
+	if errors.Is(err, bon.ErrPending) {
+		return "tunggu", nil
+	}
+	if err != nil {
+		return "gagal", nil
+	}
+	if err := p.store.QueryRowContext(ctx, "SELECT status FROM orders WHERE id=?", orderID).Scan(&status); err != nil {
+		return "", err
+	}
+	if status == "pending" {
+		return "menunggu", nil
+	}
+	return "", nil
+}
+
+func (p *dokuPayments) checkOrder(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	b, _ := requestBuyer(p.store, r)
+	if !b.valid() {
+		http.Error(w, "Masuk untuk memeriksa pembayaran.", http.StatusUnauthorized)
+		return
+	}
+	id, err := bonID(r)
+	if err != nil {
+		pageNotFound(w)
+		return
+	}
+	if !p.ready {
+		http.Error(w, "Pembayaran DOKU belum tersedia.", http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	_ = r.ParseForm()
+	thankYou := r.PostForm.Get("terima_kasih") == "1"
+	var status, ref, attemptState string
+	err = p.store.QueryRowContext(r.Context(), `SELECT o.status, COALESCE(a.reference,''), COALESCE(a.state,'')
+		FROM orders o LEFT JOIN doku_attempts a ON a.order_id=o.id
+		WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`,
+		id, b.accountValue(), b.guest).Scan(&status, &ref, &attemptState)
+	if errors.Is(err, sql.ErrNoRows) {
+		pageNotFound(w)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	periksa, err := p.performOrderStatusCheck(r.Context(), id, status, ref, attemptState)
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	q := url.Values{}
+	if thankYou {
+		q.Set("terima_kasih", "1")
+	}
+	if periksa != "" {
+		q.Set("periksa", periksa)
+	}
+	target := fmt.Sprintf("/orders/%d", id)
+	if encoded := q.Encode(); encoded != "" {
+		target += "?" + encoded
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (p *dokuPayments) checkOrderReturn(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	id, err := bonID(r)
+	if err != nil {
+		pageNotFound(w)
+		return
+	}
+	rawToken := r.PathValue("token")
+	ref, ok, err := p.validReturnAttempt(r.Context(), id, rawToken)
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		pageNotFound(w)
+		return
+	}
+	if !p.ready {
+		http.Error(w, "Pembayaran DOKU belum tersedia.", http.StatusServiceUnavailable)
+		return
+	}
+	var status, attemptState string
+	err = p.store.QueryRowContext(r.Context(), `SELECT o.status, COALESCE(a.state,'')
+		FROM orders o LEFT JOIN doku_attempts a ON a.order_id=o.id AND a.reference=?
+		WHERE o.id=?`, ref, id).Scan(&status, &attemptState)
+	if errors.Is(err, sql.ErrNoRows) {
+		pageNotFound(w)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	periksa, err := p.performOrderStatusCheck(r.Context(), id, status, ref, attemptState)
+	if err != nil {
+		http.Error(w, "Status belum tersedia.", http.StatusInternalServerError)
+		return
+	}
+	target := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, rawToken)
+	if periksa != "" {
+		target += "?periksa=" + periksa
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (p *dokuPayments) checkBon(w http.ResponseWriter, r *http.Request) {

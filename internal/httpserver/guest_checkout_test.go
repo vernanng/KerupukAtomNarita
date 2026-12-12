@@ -42,7 +42,7 @@ func TestGuestCheckout(t *testing.T) {
 	const expected = 6 * 80000
 	var starts int
 	var dokuOrder doku.Order
-	var dokuRequestID string
+	var dokuRequestID, dokuReturnPath string
 	payLink := "https://staging.doku.com/checkout-link-v2/guest"
 	d := &dokuPayments{store: store, origin: origin, ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
 	d.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
@@ -53,10 +53,15 @@ func TestGuestCheckout(t *testing.T) {
 				Return string `json:"callback_url"`
 			} `json:"order"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Order.Amount != expected || input.Order.Return != origin+order {
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Order.Amount != expected {
 			t.Fatalf("unexpected DOKU order %v (%v)", input, err)
 		}
 		dokuOrder, dokuRequestID = input.Order.Order, r.Header.Get("Request-Id")
+		expectedReturn := origin + order + "/terima-kasih/" + dokuReturnToken(secret, 3, dokuOrder.Reference, dokuRequestID)
+		if input.Order.Return != expectedReturn {
+			t.Fatalf("unexpected DOKU return URL %q, want %q", input.Order.Return, expectedReturn)
+		}
+		dokuReturnPath = strings.TrimPrefix(expectedReturn, origin)
 		stamp := r.Header.Get("Request-Timestamp")
 		raw, _ := json.Marshal(map[string]any{"response": map[string]any{"order": dokuOrder, "payment": map[string]string{"url": payLink}}})
 		header := make(http.Header)
@@ -190,6 +195,8 @@ func TestGuestCheckout(t *testing.T) {
 	if starts != 1 {
 		t.Fatalf("started %d provider checkouts", starts)
 	}
+	check(other, "GET", dokuReturnPath, nil, 200, "Terima kasih! Pesanan #3 telah kami terima.")
+	expectRedirect(t, guest.request("GET", dokuReturnPath, nil), order+"?terima_kasih=1")
 	check(guest, "GET", order, nil, 200, "Menunggu pembayaran")
 	for range 2 {
 		now := time.Now().UTC()

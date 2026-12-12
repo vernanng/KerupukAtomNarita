@@ -21,6 +21,7 @@
 <form class="auth-email" method="post" action="/masuk/facebook/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
 {{else}}
 {{if .Message}}<p id="auth-alert" class="auth-alert" role="alert" tabindex="-1">{{.Message}}</p>{{end}}
+{{if .OrderSignInNote}}<p class="auth-note" role="status">Masuk untuk melihat rincian pesanan Anda. Jika Anda memesan sebagai tamu, buka kembali tautan pesanan dari peramban yang Anda gunakan saat memesan.</p>{{end}}
 {{if .Recovery}}<p role="status">Hubungi Narita untuk verifikasi akun lama Anda. Tunjukkan referensi ini dari halaman Anda: <strong id="recovery-reference">{{.Recovery}}</strong>.</p>{{end}}
 {{template "email-auth-form" .}}
 {{if or .GoogleReady .FacebookReady}}<div class="auth-divider">atau</div>{{end}}
