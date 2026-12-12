@@ -2,10 +2,14 @@ package httpserver
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -180,5 +184,60 @@ func TestStaticCacheValidation(t *testing.T) {
 		if stale := get(`"older-build"`); stale.Code != 200 || !bytes.Equal(first.Body.Bytes(), stale.Body.Bytes()) {
 			t.Errorf("%s stale validator did not get the current file", path)
 		}
+	}
+}
+
+func TestVersionedCompressedAssets(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	handler := browser().handler
+	const originalPath = "/static/warisan.css"
+	get := func(method, path, encoding, tag, byteRange string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Accept-Encoding", encoding)
+		r.Header.Set("If-None-Match", tag)
+		if byteRange != "" {
+			r.Header.Set("Range", byteRange)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	original := get(http.MethodGet, originalPath, "gzip;q=0", "", "")
+	tag := original.Header().Get("ETag")
+	if original.Code != 200 || len(tag) != 66 || original.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("expected original CSS, got %d %v", original.Code, original.Header())
+	}
+	versionedPath := originalPath + "?v=" + tag[1:17]
+	const immutable = "public, max-age=31536000, immutable"
+	gzipped := get(http.MethodGet, versionedPath, "br, gzip", tag, "")
+	length := strconv.Itoa(gzipped.Body.Len())
+	if gzipped.Code != 200 || gzipped.Header().Get("ETag") == tag || gzipped.Header().Get("Cache-Control") != immutable ||
+		gzipped.Header().Get("Vary") != "Accept-Encoding" || gzipped.Header().Get("Content-Encoding") != "gzip" ||
+		gzipped.Header().Get("Content-Length") != length || !strings.Contains(gzipped.Header().Get("Content-Type"), "text/css") {
+		t.Fatalf("incorrect gzip headers: %d %v", gzipped.Code, gzipped.Header())
+	}
+	reader, err := gzip.NewReader(gzipped.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	uncompressed, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(uncompressed, original.Body.Bytes()) {
+		t.Fatal("gzip response changed asset bytes")
+	}
+	retry := get(http.MethodGet, versionedPath, "gzip", gzipped.Header().Get("ETag"), "")
+	if retry.Code != 304 || retry.Body.Len() != 0 || retry.Header().Get("Cache-Control") != immutable {
+		t.Fatalf("gzip validator returned %d %v", retry.Code, retry.Header())
+	}
+	head := get(http.MethodHead, versionedPath, "gzip", "", "")
+	if head.Code != 200 || head.Body.Len() != 0 || head.Header().Get("Content-Length") != length {
+		t.Fatalf("HEAD returned %d %v", head.Code, head.Header())
+	}
+	partial := get(http.MethodGet, versionedPath, "gzip", "", "bytes=0-4")
+	if partial.Code != 206 || partial.Header().Get("Content-Encoding") != "" || !bytes.Equal(partial.Body.Bytes(), original.Body.Bytes()[:5]) {
+		t.Fatalf("byte range returned %d %v", partial.Code, partial.Header())
+	}
+	if unknown := get(http.MethodGet, originalPath+"?v=older-version", "gzip", "", ""); unknown.Header().Get("Cache-Control") != "public, no-cache" {
+		t.Fatalf("old version unexpectedly cached: %v", unknown.Header())
 	}
 }

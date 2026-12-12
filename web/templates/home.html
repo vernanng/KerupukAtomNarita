@@ -47,13 +47,13 @@
     </div>
 
     <figure class="et-hero__stage">
-        <img src="/static/narita-hero.webp" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
+        <img src="{{staticAsset "static/narita-hero.webp"}}" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
 
     </figure>
   </div>
   <ul class="et-trust" aria-label="Jaminan kualitas Narita">
     <li>
-      <img src="/static/halal-mark.webp" width="26" height="43" loading="lazy" alt="Logo Halal">
+      <img src="{{staticAsset "static/halal-mark.webp"}}" width="26" height="43" loading="lazy" alt="Logo Halal">
       <div>
         <strong>Halal Resmi</strong>
         <span>No. 21410025678310823</span>
@@ -93,7 +93,7 @@
 <form class="warisan-order" data-price="{{.Price}}" action="/pesan/keranjang" method="get">
 <div class="choices">
 {{range .Products}}<article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="/static/etalase-{{.Key}}.webp 288w, /static/{{.Image}} 640w" sizes="(max-width: 760px) 44vw, 224px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 760px) 44vw, 224px" width="256" height="256" loading="lazy" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
 <div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="0"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
