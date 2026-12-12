@@ -62,6 +62,10 @@ func (s *Store) ApproveAccountRecovery(ctx context.Context, request, account, no
 	case "google":
 		err = insertGoogleLink(ctx, tx, identifier, account, now, request)
 	case "facebook":
+		var role string
+		if err = tx.QueryRowContext(ctx, "SELECT role FROM account_access_roles WHERE id=? AND NOT managed", account).Scan(&role); err != nil || role != "customer" {
+			return ErrAccountRecoveryDenied
+		}
 		err = insertFacebookLink(ctx, tx, identifier, account, now, request)
 	default:
 		return ErrAccountRecoveryDenied

@@ -140,7 +140,7 @@ func (s *Store) LinkFacebookAccount(ctx context.Context, subject string, session
 	defer tx.Rollback()
 	var account int64
 	err = tx.QueryRowContext(ctx, `UPDATE sessions SET expires_at=expires_at WHERE token_hash=? AND expires_at>?
-		AND NOT EXISTS(SELECT 1 FROM account_access_roles WHERE id=sessions.account_id AND managed) RETURNING account_id`,
+		AND EXISTS(SELECT 1 FROM account_access_roles WHERE id=sessions.account_id AND role='customer' AND NOT managed) RETURNING account_id`,
 		sessionHash, now).Scan(&account)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrLinkSession

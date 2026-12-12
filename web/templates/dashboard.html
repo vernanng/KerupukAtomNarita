@@ -111,7 +111,7 @@
     {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
       <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
     {{end}}
-    {{if and .FacebookReady (not .Managed) (not .FacebookLinked)}}
+    {{if and .FacebookReady (not .Staff) (not .Managed) (not .FacebookLinked)}}
       <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Facebook</button></form>
     {{end}}
     <form action="/keluar" method="post"><button type="submit">Keluar</button></form>

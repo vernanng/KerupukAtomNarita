@@ -39,3 +39,19 @@ DROP TABLE account_recovery_requests;
 ALTER TABLE account_recovery_requests_with_facebook RENAME TO account_recovery_requests;
 CREATE INDEX account_recovery_lookup ON account_recovery_requests(method,identifier);
 CREATE INDEX account_recovery_expiry ON account_recovery_requests(expires_at);
+
+-- Preserve AUTOINCREMENT floor across previously approved recovery requests
+-- whose rows were deleted from account_recovery_requests before this rebuild.
+INSERT INTO account_recovery_requests(id,method,identifier,password_hash,receipt_hash,expires_at)
+SELECT max_id,'facebook','_seq',NULL,x'00',0
+FROM (
+    SELECT MAX(id) AS max_id FROM (
+        SELECT COALESCE(MAX(id),0) AS id FROM account_recovery_requests
+        UNION ALL
+        SELECT COALESCE(MAX(recovery_request_id),0) AS id FROM google_identities
+        UNION ALL
+        SELECT COALESCE(MAX(recovery_request_id),0) AS id FROM email_credentials
+    )
+)
+WHERE max_id > COALESCE((SELECT MAX(id) FROM account_recovery_requests),0);
+DELETE FROM account_recovery_requests WHERE identifier='_seq' AND receipt_hash=x'00' AND expires_at=0;

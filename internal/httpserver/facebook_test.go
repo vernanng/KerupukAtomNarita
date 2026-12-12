@@ -335,6 +335,43 @@ func TestFacebookCannotClaimOrLinkManagedAccess(t *testing.T) {
 	qOwner := fb.start(owner, "link", "/masuk")
 	fb.userID, fb.meID = "fb-owner-link", "fb-owner-link"
 	expectNotice(t, owner.request(http.MethodGet, fbCallbackPath(qOwner), nil), "session")
+
+	// Managed staff session cannot link Facebook.
+	staffReg := browser()
+	finishGoogleCustomer(t, staffReg, accessGoogle(staffReg, g, "register", "staff-sub", fixtureStaff, "", true), "/masuk")
+	staff := browser()
+	expectRedirect(t, accessGoogle(staff, g, "signin", "staff-sub", fixtureStaff, "workspace.example", true), "/masuk")
+	wantRole(t, staff, store, "staff")
+	staffDash := staff.loginPage("/masuk")
+	if strings.Contains(staffDash.Body.String(), "Hubungkan akun Facebook") {
+		t.Fatal("managed staff account showed Facebook link action")
+	}
+	qStaff := fb.start(staff, "link", "/masuk")
+	fb.userID, fb.meID = "fb-staff-link", "fb-staff-link"
+	expectNotice(t, staff.request(http.MethodGet, fbCallbackPath(qStaff), nil), "session")
+
+	// Legacy un-migrated staff account (managed=0) cannot link or recover via Facebook.
+	legacyStaff := browser()
+	legacySession(t, store, legacyStaff, 88, "staff")
+	legacyDash := legacyStaff.loginPage("/masuk")
+	if strings.Contains(legacyDash.Body.String(), "Hubungkan akun Facebook") {
+		t.Fatal("legacy staff account showed Facebook link action")
+	}
+	qLegacy := fb.start(legacyStaff, "link", "/masuk")
+	fb.userID, fb.meID = "fb-legacy-staff-link", "fb-legacy-staff-link"
+	expectNotice(t, legacyStaff.request(http.MethodGet, fbCallbackPath(qLegacy), nil), "session")
+
+	claimLegacyStaff := browser()
+	claimLegacyStaff.loginPage("/")
+	qRecStaff := fb.start(claimLegacyStaff, "recover", "/")
+	expectNotice(t, claimLegacyStaff.request(http.MethodGet, fbCallbackPath(qRecStaff), nil), "")
+	var staffReqID int64
+	if err := store.QueryRow("SELECT id FROM account_recovery_requests WHERE method='facebook' AND identifier='fb-legacy-staff-link'").Scan(&staffReqID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ApproveAccountRecovery(t.Context(), staffReqID, 88, time.Now().Unix()); err == nil {
+		t.Fatal("expected ApproveAccountRecovery to reject legacy staff account")
+	}
 }
 
 func TestFacebookAccountRecoveryAndFailures(t *testing.T) {
@@ -354,6 +391,12 @@ func TestFacebookAccountRecoveryAndFailures(t *testing.T) {
 	}
 	accessCode(t, claimant.loginPage("/"), http.StatusOK, `id="recovery-reference"`)
 
+	// Direct Facebook sign-in while recovery is pending must be denied with recovery-conflict.
+	blocked := browser()
+	blocked.loginPage(testNext)
+	qBlocked := fb.start(blocked, "signin", testNext)
+	expectNotice(t, blocked.request(http.MethodGet, fbCallbackPath(qBlocked), nil), "recovery-conflict")
+
 	if err := store.ApproveAccountRecovery(t.Context(), reqID, 77, time.Now().Unix()); err != nil {
 		t.Fatalf("ApproveAccountRecovery failed: %v", err)
 	}
@@ -365,7 +408,13 @@ func TestFacebookAccountRecoveryAndFailures(t *testing.T) {
 		t.Fatalf("recovered Facebook sign-in got account %d, want 77", id)
 	}
 
-	// Failure paths: access_denied, tampered/missing cookie, invalid debug_token app_id, subject mismatch.
+	// Already-linked Facebook subject requesting recovery must fail with recovery-conflict.
+	dupRec := browser()
+	dupRec.loginPage("/")
+	qDupRec := fb.start(dupRec, "recover", "/")
+	expectNotice(t, dupRec.request(http.MethodGet, fbCallbackPath(qDupRec), nil), "recovery-conflict")
+
+	// Failure paths: access_denied, tampered/missing cookie, invalid debug_token app_id/expiry, subject mismatch, exchange error, appsecret_proof mismatch.
 	b := browser()
 	b.loginPage(testNext)
 	qCancel := fb.start(b, "signin", testNext)
@@ -394,6 +443,85 @@ func TestFacebookAccountRecoveryAndFailures(t *testing.T) {
 	qInvalid := fb.start(b4, "signin", testNext)
 	fb.isValid = false
 	expectNotice(t, b4.request(http.MethodGet, fbCallbackPath(qInvalid), nil), "unavailable")
+	fb.isValid = true
+
+	b5 := browser()
+	b5.loginPage(testNext)
+	qExpiredTok := fb.start(b5, "signin", testNext)
+	fb.expiresAt = time.Now().Add(-time.Minute).Unix()
+	expectNotice(t, b5.request(http.MethodGet, fbCallbackPath(qExpiredTok), nil), "unavailable")
+	fb.expiresAt = time.Now().Add(time.Hour).Unix()
+
+	b6 := browser()
+	b6.loginPage(testNext)
+	qDenyExch := fb.start(b6, "signin", testNext)
+	fb.denyExchange = true
+	expectNotice(t, b6.request(http.MethodGet, fbCallbackPath(qDenyExch), nil), "unavailable")
+	fb.denyExchange = false
+
+	// Verify appsecret_proof mismatch against a provider configured with a mismatched secret.
+	wrongSecret := newFacebookProvider(fb.origin, "fb-fixture-app", "wrong-secret", fb.config.Endpoint, fb.graphBase)
+	if _, err := wrongSecret.identity(t.Context(), "fb-fixture-code"); err == nil {
+		t.Fatal("expected identity failure when appsecret_proof/app secret mismatches")
+	}
+}
+
+func TestFacebookCheckoutCartPreservationLogoutAndFlowRetention(t *testing.T) {
+	fb := newMockFacebook(t, testOrigin)
+	store, browser := authFixtureWithFacebook(t, nil, fb.facebookProvider, "")
+	const cart = "/pesan/checkout?bulat=2&panjang=1"
+
+	// Cart preserved on cancel, missing flow cookie, and registration completion.
+	b := browser()
+	b.loginPage(cart)
+	qCancel := fb.start(b, "signin", cart)
+	if c := b.cookies[facebookCartCookie]; c == nil || c.Value != cart {
+		t.Fatalf("missing facebook cart cookie: %v", c)
+	}
+	resCancel := b.request(http.MethodGet, facebookCallback+"?state="+url.QueryEscape(qCancel.Get("state"))+"&error=access_denied", nil)
+	expectNotice(t, resCancel, "facebook-canceled")
+	if loc, _ := url.Parse(resCancel.Header().Get("Location")); loc.Query().Get("next") != cart {
+		t.Fatalf("cancel lost cart: %q", resCancel.Header().Get("Location"))
+	}
+
+	qExpired := fb.start(b, "signin", cart)
+	delete(b.cookies, facebookFlowCookie)
+	resExpired := b.request(http.MethodGet, fbCallbackPath(qExpired), nil)
+	expectNotice(t, resExpired, "expired")
+	if loc, _ := url.Parse(resExpired.Header().Get("Location")); loc.Query().Get("next") != cart {
+		t.Fatalf("expired flow lost cart: %q", resExpired.Header().Get("Location"))
+	}
+
+	bReg := browser()
+	bReg.loginPage(cart)
+	qReg := fb.start(bReg, "register", cart)
+	expectRedirect(t, bReg.request(http.MethodGet, fbCallbackPath(qReg), nil), "/masuk/facebook/nama")
+	expectRedirect(t, bReg.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pembeli Keranjang"}}), cart)
+
+	// Logout clears Facebook cookies.
+	bReg.cookies[facebookFlowCookie] = &http.Cookie{Name: facebookFlowCookie, Value: strings.Repeat("a", 64)}
+	bReg.cookies[facebookCartCookie] = &http.Cookie{Name: facebookCartCookie, Value: cart}
+	bReg.cookies[facebookRegistrationCookie] = &http.Cookie{Name: facebookRegistrationCookie, Value: strings.Repeat("b", 64)}
+	expectRedirect(t, bReg.request(http.MethodPost, "/keluar", nil), "/")
+	for _, name := range []string{facebookFlowCookie, facebookCartCookie, facebookRegistrationCookie} {
+		if bReg.cookies[name] != nil {
+			t.Fatalf("logout did not clear %s", name)
+		}
+	}
+
+	// ReplaceFacebookLoginFlow retains original flow if replacement insert fails.
+	bRetain := browser()
+	bRetain.loginPage(testNext)
+	original := fb.start(bRetain, "signin", testNext)
+	fb.userID, fb.meID = "fb-retain-user", "fb-retain-user"
+	if _, err := store.Exec("CREATE TRIGGER reject_fb_replacement BEFORE INSERT ON facebook_login_flows BEGIN SELECT RAISE(ABORT,'failed replacement'); END"); err != nil {
+		t.Fatal(err)
+	}
+	resFail := bRetain.form("/masuk/facebook", url.Values{"intent": {"signin"}, "next": {testNext}})
+	if resFail.Code != http.StatusServiceUnavailable || resFail.Header().Get("Location") != "" || len(resFail.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("failed start: HTTP %d", resFail.Code)
+	}
+	expectRedirect(t, bRetain.request(http.MethodGet, fbCallbackPath(original), nil), "/masuk/facebook/nama")
 }
 
 func TestPreviewFacebookRoundTrip(t *testing.T) {
