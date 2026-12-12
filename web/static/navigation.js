@@ -328,18 +328,19 @@
   async function loadOrderTicket(bodyEl, url, token, { notice = '', statusText = '' } = {}) {
     try {
       const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-      if (token !== activeOrderToken || !bodyEl?.isConnected) return;
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
       const finalPath = new URL(res.url || url, location.href).pathname;
       if (isAuthError(res, finalPath)) {
         renderAuthAlert(bodyEl, notice || 'Your admin access is unavailable or your session expired.', location.pathname + location.search);
-        return;
+        return false;
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       if (!renderTicketInto(bodyEl, text, url, token, notice, statusText)) {
         throw new Error('Missing ticket');
       }
+      return true;
     } catch {
-      if (token !== activeOrderToken || !bodyEl?.isConnected) return;
+      if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
       const alert = document.createElement('p');
       alert.setAttribute('role', 'alert');
       alert.tabIndex = -1;
@@ -351,6 +352,20 @@
       bodyEl.replaceChildren(alert);
       alert.focus();
       alert.scrollIntoView({ block: 'nearest' });
+      return false;
+    }
+  }
+
+  async function reloadLiveTicketWithNotice(orderId, orderHref, noticeMsg) {
+    const orderNoticeKey = 'order-' + orderId;
+    showConsoleNotice(orderNoticeKey, noticeMsg, orderHref, 'Inspect order');
+    const livePopup = currentOpenOrderPopup(orderId);
+    if (!livePopup) return;
+    const liveToken = ++activeOrderToken;
+    const loaded = await loadOrderTicket(livePopup.body, orderHref, liveToken, { notice: noticeMsg });
+    if (loaded && currentOpenOrderPopup(orderId)) {
+      consoleNotices.delete(orderNoticeKey);
+      renderConsoleNotices();
     }
   }
 
@@ -423,7 +438,6 @@
 
   function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    if (staleRefresh && Array.from(consoleNotices.keys()).some(k => k.startsWith('order-'))) return;
     consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh });
     renderConsoleNotices({ focusKey: key });
   }
@@ -498,7 +512,8 @@
       const orderKey = closedOrderId ? 'order-' + closedOrderId : '';
       const focusKey = (orderKey && consoleNotices.has(orderKey))
         ? orderKey
-        : Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-')) || '';
+        : Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-')) ||
+          (consoleNotices.has('refresh') ? 'refresh' : '');
       if (focusKey) {
         renderConsoleNotices({ focusKey });
         return;
@@ -587,12 +602,7 @@
           const msg = text.trim() || 'Could not update this order.';
           if (res.status === 409) {
             void refreshAdminConsoleInBackground({ confirmed: false });
-            if (livePopup) {
-              const liveToken = ++activeOrderToken;
-              await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
-              return;
-            }
-            showConsoleNotice(orderNoticeKey, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+            await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, msg);
             return;
           }
           if (livePopup && livePopup.body === body && token === activeOrderToken) {
@@ -610,12 +620,7 @@
             alert.scrollIntoView({ block: 'nearest' });
             return;
           }
-          if (livePopup) {
-            const liveToken = ++activeOrderToken;
-            await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
-            return;
-          }
-          showConsoleNotice(orderNoticeKey, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+          await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, msg);
           return;
         }
         if (res.ok && finalPath === '/admin/orders') {
@@ -634,13 +639,7 @@
         pendingOrderWrites.delete(submitToken);
         clearSubmitLock();
         void refreshAdminConsoleInBackground({ confirmed: false });
-        const livePopup = currentOpenOrderPopup(submittedOrderId);
-        if (livePopup) {
-          const liveToken = ++activeOrderToken;
-          await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: unconfirmedMsg });
-          return;
-        }
-        showConsoleNotice('order-' + submittedOrderId, unconfirmedMsg, submittedOrderHref, 'Inspect order');
+        await reloadLiveTicketWithNotice(submittedOrderId, submittedOrderHref, unconfirmedMsg);
       } finally {
         pendingOrderWrites.delete(submitToken);
         clearSubmitLock();
@@ -903,6 +902,7 @@
   });
 
   document.addEventListener('submit', event => {
+    if (event.target.closest('#order-popup-body')) return;
     if (!event.target.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
     if (request) {
       event.preventDefault();
