@@ -53,6 +53,7 @@
 </aside>
 </div>
 <div class="order-actions"><a class="button" href="/#produk">Belanja lagi</a><a class="button checkout-secondary" href="/">Kembali ke toko</a>{{if and .ReturnView (not .Guest) (not .SignedIn)}}<a class="button checkout-secondary" href="/masuk?next=%2Forders%2F{{.ID}}">Masuk ke akun</a>{{end}}</div>
+{{with .GoogleAdsPurchase}}<div data-google-purchase="{{.TransactionID}}" data-google-value="{{.Value}}" hidden></div>{{end}}
 </main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
 
 {{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span></li>{{else}}<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>{{end}}</ul></main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}

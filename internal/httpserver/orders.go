@@ -12,6 +12,11 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
+type googleAdsPurchaseView struct {
+	TransactionID string
+	Value         int64
+}
+
 type orderSummary struct {
 	ID, Total                        int64
 	Status, Method, Address          string
@@ -27,6 +32,7 @@ type orderSummary struct {
 	CheckAction                      string
 	Payment                          paymentDetails
 	PaymentMethod                    string
+	GoogleAdsPurchase                *googleAdsPurchaseView
 }
 
 type orderItem struct {
@@ -39,7 +45,7 @@ var indonesianMonths = [...]string{
 	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
 }
 
-func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool) {
+func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool, analytics *storeAnalytics) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		b, _ := requestBuyer(store, r)
@@ -65,6 +71,14 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		o.CanCheckPayment = paymentReady && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
 		o.CheckAction = fmt.Sprintf("/orders/%d/periksa", o.ID)
 		applyOrderNotices(&o, r.URL.Query())
+		if o.Status == "paid" && analytics != nil && analytics.config.AdsPurchaseTarget() != "" && analyticsConsent(r) {
+			if claimed, err := store.ClaimOrderGoogleAdsPurchase(r.Context(), o.ID); err == nil && claimed {
+				o.GoogleAdsPurchase = &googleAdsPurchaseView{
+					TransactionID: fmt.Sprintf("NARITA-%d", o.ID),
+					Value:         o.Subtotal,
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		views.ExecuteTemplate(w, "order-status", o)
 	})

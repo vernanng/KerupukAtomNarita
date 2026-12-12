@@ -31,6 +31,16 @@ enableLocationCopy();
 document.addEventListener('htmx:after:swap', enableLocationCopy);
 
 function setupStoreStatistics() {
+  const purchase = document.querySelector('[data-google-purchase]');
+  if (purchase && document.cookie.split('; ').includes('narita_statistik=yes') && !purchase.dataset.googleMeasured) {
+    purchase.dataset.googleMeasured = 'true';
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.title = 'Statistik toko';
+    frame.referrerPolicy = 'no-referrer';
+    frame.src = '/statistik/toko';
+    purchase.append(frame);
+  }
   const control = document.querySelector('[data-store-statistics]');
   if (!control || control.dataset.ready) return;
   control.dataset.ready = 'true';
@@ -416,8 +426,13 @@ function setupStorePicker() {
     button.hidden = false;
     button.addEventListener('click', () => {
       const input = button.parentElement.querySelector('input');
+      const before = input.value;
       if (button.dataset.by === '1') input.stepUp(); else input.stepDown();
-      update();
+      if (input.value !== before) {
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+      } else {
+        update();
+      }
     });
   }
   shortcut?.addEventListener('click', event => {
@@ -427,8 +442,12 @@ function setupStorePicker() {
     if (!input) return;
     event.preventDefault();
     if (submitting || pickupBody) return;
-    if (!input.disabled && Number(input.max) >= 1 && !inputs.some(field => field.valueAsNumber > 0)) input.value = '1';
-    update();
+    if (!input.disabled && Number(input.max) >= 1 && !inputs.some(field => field.valueAsNumber > 0)) {
+      input.value = '1';
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    } else {
+      update();
+    }
     const panel = form.querySelector('#quick-order');
     panel.scrollIntoView({block: 'start'});
     (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
