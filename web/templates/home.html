@@ -221,11 +221,30 @@
 <meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
 {{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}</head>
 <body class="showcase">{{template "navigation-start"}}<div id="narita-page" data-layout="showcase" lang="id">
-{{template "site-header" (navigation .SignedIn "shop")}}
-<main id="konten-utama" class="wrap warisan" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}"><section class="et-hero-wrap"><div class="et-hero">
-<div><p class="et-badge">Moro · Kepulauan Riau</p><h1 class="et-hero__title">Kerupuk Atom <span>{{.Name}}</span></h1>
-<p>{{.Alt}}. {{rupiah .Price}} / kg.</p><p>Stok online {{.Available}} kg.</p>
-<div class="et-hero__actions">{{if gt .Available 0}}<a class="et-cta-primary" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}}</a>{{end}}
-<a class="et-cta-ghost" href="/#produk">Pilih varian dan jumlah</a></div></div>
-<figure class="et-hero__stage"><img src="/static/{{.Image}}" width="640" height="640" alt="{{.Alt}}"></figure>
-</div></section></main><footer class="wrap">{{template "storefront-information-links"}}{{template "store-statistics"}}</footer>{{template "page-end"}}</body></html>{{end}}
+{{template "site-header" (navigation .SignedIn "variant")}}
+<main id="konten-utama" class="variant-sheet warisan" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}">
+<nav class="variant-sheet__trail" aria-label="Jejak halaman">
+<ol><li><a href="/">Beranda</a></li><li><a href="/#produk">Produk</a></li><li aria-current="page">{{.Name}}</li></ol>
+</nav>
+<div class="variant-sheet__layout">
+<header class="variant-sheet__title">
+<p>Moro · Kepulauan Riau</p>
+<h1><span>Kerupuk Atom Narita</span> {{.Name}}</h1>
+</header>
+<figure class="variant-sheet__photo">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 700px) calc(100vw - 3rem), (max-width: 1220px) 49vw, 580px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}">
+</figure>
+<div class="variant-sheet__order">
+<p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ kg</span></p>
+<p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
+{{if gt .Available 0}}
+<a class="variant-sheet__buy" href="/pesan/keranjang?{{.Key}}=1">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
+<a class="variant-sheet__browse" href="/#produk">Lihat semua varian</a>
+{{else}}
+<p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
+<a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
+{{end}}
+<div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+</div>
+</div>
+</main>{{if googleEvents}}<footer class="wrap">{{template "store-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
