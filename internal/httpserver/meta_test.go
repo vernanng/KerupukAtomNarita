@@ -746,12 +746,16 @@ func TestMetaSiteWidePublicPagesAndExternalID(t *testing.T) {
 		res := guest.request(http.MethodGet, path, nil)
 		accessCode(t, res, http.StatusOK, "data-meta-statistics")
 	}
-	// Private pages never render the public consent control.
-	for _, path := range []string{"/masuk", "/pesan/keranjang"} {
+	// Private paths (and legacy empty /checkout) never render the public consent control.
+	for _, path := range []string{"/masuk", "/pesan/keranjang", "/checkout"} {
 		res := guest.request(http.MethodGet, path, nil)
 		if strings.Contains(res.Body.String(), "data-meta-statistics") {
-			t.Fatalf("private path %s exposed data-meta-statistics", path)
+			t.Fatalf("path %s unexpectedly exposed data-meta-statistics", path)
 		}
+	}
+	acctExtID := metaExternalIDForBuyer(42, nil)
+	if len(acctExtID) != 64 || acctExtID == "42" || acctExtID == metaExternalIDForBuyer(0, hash(strings.Repeat("b", 64))) {
+		t.Fatalf("unexpected signed-in external_id: %q", acctExtID)
 	}
 
 	m, events := metaFixtureWithStore(t, store)
@@ -955,7 +959,7 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 	owner := browser()
 	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
 
-	var mode atomic.Int32 // 0 = 500 transient, 1 = 200 ok, 2 = 400 permanent
+	var mode atomic.Int32 // 0 = 500 transient, 1 = 200 ok, 2 = 400 permanent, 3 = 429 rate-limit
 	var sentEvents atomic.Int32
 	client := &http.Client{Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "dataset_quality") {
@@ -982,6 +986,8 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"temporary server error"}}`))}, nil
 		case 2:
 			return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"permanent bad payload"}}`))}, nil
+		case 3:
+			return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"rate limited"}}`))}, nil
 		default:
 			sentEvents.Add(1)
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"events_received":1,"fbtrace_id":"TraceRetryOK"}`))}, nil
@@ -1038,6 +1044,27 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 		t.Fatalf("expected [order1 order2] pending retry after 500, got %v (%v)", pending, err)
 	}
 
+	// 1b. Transient HTTP 429 also releases claim cleanly; mismatched claimedAt is ignored.
+	mode.Store(3)
+	m.recordPaidOrder(t.Context(), order1)
+	flushMetaSlots(m)
+	pending, err = store.PendingMetaPurchaseOrders(t.Context(), 10)
+	if err != nil || len(pending) != 2 || pending[0] != order1 {
+		t.Fatalf("expected order1 still pending after 429, got %v (%v)", pending, err)
+	}
+	if _, _, _, _, _, _, claimed, err := store.ClaimMetaOrderPurchase(t.Context(), order1, 999999); err != nil || !claimed {
+		t.Fatalf("ClaimMetaOrderPurchase failed: claimed=%v err=%v", claimed, err)
+	}
+	if err := store.ReleaseMetaOrderPurchaseClaim(t.Context(), order1, 123456); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, _, _, claimed2, err := store.ClaimMetaOrderPurchase(t.Context(), order1, 999999); err != nil || claimed2 {
+		t.Fatalf("mismatched claimedAt cleared active claim: claimed=%v err=%v", claimed2, err)
+	}
+	if err := store.ReleaseMetaOrderPurchaseClaim(t.Context(), order1, 999999); err != nil {
+		t.Fatal(err)
+	}
+
 	// 2. Permanent HTTP 400 stays claimed (not infinitely retried).
 	mode.Store(2)
 	m.recordPaidOrder(t.Context(), order2)
@@ -1071,7 +1098,16 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 		t.Fatal("/admin/meta?quality=1 leaked token")
 	}
 
-	// 4. Retry pending purchase via /admin/meta/retry-purchases succeeds when Meta returns 200.
+	// 4. Retry-purchases requires CSRF token, retries pending orders, and reports purchases-none afterward.
+	badRetry := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {"invalid"}}.Encode()))
+	badRetry.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badRetry.AddCookie(session)
+	badRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(badRes, badRetry)
+	if badRes.Code != http.StatusForbidden {
+		t.Fatalf("invalid CSRF retry-purchases returned %d, want 403", badRes.Code)
+	}
+
 	mode.Store(1)
 	retryReq := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {formToken}}.Encode()))
 	retryReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -1086,5 +1122,36 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 	pending, _ = store.PendingMetaPurchaseOrders(t.Context(), 10)
 	if len(pending) != 0 {
 		t.Fatalf("expected 0 pending purchases after retry, got %v", pending)
+	}
+	noneReq := httptest.NewRequest(http.MethodPost, "/admin/meta/retry-purchases", strings.NewReader(url.Values{"form_token": {formToken}}.Encode()))
+	noneReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	noneReq.AddCookie(session)
+	noneRes := httptest.NewRecorder()
+	adminMux.ServeHTTP(noneRes, noneReq)
+	expectRedirect(t, noneRes, "/admin/meta?notice=purchases-none")
+
+	// 5. GET /orders/{id} auto-retries a transiently failed paid Purchase once and deduplicates repeat views.
+	order3 := placePaidOrder()
+	flushMetaSlots(m)
+	orderMux := http.NewServeMux()
+	registerOrderHistory(orderMux, store, views, true, nil, m)
+	// First simulate transient failure on order3 so purchase_sent_at stays 0.
+	if _, err := store.Exec(`UPDATE meta_order_attribution SET purchase_sent_at=0 WHERE order_id=?`, order3); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		orderReq := httptest.NewRequest(http.MethodGet, "/orders/"+strconv.FormatInt(order3, 10), nil)
+		orderReq.AddCookie(guest.cookies[guestCheckoutCookie])
+		orderReq.AddCookie(consent)
+		orderReq.AddCookie(fbp)
+		orderRes := httptest.NewRecorder()
+		orderMux.ServeHTTP(orderRes, orderReq)
+		if orderRes.Code != http.StatusOK {
+			t.Fatalf("GET /orders/%d attempt %d returned %d", order3, attempt, orderRes.Code)
+		}
+		flushMetaSlots(m)
+	}
+	if sentEvents.Load() != 3 { // order1 retried + order3 initial before reset + order3 once on first /orders view
+		t.Fatalf("expected 3 total successful Purchase sends without duplicate on repeat /orders view, got %d", sentEvents.Load())
 	}
 }

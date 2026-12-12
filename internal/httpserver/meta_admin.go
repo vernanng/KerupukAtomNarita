@@ -473,7 +473,11 @@ func (h *metaAdminHTTP) retryPurchases(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	ids, err := h.store.PendingMetaPurchaseOrders(r.Context(), 20)
+	limit := cap(h.meta.slots)
+	if limit <= 0 {
+		limit = 8
+	}
+	ids, err := h.store.PendingMetaPurchaseOrders(r.Context(), limit)
 	if err != nil {
 		http.Error(w, "Could not read pending Purchase attributions.", http.StatusInternalServerError)
 		return

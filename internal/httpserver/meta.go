@@ -487,7 +487,8 @@ func (m *metaEvents) sendWithOrder(event metaEvent, orderID, purchaseClaimedAt i
 			}
 		}
 		if m.store != nil {
-			_ = m.store.RecordMetaCAPIEvent(ctx, sqlite.MetaCAPIEvent{
+			recordCtx, recordCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = m.store.RecordMetaCAPIEvent(recordCtx, sqlite.MetaCAPIEvent{
 				EventName:      event.Name,
 				EventID:        event.ID,
 				OrderID:        orderID,
@@ -499,6 +500,7 @@ func (m *metaEvents) sendWithOrder(event metaEvent, orderID, purchaseClaimedAt i
 				FBTraceID:      result.FBTraceID,
 				ErrorDetail:    result.ErrorDetail,
 			})
+			recordCancel()
 		}
 	}()
 }
