@@ -230,7 +230,7 @@ func TestMetaCAPIMigrationPreservesForeignKeys(t *testing.T) {
 	}
 	for _, f := range files {
 		name := f.Name()
-		if name < "002_" || name >= "036_" {
+		if name < "002_" || name >= "037_" {
 			continue
 		}
 		schema, err := migrations.ReadFile("migrations/" + name)

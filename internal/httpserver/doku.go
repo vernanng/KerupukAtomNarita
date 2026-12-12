@@ -32,6 +32,7 @@ type dokuPayments struct {
 	origin         string
 	ready          bool
 	privateInquiry bool
+	analytics      *storeAnalytics
 }
 
 // ValidateDokuConfiguration lets server startup reject an invalid provider
@@ -240,6 +241,9 @@ func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.meta.recordPaidDokuReference(r.Context(), event.Order.Reference)
+	if orderID, err := p.store.OrderIDForDokuReference(r.Context(), event.Order.Reference); err == nil && orderID > 0 {
+		p.analytics.sendPurchaseForOrder(r.Context(), orderID)
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -276,6 +280,9 @@ func (p *dokuPayments) recheckWithCooldown(ctx context.Context, ref string, minA
 		return err
 	}
 	p.meta.recordPaidDokuReference(ctx, event.Order.Reference)
+	if orderID, lookupErr := p.store.OrderIDForDokuReference(ctx, event.Order.Reference); lookupErr == nil && orderID > 0 {
+		p.analytics.sendPurchaseForOrder(ctx, orderID)
+	}
 	return nil
 }
 

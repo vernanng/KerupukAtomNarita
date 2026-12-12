@@ -46,7 +46,8 @@ func feedAssetPath(asset string) string {
 }
 
 func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
-	return map[string]any{
+	gcfg, _ := loadGoogleConfig()
+	node := map[string]any{
 		"@type":              "Store",
 		"@id":                origin + "/#store",
 		"name":               shop.Name,
@@ -60,6 +61,11 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 		"currenciesAccepted": "IDR",
 		"paymentAccepted":    "Cash, Bank Transfer, QRIS, Virtual Account, Credit Card",
 		"hasMap":             shop.MapsURL,
+		"geo": map[string]any{
+			"@type":     "GeoCoordinates",
+			"latitude":  shopGeoLatitude,
+			"longitude": shopGeoLongitude,
+		},
 		"address": map[string]any{
 			"@type":           "PostalAddress",
 			"streetAddress":   "Jl. Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur",
@@ -78,6 +84,17 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 		},
 		"sameAs": []string{storeWhatsAppURL, shop.MapsURL},
 	}
+	if gcfg.StoreCode != "" {
+		node["branchCode"] = gcfg.StoreCode
+	}
+	if gcfg.BusinessPlaceID != "" {
+		node["identifier"] = map[string]any{
+			"@type":      "PropertyValue",
+			"propertyID": "Google Place ID",
+			"value":      gcfg.BusinessPlaceID,
+		}
+	}
+	return node
 }
 
 func catalogItemListSchema(origin, id string) map[string]any {

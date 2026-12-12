@@ -17,10 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/doku"
 	"example.com/go-web-app/internal/sqlite"
-	"example.com/go-web-app/web"
 )
 
 func TestMetaDisabledAndConsent(t *testing.T) {
@@ -370,7 +368,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	checkout := shopperCheckout{store: store, meta: m, ready: true, views: template.Must(template.New("home-page").Parse("Quick checkout"))}
 	mux := http.NewServeMux()
 	m.register(mux, store)
-	registerStaffOrders(mux, store, template.New("empty"), true, m)
+	registerStaffOrders(mux, store, template.New("empty"), true, nil, m)
 
 	guest := browser()
 	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
@@ -539,26 +537,11 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 
 func metaTestViews(t *testing.T) *template.Template {
 	t.Helper()
-	return template.Must(template.New("").Funcs(template.FuncMap{
-		"layoutStyle": func(filename, layouts, activeLayout string) templateLayoutStyle {
-			return templateLayoutStyle{Path: "static/" + filename, Layouts: layouts, Active: true}
-		},
-		"staticAsset": func(s string) string { return "/" + s },
-		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
-			return navigationView{SignedIn: signedIn, Section: section, ActiveAdmin: "meta"}
-		},
-		"metaEvents":         func() bool { return false },
-		"googleEvents":       func() bool { return false },
-		"rupiah":             rupiah,
-		"storeNumberField":   storeNumberField,
-		"dokuName":           func() string { return "DOKU Sandbox" },
-		"wibPaymentTime":     wibPaymentTime,
-		"productName":        productName,
-		"productSlug":        catalog.Slug,
-		"deliveryLabel":      deliveryLabel,
-		"adminDeliveryLabel": adminDeliveryLabel,
-		"adminPaymentTime":   adminPaymentTime,
-	}).ParseFS(web.Files, "templates/*.html"))
+	assets, err := embeddedAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loadServerViews(assets, nil, nil, googleConfig{})
 }
 
 func TestMetaCompleteRegistration(t *testing.T) {

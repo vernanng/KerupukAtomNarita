@@ -362,6 +362,9 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	if len(addedValues) > 0 {
 		c.meta.addToCart(r, readCart(addedValues))
 	}
+	if (action == "repeat" || action == "merge" || action == "replace" || action == "import") && basket.Weight > 0 {
+		c.analytics.addToCart(r, basket)
+	}
 	if action == "delivery" && basket.Weight > 0 {
 		dest = basket.link("/pesan/checkout")
 		if err := c.readStock(r, &basket); err != nil {

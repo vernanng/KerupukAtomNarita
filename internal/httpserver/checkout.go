@@ -430,6 +430,10 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusConflict, p)
 		return
 	}
+	if created {
+		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
+		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
+	}
 	if q.MarketingOptIn {
 		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
 			log.Printf("checkout whatsapp opt-in: %v", err)
@@ -683,6 +687,7 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 		return lines, phone, nil
 	})
 	if err == nil {
+		c.analytics.attachOrderAttribution(ctx, id, key)
 		if optedIn, optErr := c.store.QuoteWhatsAppOptIn(ctx, key); optErr == nil && optedIn {
 			var phone, name string
 			var acctID int64

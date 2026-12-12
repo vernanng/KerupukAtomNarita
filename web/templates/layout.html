@@ -16,7 +16,8 @@
 <link rel="alternate" hreflang="id-ID" href="{{.PublicOrigin}}{{.CanonicalPath}}">
 <link rel="alternate" hreflang="x-default" href="{{.PublicOrigin}}{{.CanonicalPath}}">
 <link rel="alternate" type="application/rss+xml" title="Katalog Kerupuk Atom Narita" href="{{.PublicOrigin}}/feeds/products.xml">
-<meta property="og:url" content="{{.PublicOrigin}}{{.CanonicalPath}}">
+{{with googleSiteVerification}}<meta name="google-site-verification" content="{{.}}">
+{{end}}<meta property="og:url" content="{{.PublicOrigin}}{{.CanonicalPath}}">
 {{if .ImagePath}}<meta property="og:image" content="{{.PublicOrigin}}{{.ImagePath}}">
 <meta property="og:image:secure_url" content="{{.PublicOrigin}}{{.ImagePath}}">
 <meta property="og:image:type" content="image/jpeg">
@@ -80,6 +81,7 @@
 <li><a {{if eq .ActiveAdmin "stock"}}aria-current="page" {{end}}href="/admin/stok">Online stock</a></li>
 <li><a {{if eq .ActiveAdmin "whatsapp"}}aria-current="page" {{end}}href="/admin/whatsapp">WhatsApp API</a></li>
 <li><a {{if eq .ActiveAdmin "meta"}}aria-current="page" {{end}}href="/admin/meta">Meta CAPI</a></li>
+<li><a {{if eq .ActiveAdmin "google"}}aria-current="page" {{end}}href="/admin/google">Google Products</a></li>
 <li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}

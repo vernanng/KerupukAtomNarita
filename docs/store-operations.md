@@ -34,6 +34,8 @@ A paid order that has insufficient stock appears in the owner’s queue. Open th
 
 Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access token, Graph API version, and public-origin readiness, send a test event with a required Meta Test Event Code, and inspect recent Conversions API dispatches (`events_received`, `fbtrace_id`, and any error detail). Paid-only `Purchase` events fire once when DOKU verifies payment or when staff choose **Record payment and pickup** on a pay-at-pickup order, provided the shopper granted Meta consent. [Meta measurement setup](../ops/README.md#meta-measurement)
 
-## Manage owner access
+## Manage owner access and Google Products
+
+**Google Products** (`/admin/google`) in the navigation bar summarizes configuration readiness across Search Console verification, Merchant Center feeds (including optional local inventory), GA4 Measurement Protocol `purchase` deliveries, Google Ads conversion targets, Google Sign-In OAuth callback URLs, and Business Profile / Maps coordinates. It also provides a `/debug/mp/collect` validation tool for testing GA4 Measurement Protocol payloads.
 
 **Owner access** in the navigation bar shows the current access configuration. With `NARITA_ADMIN_EMAIL` set, only the verified Google account for that address can use the owner console. Other users retain their customer accounts. The owner can set or change an owner password of at least 15 characters during the ten minutes following Google verification. This ends other owner sessions. Use the [access runbook](../ops/README.md#account-sign-in) for legacy owner grants, staff session revocation, and account recovery.
