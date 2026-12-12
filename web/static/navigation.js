@@ -213,8 +213,10 @@
     if (!document.getElementById('blog')) return;
     const login = document.querySelector('#site-menu a[href^="/masuk"]');
     if (!login) return;
-    const next = '/blog' + (journalAnchor.test(location.hash) ? location.hash : '');
-    login.href = '/masuk?' + new URLSearchParams({ next });
+    const article = document.getElementById(location.hash.slice(1));
+    login.href = article?.matches('article[id^="blog-"]')
+      ? '/masuk?' + new URLSearchParams({ next: '/blog' + location.hash })
+      : '/masuk';
   }
 
   observeHeader();

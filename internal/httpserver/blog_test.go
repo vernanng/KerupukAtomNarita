@@ -73,6 +73,9 @@ func TestBlogArticles(t *testing.T) {
 		}
 	}
 	fullBody := index.Body.String()
+	if !strings.Contains(fullBody, `href="/masuk">Masuk</a>`) {
+		t.Error("Blog index should link directly to /masuk")
+	}
 	for _, policyPath := range []string{"/policies/contact-information", "/policies/shipping-policy", "/policies/refund-policy", "/policies/privacy-policy"} {
 		if !strings.Contains(fullBody, `href="`+policyPath+`"`) {
 			t.Errorf("Blog index footer is missing %s", policyPath)

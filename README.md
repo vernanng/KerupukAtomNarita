@@ -24,7 +24,7 @@ Choose the kilograms for each variety under **Produk**. Enter your order contact
 
 ## Continue after sign-in
 
-**Masuk** brings shoppers back to their article, product, policy, order or current checkout step via email, Google, or Facebook. The enhanced storefront carries selected kilograms through sign-in and **Pesan**. **Produk** scrolls to the existing picker. Cart checkout goes straight to delivery. Choosing **Ubah pesanan** on a quick review reopens the storefront form. See [shopping and account access](docs/shopping.md#sign-in-or-recover-your-account).
+On the Blog index, **Masuk** opens `/masuk` directly. With JavaScript, selecting an article adds a return link to that story. Product, policy, order and checkout pages keep their own sign-in destinations. The enhanced storefront carries selected kilograms through sign-in and **Pesan**. **Produk** scrolls to the existing picker. Cart checkout goes straight to delivery. Choosing **Ubah pesanan** on a quick review reopens the storefront form. See [shopping and account access](docs/shopping.md#sign-in-or-recover-your-account).
 
 New Bon credit and approvals have been retired. [Existing record handling](docs/store-operations.md#settle-existing-records) covers old balances and reserved stock.
 
