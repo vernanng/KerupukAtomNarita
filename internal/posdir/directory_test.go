@@ -38,6 +38,7 @@ func TestSearch(t *testing.T) {
 		{"10110", Destination{"DKI Jakarta", "Kota Jakarta Pusat", "Gambir", "Gambir", "10110"}},
 		{"29663 KARIMUN moro timur", Destination{"Kepulauan Riau", "Kabupaten Karimun", "Moro", "Moro Timur", "29663"}},
 		{"papua barat daya, kasi baru 98383", Destination{"Papua Barat Daya", "Kabupaten Tambrauw", "Kasi", "Kasi Baru", "98383"}},
+		{"kasi baru", Destination{"Papua Barat Daya", "Kabupaten Tambrauw", "Kasi", "Kasi Baru", "98383"}},
 	} {
 		if !slices.Contains(Search(tc.query), tc.want) {
 			t.Errorf("Search(%q) did not find %+v", tc.query, tc.want)
@@ -49,6 +50,18 @@ func TestSearch(t *testing.T) {
 	for _, query := range []string{"", "mo", "   ", "$@#", "00000", strings.Repeat("a", 201)} {
 		if got := Search(query); len(got) != 0 {
 			t.Errorf("Search(%q) = %v, want no results", query, got)
+		}
+	}
+}
+
+func TestSearchRepresentsExactCityAndRegency(t *testing.T) {
+	for _, tc := range []struct{ query, city string }{
+		{"bandung", "Kabupaten Bandung"},
+		{"bandung", "Kota Bandung"},
+		{"surabaya", "Kota Surabaya"},
+	} {
+		if !slices.ContainsFunc(Search(tc.query), func(d Destination) bool { return d.City == tc.city }) {
+			t.Errorf("Search(%q) did not represent %s", tc.query, tc.city)
 		}
 	}
 }

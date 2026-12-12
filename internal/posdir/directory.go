@@ -50,7 +50,7 @@ var directory = sync.OnceValue(func() []entry {
 	return entries
 })
 
-// Search finds up to 20 destinations containing every query term, in directory order.
+// Search finds up to 20 destinations containing every query term, with exact names first.
 func Search(query string) []Destination {
 	query = strings.TrimSpace(query)
 	if len(query) > 200 || !utf8.ValidString(query) || utf8.RuneCountInString(query) < 3 {
@@ -63,7 +63,10 @@ func Search(query string) []Destination {
 		return nil
 	}
 
-	var results []Destination
+	const limit = 20
+	name := strings.Join(strings.Fields(query), " ")
+	var exact, additional, partial []Destination
+	places := make(map[Destination]bool)
 next:
 	for _, entry := range directory() {
 		for _, term := range terms {
@@ -71,10 +74,32 @@ next:
 				continue next
 			}
 		}
-		results = append(results, entry.destination)
-		if len(results) == 20 {
-			break
+		d := entry.destination
+		cityName := strings.TrimPrefix(strings.TrimPrefix(d.City, "Kabupaten "), "Kota ")
+		place := Destination{Province: d.Province, City: d.City}
+		switch {
+		case strings.EqualFold(name, d.Village):
+			place.District, place.Village = d.District, d.Village
+		case strings.EqualFold(name, d.District) || name == d.PostalCode:
+			place.District = d.District
+		case strings.EqualFold(name, d.City), strings.EqualFold(name, cityName):
+		default:
+			if len(partial) < limit {
+				partial = append(partial, d)
+			}
+			continue
+		}
+		// Represent each exact place before filling the remaining slots with its localities.
+		if !places[place] {
+			places[place] = true
+			exact = append(exact, d)
+			if len(exact) == limit {
+				return exact
+			}
+		} else if len(additional) < limit {
+			additional = append(additional, d)
 		}
 	}
-	return results
+	exact = append(exact, additional[:min(len(additional), limit-len(exact))]...)
+	return append(exact, partial[:min(len(partial), limit-len(exact))]...)
 }
