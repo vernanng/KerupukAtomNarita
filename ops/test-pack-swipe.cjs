@@ -7,6 +7,7 @@ const source = readFileSync(join(__dirname, '../web/static/home.js'), 'utf8');
 const setup = source.slice(source.indexOf('function setupPackSwipe('), source.indexOf('function setupStorePicker('));
 const listeners = {};
 const steps = [];
+const document = new EventTarget();
 const pack = {
   classList: new Set(),
   style: {removeProperty(name) { delete this[name]; }},
@@ -18,11 +19,12 @@ const stage = {
   addEventListener(type, listener) { listeners[type] = listener; },
 };
 runInNewContext(setup + 'setupPackSwipe(stage, step)', {
-  stage,
+  stage, document,
   step: direction => steps.push(direction),
   getComputedStyle: () => ({translate: '0px'}),
 });
 function send(type, clientX, clientY, timeStamp, options) {
+  document.dispatchEvent(new Event(type));
   listeners[type]({
     pointerType: 'touch', pointerId: 1, isPrimary: true,
     target: {closest: () => pack}, clientX, clientY, timeStamp, ...options,
@@ -56,7 +58,7 @@ for (const [x, y, end] of [
 
 send('pointerdown', 120, 50, 600);
 send('pointermove', 50, 51, 630);
-send('pointerdown', 155, 51, 635, {pointerId: 2, isPrimary: false});
+document.dispatchEvent(new Event('pointerdown')); // Second touch outside the gallery.
 send('pointerup', 50, 51, 640);
 assert.deepEqual(steps, [1, -1]);
 assert.equal(pack.style.translate, undefined);

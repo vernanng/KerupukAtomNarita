@@ -74,6 +74,8 @@
 }
 
 .owner-masthead .wordmark {
+  font-family: "Lilita One", system-ui, sans-serif;
+  font-weight: 400;
   display: inline-flex;
   align-items: center;
   gap: .55rem;
@@ -493,6 +495,7 @@
 
 /* KPI Strip */
 .admin-kpis {
+  grid-auto-flow: row;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
@@ -501,6 +504,7 @@
 }
 
 #narita-page[lang="en"] .admin-kpi {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   align-content: start;
   justify-items: start;
@@ -537,6 +541,7 @@
 }
 
 .admin-kpi-value {
+  white-space: normal;
   color: var(--admin-ink);
   font-size: clamp(1.55rem, 3.5vw, 2.5rem);
   font-weight: 700;

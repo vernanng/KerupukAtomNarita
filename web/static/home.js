@@ -133,6 +133,7 @@ function setupPackSwipe(stage, step) {
   stage.classList.add('is-swipeable');
 
   function settle() {
+    document.removeEventListener('pointerdown', settle, true);
     const {pack} = drag;
     drag = undefined;
     pack.classList.remove('is-dragging');
@@ -140,13 +141,12 @@ function setupPackSwipe(stage, step) {
   }
 
   stage.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch') return;
-    if (!event.isPrimary) {
-      if (drag) settle();
-      return;
-    }
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
     const pack = event.target.closest('[data-pack]');
-    if (pack) drag = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, pack};
+    if (!pack) return;
+    // A second finger may land outside the package when starting a pinch.
+    document.addEventListener('pointerdown', settle, true);
+    drag = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, pack};
   });
 
   stage.addEventListener('pointermove', event => {

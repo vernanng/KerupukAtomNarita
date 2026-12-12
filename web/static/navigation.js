@@ -1133,7 +1133,7 @@
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    link.closest('.site-menu[popover]')?.hidePopover();
+    link.closest('.site-menu[popover]')?.hidePopover?.();
     if (location.hash !== link.hash) location.hash = link.hash;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
@@ -1188,7 +1188,7 @@
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
     const openMenu = sourceElement.closest('.site-menu[popover]');
-    if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
+    if (openMenu?.hidePopover && openMenu.matches(':popover-open')) openMenu.hidePopover();
     const openDialog = sourceElement.closest('dialog[open]');
     if (isDialogElement(openDialog)) openDialog.close();
     ctx.request.form?.setAttribute('aria-busy', 'true');
@@ -1225,7 +1225,7 @@
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
     if (hasPage) {
-      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .order-list-links')) {
+      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
         shell.style.minBlockSize = shell.offsetHeight + 'px';
       } else {
@@ -1290,7 +1290,7 @@
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200 &&
         ctx.request.submitter?.value.includes(':')) return;
-    const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
+    const currentTab = main.querySelector(':is(.desk-tabs, .customer-filter, .order-list-links) [aria-current="page"]');
     if (!isError && savedY !== null && currentTab) {
       window.scrollTo(window.scrollX, savedY);
       currentTab.focus({ preventScroll: true });

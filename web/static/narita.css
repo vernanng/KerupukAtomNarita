@@ -117,7 +117,6 @@ html:has(#narita-page[lang=id]) {
     border: none;
     border-radius: 1.3rem;
     box-shadow: 0 .65rem 2rem #20212426;
-    bottom: .5rem;
   }
   .basket-bar .button { background: white; color: var(--ink); border-radius: 2rem; }
   .basket-bar .button:hover { background: var(--sun); }
@@ -402,3 +401,4 @@ html:has(#narita-page[lang=id]) {
     :is(.et-choice__img:hover img, .buy-now:hover, .quick-submit:hover) { transform: none; }
   }
 }
+.packet img, .customer-hero-pack {clip-path:polygon(22.3% 10.5%,46% 11%,77.8% 10.4%,78% 16%,75% 29%,73% 33%,74% 39%,73.6% 68%,75% 78%,78.5% 90.4%,21.7% 90.4%,25.1% 77%,26.3% 59%,26.3% 37%,27.4% 33%,25.3% 29%,22% 16%)}
