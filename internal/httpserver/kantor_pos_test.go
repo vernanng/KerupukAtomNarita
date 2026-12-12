@@ -769,4 +769,9 @@ func TestPostalDestinationSearch(t *testing.T) {
 			t.Errorf("lookup %q: %d %s", tc.q, res.Code, res.Body)
 		}
 	}
+	for _, q := range []string{strings.Repeat("a", 81), "%FF"} {
+		if res := guest.request(http.MethodGet, "/pesan/kode-pos?q="+q, nil); res.Code != http.StatusBadRequest {
+			t.Errorf("invalid query returned %d", res.Code)
+		}
+	}
 }
