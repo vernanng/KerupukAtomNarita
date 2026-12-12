@@ -79,3 +79,21 @@
   text-underline-offset: .3em;
 }
 .shop-service-links a:hover { text-decoration-color: currentColor; }
+
+@font-face {
+  font-family: "Lilita One";
+  src: url(/static/fonts/lilita-one-latin.woff2) format("woff2");
+  font-display: swap;
+}
+:root { --display: "Lilita One", "Arial Black", system-ui, sans-serif; }
+#narita-page[lang=id] {
+  --accent: #ac2015;
+  --ink: #411c13;
+  --paper: #fff9ec;
+  --body-font: system-ui, sans-serif;
+  --sun: #ffbe27;
+  --cream: #fff9ec;
+  color: var(--ink);
+  font-family: var(--body-font);
+}
+html:has(#narita-page[lang=id]) { font-family: system-ui,sans-serif; background:#fff9ec; }

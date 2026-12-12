@@ -3,7 +3,14 @@
 <body>{{template "private-page-start"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .LoginURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .LoginURL)}}{{end}}
 <main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1">
-{{if ne .Step "shop"}}<header class="checkout-heading"><h1>{{.Title}}</h1></header>{{end}}
+<header class="checkout-heading">
+<div class="checkout-heading__copy">
+<a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
+<h1>{{if eq .Step "shop"}}Pilih kerupuk{{else}}{{.Title}}{{end}}</h1>
+{{if eq .Step "shop"}}<p>Gunakan tombol ±5 kg untuk pesanan besar. Foto menunjukkan kemasan 500 g.</p><a href="/#produk">Pilih per 1 kg di beranda →</a>{{end}}
+</div>
+{{if eq .Step "shop"}}<img class="checkout-heading__pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="288" height="288">{{end}}
+</header>
 <ol class="checkout-steps" aria-label="Tahap pemesanan">
 <li{{if eq .Step "shop"}} aria-current="step"{{end}}>{{if eq .Step "shop"}}Produk{{else}}<a data-cart-path="/pesan" href="{{.PickerURL}}">Produk</a>{{end}}</li>
 <li{{if eq .Step "cart"}} aria-current="step"{{end}}>{{if and (ne .Step "cart") (gt .Cart.Weight 0)}}<a data-cart-path="/pesan/keranjang" href="{{.CartURL}}">Keranjang</a>{{else}}Keranjang{{end}}</li>
@@ -11,12 +18,10 @@
 <li{{if eq .Step "quote"}} aria-current="step"{{end}}>Tinjau</li>
 <li>Pembayaran</li>
 </ol>
-{{if eq .Step "shop"}}
-<div class="step-direction"><h1>1 dari 5 · Pilih produk</h1>Tambah atau kurangi 5 kg per ketukan. Pilih Lihat keranjang jika sudah selesai.</div>
-{{else}}<p class="step-direction">
-{{if eq .Step "cart"}}<strong>2 dari 5 · Periksa keranjang</strong>{{if .Cart.Weight}}Periksa berat dan subtotal. Sesuaikan jumlah atau hapus varian, lalu pilih Lanjut ke pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
-{{else if eq .Step "delivery"}}<strong>3 dari 5 · Atur pengiriman</strong>Pilih cara menerima dan membayar pesanan, lalu pilih Lihat Pesanan.
-{{else}}<strong>4 dari 5 · Tinjau pesanan</strong>{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total. Periksa jumlah dan total sebelum melanjutkan.{{end}}
+{{if ne .Step "shop"}}<p class="step-direction">
+{{if eq .Step "cart"}}{{if .Cart.Weight}}Periksa jumlah dan subtotal sebelum memilih pengiriman.{{else}}Pilih produk untuk mengisi keranjang.{{end}}
+{{else if eq .Step "delivery"}}Pilih cara menerima dan membayar pesanan Anda.
+{{else}}{{if .Error}}Pilih Ubah pilihan pengiriman untuk memperbarui pesanan.{{else}}Periksa produk, ongkir, dan total sebelum melanjutkan.{{end}}
 {{end}}</p>{{end}}
 {{if .Error}}<p class="checkout-notice" role="alert" tabindex="-1"{{if .ErrorField}} autofocus{{end}}>{{if .ErrorField}}<a href="#{{.ErrorField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}
 {{if not .Ready}}<p class="checkout-notice">Pembayaran online sementara tidak tersedia. Pesan untuk diambil dan dibayar di toko Narita, Moro.</p>{{end}}
@@ -27,22 +32,21 @@
 {{if .Base}}<input type="hidden" name="base" value="{{.Base}}">{{end}}
 </form>{{end}}
 {{if .Choice.ID}}
-<form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Choice.ID}}"><input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="expected" value="{{.Cart.Query}}">
+<form class="basket-recovery" method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Choice.ID}}"><input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="expected" value="{{.Cart.Query}}">
 <p>Keranjang sudah berisi produk. Gabungkan jumlahnya atau ganti dengan pesanan sebelumnya.</p>
 <button name="action" value="merge">Gabungkan</button> <button name="action" value="replace">Ganti isi keranjang</button></form>
 {{else if eq .Step "shop"}}
-{{if .Last.Cart.Weight}}<section><h2>Pesanan terakhir</h2>{{range .Last.Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
+{{if .Last.Cart.Weight}}<section class="basket-recovery"><h2>Pesanan terakhir</h2>{{range .Last.Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}
 <form method="post" action="/pesan/keranjang"><input type="hidden" name="order" value="{{.Last.ID}}"><input type="hidden" name="account" value="{{.Account}}">
 {{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
 <button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
 {{if .ResumeGuest}} <button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button>{{end}}
 {{if .GuestDraft.Weight}}<p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button>{{end}}
 <form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
-{{template "product-image-note"}}
 <div class="checkout-products">
 {{range .Cart.Lines}}
 <div class="checkout-product">
-<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="128px" width="256" height="256" alt="{{.Alt}}">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 24rem) 100vw, (max-width: 54rem) 42vw, 268px" width="256" height="256" decoding="async" alt="{{.Alt}}">
 <div>
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
@@ -52,6 +56,7 @@
 </div></div>
 {{end}}
 </div>
+{{template "product-image-note"}}
 <div class="basket-bar">
 <div><small>Subtotal produk · <span data-weight>{{.Cart.Weight}} kg</span></small><strong data-subtotal>{{rupiah .Cart.Total}}</strong></div>
 <button class="button" type="submit">Lihat keranjang</button></div>
@@ -78,7 +83,7 @@
 {{if .BonAvailable}}<button type="submit" formaction="/bon">Ajukan Bon untuk diambil di toko</button>{{end}}
 </aside>
 </form>
-{{else}}<section class="cart-empty"><img src="{{staticAsset "static/narita-hero.webp"}}" width="576" height="576" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
+{{else}}<section class="cart-empty"><img src="{{staticAsset "static/etalase-bulat.webp"}}" width="288" height="288" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
 {{else}}
 <div class="checkout-layout">
 <section class="checkout-panel">

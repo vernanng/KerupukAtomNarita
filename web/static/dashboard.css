@@ -1,8 +1,8 @@
 /* Dashboard tokens stay local to the signed-in customer view. */
 .dashboard {
-  --border: #e4e4e7;
-  --foreground: #18181b;
-  --secondary: #606069;
+  --border: #e1cdb2;
+  --foreground: #411c13;
+  --secondary: #715243;
   --surface: #fff;
   --radius: .85rem;
   width: min(64rem, 92%);
@@ -11,9 +11,9 @@
   font: 400 .92rem/1.5 var(--body-font);
   font-variant-numeric: tabular-nums;
 }
-#narita-page:has(.dashboard) { min-height: 100vh; background: #fafafa; }
+#narita-page:has(.dashboard) { min-height: 100vh; background: #fff9ec; }
 .dashboard :is(h1,h2) { margin: 0; color: inherit; font: 650 1.1rem/1.3 var(--body-font); letter-spacing: -.03em; }
-.dashboard h1 { font-size: clamp(1.65rem, 4vw, 2rem); }
+.dashboard h1 { color: var(--accent); font: 400 clamp(2.25rem,5vw,4rem)/1 var(--display); }
 .dashboard p, .dashboard strong + span { display: block; margin: .4rem 0 0; color: var(--secondary); }
 .dashboard strong { font-weight: 600; }
 .dashboard svg { width: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }

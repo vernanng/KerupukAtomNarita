@@ -16,64 +16,27 @@ import (
 )
 
 type blogArticle struct {
-	slug, title, summary string
+	slug, title, summary, image string
 }
 
 var blogArticles = []blogArticle{
 	{
-		slug:    "mi-tarempa-anambas",
-		title:   "Mi Tarempa, dari kering sampai berkuah",
-		summary: "Di Anambas, satu nama mi mencakup tiga cara penyajian. Acar dan kerupuk punya tempat di sebelah piringnya.",
+		slug:    "ambil-kerupuk-atom-di-moro",
+		title:   "Ambil kerupuk atom langsung di Moro",
+		summary: "Pesan sebelum berangkat, cek status, lalu ambil di toko Narita di Jalan Jend. Sudirman, Moro Timur.",
+		image:   "static/varian-bulat.webp",
 	},
 	{
-		slug:    "luti-gendang",
-		title:   "Apa isi luti gendang?",
-		summary: "Belah roti goreng khas Kepulauan Riau ini untuk melihat tiga lapis tekstur, dari kulit hingga abon.",
+		slug:    "pilih-kerupuk-atom-moro",
+		title:   "Empat pilihan kerupuk atom dari Moro",
+		summary: "Bandingkan Bulat, Panjang, dan dua varian Warna Warni buatan Narita di Moro.",
+		image:   "static/varian-warna-warni-bulat.webp",
 	},
 	{
-		slug:    "gonggong-tanjungpinang",
-		title:   "Gonggong di piring dan di kain batik Tanjungpinang",
-		summary: "Cangkang siput laut ini mudah dikenali. Bentuknya juga muncul dalam kerajinan Tanjungpinang.",
-	},
-	{
-		slug:    "lendot-sagu",
-		title:   "Apa yang membuat kuah lendot kental?",
-		summary: "Sagu, kangkung, dan hasil laut bertemu dalam semangkuk lendot khas Kepulauan Riau.",
-	},
-	{
-		slug:    "mi-lendir-kuah-kacang",
-		title:   "Kacang dan ubi di balik nama mi lendir",
-		summary: "Pada sajian mi kuning dari Kepulauan Riau ini, nama hidangannya justru bercerita tentang kuah.",
-	},
-	{
-		slug:    "asal-usul-kerupuk-atom",
-		title:   "Dari mana asal kerupuk atom?",
-		summary: "Jejak camilan ikan Kepulauan Riau dari dapur keluarga, pusat oleh-oleh dan bazar hingga cerita Narita di Moro.",
-	},
-	{
-		slug:    "kenapa-kerupuk-ikan-renyah",
-		title:   "Kenapa kerupuk ikan bisa renyah?",
-		summary: "Dua percobaan menguji apa yang terjadi ketika takaran tenggiri atau jenis tapioka diubah.",
-	},
-	{
-		slug:    "kulit-dan-tulang-tenggiri-malang-rapat",
-		title:   "Ke mana kulit dan tulang tenggiri di Malang Rapat?",
-		summary: "Di satu kelompok pengolah di Bintan, sisa ikan sudah menjadi camilan dan membuka kemungkinan pemanfaatan lain.",
-	},
-	{
-		slug:    "produksi-kerupuk-atom-natuna-2023",
-		title:   "Berapa banyak kerupuk atom yang dibuat di Natuna?",
-		summary: "Membaca angka 33.361 kilogram dalam catatan produksi Natuna tahun 2023.",
-	},
-	{
-		slug:    "usaha-rumahan-kerupuk-atom-anambas",
-		title:   "Menyusuri usaha kerupuk atom di Piabung dan Piasan",
-		summary: "Catatan kunjungan dan direktori usaha memperlihatkan siapa yang membuat kerupuk dan dukungan yang ditawarkan kepada mereka.",
-	},
-	{
-		slug:    "di-balik-sebungkus-kerupuk-atom-emy",
-		title:   "Di balik sebungkus Kerupuk Atom Emy",
-		summary: "Pembukuan satu usaha di Bintan pada 2018 memperlihatkan peran pemasok ikan, enam pekerja, dan biaya kemasan.",
+		slug:    "oleh-oleh-dari-moro-timur",
+		title:   "Membawa pulang oleh-oleh dari Moro Timur",
+		summary: "Kenali alamat toko dan rencanakan pembelian kerupuk atom sebelum meninggalkan Moro.",
+		image:   "static/varian-panjang.webp",
 	},
 }
 
@@ -90,7 +53,7 @@ func blogPage(r *http.Request) (int, bool) {
 
 func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
 	type entry struct {
-		URL, Title, Summary string
+		URL, Title, Summary, Image string
 	}
 	type page struct {
 		SignedIn               bool
@@ -127,9 +90,10 @@ func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 				URL:     "/blog/" + article.slug,
 				Title:   article.title,
 				Summary: article.summary,
+				Image:   article.image,
 			})
 		}
-		render(w, r, "blog", "Blog", "Cerita tentang kerupuk atom dan kuliner Kepulauan Riau dari Narita di Moro.", entries, "", number-1, nextPage)
+		render(w, r, "blog", "Blog", "Cerita dari Moro tentang kerupuk atom Narita, pilihan oleh-oleh, dan cara mengambil pesanan di Moro Timur.", entries, "", number-1, nextPage)
 	})
 	renderMarkdown := blogMarkdownRenderer()
 	for _, article := range blogArticles {
