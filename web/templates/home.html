@@ -210,7 +210,7 @@
 
 {{define "quick-order-fields"}}
 <section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
-<h3 id="quick-order-title">Pesanan Anda</h3>
+{{if .Grosir}}<h2 id="quick-order-title">Pesanan Anda</h2>{{else}}<h3 id="quick-order-title">Pesanan Anda</h3>{{end}}
 <p data-picked-lines hidden></p>
 <noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
@@ -253,7 +253,7 @@
 
 {{define "quick-order-review"}}
 <section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title"{{if metaEvents}} data-meta-checkout="{{.Quick.Quote.ID}}"{{end}}>
-<h3 id="quick-review-title">Tinjau pesanan</h3>
+{{if .Grosir}}<h2 id="quick-review-title">Tinjau pesanan</h2>{{else}}<h3 id="quick-review-title">Tinjau pesanan</h3>{{end}}
 {{with .Quick}}
 <dl class="quick-totals">
 {{range .Cart.Lines}}{{if .Kg}}<div><dt>{{.Name}} · {{.Kg}} kg</dt><dd>{{rupiah .Amount}}</dd></div>{{end}}{{end}}
