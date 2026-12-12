@@ -79,8 +79,9 @@ func productName(key string) string {
 
 type storefrontPage struct {
 	sqlite.Shop
-	SignedIn bool
-	Products []product
+	SignedIn, OnlineReady bool
+	Products              []product
+	Quick                 *quickOrderPage
 }
 
 func (storefrontPage) Price() int64 { return pricePerKg }
@@ -102,7 +103,7 @@ func acceptsStoreGzip(header string) bool {
 	return false
 }
 
-func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
+func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool) error {
 	// The shop address and catalog are release data. Only the navigation differs by session.
 	shop, err := store.Shop(context.Background())
 	if err != nil {
@@ -110,7 +111,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 	}
 	var pages [2]struct{ html, compressed bytes.Buffer }
 	for i := range pages {
-		if err := views.ExecuteTemplate(&pages[i].html, "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products}); err != nil {
+		if err := views.ExecuteTemplate(&pages[i].html, "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products, OnlineReady: ready}); err != nil {
 			return err
 		}
 		writer := gzip.NewWriter(&pages[i].compressed)

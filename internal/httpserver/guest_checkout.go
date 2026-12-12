@@ -34,14 +34,19 @@ func (b checkoutBuyer) accountValue() sql.NullInt64 {
 }
 
 func guestCheckoutSession(w http.ResponseWriter, r *http.Request) error {
+	_, err := ensureGuestCheckoutSession(w, r)
+	return err
+}
+
+func ensureGuestCheckoutSession(w http.ResponseWriter, r *http.Request) (string, error) {
 	secret := readCookieToken(r, guestCheckoutCookie)
 	if secret == "" {
 		var err error
 		secret, err = token()
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
 	writeCookie(w, r, guestCheckoutCookie, secret, int(guestCheckoutLifetime.Seconds()))
-	return nil
+	return secret, nil
 }
