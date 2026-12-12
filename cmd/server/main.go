@@ -81,8 +81,17 @@ func main() {
 		}
 	}()
 	if *cert != "" {
-		if host, port, _ := net.SplitHostPort(*addr); host == "127.0.0.1" && port != "3000" && os.Getenv("NARITA_GOOGLE_LOGIN_ENABLED") == "true" && os.Getenv("NARITA_PUBLIC_URL") == "https://"+*addr {
-			go httpserver.ServePreviewGoogleCallbacks(os.Getenv("NARITA_GOOGLE_CLIENT_SECRET"), *cert, *key)
+		if host, port, _ := net.SplitHostPort(*addr); host == "127.0.0.1" && port != "3000" && os.Getenv("NARITA_PUBLIC_URL") == "https://"+*addr {
+			var googleSecret, facebookSecret string
+			if os.Getenv("NARITA_GOOGLE_LOGIN_ENABLED") == "true" {
+				googleSecret = os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")
+			}
+			if os.Getenv("NARITA_FACEBOOK_LOGIN_ENABLED") == "true" {
+				facebookSecret = os.Getenv("NARITA_FACEBOOK_APP_SECRET")
+			}
+			if googleSecret != "" || facebookSecret != "" {
+				go httpserver.ServePreviewOAuthCallbacks(googleSecret, facebookSecret, *cert, *key)
+			}
 		}
 		log.Printf("Listening on https://%s", *addr)
 		log.Fatal(server.ListenAndServeTLS(*cert, *key))

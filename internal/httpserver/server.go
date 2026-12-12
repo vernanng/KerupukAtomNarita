@@ -68,6 +68,10 @@ func New(store *sqlite.Store) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	facebook, err := configuredFacebook()
+	if err != nil {
+		return nil, err
+	}
 	ownerEmail := store.AdminEmail()
 	if ownerEmail == "" {
 		ownerEmail, err = configuredMailbox("NARITA_OWNER_EMAIL")
@@ -75,7 +79,7 @@ func New(store *sqlite.Store) (http.Handler, error) {
 			return nil, err
 		}
 	}
-	return newServer(store, provider, ownerEmail)
+	return newServerWithAuth(store, provider, facebook, ownerEmail)
 }
 
 func ConfiguredAdminEmail() (string, error) {
@@ -92,14 +96,22 @@ func configuredMailbox(key string) (string, error) {
 }
 
 func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string) (http.Handler, error) {
+	return newServerWithAuth(store, provider, nil, ownerEmail)
+}
+
+func newServerWithAuth(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string) (http.Handler, error) {
 	sandbox, err := configuredDoku(store)
 	if err != nil {
 		return nil, err
 	}
-	return serverWithDoku(store, provider, ownerEmail, sandbox)
+	return serverWithAuthAndDoku(store, provider, facebook, ownerEmail, sandbox)
 }
 
 func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
+	return serverWithAuthAndDoku(store, provider, nil, ownerEmail, sandbox)
+}
+
+func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
 	if sandbox != nil {
 		mode := "sandbox"
 		if sandbox.client.Production {
@@ -207,7 +219,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}
 
 	includePending := sandbox != nil
-	auth := registerAuth(mux, store, views, provider, ownerEmail, includePending)
+	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending)
 	registerStock(mux, store, views)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
 	registerLoyalty(mux, views)
@@ -261,6 +273,10 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		}
 		if r.URL.Path == previewGoogleCallback && provider != nil && provider.origin.String() == previewGoogleOrigin {
 			provider.previewCallback(w, r)
+			return
+		}
+		if r.URL.Path == previewFacebookCallback && facebook != nil && facebook.origin.String() == previewGoogleOrigin && strings.Contains(r.URL.Query().Get("state"), ".") {
+			facebook.previewCallback(w, r)
 			return
 		}
 		// Let ServeMux distinguish missing paths from unsupported methods and set Allow.

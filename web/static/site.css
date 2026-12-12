@@ -565,6 +565,7 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
   flex: 1;
   border-block-start: 1px solid var(--commerce-border);
 }
+.auth-providers { display: grid; gap: .65rem; }
 .auth .auth-google button {
   gap: .6rem;
   background: #131314;
@@ -579,6 +580,19 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
   background: white url("/static/google-g.png") center / 18px auto no-repeat;
 }
 .auth .auth-google button:hover { background: #303033; }
+.auth .auth-facebook button {
+  gap: .6rem;
+  background: #166fe5;
+  color: #fff;
+  font-weight: 650;
+}
+.auth .auth-facebook button svg {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+.auth .auth-facebook button:hover { background: #125bc2; }
+.auth .auth-facebook button:active { background: #0e4aa3; }
 .auth-alert { margin: 0 0 1rem; }
 .auth-note { margin: .85rem 0 0; color: var(--commerce-muted); }
 .auth-account-switch {

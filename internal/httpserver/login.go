@@ -23,60 +23,69 @@ type authHTTP struct {
 	store          *sqlite.Store
 	views          *template.Template
 	google         *googleProvider
+	facebook       *facebookProvider
 	ownerEmail     string
 	includePending bool
 	passwordWork   chan struct{}
 }
 
 type loginView struct {
-	OrderFilter                            string
-	RecentOrders                           []orderSummary
-	OrdersUnavailable                      bool
-	Console                                consoleView
-	Next, Mode, Message, FormToken         string
-	GoogleAction, GoogleIntent             string
-	Email, GoogleLoginURL                  string
-	RegistrationPhone                      string
-	RegistrationPhoneError                 string
-	CustomerName                           string
-	CustomerNameInvalid, NeedsName         bool
-	EmailInvalid, PasswordInvalid          bool
-	SignedIn, Staff                        bool
-	GoogleReady, GoogleLinked, EmailLinked bool
-	AccessAdmin, Managed, Exclusive        bool
-	Invalid                                bool
-	PasswordMinimum                        int
-	Recovery, AccountID                    int64
+	OrderFilter                             string
+	RecentOrders                            []orderSummary
+	OrdersUnavailable                       bool
+	Console                                 consoleView
+	Next, Mode, Message, FormToken          string
+	GoogleAction, GoogleIntent              string
+	FacebookAction, FacebookIntent          string
+	Email, GoogleLoginURL, FacebookLoginURL string
+	RegistrationPhone                       string
+	RegistrationPhoneError                  string
+	CustomerName                            string
+	CustomerNameInvalid, NeedsName          bool
+	EmailInvalid, PasswordInvalid           bool
+	SignedIn, Staff                         bool
+	GoogleReady, GoogleLinked, EmailLinked  bool
+	FacebookReady, FacebookLinked           bool
+	AccessAdmin, Managed, Exclusive         bool
+	Invalid                                 bool
+	PasswordMinimum                         int
+	Recovery, AccountID                     int64
 }
 
 var loginMessages = map[string]string{
-	"google-unavailable": "Google belum tersedia. Anda tetap bisa menggunakan email.",
-	"expired":            "Permintaan masuk kedaluwarsa. Silakan mulai lagi.",
-	"canceled":           "Masuk dengan Google dibatalkan. Anda dapat mencoba lagi.",
-	"unavailable":        "Proses masuk belum berhasil. Silakan coba lagi.",
-	"session":            "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
-	"conflict":           "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
-	"access-conflict":    "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
-	"email-linked":       "Masuk dengan email dan kata sandi, lalu hubungkan Google dari Akun Narita.",
-	"linked":             "Metode masuk berhasil ditambahkan.",
-	"recovery-conflict":  "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
+	"google-unavailable":    "Google belum tersedia. Anda tetap bisa menggunakan email.",
+	"facebook-unavailable":  "Facebook belum tersedia. Anda tetap bisa menggunakan email.",
+	"expired":               "Permintaan masuk kedaluwarsa. Silakan mulai lagi.",
+	"canceled":              "Masuk dengan Google dibatalkan. Anda dapat mencoba lagi.",
+	"facebook-canceled":     "Masuk dengan Facebook dibatalkan. Anda dapat mencoba lagi.",
+	"unavailable":           "Proses masuk belum berhasil. Silakan coba lagi.",
+	"session":               "Sesi Anda berubah. Buka kembali halaman akun untuk melanjutkan.",
+	"conflict":              "Metode masuk ini sudah digunakan atau akun ini sudah memiliki metode tersebut.",
+	"access-conflict":       "Akses ini sudah terhubung ke akun Google lain. Hubungi Narita untuk peninjauan.",
+	"email-linked":          "Masuk dengan email dan kata sandi, lalu hubungkan Google dari Akun Narita.",
+	"facebook-email-linked": "Masuk dengan email dan kata sandi, lalu hubungkan Facebook dari Akun Narita.",
+	"linked":                "Metode masuk berhasil ditambahkan.",
+	"recovery-conflict":     "Permintaan pemulihan belum dapat diproses. Hubungi Narita atau masuk jika akun Anda sudah terhubung.",
 }
 
 var ownerLoginMessages = map[string]string{
-	"google-unavailable": "Google sign-in is unavailable. You can still use email.",
-	"expired":            "This sign-in request expired. Please start again.",
-	"canceled":           "Google sign-in was canceled. You can try again.",
-	"unavailable":        "Sign-in could not be completed. Please try again.",
-	"session":            "Your session changed. Reopen your account to continue.",
-	"conflict":           "This sign-in method is already in use.",
-	"access-conflict":    "This access is linked to another Google account. Contact Narita for review.",
-	"email-linked":       "Sign in with your email and password, then link Google from your Narita account.",
-	"linked":             "Sign-in method added.",
-	"recovery-conflict":  "Account recovery is unavailable. Contact Narita or sign in if your account is already linked.",
+	"google-unavailable":    "Google sign-in is unavailable. You can still use email.",
+	"facebook-unavailable":  "Facebook sign-in is unavailable. You can still use email.",
+	"expired":               "This sign-in request expired. Please start again.",
+	"canceled":              "Google sign-in was canceled. You can try again.",
+	"facebook-canceled":     "Facebook sign-in was canceled. You can try again.",
+	"unavailable":           "Sign-in could not be completed. Please try again.",
+	"session":               "Your session changed. Reopen your account to continue.",
+	"conflict":              "This sign-in method is already in use.",
+	"access-conflict":       "This access is linked to another Google account. Contact Narita for review.",
+	"email-linked":          "Sign in with your email and password, then link Google from your Narita account.",
+	"facebook-email-linked": "Sign in with your email and password, then link Facebook from your Narita account.",
+	"linked":                "Sign-in method added.",
+	"recovery-conflict":     "Account recovery is unavailable. Contact Narita or sign in if your account is already linked.",
 }
 
-func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, ownerEmail string, includePending bool) *authHTTP {
-	a := &authHTTP{includePending: includePending, store: store, views: views, google: google, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
+func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, facebook *facebookProvider, ownerEmail string, includePending bool) *authHTTP {
+	a := &authHTTP{includePending: includePending, store: store, views: views, google: google, facebook: facebook, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET "+adminPath, authHeaders(a.loginPage))
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))
@@ -85,6 +94,10 @@ func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 	mux.HandleFunc("GET "+googleCallback, authHeaders(a.callbackGoogle))
 	mux.HandleFunc("GET /masuk/google/nama", authHeaders(a.googleRegistration))
 	mux.HandleFunc("POST /masuk/google/nama", authHeaders(a.googleRegistration))
+	mux.HandleFunc("POST /masuk/facebook", authHeaders(a.startFacebook))
+	mux.HandleFunc("GET "+facebookCallback, authHeaders(a.callbackFacebook))
+	mux.HandleFunc("GET /masuk/facebook/nama", authHeaders(a.facebookRegistration))
+	mux.HandleFunc("POST /masuk/facebook/nama", authHeaders(a.facebookRegistration))
 	mux.HandleFunc("POST /masuk/nama", authHeaders(a.completeCustomerName))
 	a.registerAccess(mux)
 	registerLogout(mux, store)
@@ -160,20 +173,28 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	data.GoogleReady = a.googleAvailable(r)
 	data.GoogleAction = "/masuk/google"
 	data.GoogleIntent = "signin"
+	data.FacebookReady = a.facebookAvailable(r)
+	data.FacebookAction = "/masuk/facebook"
+	data.FacebookIntent = "signin"
 	if data.Mode == "register" {
 		data.GoogleIntent = "register"
+		data.FacebookIntent = "register"
 	}
 	if !ok && !data.GoogleReady {
 		data.GoogleLoginURL = a.alternateGoogleLogin(data.Next, data.Mode)
+	}
+	if !ok && !data.FacebookReady {
+		data.FacebookLoginURL = a.alternateFacebookLogin(data.Next, data.Mode)
 	}
 	data.Staff = role == "owner" || role == "staff"
 	var err error
 	if ok {
 		err = a.store.QueryRowContext(r.Context(), `SELECT
 				EXISTS(SELECT 1 FROM google_identities WHERE account_id=?),
+				EXISTS(SELECT 1 FROM facebook_identities WHERE account_id=?),
 				EXISTS(SELECT 1 FROM email_credentials WHERE account_id=?),
-				r.managed,a.customer_name FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account).
-			Scan(&data.GoogleLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
+				r.managed,a.customer_name FROM account_access_roles r JOIN accounts a ON a.id=r.id WHERE r.id=?`, account, account, account, account).
+			Scan(&data.GoogleLinked, &data.FacebookLinked, &data.EmailLinked, &data.Managed, &data.CustomerName)
 		if err == nil && role == "owner" {
 			data.AccessAdmin, err = verifiedOwner(a.store, r)
 		}
