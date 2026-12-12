@@ -170,6 +170,10 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .quick-totals .quick-total { border-block-start-color: #8e7964; }
 #narita-page[lang=id] .kg button:enabled:hover { background: #d9bb90; }
 
+#narita-page[lang=id] .quick-order-fields :is(input, textarea, select) {
+  scroll-margin-block-start: calc(var(--header-height, 4rem) + 2.5rem);
+}
+
 #narita-page[lang=id] .quick-order-fields :is(input:not([type=checkbox]), textarea, select):not([aria-invalid=true]):not(:user-invalid) {
   border-color: #a68d78;
   background: var(--surface);
