@@ -32,6 +32,38 @@
     </div>
   </section>
 
+  <section class="desk-card" aria-label="Live Meta connection check">
+    <header>
+      <div><h2>Live Meta Graph API check</h2><span>Verifies access token, phone status, and template approvals</span></div>
+      <form method="post" action="/admin/whatsapp/check">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <button type="submit" class="desk-btn-secondary">Test Meta connection</button>
+      </form>
+    </header>
+    {{with .Health}}
+    <ul class="desk-list-meta">
+      <li class="desk-meta-row">
+        <div>
+          <strong>{{if .DisplayPhoneNumber}}{{.DisplayPhoneNumber}}{{else}}Phone ID {{.PhoneID}}{{end}}</strong>
+          <small>{{if .VerifiedName}}Verified name: {{.VerifiedName}} · {{end}}Quality: {{if .QualityRating}}{{.QualityRating}}{{else}}Unavailable{{end}}</small>
+        </div>
+        <span class="desk-pill" data-status="{{if eq .Status "CONNECTED"}}delivered{{else}}pending{{end}}">{{if .Status}}{{.Status}}{{else}}UNKNOWN{{end}}</span>
+      </li>
+      {{range .Templates}}
+      <li class="desk-meta-row">
+        <div>
+          <strong>{{.Name}}</strong> <small>{{.Language}} · {{.Category}}</small>
+          {{if and .RejectedReason (ne .RejectedReason "NONE")}}<small role="alert">Rejected: {{.RejectedReason}}</small>{{end}}
+        </div>
+        <span class="desk-pill" data-status="{{if eq .Status "APPROVED"}}delivered{{else if eq .Status "REJECTED"}}failed{{else}}pending{{end}}">{{.Status}}</span>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p>{{if .Config.WABAID}}Run a live check against Graph API {{.Config.GraphVersion}} (WABA {{.Config.WABAID}}).{{else}}Run a live check against Graph API {{.Config.GraphVersion}}. Set WHATSAPP_WABA_ID to include template approval statuses.{{end}}</p>
+    {{end}}
+  </section>
+
   <div class="desk-grid desk-whatsapp-grid">
     <section class="desk-card">
       <header><h2>Send marketing campaign</h2><span>Routes to /marketing_messages</span></header>
@@ -55,8 +87,8 @@
           <div>
             <label for="campaign-policy">Product policy</label>
             <select id="campaign-policy" name="product_policy">
-              <option value="STRICT"{{if ne .CampaignPolicy "CLOUD_API_FALLBACK"}} selected{{end}}>STRICT (Marketing Messages API only)</option>
-              <option value="CLOUD_API_FALLBACK"{{if eq .CampaignPolicy "CLOUD_API_FALLBACK"}} selected{{end}}>CLOUD_API_FALLBACK</option>
+              <option value="CLOUD_API_FALLBACK"{{if ne .CampaignPolicy "STRICT"}} selected{{end}}>CLOUD_API_FALLBACK</option>
+              <option value="STRICT"{{if eq .CampaignPolicy "STRICT"}} selected{{end}}>STRICT (Marketing Messages API only)</option>
             </select>
           </div>
           <div>

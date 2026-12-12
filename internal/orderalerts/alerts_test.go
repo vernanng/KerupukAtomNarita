@@ -204,6 +204,17 @@ func TestOrderAlertsRouteReclassifiedTemplatesToMarketingEndpoint(t *testing.T) 
 	}
 }
 
+func TestOrderAlertsNormalizeStaffPhoneFormats(t *testing.T) {
+	for _, raw := range []string{"+62 812-3456-7890", "0812-3456-7890"} {
+		t.Setenv("NARITA_STAFF_WHATSAPP", raw)
+		t.Setenv("WHATSAPP_PAID_TEMPLATE", "narita_order_paid")
+		d := target("paid", "")
+		if d.phone != "6281234567890" {
+			t.Fatalf("target(%q) phone = %q, want 6281234567890", raw, d.phone)
+		}
+	}
+}
+
 func strconvItoa(n int) string {
 	if n == 1 {
 		return "1"

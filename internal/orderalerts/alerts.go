@@ -66,13 +66,13 @@ func target(kind, customer string) destination {
 		lang = "id"
 	}
 	if kind == "paid" {
-		return destination{os.Getenv("NARITA_STAFF_WHATSAPP"), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(os.Getenv("NARITA_STAFF_WHATSAPP")), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang, kind}
 	}
 	if kind == "pickup_ready" {
-		return destination{customer, os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(customer), os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang, kind}
 	}
 	if kind == "dispatched" {
-		return destination{customer, os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang, kind}
+		return destination{whatsapp.NormalizeRecipientPhone(customer), os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang, kind}
 	}
 	return destination{}
 }
@@ -89,7 +89,7 @@ func deliver(ctx context.Context, store *sqlite.Store, send sender) (bool, error
      SELECT 1 FROM order_pickup_collections c WHERE c.order_id=q.order_id
  ) OR q.kind='dispatched' AND ?)
   AND COALESCE(o.contact_phone,a.phone,'')<>''))
- ORDER BY q.order_id,q.kind LIMIT 1`, os.Getenv("NARITA_STAFF_WHATSAPP") != "" && os.Getenv("WHATSAPP_PAID_TEMPLATE") != "",
+ ORDER BY q.order_id,q.kind LIMIT 1`, whatsapp.NormalizeRecipientPhone(os.Getenv("NARITA_STAFF_WHATSAPP")) != "" && os.Getenv("WHATSAPP_PAID_TEMPLATE") != "",
 		os.Getenv("WHATSAPP_PICKUP_TEMPLATE") != "", os.Getenv("WHATSAPP_DISPATCH_TEMPLATE") != "").Scan(&id, &kind, &phone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

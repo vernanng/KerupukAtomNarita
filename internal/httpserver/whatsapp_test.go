@@ -133,13 +133,35 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 	t.Setenv("WHATSAPP_GRAPH_VERSION", "v27.0")
 	t.Setenv("WHATSAPP_MARKETING_TEMPLATE", "promo_lebaran")
 	t.Setenv("WHATSAPP_PAID_TEMPLATE", "order_paid_utility")
+	t.Setenv("WHATSAPP_WABA_ID", "1668240228122324")
 
 	var mu sync.Mutex
+	var failHealth bool
 	var captured []struct {
 		Path string
 		Body map[string]any
 	}
 	mockMeta := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		shouldFail := failHealth
+		mu.Unlock()
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			if shouldFail {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":{"message":"Error validating access token: Session has expired","code":190,"error_subcode":463}}`))
+				return
+			}
+			switch r.URL.Path {
+			case "/v27.0/100200300400":
+				_, _ = w.Write([]byte(`{"id":"100200300400","display_phone_number":"+62 898-3703-325","verified_name":"Kerupuk Atom Narita","status":"CONNECTED","quality_rating":"GREEN"}`))
+			case "/v27.0/1668240228122324/message_templates":
+				_, _ = w.Write([]byte(`{"data":[{"name":"narita_order_paid","status":"PENDING","category":"UTILITY","language":"id"},{"name":"promo_lebaran","status":"APPROVED","category":"MARKETING","language":"id"}]}`))
+			default:
+				http.NotFound(w, r)
+			}
+			return
+		}
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
 		_ = json.Unmarshal(raw, &body)
@@ -316,12 +338,29 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 	}
 
 	// Verify reclassified template now shows marketing -> /marketing_messages on /admin/whatsapp,
-	// while the scheduled 24h warning remains on utility -> /messages with a pending notice.
+	// while the scheduled 24h warning remains on utility -> /messages with a pending notice,
+	// and default product_policy selects CLOUD_API_FALLBACK.
 	adminPage := owner.request(http.MethodGet, "/admin/whatsapp", nil)
 	accessCode(t, adminPage, http.StatusOK, "marketing → /marketing_messages")
 	accessCode(t, adminPage, http.StatusOK, "Reclassified from utility")
 	accessCode(t, adminPage, http.StatusOK, "Scheduled reclassification to marketing")
 	accessCode(t, adminPage, http.StatusOK, "Inbound opt-out (STOP) from 6281233334444")
+	accessCode(t, adminPage, http.StatusOK, `<option value="CLOUD_API_FALLBACK" selected>`)
+
+	// Live connection check requires CSRF token, displays connected phone + templates on 200,
+	// and surfaces expired token errors on 502.
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/check", nil), http.StatusForbidden, "")
+	checkOK := owner.request(http.MethodPost, "/admin/whatsapp/check", url.Values{"form_token": {formToken}})
+	accessCode(t, checkOK, http.StatusOK, "&#43;62 898-3703-325")
+	accessCode(t, checkOK, http.StatusOK, "CONNECTED")
+	accessCode(t, checkOK, http.StatusOK, "narita_order_paid")
+	accessCode(t, checkOK, http.StatusOK, "PENDING")
+
+	mu.Lock()
+	failHealth = true
+	mu.Unlock()
+	checkExpired := owner.request(http.MethodPost, "/admin/whatsapp/check", url.Values{"form_token": {formToken}})
+	accessCode(t, checkExpired, http.StatusBadGateway, "code 190/463")
 
 	// Missing credentials returns 503 with clear error message.
 	t.Setenv("WHATSAPP_ACCESS_TOKEN", "")

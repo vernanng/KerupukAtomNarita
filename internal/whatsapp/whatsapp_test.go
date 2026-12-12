@@ -97,7 +97,7 @@ func TestSendTemplateRoutesByCategory(t *testing.T) {
 func TestSendTemplateParsesMetaAPIError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":{"message":"Template does not exist","code":132001,"error_subcode":2494001}}`))
+		_, _ = w.Write([]byte(`{"error":{"message":"Template does not exist","code":132001,"error_subcode":2494001,"error_user_title":"Missing template","error_user_msg":"Wait for template approval before sending.","error_data":{"details":"Template narita_promo_stok (id) is still PENDING."},"fbtrace_id":"trace-123"}}`))
 	}))
 	defer server.Close()
 
@@ -115,11 +115,104 @@ func TestSendTemplateParsesMetaAPIError(t *testing.T) {
 		Category: CategoryMarketing,
 	})
 	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.Code != 132001 || !strings.Contains(apiErr.Error(), "Template does not exist") {
+	if !errors.As(err, &apiErr) || apiErr.Code != 132001 || apiErr.Subcode != 2494001 {
 		t.Fatalf("expected structured APIError, got %v", err)
 	}
-	if strings.Contains(err.Error(), "secret-token") {
+	msg := err.Error()
+	for _, want := range []string{"code 132001/2494001", "Template does not exist", "still PENDING", "Wait for template approval"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("expected error %q to contain %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "secret-token") {
 		t.Fatal("error leaked access token")
+	}
+}
+
+func TestConfigDefaultPolicyAndPhoneNormalization(t *testing.T) {
+	t.Setenv("WHATSAPP_MARKETING_PRODUCT_POLICY", "")
+	t.Setenv("WHATSAPP_WABA_ID", "1668240228122324")
+	t.Setenv("WHATSAPP_MESSAGING_ID", "1736527471515595")
+	cfg := ConfigFromEnv()
+	if cfg.MarketingProductPolicy != "CLOUD_API_FALLBACK" {
+		t.Fatalf("expected default CLOUD_API_FALLBACK policy, got %q", cfg.MarketingProductPolicy)
+	}
+	if cfg.WABAID != "1668240228122324" {
+		t.Fatalf("expected WABAID to prefer WHATSAPP_WABA_ID, got %q", cfg.WABAID)
+	}
+	t.Setenv("WHATSAPP_WABA_ID", "")
+	if got := ConfigFromEnv().WABAID; got != "1736527471515595" {
+		t.Fatalf("expected WABAID to fall back to WHATSAPP_MESSAGING_ID, got %q", got)
+	}
+
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"+62 898-3703-325", "628983703325"},
+		{"0812-3456-7890", "6281234567890"},
+		{"628001234", "628001234"},
+		{"(0813) 1111 2222", "6281311112222"},
+		{"abc", ""},
+		{"123", ""},
+	}
+	for _, tc := range cases {
+		if got := NormalizeRecipientPhone(tc.in); got != tc.want {
+			t.Fatalf("NormalizeRecipientPhone(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestCheckHealthSuccessAndExpiredToken(t *testing.T) {
+	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer valid-token" {
+			t.Fatalf("unexpected auth header: %q", r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v27.0/1495408460319290":
+			_, _ = w.Write([]byte(`{"id":"1495408460319290","display_phone_number":"+62 898-3703-325","verified_name":"Kerupuk Atom Narita","status":"CONNECTED","quality_rating":"GREEN"}`))
+		case "/v27.0/1668240228122324/message_templates":
+			_, _ = w.Write([]byte(`{"data":[{"name":"narita_order_paid","status":"PENDING","category":"UTILITY","language":"id"},{"name":"narita_promo_stok","status":"APPROVED","category":"MARKETING","language":"id"}]}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer okServer.Close()
+
+	report, err := NewClient(Config{
+		AccessToken:   "valid-token",
+		PhoneNumberID: "1495408460319290",
+		WABAID:        "1668240228122324",
+		GraphVersion:  "v27.0",
+		BaseURL:       okServer.URL,
+	}).CheckHealth(t.Context())
+	if err != nil {
+		t.Fatalf("CheckHealth failed: %v", err)
+	}
+	if report.Status != "CONNECTED" || report.DisplayPhoneNumber != "+62 898-3703-325" || len(report.Templates) != 2 {
+		t.Fatalf("unexpected health report: %+v", report)
+	}
+
+	expiredServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"Error validating access token: Session has expired","code":190,"error_subcode":463}}`))
+	}))
+	defer expiredServer.Close()
+
+	_, err = NewClient(Config{
+		AccessToken:   "expired-token",
+		PhoneNumberID: "1495408460319290",
+		WABAID:        "1668240228122324",
+		GraphVersion:  "v27.0",
+		BaseURL:       expiredServer.URL,
+	}).CheckHealth(t.Context())
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != 190 || apiErr.Subcode != 463 || !strings.Contains(err.Error(), "code 190/463") {
+		t.Fatalf("expected 190/463 APIError, got %v", err)
+	}
+	if strings.Contains(err.Error(), "expired-token") {
+		t.Fatal("health error leaked access token")
 	}
 }
 
