@@ -9,6 +9,8 @@ cd "$tmp"
 tmp=$(pwd -P)
 repo="$tmp/test repo"
 git init -q -b feature/test "$repo"
+git -C "$repo" config user.name "Narita Test"
+git -C "$repo" config user.email "test@example.test"
 mkdir "$repo/sub"
 export NARITA_CODEX_BIN="$tmp/codex" log="$tmp/argv"
 cat > "$NARITA_CODEX_BIN" <<'STUB'
@@ -61,7 +63,8 @@ file=$repo/.git/codex-sessions/$branch_key.id
 
 status 0 sol 'first prompt'
 expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" 'first prompt'
-grep -q sess-111 "$tmp/out"
+grep -q sess-111 "$tmp/err"
+! grep -q sess-111 "$tmp/out"
 [ "$(cat "$file")" = sess-111 ]
 
 status 0 astra 'follow up'
@@ -85,13 +88,13 @@ expect "$repo" exec fork -m "$sol" -c "$effort" --worktree --output-schema "$rep
 [ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = sess-forked ]
 
 status 0 review
-expect "$repo" exec review -m "$astra" -c "$effort" --base main
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base main
 status 0 review --uncommitted
-expect "$repo" exec review -m "$astra" -c "$effort" --uncommitted
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --uncommitted
 status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review-out
-expect "$repo/sub" exec review -m "$astra" -c "$effort" --commit abc --title 'my title' --ephemeral -o "$repo/sub/review-out"
+expect "$repo/sub" exec -s read-only review -m "$astra" -c "$effort" --commit abc --title 'my title' --ephemeral -o "$repo/sub/review-out"
 status 0 review 'check acceptance criteria'
-expect "$repo" exec review -m "$astra" -c "$effort" 'check acceptance criteria'
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" 'check acceptance criteria'
 status 2 review --base develop 'check this'
 [ "$(cat "$file")" = sess-222 ]
 
@@ -124,7 +127,7 @@ status 0 session clear -C "$repo"
 [ "$("$run" session -C "$repo" --session custom)" = sess-forked ]
 export NARITA_CODEX_SESSION_DIR="$tmp/sessions"
 (stub_rc=42 status 42 sol retry)
-grep -q sess-111 "$tmp/out"
+grep -q sess-111 "$tmp/err"
 dir_key=$(key_for "dir:$tmp" "$(basename "$tmp")")
 [ "$(cat "$tmp/sessions/$dir_key.id")" = sess-111 ]
 

@@ -128,7 +128,7 @@ effort='model_reasoning_effort="medium"'
 if [ "$cmd" = review ]; then
 	cd "$dir"
 	if [ -z "$target" ] && [ -z "$prompt" ]; then target=--base; ref=main; fi
-	set -- exec review -m "$model" -c "$effort"
+	set -- exec -s read-only review -m "$model" -c "$effort"
 	if [ -n "$target" ]; then set -- "$@" "$target"; fi
 	if [ -n "$ref" ]; then set -- "$@" "$ref"; fi
 	if [ -n "$title" ]; then set -- "$@" --title "$title"; fi
@@ -204,23 +204,24 @@ if [ "$ephemeral" = 1 ]; then exec "$codex_bin" "$@" "$prompt"; fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# POSIX pipelines report tee's status, so record the producer's status separately.
-{
-	rc=0
-	if [ "$mode" = fork ]; then
-		"$codex_bin" "$@" "$saved" "$prompt" 2>&1 || rc=$?
-	else
-		"$codex_bin" "$@" "$prompt" 2>&1 || rc=$?
-	fi
-	printf '%s\n' "$rc" > "$tmp/status"
-} | tee "$tmp/output" || :
-rc=$(cat "$tmp/status")
+mkfifo "$tmp/out.fifo" "$tmp/err.fifo"
+tee "$tmp/out" < "$tmp/out.fifo" &
+pid_out=$!
+tee "$tmp/err" < "$tmp/err.fifo" >&2 &
+pid_err=$!
+rc=0
+if [ "$mode" = fork ]; then
+	"$codex_bin" "$@" "$saved" "$prompt" > "$tmp/out.fifo" 2> "$tmp/err.fifo" || rc=$?
+else
+	"$codex_bin" "$@" "$prompt" > "$tmp/out.fifo" 2> "$tmp/err.fifo" || rc=$?
+fi
+wait "$pid_out" "$pid_err" || :
 id=$(awk '/^[[:space:]]*session id:/ {
 	sub(/^[[:space:]]*session id:[[:space:]]*/, "")
 	sub(/[[:space:]]+$/, "")
 	print
 	exit
-}' "$tmp/output")
+}' "$tmp/err" "$tmp/out")
 if [ -n "$id" ]; then
 	mkdir -p "$session_dir" && printf '%s\n' "$id" > "$file" ||
 		printf 'codex-run: could not save %s\n' "$file" >&2
