@@ -1,29 +1,65 @@
 {{define "owner-dashboard"}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
   <header class="desk-bar">
-    <div><small>Narita &nbsp; / &nbsp; Operations</small><h1>Admin Console</h1></div>
+    <div>
+      <small>Narita &nbsp; / &nbsp; Operations</small>
+      <h1>Admin Console</h1>
+      <p class="desk-bar-lead">Track orders awaiting preparation, monitor online stock, and jump straight into store operations.</p>
+    </div>
     {{template "desk-coast"}}
     <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
+  <section class="admin-kpis" aria-label="Operational summary">
+    <a class="admin-kpi" href="/admin">
+      <span class="admin-kpi-label">Needs attention</span>
+      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
+    </a>
+    <a class="admin-kpi" href="/admin?view=pickup">
+      <span class="admin-kpi-label">Store pickup</span>
+      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta">Moro store counter</span>
+    </a>
+    <a class="admin-kpi" href="/admin?view=shipping">
+      <span class="admin-kpi-label">Delivery &amp; ports</span>
+      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta">Batam &amp; ports</span>
+    </a>
+    <a class="admin-kpi" href="/admin/stok">
+      <span class="admin-kpi-label">Online stock</span>
+      <strong class="admin-kpi-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
+    </a>
+  </section>
   <div class="desk-grid">
     <section class="desk-card">
       <header><h2>{{template "desk-box"}}Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
       <nav class="desk-tabs" aria-label="Fulfillment">
-        <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All</a>
-        <a href="/admin?view=pickup" {{if eq .OrderFilter "pickup"}}aria-current="page"{{end}}>Store pickup</a>
-        <a href="/admin?view=shipping" {{if eq .OrderFilter "shipping"}}aria-current="page"{{end}}>Delivery & ports</a>
+        <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.TotalActionable}}</span>{{end}}</a>
+        <a href="/admin?view=pickup" {{if eq .OrderFilter "pickup"}}aria-current="page"{{end}}>Store pickup{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.PickupCount}}</span>{{end}}</a>
+        <a href="/admin?view=shipping" {{if eq .OrderFilter "shipping"}}aria-current="page"{{end}}>Delivery & ports{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.ShippingCount}}</span>{{end}}</a>
       </nav>
       {{if not .Console.OrdersReady}}
         <p role="status">The work queue is unavailable. <a href="/admin/orders">Try again</a></p>
       {{else if .Console.Orders}}
         <ul>{{range .Console.Orders}}
           <li><a class="desk-row" href="{{.URL}}">
-            <span><strong>Order #{{.ID}}</strong>{{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}<small>{{adminDeliveryLabel .Method}}</small></span>
+            <span>
+              <span class="desk-row-top"><strong>Order #{{.ID}}</strong>{{if .CustomerLabel}}<span class="desk-row-customer">{{.CustomerLabel}}</span>{{end}}{{if eq .Fulfillment "pickup_ready"}}<span class="desk-pill" data-status="ready">Ready for pickup</span>{{end}}</span>
+              {{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}
+              <small>{{adminDeliveryLabel .Method}}</small>
+            </span>
             <span class="desk-pill" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
             <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
           </a></li>
         {{end}}</ul>
+        {{if gt .Console.FilteredTotal (len .Console.Orders)}}
+        <div class="desk-card-foot">
+          <span>Showing {{len .Console.Orders}} oldest of {{.Console.FilteredTotal}} orders</span>
+          <a href="/admin/orders">Open full queue {{template "desk-arrow"}}</a>
+        </div>
+        {{end}}
       {{else}}
         <div class="desk-empty" role="status">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
@@ -32,18 +68,34 @@
         </div>
       {{end}}
     </section>
-    <section class="desk-card">
-      <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
-      {{if .Console.Stock}}
-        <ul>{{range .Console.Stock}}
-          <li class="desk-stock">
-            <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="40" height="40">
-            <span>{{productName .Variant}}</span>
-            {{if .Kg}}<strong>{{.Kg}} kg</strong>{{else}}<span class="desk-pill">Sold out</span>{{end}}
-          </li>
-        {{end}}</ul>
-      {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
-    </section>
+    <div class="admin-side-stack">
+      <section class="desk-card">
+        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
+        {{if .Console.Stock}}
+          <ul>{{range .Console.Stock}}
+            <li class="desk-stock">
+              <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
+              <div class="desk-stock-info">
+                <span class="desk-stock-name">{{productName .Variant}}</span>
+                <progress class="desk-stock-meter" value="{{.Kg}}" max="60" data-level="{{if eq .Kg 0}}out{{else if le .Kg 5}}low{{else}}high{{end}}" aria-hidden="true"></progress>
+              </div>
+              {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
+              {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
+              {{else}}<strong>{{.Kg}} kg</strong>{{end}}
+            </li>
+          {{end}}</ul>
+        {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
+      </section>
+      <section class="desk-card">
+        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Store operations</h2></header>
+        <ul class="admin-tool-list">
+          <li><a href="/admin/orders?riwayat=1"><span>Order history<small>Completed pickups, dispatches, and cancellations</small></span>{{template "desk-arrow"}}</a></li>
+          <li><a href="/admin/stok"><span>Online stock<small>Update available kg across all four varieties</small></span>{{template "desk-arrow"}}</a></li>
+          <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping reference</small></span>{{template "desk-arrow"}}</a></li>
+          <li><a href="/admin/akses"><span>Owner access<small>Manage staff Google access and owner password</small></span>{{template "desk-arrow"}}</a></li>
+        </ul>
+      </section>
+    </div>
   </div>
 </main>
 {{end}}

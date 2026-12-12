@@ -1,5 +1,37 @@
-{{define "staff-delivery"}}<!doctype html><html lang="en"><head>{{template "page-head"}}<title>Moro delivery policy · Narita</title></head><body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="sheet" tabindex="-1">
-<h1>Moro delivery policy</h1>
-<p>Delivery in Moro is closed for new orders. Customers in Moro can pick up their orders at the Narita store for free.</p>
-<p>Use the delivery method and fee recorded on existing orders.</p>
+{{define "staff-delivery"}}<!doctype html><html lang="en"><head>{{template "page-head"}}<title>Moro delivery policy · Narita</title></head><body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "delivery")}}<main id="konten-utama" class="sheet" tabindex="-1">
+<header class="admin-header">
+  <div class="admin-header-copy">
+    <span class="admin-breadcrumb"><a href="/admin">Admin Console</a> / Moro delivery policy</span>
+    <h1>Moro delivery policy</h1>
+    <p class="admin-subtitle">Current fulfillment rules for Moro orders and regional deliveries.</p>
+  </div>
+  <div class="admin-header-actions">
+    <span class="admin-pill" data-status="closed">Moro delivery closed</span>
+    <a class="admin-btn-secondary" href="/admin/orders">Prepare orders</a>
+  </div>
+</header>
+<div class="admin-panel-grid">
+  <section class="admin-card">
+    <h2>Active store policy</h2>
+    <p>Delivery in Moro is closed for new orders. Customers in Moro can pick up their orders at the Narita store for free.</p>
+    <p>Use the delivery method and fee recorded on existing orders.</p>
+  </section>
+  <section class="admin-card">
+    <h2>Fulfillment channels</h2>
+    <div class="admin-channel-grid">
+      <div>
+        <span class="admin-pill" data-status="paid">Active · Free</span>
+        <p><strong>Store pickup</strong><br>Moro customers pick up at the shop counter (prepaid or pay at pickup).</p>
+      </div>
+      <div>
+        <span class="admin-pill" data-status="closed">Closed</span>
+        <p><strong>Moro local delivery</strong><br>Retired for new orders. Fulfill historical orders using their saved fee.</p>
+      </div>
+      <div>
+        <span class="admin-pill" data-status="ready">20 kg blocks</span>
+        <p><strong>Batam &amp; ports</strong><br>Prepaid online orders shipped in exact 20 kg blocks to Batam, Karimun, or Tanjung Batu.</p>
+      </div>
+    </div>
+  </section>
+</div>
 </main>{{template "page-end"}}</body></html>{{end}}

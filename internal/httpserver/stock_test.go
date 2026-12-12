@@ -88,7 +88,10 @@ func TestStaffStock(t *testing.T) {
 
 	expectRedirect(t, post("owner", stockForm(zero, first)), stockSavedPath)
 	checkStock([4]int{10, 8, 6, 4})
-	accessCode(t, call("owner", http.MethodGet, stockSavedPath, "", nil), 200, `role="status">Online stock saved.`)
+	savedPage := call("owner", http.MethodGet, stockSavedPath, "", nil)
+	accessCode(t, savedPage, 200, `role="status">Online stock saved.`)
+	accessCode(t, savedPage, 200, `<output data-stock-total>28</output> kg`)
+	accessCode(t, savedPage, 200, `data-stock-badge data-status="low-stock">Low stock`)
 
 	for name, breakForm := range map[string]func(url.Values){
 		"missing quantity":   func(f url.Values) { f.Del("warna-warni-bulat") },

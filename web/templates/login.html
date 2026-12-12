@@ -1,7 +1,7 @@
 {{define "login"}}<!doctype html>
 <html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
 <title>{{if .AccessAdmin}}Admin Console{{else if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name") (eq .Mode "facebook-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
-<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
+<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console" "overview")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
 {{if .AccessAdmin}}{{template "owner-dashboard" .}}{{else if .SignedIn}}
 {{template "customer-dashboard" .}}
 {{else}}

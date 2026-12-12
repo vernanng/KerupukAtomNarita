@@ -7,7 +7,7 @@
 {{else if eq .Status "paid"}}<p>{{if $.Staff}}Replacement stock is reserved for this order.{{else}}Stok pengganti sudah disisihkan untuk pesanan ini.{{end}}</p>
 {{else if eq .Choice "refund"}}<p>{{if $.Staff}}The customer requested a full refund.{{else}}Pelanggan memilih pengembalian dana penuh.{{end}}</p>
 {{if eq .RefundState "FAILED"}}<p>{{if $.Staff}}The refund failed and needs follow-up.{{else}}Pengembalian dana gagal. Toko akan menindaklanjuti pembayaran ini.{{end}}</p>{{else}}<p>{{if $.Staff}}Awaiting refund confirmation.{{else}}Menunggu konfirmasi pengembalian dana.{{end}}</p>{{end}}
-{{if and .Staff .Sandbox .Reference}}<p>Submit a full refund for this transaction through the eligible {{dokuName}} channel. Save the evidence reference in Buku.</p><form method="post"><button name="action" value="reconcile">Check refund with DOKU</button></form>
+{{if and .Staff .Sandbox .Reference}}<p>Submit a full refund for this transaction through the eligible {{dokuName}} channel and check status below.</p><form method="post"><button name="action" value="reconcile">Check refund with DOKU</button></form>
 {{else if not .Reference}}<p>{{if $.Staff}}Review this order before taking further action.{{else}}Hubungi toko untuk menindaklanjuti pesanan ini.{{end}}</p>{{end}}
 {{else if eq .Choice "wait"}}<p>{{if $.Staff}}The customer agreed to wait until{{else}}Pelanggan setuju menunggu sampai{{end}} <time>{{.OfferedDate}}</time>.</p>
 {{if and .Staff .Reference}}<form method="post"><button name="action" value="allocate">Allocate replacement stock</button></form>{{end}}

@@ -39,6 +39,7 @@ func rupiah(amount int64) string {
 type navigationView struct {
 	SignedIn    bool
 	Section     string
+	ActiveAdmin string
 	AccountHref string
 	ShopHref    string
 }
@@ -170,10 +171,18 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
 		"productName":        productName,
+		"productSlug":        catalog.Slug,
 		"deliveryLabel":      deliveryLabel,
 		"adminDeliveryLabel": adminDeliveryLabel,
 		"adminPaymentTime":   adminPaymentTime,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
+			if section == "console" {
+				active := ""
+				if len(destinations) != 0 {
+					active = destinations[0]
+				}
+				return navigationView{SignedIn: signedIn, Section: section, ActiveAdmin: active}
+			}
 			account := "/masuk"
 			if len(destinations) != 0 && destinations[0] != "" && destinations[0] != "/" {
 				account += "?next=" + url.QueryEscape(localNext(destinations[0]))

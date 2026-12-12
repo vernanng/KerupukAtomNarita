@@ -1,18 +1,51 @@
 {{define "stock"}}<!doctype html>
 <html lang="en"><head>{{template "page-head"}}
 <title>Online stock · Narita</title></head>
-<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="sheet" tabindex="-1"><section class="order">
-<h1 id="stock-title">Online stock</h1>
-<p>Enter the stock available for new online orders. Exclude store stock and reserved quantities.</p>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "stock")}}<main id="konten-utama" class="sheet" tabindex="-1">
+<header class="admin-header">
+  <div class="admin-header-copy">
+    <span class="admin-breadcrumb">{{if .IsOwner}}<a href="/admin">Admin Console</a> / {{end}}Online stock</span>
+    <h1 id="stock-title">Online stock</h1>
+    <p class="admin-subtitle">Enter the stock available for new online orders. Exclude store stock and reserved quantities.</p>
+  </div>
+  <div class="admin-header-actions">
+    <span class="admin-pill">Total: <output data-stock-total>{{.TotalKg}}</output> kg</span>
+    {{if .IsOwner}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{else}}<a class="admin-btn-secondary" href="/admin/orders">Store orders</a>{{end}}
+  </div>
+</header>
 {{if .Saved}}<p role="status">Online stock saved.</p>{{end}}
 {{if .Error}}<p role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
 <form class="stock-form" method="post" action="/admin/stok" aria-labelledby="stock-title">
-{{range .Lines}}<div class="stock-field">
-<label for="stock-{{.Key}}">{{.Name}} (kg)</label>
-<input type="hidden" name="previous-{{.Key}}" value="{{.Previous}}">
-<input id="stock-{{.Key}}" name="{{.Key}}" type="number" min="0" max="{{.Max}}" step="1" inputmode="numeric" required value="{{.Value}}"{{if .Error}} aria-invalid="true" aria-describedby="stock-error-{{.Key}}"{{end}}>
-{{if .Error}}<p id="stock-error-{{.Key}}">{{.Error}}</p>{{end}}
-</div>{{end}}
-<button type="submit">Save</button>
+  <div class="stock-grid">
+  {{range .Lines}}<div class="stock-field">
+    <div class="stock-card-head">
+      <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" alt="" width="56" height="56">
+      <div class="stock-card-title">
+        <label for="stock-{{.Key}}">{{.Name}} (kg)</label>
+        <small>Saved baseline: {{.Previous}} kg</small>
+      </div>
+      <span class="admin-pill" data-stock-badge data-status="{{if eq .Previous 0}}sold-out{{else if le .Previous 5}}low-stock{{else}}in-stock{{end}}">{{if eq .Previous 0}}Sold out{{else if le .Previous 5}}Low stock{{else}}In stock{{end}}</span>
+    </div>
+    <input type="hidden" name="previous-{{.Key}}" value="{{.Previous}}">
+    <div class="stock-control">
+      <button type="button" class="stock-step" hidden data-stock-step="-5" aria-label="Decrease {{.Name}} by 5 kg">−5</button>
+      <button type="button" class="stock-step" hidden data-stock-step="-1" aria-label="Decrease {{.Name}} by 1 kg">−</button>
+      <input id="stock-{{.Key}}" name="{{.Key}}" type="number" min="0" max="{{.Max}}" step="1" inputmode="numeric" required value="{{.Value}}" data-previous="{{.Previous}}"{{if .Error}} aria-invalid="true" aria-describedby="stock-error-{{.Key}}"{{end}}>
+      <button type="button" class="stock-step" hidden data-stock-step="1" aria-label="Increase {{.Name}} by 1 kg">+</button>
+      <button type="button" class="stock-step" hidden data-stock-step="5" aria-label="Increase {{.Name}} by 5 kg">+5</button>
+    </div>
+    {{if .Error}}<p id="stock-error-{{.Key}}" class="stock-field-error">{{.Error}}</p>{{end}}
+  </div>{{end}}
+  </div>
+  <div class="stock-footer">
+    <div class="stock-footer-meta">
+      <span>Changes across all four varieties save together.</span>
+      <span class="admin-pill" data-stock-dirty hidden data-status="low-stock">Unsaved changes</span>
+    </div>
+    <div class="stock-footer-actions">
+      <a class="admin-btn-secondary" href="{{if .IsOwner}}/admin{{else}}/admin/orders{{end}}">Cancel</a>
+      <button type="submit">Save</button>
+    </div>
+  </div>
 </form>
-</section></main>{{template "page-end"}}</body></html>{{end}}
+</main>{{template "page-end"}}</body></html>{{end}}
