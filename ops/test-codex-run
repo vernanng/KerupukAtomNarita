@@ -1,0 +1,182 @@
+#!/bin/sh
+set -eu
+umask 077
+unset CDPATH NARITA_CODEX_SESSION_DIR
+run=$(cd "$(dirname "$0")" && pwd)/codex-run
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+tmp=$(pwd -P)
+repo="$tmp/test repo"
+git init -q -b feature/test "$repo"
+git -C "$repo" config user.name "Narita Test"
+git -C "$repo" config user.email "test@example.test"
+mkdir "$repo/sub"
+export NARITA_CODEX_BIN="$tmp/codex" log="$tmp/argv"
+cat > "$NARITA_CODEX_BIN" <<'STUB'
+#!/bin/sh
+set -eu
+printf '%s\n' "$(pwd -P)" "$@" > "$log"
+printf 'session id:  %s  \n' "${stub_id:-sess-111}" >&2
+printf 'session id: ignored\n'
+while [ "$#" -gt 0 ]; do
+	if [ "$1" = -o ]; then printf '%s\n' "$2" > "$2"; shift; fi
+	shift
+done
+exit "${stub_rc:-0}"
+STUB
+chmod 700 "$NARITA_CODEX_BIN"
+
+expect() {
+	printf '%s\n' "$@" > "$tmp/expected"
+	diff -u "$tmp/expected" "$log"
+}
+
+status() {
+	expected=$1; shift
+	rc=0
+	"$run" "$@" > "$tmp/out" 2> "$tmp/err" || rc=$?
+	if [ "$rc" != "$expected" ]; then
+		printf 'expected exit %s, got %s for %s\n' "$expected" "$rc" "$*" >&2
+		cat "$tmp/err" >&2
+		exit 1
+	fi
+	if [ "$rc" = 2 ]; then grep -q 'Usage:' "$tmp/err"; fi
+}
+
+key_for() {
+	raw=$1 label=$2
+	safe=$(printf '%s' "$label" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
+	hash=$(printf '%s' "$raw" | cksum | awk '{print $1 "-" $2}')
+	printf '%s_%s\n' "$safe" "$hash"
+}
+
+cd "$repo/sub"
+sol=gpt-6.2-sol
+astra=gpt-6.3-astra
+effort='model_reasoning_effort="medium"'
+branch_key=$(key_for "branch:feature/test|dir:$repo" "feature/test")
+underscore_key=$(key_for "branch:feature_test|dir:$repo" "feature_test")
+custom_key=$(key_for "branch:feature/test|dir:$repo|custom:custom" "feature/test_custom")
+[ "$branch_key" != "$underscore_key" ]
+file=$repo/.git/codex-sessions/$branch_key.id
+tab=$(printf '\t')
+
+status 0 sol 'help'
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" -- 'help'
+grep -q sess-111 "$tmp/err"
+! grep -q sess-111 "$tmp/out"
+[ "$(cat "$file")" = "read-only${tab}sess-111" ]
+
+status 0 astra 'follow up'
+expect "$repo" exec -s read-only resume -m "$astra" -c "$effort" -- sess-111 'follow up'
+
+# Explicit -C "$repo/sub" gets an isolated session from -C "$repo" on the same branch
+(stub_id=sess-sub status 0 sol -C "$repo/sub" 'sub dir')
+[ "$("$run" session show -C "$repo/sub")" = sess-sub ]
+[ "$("$run" session show -C "$repo")" = sess-111 ]
+
+# Switching from read-only to --write starts a fresh workspace-write session instead of resuming read-only
+(stub_id=sess-rw status 0 astra --write 'apply edit')
+expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" -- 'apply edit'
+[ "$(cat "$file")" = "workspace-write${tab}sess-rw" ]
+status 0 sol --write 'follow up write'
+expect "$repo" exec -s workspace-write resume -m "$sol" -c "$effort" -- sess-rw 'follow up write'
+
+(stub_id=sess-222 status 0 sol --new replace)
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" -- replace
+[ "$(cat "$file")" = "read-only${tab}sess-222" ]
+
+# Legacy or missing-sandbox session record does not resume
+printf 'sess-legacy\n' > "$file"
+(stub_id=sess-fresh status 0 sol 'after legacy')
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" -- 'after legacy'
+[ "$(cat "$file")" = "read-only${tab}sess-fresh" ]
+(stub_id=sess-222 status 0 sol --new replace)
+[ "$(cat "$file")" = "read-only${tab}sess-222" ]
+
+status 0 sol --ephemeral transient
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemeral -- transient
+[ "$(cat "$file")" = "read-only${tab}sess-222" ]
+
+status 0 astra --write --worktree --json-schema 'schema file' -o 'last message' --session custom -C "$repo" build
+expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema "$repo/sub/schema file" -o "$repo/sub/last message" -- build
+[ "$(cat "$repo/sub/last message")" = "$repo/sub/last message" ]
+[ ! -f "$repo/.git/codex-sessions/$custom_key.id" ]
+
+(stub_id=sess-custom status 0 astra --write --session custom -C "$repo" 'seed custom')
+[ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = "workspace-write${tab}sess-custom" ]
+(stub_id=sess-forked status 0 sol --session custom --write --worktree --json-schema schema -o result -- '-prompt')
+expect "$repo" exec -s workspace-write fork -m "$sol" -c "$effort" --worktree --output-schema "$repo/sub/schema" -o "$repo/sub/result" -- sess-custom -prompt
+[ "$(cat "$repo/sub/result")" = "$repo/sub/result" ]
+[ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = "workspace-write${tab}sess-custom" ]
+
+status 0 review
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base main
+git -C "$repo" commit -q --allow-empty -m "init"
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+status 0 review
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base origin/main
+git -C "$repo" update-ref -d refs/remotes/origin/main
+status 0 review --uncommitted
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --uncommitted
+status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review-out
+expect "$repo/sub" exec -s read-only review -m "$astra" -c "$effort" --commit abc --title 'my title' --ephemeral -o "$repo/sub/review-out"
+status 0 review 'check acceptance criteria'
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" -- 'check acceptance criteria'
+status 2 review --base develop 'check this'
+[ "$(cat "$file")" = "read-only${tab}sess-222" ]
+
+# Detached worktrees and scoped --session keys across linked worktrees stay isolated
+git -C "$repo" worktree add -q --detach "$tmp/wt-one" HEAD
+git -C "$repo" worktree add -q --detach "$tmp/wt-two" HEAD
+(stub_id=sess-wt1 status 0 sol -C "$tmp/wt-one" 'wt one')
+(stub_id=sess-wt2 status 0 sol -C "$tmp/wt-two" 'wt two')
+wt1_id=$("$run" session show -C "$tmp/wt-one")
+wt2_id=$("$run" session show -C "$tmp/wt-two")
+[ "$wt1_id" = sess-wt1 ]
+[ "$wt2_id" = sess-wt2 ]
+git -C "$repo" worktree remove "$tmp/wt-one"
+git -C "$repo" worktree remove "$tmp/wt-two"
+
+git -C "$repo" worktree add -q -b branch-a "$tmp/wt-a" HEAD
+git -C "$repo" worktree add -q -b branch-b "$tmp/wt-b" HEAD
+(stub_id=sess-a status 0 sol --session backend -C "$tmp/wt-a" 'a')
+(stub_id=sess-b status 0 sol --session backend -C "$tmp/wt-b" 'b')
+[ "$("$run" session show --session backend -C "$tmp/wt-a")" = sess-a ]
+[ "$("$run" session show --session backend -C "$tmp/wt-b")" = sess-b ]
+git -C "$repo" worktree remove "$tmp/wt-a"
+git -C "$repo" worktree remove "$tmp/wt-b"
+
+status 0 queue --thread t1 --message hi
+expect "$repo/sub" queue --thread t1 --message hi --resume
+status 0 queue --no-resume --thread t1 --message 'hi there' -C "$repo"
+expect "$repo/sub" queue --thread t1 --message 'hi there' -C "$repo"
+
+cd "$tmp"
+[ "$("$run" session show -C "$repo")" = sess-222 ]
+[ "$("$run" session --session custom -C "$repo")" = sess-custom ]
+status 0 session list -C "$repo"
+grep -q "^${branch_key}[[:space:]]sess-222\$" "$tmp/out"
+grep -q "^${custom_key}[[:space:]]sess-custom\$" "$tmp/out"
+status 0 session clear -C "$repo"
+[ ! -f "$file" ]
+[ "$("$run" session -C "$repo" --session custom)" = sess-custom ]
+export NARITA_CODEX_SESSION_DIR="rel-sessions"
+(stub_rc=42 status 42 sol -C "$repo/sub" retry)
+grep -q sess-111 "$tmp/err"
+sub_key=$(key_for "branch:feature/test|dir:$repo/sub" "feature/test")
+[ "$(cat "$tmp/rel-sessions/$sub_key.id")" = "read-only${tab}sess-111" ]
+
+status 0 --help
+grep -q 'Usage:' "$tmp/out"
+status 2 unknown
+status 2 sol --bad prompt
+status 2 sol
+status 2 review --base
+status 2 review --base --ephemeral
+status 2 queue --thread t1
+status 2 session bogus
+status 2 sol -C "$tmp/missing-dir" prompt
+NARITA_CODEX_BIN=/nonexistent/codex status 127 astra prompt
+grep -q '/nonexistent/codex' "$tmp/err"
