@@ -15,6 +15,7 @@ import (
 // These public destinations are shared with the Narita Shopify storefront.
 const measurementID = "G-WFMQGQ7MTS"
 const adsPageView = "AW-18162754374/ZXQcCOCewskdEMbG1tRD"
+const adsViewItem = "AW-18162754374/u6KPCOOewskdEMbG1tRD"
 const merchantTag = "MC-EHZ6ZQGRFJ"
 
 // Allow Google destinations only inside the opt-in measurement document.
@@ -42,7 +43,7 @@ func registerAnalytics(mux *http.ServeMux) *storeAnalytics {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", storeAnalyticsCSP)
-		w.Write([]byte(`<!doctype html><html lang="id" data-stream="` + measurementID + `" data-ads="` + adsPageView + `" data-merchant="` + merchantTag + `"><title>Statistik toko</title><script src="/static/store-events.js" defer></script></html>`))
+		w.Write([]byte(`<!doctype html><html lang="id" data-stream="` + measurementID + `" data-ads="` + adsPageView + `" data-ads-view-item="` + adsViewItem + `" data-merchant="` + merchantTag + `"><title>Statistik toko</title><script src="/static/store-events.js" defer></script></html>`))
 	})
 	secret := os.Getenv("NARITA_GA4_API_SECRET")
 	if secret == "" {

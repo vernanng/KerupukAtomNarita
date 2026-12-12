@@ -46,7 +46,7 @@ func TestPublicSearch(t *testing.T) {
 					t.Errorf("public page %s has status %d or missing metadata", path, w.Code)
 				}
 			}
-			for _, path := range []string{"/masuk", "/pesan/keranjang", "/pesan/checkout", "/buku", "/orders/1", "/missing"} {
+			for _, path := range []string{"/masuk", "/pesan/keranjang", "/pesan/checkout", "/pesan/cepat/start", "/pesan/cepat/fixture", "/statistik/toko", "/buku", "/orders/1", "/missing"} {
 				w := get(path)
 				if seen[path] || w.Header().Get("Link") != "" || w.Header().Get("X-Robots-Tag") != "noindex" {
 					t.Errorf("unexpected discovery of %s", path)

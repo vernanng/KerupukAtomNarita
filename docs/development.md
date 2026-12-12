@@ -44,7 +44,7 @@ For storefront changes, try direct links, HTMX navigation, ordinary navigation w
 
 Laravel Go `go.laravel.com` v0.3.0 routes the four `/produk/` detail pages, shopper policies under `/policies/` and the `/pages/contact` redirect through its standard-handler API. The application retains its existing Go handlers for the cart, checkout, accounts, admin and provider webhooks. Homepage render data reads the shop record at startup. Restart after changing that record. Each product page reads current online stock. [Laravel Go standard-handler API](https://pkg.go.dev/go.laravel.com/routing@v0.3.0#Router.Handle)
 
-The server prepares compressed HTML for the homepage and compressed responses for embedded JavaScript and CSS at startup. Shared layout resources, the hero, Halal mark and responsive thumbnails have content-versioned URLs that browsers can cache for up to one year. Unversioned asset URLs revalidate using content-derived ETags. A matching ETag returns HTTP 304. Compare identical request states and distinguish transfer size, server response time, and browser paint measurements.
+The server prepares compressed HTML for the homepage and compressed responses for embedded JavaScript and CSS at startup. Shared layout resources, the hero, Halal mark and responsive thumbnails have content-versioned URLs that browsers can cache for up to one year. Unversioned asset URLs revalidate using content-derived ETags. A matching ETag returns HTTP 304. Native navigation loads the styles for the current layout. When a boosted link opens a layout for the first time, HTMX waits for that layout’s styles before swapping the page. Compare identical request states and distinguish transfer size, server response time, and browser paint measurements.
 
 ## Verify and deliver
 

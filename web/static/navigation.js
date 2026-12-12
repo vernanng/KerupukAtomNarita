@@ -1,7 +1,15 @@
 (() => {
   const shell = document.getElementById('narita-navigation');
   const status = document.querySelector('.navigation-status');
-  const styles = document.querySelectorAll('link[data-layout-style]');
+  const styles = Array.from(document.querySelectorAll('[data-layout-style]'), node => {
+    const deferred = node instanceof HTMLTemplateElement;
+    return {
+      layouts: node.dataset.layoutStyle.split(' '),
+      link: deferred ? node.content.firstElementChild : node,
+      placeholder: deferred ? node : null,
+      pending: null
+    };
+  });
   let request;
   let nativeSubmissions = new WeakSet();
 
@@ -83,12 +91,47 @@
     document.body.classList.toggle('showcase', layout === 'showcase');
     document.body.classList.toggle('blog-page', layout === 'blog-page');
     for (const style of styles) {
-      style.media = style.dataset.layoutStyle.split(' ').includes(layout) ? 'all' : 'not all';
+      style.link.media = style.layouts.includes(layout) ? 'all' : 'not all';
     }
     observeHeader();
   }
 
   observeHeader();
+
+  function loadStyle(style) {
+    if (style.pending || !style.placeholder) return style.pending;
+    const { link, placeholder } = style;
+    style.pending = new Promise(resolve => {
+      function finish(event) {
+        link.removeEventListener('load', finish);
+        link.removeEventListener('error', finish);
+        style.pending = null;
+        if (event.type === 'load') {
+          style.placeholder = null;
+        } else {
+          link.replaceWith(placeholder);
+        }
+        resolve();
+      }
+      link.addEventListener('load', finish);
+      link.addEventListener('error', finish);
+      placeholder.replaceWith(link);
+    });
+    return style.pending;
+  }
+
+  async function fetchWithLayoutStyles(action, options) {
+    const response = await fetch(action, options);
+    if (!response.headers.get('Content-Type')?.startsWith('text/html') ||
+        !styles.some(style => style.placeholder)) return response;
+    // Find the fixed page wrapper in the cloned response. Leave the original
+    // response body and URL intact for HTMX selection and browser history.
+    const markup = await response.clone().text();
+    const layout = /<div id="narita-page" data-layout="([a-z-]+)"/.exec(markup)?.[1];
+    await Promise.all(styles.filter(style => style.layouts.includes(layout)).map(loadStyle));
+    options.signal?.throwIfAborted();
+    return response;
+  }
 
   function anchorTarget() {
     try {
@@ -142,6 +185,7 @@
       }
     }
     request = { ctx, link };
+    ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error')) error.remove();
     sourceElement.closest('.site-menu[popover]')?.hidePopover();
     ctx.request.form?.setAttribute('aria-busy', 'true');

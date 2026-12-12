@@ -144,6 +144,7 @@ func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
 
 type shopperCheckout struct {
 	analytics  *storeAnalytics
+	meta       *metaEvents
 	lastBasket *atomic.Pointer[orderBasketCache]
 	store      *sqlite.Store
 	views      *template.Template
@@ -157,8 +158,8 @@ func checkoutKey() (string, error) {
 	return hex.EncodeToString(nonce[:]), err
 }
 
-func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics, payments *dokuPayments) {
-	c := shopperCheckout{analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
+func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, auth *authHTTP, analytics *storeAnalytics, payments *dokuPayments, meta *metaEvents) {
+	c := shopperCheckout{meta: meta, analytics: analytics, lastBasket: new(atomic.Pointer[orderBasketCache]), store: store, views: views, ready: ready, auth: auth}
 	for _, path := range []string{"/pesan", "/pesan/keranjang", "/pesan/checkout", "/checkout"} {
 		mux.HandleFunc("GET "+path, c.get)
 	}

@@ -1,6 +1,8 @@
 // This document lives only inside the public storefront.
 (() => {
-  const {stream, ads, merchant} = document.documentElement.dataset;
+  const hasConsent = () => document.cookie.split('; ').includes('narita_statistik=yes');
+  if (!hasConsent()) return;
+  const {stream, ads, adsViewItem, merchant} = document.documentElement.dataset;
   const parentPage = window.parent.document;
   const shop = parentPage.querySelector('.warisan-order');
   const variant = parentPage.querySelector('[data-store-variant]');
@@ -32,19 +34,21 @@
   tag('event', 'page_view', {...settings, send_to:[stream, merchant]});
   tag('event', 'conversion', {...settings, send_to:ads});
   if (shop) {
-    const items = Array.from(shop.querySelectorAll('article')).map(card => ({
-      item_id: card.querySelector('input').dataset.variant,
-      item_name: card.querySelector('strong').textContent,
+    const items = Array.from(shop.querySelectorAll('.choice')).map(card => ({
+      item_id: card.querySelector('[data-variant]').dataset.variant,
+      item_name: card.querySelector('strong').textContent.trim(),
       price: Number(shop.dataset.price)
     }));
     tag('event', 'view_item_list', {send_to: stream, item_list_name: 'Varian Narita', items});
   } else {
     const { storeVariant, variantName, price } = variant.dataset;
     const item = {item_id: storeVariant, item_name: variantName, price: Number(price), quantity: 1};
-    tag('event', 'view_item', {send_to: stream, currency: 'IDR', value: item.price, items: [item]});
+    const product = {currency: 'IDR', value: item.price, items: [item]};
+    tag('event', 'view_item', {...product, send_to: [stream, merchant]});
+    tag('event', 'conversion', {...settings, currency: product.currency, value: product.value, send_to: adsViewItem});
   }
   function saveMeasurementCookie(name, value, maxAge) {
-    if (document.cookie.split('; ').includes('narita_statistik=yes')) {
+    if (hasConsent()) {
       document.cookie = name + '=' + value + '; Path=/; Max-Age=' + maxAge + '; SameSite=Lax; Secure';
     }
   }
