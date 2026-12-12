@@ -128,6 +128,61 @@ function setupMetaMeasurement() {
 setupMetaMeasurement();
 document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMetaMeasurement));
 
+function setupPackSwipe(stage, step) {
+  let drag;
+  stage.classList.add('is-swipeable');
+
+  function settle() {
+    const {pack} = drag;
+    drag = undefined;
+    pack.classList.remove('is-dragging');
+    pack.style.removeProperty('translate');
+  }
+
+  stage.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return;
+    if (!event.isPrimary) {
+      if (drag) settle();
+      return;
+    }
+    const pack = event.target.closest('[data-pack]');
+    if (pack) drag = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, pack};
+  });
+
+  stage.addEventListener('pointermove', event => {
+    if (event.pointerId !== drag?.id) return;
+    const x = event.clientX - drag.x;
+    const y = event.clientY - drag.y;
+    if (drag.offset === undefined) {
+      if (Math.max(Math.abs(x), Math.abs(y)) < 8) return;
+      if (Math.abs(y) >= Math.abs(x)) {
+        settle();
+        return;
+      }
+      drag.offset = parseFloat(getComputedStyle(drag.pack).translate) || 0;
+      drag.pack.classList.add('is-dragging');
+      stage.setPointerCapture(event.pointerId);
+    }
+    drag.pack.style.translate = (drag.offset + x) + 'px';
+  });
+
+  stage.addEventListener('pointerup', event => {
+    if (event.pointerId !== drag?.id) return;
+    const distance = event.clientX - drag.x;
+    const elapsed = event.timeStamp - drag.time;
+    const swipe = drag.offset !== undefined &&
+      (Math.abs(distance) >= 48 || (Math.abs(distance) >= 24 && Math.abs(distance) > elapsed * 0.45));
+    settle();
+    if (swipe) step(distance < 0 ? 1 : -1);
+  });
+
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    stage.addEventListener(type, event => {
+      if (event.pointerId === drag?.id) settle();
+    });
+  }
+}
+
 function setupStorePicker() {
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
@@ -174,12 +229,16 @@ function setupStorePicker() {
   if (gallery && shortcut) {
     gallery.hidden = false;
     showPack(0);
-    gallery.addEventListener('click', event => {
-      if (!event.target.matches('button') || form.dataset.orderReceived || submitting || pickupBody) return;
+    const step = direction => {
+      if (form.dataset.orderReceived || submitting || pickupBody) return;
       browsed = true;
-      showPack(featured + (event.target === gallery.firstElementChild ? -1 : 1));
+      showPack(featured + direction);
       update();
+    };
+    gallery.addEventListener('click', event => {
+      if (event.target.matches('button')) step(event.target === gallery.firstElementChild ? -1 : 1);
     });
+    setupPackSwipe(gallery.parentElement, step);
   }
   const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
