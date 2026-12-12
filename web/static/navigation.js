@@ -19,6 +19,7 @@
   let nextSubmitToken = 0;
   let deferredNavToken = 0;
   let isDeferringNav = false;
+  let isDeferringSubmit = false;
   const consoleNotices = new Map();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
@@ -587,6 +588,11 @@
       const actionURL = new URL(actionAttr, location.href);
       const match = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(actionURL.pathname);
       if (!match) return;
+      if (isDeferringSubmit) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
 
@@ -725,6 +731,11 @@
         if (!link) return;
         const currentDialog = document.getElementById('order-popup');
         if (!isDialogElement(currentDialog)) return;
+        if (isDeferringSubmit) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         deferredNavToken++;
@@ -791,19 +802,38 @@
     return style.pending;
   }
 
-  function deferUntilOrderWrites(onReady) {
+  function deferUntilOrderWrites(onReady, { isSubmit = false } = {}) {
+    if (isDeferringSubmit) return;
     const openDialog = document.getElementById('order-popup');
     if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
 
     const navToken = ++deferredNavToken;
-    isDeferringNav = true;
     status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
 
+    if (isSubmit) {
+      isDeferringNav = false;
+      isDeferringSubmit = true;
+      (async () => {
+        try {
+          while (pendingOrderWrites.size > 0) {
+            await Promise.allSettled(Array.from(pendingOrderWrites.values()));
+          }
+        } finally {
+          isDeferringSubmit = false;
+          if (!request && !isDeferringNav) status.textContent = '';
+        }
+        onReady();
+      })();
+      return;
+    }
+
+    isDeferringNav = true;
     (async () => {
       while (pendingOrderWrites.size > 0) {
         await Promise.allSettled(Array.from(pendingOrderWrites.values()));
-        if (navToken !== deferredNavToken) return;
+        if (navToken !== deferredNavToken || isDeferringSubmit) return;
       }
+      if (navToken !== deferredNavToken || isDeferringSubmit) return;
       isDeferringNav = false;
       if (!request) status.textContent = '';
       onReady();
@@ -811,7 +841,7 @@
   }
 
   shell?.addEventListener('click', event => {
-    if (!pendingOrderWrites.size) return;
+    if (!pendingOrderWrites.size && !isDeferringSubmit) return;
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.('a[href]');
     if (!link || link.matches('[data-order-popup]') || link.hasAttribute('download')) return;
@@ -827,6 +857,7 @@
 
     event.preventDefault();
     event.stopPropagation();
+    if (isDeferringSubmit) return;
     const targetHref = url.href;
     deferUntilOrderWrites(() => {
       if (unboosted) {
@@ -851,7 +882,7 @@
   }, true);
 
   shell?.addEventListener('submit', event => {
-    if (!pendingOrderWrites.size || event.defaultPrevented) return;
+    if ((!pendingOrderWrites.size && !isDeferringSubmit) || event.defaultPrevented) return;
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || form.method === 'dialog' || form.closest('#order-popup-body')) return;
 
@@ -859,6 +890,7 @@
     const submitter = event.submitter || null;
     event.preventDefault();
     event.stopPropagation();
+    if (isDeferringSubmit) return;
     deferUntilOrderWrites(() => {
       if (form.isConnected) {
         submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
@@ -866,7 +898,7 @@
       }
       const replacement = Array.from(shell.querySelectorAll('form')).find(f => f.getAttribute('action') === actionAttr);
       replacement?.requestSubmit();
-    });
+    }, { isSubmit: true });
   }, true);
 
   async function fetchWithLayoutStyles(action, options) {
@@ -938,6 +970,10 @@
   document.addEventListener('htmx:before:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    if (isDeferringSubmit) {
+      event.preventDefault();
+      return;
+    }
     const { sourceElement, sourceEvent } = ctx;
     const link = sourceElement instanceof HTMLAnchorElement;
     if (request && sourceEvent.type) {
@@ -1055,7 +1091,7 @@
 
   document.addEventListener('submit', event => {
     if (event.target.closest('#order-popup-body')) return;
-    if (pendingOrderWrites.size > 0 && event.target instanceof HTMLFormElement && event.target.method !== 'dialog' && event.target.closest('#narita-navigation')) return;
+    if ((pendingOrderWrites.size > 0 || isDeferringSubmit) && event.target instanceof HTMLFormElement && event.target.method !== 'dialog' && event.target.closest('#narita-navigation')) return;
     if (!event.target.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
     if (request) {
       event.preventDefault();
