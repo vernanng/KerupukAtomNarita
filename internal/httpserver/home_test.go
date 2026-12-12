@@ -31,7 +31,9 @@ func TestStorefrontShowcase(t *testing.T) {
 				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.`,
 				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
-				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `Kepulauan Riau`,
+				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
+				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
+				`inputmode="tel"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
 			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {
@@ -87,7 +89,11 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 	for _, visitor := range []*authBrowser{customer, owner} {
 		page := visitor.request("GET", "/pesan/checkout?bulat=20", nil)
 		accessCode(t, page, 200, "Pembayaran online sementara tidak tersedia")
+		accessCode(t, page, 200, "Pengiriman ke Batam, Karimun, dan Tanjung Batu memerlukan pembayaran online yang sementara belum tersedia.")
 		accessCode(t, page, 200, "Ongkir Batam Rp 40.000 per 20 kg.")
+		if strings.Contains(page.Body.String(), "Pengiriman ke Batam belum tersedia untuk keranjang ini.") {
+			t.Fatal("offline 20 kg checkout blamed cart weight instead of online payment availability")
+		}
 		if strings.Contains(page.Body.String(), `value="batam"`) {
 			t.Fatal("checkout offered Batam delivery while online orders were unavailable")
 		}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,10 @@ type quickOrderPage struct {
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
+	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		redirectPage(w, r, "/#produk")
+	})
 	mux.HandleFunc("POST /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
 		c.submitQuickOrder(w, r, payments)
 	})
@@ -233,7 +238,21 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	id, _, err := c.confirmOrder(r.Context(), b, q.ID)
 	var shortage *sqlite.StockShortage
 	if errors.As(err, &shortage) {
-		renderError(http.StatusConflict, "Stok berubah. Sesuaikan jumlah yang dipesan dan coba lagi.", "products")
+		if stockErr := c.readStock(r, &p.Cart); stockErr != nil {
+			authUnavailable(w)
+			return
+		}
+		var parts []string
+		for _, line := range p.Cart.Lines {
+			if slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) {
+				parts = append(parts, fmt.Sprintf("%s tersedia %d kg", line.Name, line.Available))
+			}
+		}
+		message := "Stok berubah. Sesuaikan jumlah yang dipesan dan coba lagi."
+		if len(parts) > 0 {
+			message = "Stok " + strings.Join(parts, ", ") + ". Ubah jumlah dan coba lagi."
+		}
+		renderError(http.StatusConflict, message, "products")
 		return
 	}
 	if err != nil {

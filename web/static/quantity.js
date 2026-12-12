@@ -59,12 +59,50 @@
   });
 })();
 
+function syncDeliveryForm(form) {
+  if (!form) return;
+  const selected = form.querySelector('input[name="method"]:checked');
+  const method = selected?.value || '';
+  const addressWrap = form.querySelector('[data-delivery-address]');
+  if (addressWrap) {
+    const needsAddress = method === 'batam' || method === 'karimun';
+    const field = addressWrap.querySelector('#delivery-address');
+    const label = addressWrap.querySelector('label[for="delivery-address"]');
+    addressWrap.hidden = !needsAddress;
+    if (field) {
+      field.disabled = !needsAddress;
+      field.required = needsAddress;
+    }
+    if (label) {
+      label.textContent = method === 'karimun'
+        ? 'Nama pelabuhan tujuan di Kabupaten Karimun'
+        : 'Alamat lengkap pengantaran di Batam';
+    }
+  }
+  const online = form.querySelector('input[name="payment_method"][value="online"]');
+  const atPickup = form.querySelector('input[name="payment_method"][value="at_pickup"]');
+  const shipping = Boolean(method) && method !== 'pickup';
+  if (atPickup) {
+    atPickup.disabled = shipping;
+    if (shipping && online) {
+      online.checked = true;
+    }
+  }
+  const total = document.querySelector('[data-review-total]');
+  const feeOutput = document.querySelector('[data-review-fee]');
+  if (selected && total && feeOutput) {
+    const fee = Number(selected.dataset.fee);
+    const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+    feeOutput.textContent = rupiah(fee);
+    total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+  }
+}
+
+syncDeliveryForm(document.querySelector('.checkout-delivery'));
+document.addEventListener('htmx:after:swap', () => {
+  syncDeliveryForm(document.querySelector('.checkout-delivery'));
+});
 document.addEventListener('change', event => {
   if (!event.target.matches('.checkout-delivery input[name="method"]')) return;
-  const total = document.querySelector('[data-review-total]');
-  if (!total) return;
-  const fee = Number(event.target.dataset.fee);
-  const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
-  document.querySelector('[data-review-fee]').textContent = rupiah(fee);
-  total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
+  syncDeliveryForm(event.target.closest('.checkout-delivery'));
 });

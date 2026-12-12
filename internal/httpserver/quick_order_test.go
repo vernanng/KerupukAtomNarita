@@ -93,7 +93,31 @@ func TestQuickOrderPlaceAndConcurrentRetry(t *testing.T) {
 	form.Set("panjang", "10")
 	form.Set("total", "960000")
 	form.Set("key", startQuickOrderFixture(t, guest))
-	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "")
+	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "Stok Panjang tersedia 6 kg. Ubah jumlah dan coba lagi.")
+
+	// Multiple short variants name each variant and its available kg.
+	form.Set("bulat", "8")
+	form.Set("panjang", "9")
+	form.Set("total", "1360000")
+	form.Set("key", startQuickOrderFixture(t, guest))
+	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "Stok Bulat tersedia 5 kg, Panjang tersedia 6 kg. Ubah jumlah dan coba lagi.")
+}
+
+func TestQuickOrderGetRedirectsToProducts(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	guest := browser()
+	res := guest.request(http.MethodGet, "/pesan/cepat", nil)
+	expectRedirect(t, res, "/#produk")
+	if res.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("unexpected Cache-Control %q", res.Header().Get("Cache-Control"))
+	}
+	req := httptest.NewRequest(http.MethodGet, testOrigin+"/pesan/cepat", nil)
+	req.Header.Set("HX-Request", "true")
+	hx := httptest.NewRecorder()
+	guest.handler.ServeHTTP(hx, req)
+	if hx.Code != http.StatusNoContent || !strings.Contains(hx.Header().Get("HX-Location"), `"/#produk"`) {
+		t.Fatalf("HTMX GET /pesan/cepat returned %d %q", hx.Code, hx.Header().Get("HX-Location"))
+	}
 }
 
 func TestQuickOrderNativeReview(t *testing.T) {
@@ -311,8 +335,17 @@ func TestQuickPickupInlineReceipt(t *testing.T) {
 		if receipt.Code != http.StatusOK || receipt.Header().Get("Cache-Control") != "private, no-store" ||
 			receipt.Header().Get("Location") != "" || !strings.Contains(page, "<dd>3 kg</dd>") ||
 			!strings.Contains(page, "<dd>Rp 240.000</dd>") || !strings.Contains(page, `href="/orders/1"`) ||
+			!strings.Contains(page, `href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a>`) ||
 			strings.Contains(page, "Tamu Uji") || strings.Contains(page, "081234567890") || strings.Contains(page, "<form") {
 			t.Fatalf("invalid inline receipt: %d %s", receipt.Code, page)
+		}
+	}
+	// Reloading the storefront via "Belanja lagi" (1st or repeated click) always serves a clean storefront.
+	for _, again := range []string{"/?belanja=baru", "/?belanja=baru&r=1700000001"} {
+		fresh := guest.request(http.MethodGet, again, nil)
+		body := fresh.Body.String()
+		if fresh.Code != http.StatusOK || !strings.Contains(body, `class="warisan-order"`) || strings.Contains(body, `data-private-navigation`) {
+			t.Fatalf("GET %s did not return a clean storefront: %d", again, fresh.Code)
 		}
 	}
 	accessCode(t, guest.request(http.MethodGet, "/orders/1", nil), http.StatusOK, "Rp 240.000")
