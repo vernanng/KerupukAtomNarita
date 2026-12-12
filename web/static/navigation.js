@@ -17,7 +17,7 @@
   let activeOrderId = '';
   let dashboardRefreshToken = 0;
   let nextSubmitToken = 0;
-  let deferredAdminNotice = null;
+  const consoleNotices = new Map();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
 
@@ -216,12 +216,16 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
-    if (deferredAdminNotice) {
-      const pending = deferredAdminNotice;
-      deferredAdminNotice = null;
-      if (/^\/admin(?:\/|$)/.test(location.pathname) && !pending.staleRefresh) {
-        showConsoleNotice(pending.message, pending.actionHref, pending.actionLabel, { staleRefresh: pending.staleRefresh, defer: false });
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
+      consoleNotices.clear();
+    } else {
+      consoleNotices.delete('refresh');
+      if (location.pathname === '/admin/orders') {
+        const selected = new URLSearchParams(location.search).get('pesanan');
+        if (selected) consoleNotices.delete('order-' + selected);
       }
+      const focusKey = Array.from(consoleNotices.keys()).find(k => k.startsWith('order-')) || '';
+      renderConsoleNotices({ focusKey });
     }
   }
 
@@ -370,33 +374,58 @@
     target.focus({ preventScroll: true });
   }
 
-  function showConsoleNotice(message, actionHref, actionLabel, { staleRefresh = false, defer = true } = {}) {
-    const container = document.getElementById('konten-utama');
-    if (!container || !/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    if (staleRefresh && (container.querySelector(':scope > .navigation-error:not([data-refresh-stale="true"])') || (deferredAdminNotice && !deferredAdminNotice.staleRefresh))) return;
-    if (defer && request && !(staleRefresh && deferredAdminNotice)) {
-      deferredAdminNotice = { message, actionHref, actionLabel, staleRefresh };
+  function renderConsoleNotices({ focusKey = '' } = {}) {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
+      consoleNotices.clear();
+      return;
     }
-    let notice = container.querySelector(':scope > .navigation-error');
-    if (!notice) {
-      notice = document.createElement('p');
+    const root = document.getElementById('konten-utama');
+    const queue = document.getElementById('needs-attention');
+    const host = queue || root;
+    if (!root || !host) return;
+    for (const old of root.querySelectorAll('[data-console-notice]')) old.remove();
+    if (!consoleNotices.size) return;
+
+    const anchor = queue ? queue.querySelector(':scope > header') : null;
+    let insertAfter = anchor;
+    let focusTarget = null;
+    for (const [key, item] of consoleNotices) {
+      const notice = document.createElement('p');
       notice.className = 'navigation-error';
       notice.setAttribute('role', 'alert');
       notice.tabIndex = -1;
-      container.prepend(notice);
-    }
-    if (staleRefresh) notice.dataset.refreshStale = 'true';
-    else delete notice.dataset.refreshStale;
-    notice.textContent = message;
-    if (actionHref && actionLabel) {
-      const link = document.createElement('a');
-      link.href = actionHref;
-      link.textContent = actionLabel;
-      notice.append(' ', link);
-      window.htmx?.process(notice);
+      notice.dataset.consoleNotice = 'true';
+      notice.dataset.noticeKey = key;
+      if (item.staleRefresh) notice.dataset.refreshStale = 'true';
+      notice.textContent = item.message;
+      if (item.actionHref && item.actionLabel) {
+        const link = document.createElement('a');
+        link.href = item.actionHref;
+        link.textContent = item.actionLabel;
+        notice.append(' ', link);
+        window.htmx?.process(notice);
+      }
+      if (insertAfter) {
+        insertAfter.after(notice);
+        insertAfter = notice;
+      } else {
+        host.prepend(notice);
+        insertAfter = notice;
+      }
+      if (focusKey && key === focusKey) focusTarget = notice;
     }
     const openDialog = document.getElementById('order-popup');
-    if (!(isDialogElement(openDialog) && openDialog.open)) notice.focus({ preventScroll: true });
+    if (focusTarget && !(isDialogElement(openDialog) && openDialog.open)) {
+      focusTarget.focus({ preventScroll: true });
+      focusTarget.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    if (staleRefresh && Array.from(consoleNotices.keys()).some(k => k.startsWith('order-'))) return;
+    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh });
+    renderConsoleNotices({ focusKey: key });
   }
 
   async function refreshAdminConsoleInBackground({ confirmed = true } = {}) {
@@ -414,9 +443,9 @@
       const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
       if (!res.ok || finalPath !== '/admin') {
         if (isAuthError(res, finalPath)) {
-          showConsoleNotice('Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
+          showConsoleNotice('refresh', 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
         } else {
-          showConsoleNotice(failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+          showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
         }
         return;
       }
@@ -426,7 +455,7 @@
       const nextQueue = doc.getElementById('needs-attention');
       const nextSide = doc.querySelector('.admin-side-stack');
       if (!nextKpis || !nextQueue || !nextSide) {
-        showConsoleNotice(failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
         return;
       }
       const curQueue = expectedDashboard.querySelector('#needs-attention');
@@ -443,10 +472,11 @@
       replaceSection(expectedDashboard.querySelector('.admin-kpis'), nextKpis);
       replaceSection(curQueue, nextQueue);
       replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
-      expectedDashboard.querySelector(':scope > .navigation-error[data-refresh-stale="true"]')?.remove();
+      consoleNotices.delete('refresh');
+      renderConsoleNotices();
       if (focusedInQueue) restoreQueueFocus(focusedOrderId, focusedTabHref);
     } catch {
-      if (isCurrent()) showConsoleNotice(failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+      if (isCurrent()) showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
     }
   }
 
@@ -460,10 +490,19 @@
     const fullLink = dialog.querySelector('[data-order-popup-full]');
 
     dialog.addEventListener('close', () => {
+      if (dialog.open) return;
       const closedOrderId = activeOrderId;
       activeOrderToken++;
       activeOrderId = '';
       dialog.returnValue = '';
+      const orderKey = closedOrderId ? 'order-' + closedOrderId : '';
+      const focusKey = (orderKey && consoleNotices.has(orderKey))
+        ? orderKey
+        : Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-')) || '';
+      if (focusKey) {
+        renderConsoleNotices({ focusKey });
+        return;
+      }
       if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) {
         restoreQueueFocus(closedOrderId);
       }
@@ -532,11 +571,12 @@
         clearSubmitLock();
 
         const livePopup = currentOpenOrderPopup(submittedOrderId);
+        const orderNoticeKey = 'order-' + submittedOrderId;
         if (isAuthError(res, finalPath)) {
           const msg = 'Your admin access is unavailable or your session expired. Sign in again to continue.';
           const nextRoute = location.pathname + location.search;
           if (!livePopup) {
-            showConsoleNotice(msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in');
+            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in');
             return;
           }
           ++activeOrderToken;
@@ -552,7 +592,7 @@
               await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
               return;
             }
-            showConsoleNotice(`Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+            showConsoleNotice(orderNoticeKey, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
             return;
           }
           if (livePopup && livePopup.body === body && token === activeOrderToken) {
@@ -575,10 +615,12 @@
             await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: msg });
             return;
           }
-          showConsoleNotice(`Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+          showConsoleNotice(orderNoticeKey, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
           return;
         }
         if (res.ok && finalPath === '/admin/orders') {
+          consoleNotices.delete(orderNoticeKey);
+          renderConsoleNotices();
           void refreshAdminConsoleInBackground();
           if (!livePopup) return;
           const liveToken = ++activeOrderToken;
@@ -598,7 +640,7 @@
           await loadOrderTicket(livePopup.body, submittedOrderHref, liveToken, { notice: unconfirmedMsg });
           return;
         }
-        showConsoleNotice(unconfirmedMsg, submittedOrderHref, 'Inspect order');
+        showConsoleNotice('order-' + submittedOrderId, unconfirmedMsg, submittedOrderHref, 'Inspect order');
       } finally {
         pendingOrderWrites.delete(submitToken);
         clearSubmitLock();
