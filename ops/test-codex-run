@@ -102,14 +102,21 @@ expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemer
 status 0 astra --write --worktree --json-schema 'schema file' -o 'last message' --session custom -C "$repo" build
 expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema "$repo/sub/schema file" -o "$repo/sub/last message" -- build
 [ "$(cat "$repo/sub/last message")" = "$repo/sub/last message" ]
+[ ! -f "$repo/.git/codex-sessions/$custom_key.id" ]
 
+(stub_id=sess-custom status 0 astra --write --session custom -C "$repo" 'seed custom')
+[ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = "workspace-write${tab}sess-custom" ]
 (stub_id=sess-forked status 0 sol --session custom --write --worktree --json-schema schema -o result -- '-prompt')
-expect "$repo" exec -s workspace-write fork -m "$sol" -c "$effort" --worktree --output-schema "$repo/sub/schema" -o "$repo/sub/result" -- sess-111 -prompt
+expect "$repo" exec -s workspace-write fork -m "$sol" -c "$effort" --worktree --output-schema "$repo/sub/schema" -o "$repo/sub/result" -- sess-custom -prompt
 [ "$(cat "$repo/sub/result")" = "$repo/sub/result" ]
-[ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = "workspace-write${tab}sess-forked" ]
+[ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = "workspace-write${tab}sess-custom" ]
 
 status 0 review
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base main
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+status 0 review
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base origin/main
+git -C "$repo" update-ref -d refs/remotes/origin/main
 status 0 review --uncommitted
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --uncommitted
 status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review-out
@@ -148,18 +155,18 @@ expect "$repo/sub" queue --thread t1 --message 'hi there' -C "$repo"
 
 cd "$tmp"
 [ "$("$run" session show -C "$repo")" = sess-222 ]
-[ "$("$run" session --session custom -C "$repo")" = sess-forked ]
+[ "$("$run" session --session custom -C "$repo")" = sess-custom ]
 status 0 session list -C "$repo"
 grep -q "^${branch_key}[[:space:]]sess-222\$" "$tmp/out"
-grep -q "^${custom_key}[[:space:]]sess-forked\$" "$tmp/out"
+grep -q "^${custom_key}[[:space:]]sess-custom\$" "$tmp/out"
 status 0 session clear -C "$repo"
 [ ! -f "$file" ]
-[ "$("$run" session -C "$repo" --session custom)" = sess-forked ]
-export NARITA_CODEX_SESSION_DIR="$tmp/sessions"
-(stub_rc=42 status 42 sol retry)
+[ "$("$run" session -C "$repo" --session custom)" = sess-custom ]
+export NARITA_CODEX_SESSION_DIR="rel-sessions"
+(stub_rc=42 status 42 sol -C "$repo/sub" retry)
 grep -q sess-111 "$tmp/err"
-dir_key=$(key_for "dir:$tmp" "$(basename "$tmp")")
-[ "$(cat "$tmp/sessions/$dir_key.id")" = "read-only${tab}sess-111" ]
+sub_key=$(key_for "branch:feature/test|dir:$repo/sub" "feature/test")
+[ "$(cat "$tmp/rel-sessions/$sub_key.id")" = "read-only${tab}sess-111" ]
 
 status 0 --help
 grep -q 'Usage:' "$tmp/out"

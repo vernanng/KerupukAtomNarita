@@ -127,7 +127,14 @@ fi
 effort='model_reasoning_effort="medium"'
 if [ "$cmd" = review ]; then
 	cd "$dir"
-	if [ -z "$target" ] && [ -z "$prompt" ]; then target=--base; ref=main; fi
+	if [ -z "$target" ] && [ -z "$prompt" ]; then
+		target=--base
+		if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+			ref=origin/main
+		else
+			ref=main
+		fi
+	fi
 	set -- exec -s read-only review -m "$model" -c "$effort"
 	if [ -n "$target" ]; then set -- "$@" "$target"; fi
 	if [ -n "$ref" ]; then set -- "$@" "$ref"; fi
@@ -141,7 +148,9 @@ fi
 saved=
 if [ "$ephemeral" = 0 ]; then
 	session_dir=${NARITA_CODEX_SESSION_DIR:-}
-	if [ -z "$session_dir" ]; then
+	if [ -n "$session_dir" ]; then
+		session_dir=$(abs_path "$session_dir")
+	else
 		if common=$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null); then
 			case $common in /*) ;; *) common=$dir/$common ;; esac
 			session_dir=$common/codex-sessions
@@ -237,7 +246,7 @@ id=$(awk '/^[[:space:]]*session id:/ {
 	print
 	exit
 }' "$tmp/err" "$tmp/out")
-if [ -n "$id" ]; then
+if [ "$worktree" = 0 ] && [ -n "$id" ]; then
 	if mkdir -p "$session_dir" && rec=$(mktemp "$session_dir/.tmp.XXXXXX"); then
 		if printf '%s\t%s\n' "$sandbox" "$id" > "$rec" && mv -f "$rec" "$file"; then
 			:
