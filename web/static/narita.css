@@ -21,10 +21,6 @@ html:has(#narita-page[lang=id]) {
   color: var(--ink);
 }
 
-#narita-page[lang=id] .wordmark {
-  font-family: "Lilita One", "Arial Black", system-ui, sans-serif;
-}
-
 #narita-page[lang=id] :is(.variant-sheet, .shop-policy) {
   color: var(--ink);
   --store-radius: 1rem;
@@ -118,17 +114,6 @@ html:has(#narita-page[lang=id]) {
 }
 
 
-#narita-page[lang=id] {
-  .masthead {
-    background: rgb(255 255 255 / 95%);
-    backdrop-filter: blur(16px);
-    box-shadow: none;
-  }
-  .masthead-inner { padding-inline: clamp(1.1rem, 4vw, 4rem); }
-  .masthead .site-menu a { font-weight: 600; }
-  .masthead .site-menu .bag a { background: var(--ink); color: white; }
-  .masthead .site-menu .bag a:hover { background: var(--accent); }
-}
 
 #narita-page[lang=id] .warisan-home {
   --edge: clamp(1rem, 4vw, 4rem);

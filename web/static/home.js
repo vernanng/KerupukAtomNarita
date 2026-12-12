@@ -181,9 +181,9 @@ function setupStorePicker() {
       update();
     });
   }
-  const accountLink = document.querySelector('#site-menu a[href^="/masuk"]');
+  const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
-  const shopLink = document.querySelector('#site-menu a[href="/pesan"]');
+  const shopLink = document.querySelector('#brand-navigation a[href="/pesan"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
     const selected = [];

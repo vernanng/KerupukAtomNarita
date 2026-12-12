@@ -46,6 +46,8 @@ Both views use local Go templates and shadcn/ui and ReUI style cards, buttons an
 
 ## Storefront components
 
+The shopper header keeps Masuk or Akun and Pesan available when discovery links collapse into Menu. The native popover supports Escape and tapping outside. On phones, double taps on the storefront do not trigger smart zoom in browsers supporting `touch-action: manipulation`. Pinch zoom remains available.
+
 Use the arrows on the home page to compare the four packages. The first quick order uses the displayed variant. Once quantities are selected, the shortcut returns to the current order without changing it. The catalog shows a running product subtotal before shipping. With JavaScript disabled, product links, kilogram inputs and native order review still work.
 
 The [project daisyUI skill](.agents/skills/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button and join styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).

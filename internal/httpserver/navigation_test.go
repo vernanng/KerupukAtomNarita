@@ -204,10 +204,12 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 	if !ok || !closed {
 		t.Fatal("missing brand navigation")
 	}
+	menuEnd := strings.Index(nav, "</ul>")
+	actions := strings.Index(nav, `<ul class="shop-actions">`)
 	accountIdx := strings.Index(nav, `>Masuk</a>`)
 	bagIdx := strings.Index(nav, `<li class="bag">`)
-	if accountIdx < 0 || bagIdx < 0 || bagIdx < accountIdx {
-		t.Errorf("expected Pesan (.bag) after Masuk in DOM order to match visual order; nav=%s", nav)
+	if menuEnd < 0 || actions < menuEnd || accountIdx < actions || bagIdx < accountIdx {
+		t.Errorf("expected Masuk and Pesan after the collapsible discovery menu; nav=%s", nav)
 	}
 
 	checks := []struct {
@@ -231,8 +233,8 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 			"/static/navigation.css",
 			[]string{
 				`html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }`,
-				`#narita-page[lang=id] .masthead:not(.is-compact) .bag`,
-				`.bag a { gap:.5rem; }`,
+				`touch-action: manipulation`,
+				`.shop-actions a, .site-menu a`,
 			},
 		},
 		{

@@ -211,7 +211,7 @@
 
   function syncJournal() {
     if (!document.getElementById('blog')) return;
-    const login = document.querySelector('#site-menu a[href^="/masuk"]');
+    const login = document.querySelector('#brand-navigation a[href^="/masuk"]');
     if (!login) return;
     const article = document.getElementById(location.hash.slice(1));
     login.href = article?.matches('article[id^="blog-"]')
