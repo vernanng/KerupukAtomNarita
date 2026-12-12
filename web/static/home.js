@@ -164,8 +164,9 @@ function setupStorePicker() {
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = '/?lanjut=1&' + quantities + '#quick-order';
-      accountLink.href = quantities.size ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
+      const anchor = document.querySelector('#blog:target, #blog .blog-article:target');
+      const next = quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : anchor && '/#' + anchor.id;
+      accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
     pickedLines.hidden = !selected.length;
     pickedLines.textContent = selected.join(' · ');

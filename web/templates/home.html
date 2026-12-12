@@ -107,7 +107,7 @@
 <section class="story" id="cerita">
   <div><p class="eyeline">Dari dapur Narita</p><h2>Resep turun-temurun</h2>
   <p>Di Moro, Kepulauan Riau, keluarga kami mengolah ikan tenggiri menjadi kerupuk atom. Nikmati langsung dari stoples atau taburkan di atas nasi hangat.</p>
-  <a href="/blog" class="more">Baca cerita Moro <span aria-hidden="true">↗</span></a></div>
+  <a href="/#blog" class="more">Baca cerita Moro <span aria-hidden="true">↗</span></a></div>
   <div class="story-pair">
   {{range .Products}}{{if or (eq .Key "panjang") (eq .Key "warna-warni-bulat")}}
     <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 750px) 44vw, 24vw" alt="{{.Alt}}" loading="lazy" width="288" height="288">
@@ -125,6 +125,7 @@
 <details name="faq"><summary>Bagaimana cara menyimpan kerupuk?</summary><p>Setelah kemasan dibuka, simpan kerupuk dalam stoples kedap udara di tempat kering agar tetap renyah.</p></details>
 <details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.</p></details>
 </div></section></div>
+{{template "blog" journal}}
 </main>
 <footer class="warisan-footer">
 <section id="lokasi" aria-label="Lokasi toko">
