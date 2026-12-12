@@ -168,6 +168,8 @@ function setupStorePicker() {
   const shopLink = document.querySelector('#site-menu a[href="/pesan"]');
   const grosirLink = document.querySelector('#site-menu a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
+  const addressDrafts = new Map();
+  let lastAddressMethod = ['batam', 'karimun', 'kantor_pos'].includes(method.value) ? method.value : '';
   function update() {
     const selected = [];
     let kg = 0;
@@ -241,9 +243,17 @@ function setupStorePicker() {
     if (address) {
       const wording = address.querySelector('[data-address-label]');
       const field = address.querySelector('textarea');
-      address.hidden = !['batam', 'karimun', 'kantor_pos'].includes(method.value);
-      field.disabled = address.hidden;
-      field.required = !address.hidden;
+      const needsAddress = ['batam', 'karimun', 'kantor_pos'].includes(method.value);
+      if (needsAddress) {
+        if (lastAddressMethod && lastAddressMethod !== method.value) {
+          addressDrafts.set(lastAddressMethod, field.value);
+          field.value = addressDrafts.get(method.value) || '';
+        }
+        lastAddressMethod = method.value;
+      }
+      address.hidden = !needsAddress;
+      field.disabled = !needsAddress;
+      field.required = needsAddress;
       if (method.value === 'karimun') {
         wording.textContent = 'Nama pelabuhan tujuan';
       } else if (isKantorPos) {

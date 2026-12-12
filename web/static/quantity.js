@@ -99,7 +99,10 @@
   });
 })();
 
-function syncDeliveryForm(form) {
+const checkoutAddressDrafts = new Map();
+let checkoutAddressMethod = '';
+
+function syncDeliveryForm(form, fromMethodChange = false) {
   if (!form) return;
   const selected = form.querySelector('input[name="method"]:checked');
   const method = selected?.value || '';
@@ -128,6 +131,19 @@ function syncDeliveryForm(form) {
     const label = addressWrap.querySelector('label[for="delivery-address"]');
     addressWrap.hidden = !needsAddress;
     if (field) {
+      if (!fromMethodChange) {
+        if (needsAddress) {
+          checkoutAddressMethod = method;
+        } else if (!checkoutAddressMethod && field.value && (provinceSelect?.value || cityInput?.value || postalInput?.value)) {
+          checkoutAddressMethod = 'kantor_pos';
+        }
+      } else if (needsAddress) {
+        if (checkoutAddressMethod && checkoutAddressMethod !== method) {
+          checkoutAddressDrafts.set(checkoutAddressMethod, field.value);
+          field.value = checkoutAddressDrafts.get(method) || '';
+        }
+        checkoutAddressMethod = method;
+      }
       field.required = needsAddress;
     }
     if (label) {
@@ -198,5 +214,5 @@ document.addEventListener('htmx:after:swap', () => {
 });
 document.addEventListener('change', event => {
   if (!event.target.matches('.checkout-delivery input[name="method"], .checkout-delivery select[name="province"]')) return;
-  syncDeliveryForm(event.target.closest('.checkout-delivery'));
+  syncDeliveryForm(event.target.closest('.checkout-delivery'), event.target.matches('.checkout-delivery input[name="method"]'));
 });

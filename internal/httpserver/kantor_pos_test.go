@@ -296,8 +296,14 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 			if strings.Contains(staffQueue.Body.String(), "Guest · Siti Akun") {
 				t.Fatalf("signed-in account order rendered as guest: %s", staffQueue.Body)
 			}
-			if got := formatConsoleCustomerLabel("Siti Akun", 1, ""); got != "Account #1 · Siti Akun" {
+			if got := formatConsoleCustomerLabel("Siti Akun", 1, ""); got != "Account #1 · Recipient: Siti Akun" {
 				t.Fatalf("formatConsoleCustomerLabel(Siti Akun, 1, '') = %q", got)
+			}
+			if got := formatConsoleCustomerLabel("Penerima Hadiah", 1, "Siti Profil"); got != "Account #1 · Siti Profil · Recipient: Penerima Hadiah" {
+				t.Fatalf("formatConsoleCustomerLabel(Penerima Hadiah, 1, Siti Profil) = %q", got)
+			}
+			if got := formatConsoleCustomerLabel("Siti Profil", 1, "Siti Profil"); got != "Account #1 · Siti Profil" {
+				t.Fatalf("formatConsoleCustomerLabel(Siti Profil, 1, Siti Profil) = %q", got)
 			}
 		}
 		expectRedirect(t, staff.request(http.MethodPost, fmt.Sprintf("/admin/orders/%d/fulfill", orderID), url.Values{"action": {"dispatched"}}),
