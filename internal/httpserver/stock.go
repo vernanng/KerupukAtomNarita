@@ -84,16 +84,25 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 				lines = append(lines, newStockLine(variant, kg, strconv.FormatInt(kg, 10)))
 			}
 		}
+		var totalKg int64
+		for _, line := range lines {
+			if kg, err := strconv.ParseInt(line.Value, 10, 64); err == nil && kg >= 0 {
+				totalKg += kg
+			} else {
+				totalKg += line.Previous
+			}
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if status >= 400 {
 			w.Header().Set("HX-Push-Url", "false")
 		}
 		w.WriteHeader(status)
 		if err := views.ExecuteTemplate(w, "stock", struct {
-			Lines []stockLine
-			Error string
-			Saved bool
-		}{lines, message, saved}); err != nil {
+			Lines   []stockLine
+			TotalKg int64
+			Error   string
+			Saved   bool
+		}{lines, totalKg, message, saved}); err != nil {
 			log.Printf("stock template: %v", err)
 		}
 	}

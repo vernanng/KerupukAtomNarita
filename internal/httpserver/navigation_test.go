@@ -226,6 +226,7 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 			[]string{
 				`location.pathname !== '/'`,
 				`setupPasswordToggles`,
+				`setupStockControls`,
 				`.password-toggle[hidden]`,
 				`Sembunyikan kata sandi`,
 				`main.querySelector('p[role="alert"]')`,
@@ -267,6 +268,17 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`.dashboard-footer`,
 				`.dashboard .password-field`,
 				`.dashboard form .password-toggle`,
+			},
+		},
+		{
+			"/static/admin.css",
+			[]string{
+				`#narita-page[lang="en"]`,
+				`.owner-masthead`,
+				`.admin-kpis`,
+				`.stock-grid`,
+				`:focus-visible`,
+				`prefers-reduced-motion`,
 			},
 		},
 		{

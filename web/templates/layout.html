@@ -48,6 +48,7 @@
 {{define "layout-head"}}{{template "common-head"}}
 {{template "layout-style" (layoutStyle "site.css" "account" .)}}
 {{template "layout-style" (layoutStyle "dashboard.css" "account" .)}}
+{{template "layout-style" (layoutStyle "admin.css" "account" .)}}
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
@@ -70,15 +71,15 @@
 
 {{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
 <header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
-<a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Narita.</a>
+<a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{else if and $en (eq .ActiveAdmin "overview")}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
 {{if $en}}
-<li><a href="/admin/orders">Prepare orders</a></li>
-<li><a href="/admin/delivery">Moro delivery policy</a></li>
-<li><a href="/admin/stok">Online stock</a></li>
-<li><a href="/admin/akses">Owner access</a></li>
+<li><a {{if eq .ActiveAdmin "orders"}}aria-current="page" {{end}}href="/admin/orders">Prepare orders</a></li>
+<li><a {{if eq .ActiveAdmin "delivery"}}aria-current="page" {{end}}href="/admin/delivery">Moro delivery policy</a></li>
+<li><a {{if eq .ActiveAdmin "stock"}}aria-current="page" {{end}}href="/admin/stok">Online stock</a></li>
+<li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
 <li><a href="/#produk">Produk</a></li>

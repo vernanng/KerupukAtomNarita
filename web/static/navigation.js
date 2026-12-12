@@ -96,19 +96,81 @@
   }
 
   function setupPasswordToggles() {
+    const english = document.documentElement.lang === 'en';
+    const showText = english ? 'Show' : 'Tampilkan';
+    const hideText = english ? 'Hide' : 'Sembunyikan';
+    const showLabel = english ? 'Show password' : 'Tampilkan kata sandi';
+    const hideLabel = english ? 'Hide password' : 'Sembunyikan kata sandi';
     for (const button of document.querySelectorAll('.password-toggle[hidden]')) {
       const input = document.getElementById(button.getAttribute('aria-controls') || '') ||
         button.closest('.password-field')?.querySelector('input');
       if (!input) continue;
       button.hidden = false;
+      button.textContent = showText;
+      button.setAttribute('aria-label', showLabel);
       button.addEventListener('click', () => {
         const show = input.type === 'password';
         input.type = show ? 'text' : 'password';
         button.setAttribute('aria-pressed', String(show));
-        button.textContent = show ? 'Sembunyikan' : 'Tampilkan';
-        button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+        button.textContent = show ? hideText : showText;
+        button.setAttribute('aria-label', show ? hideLabel : showLabel);
       });
     }
+  }
+
+  function setupStockControls() {
+    const form = document.querySelector('.stock-form');
+    if (!form) return;
+    const totalOut = document.querySelector('[data-stock-total]');
+    const dirtyBadge = form.querySelector('[data-stock-dirty]');
+    const inputs = Array.from(form.querySelectorAll('.stock-control input[type="number"]'));
+
+    function syncStockSummary() {
+      let total = 0;
+      let dirty = false;
+      for (const input of inputs) {
+        const val = Number.parseInt(input.value, 10);
+        const kg = Number.isFinite(val) && val >= 0 ? val : 0;
+        total += kg;
+        if (String(kg) !== (input.dataset.previous || '') || input.value.trim() === '') {
+          dirty = true;
+        }
+        const badge = input.closest('.stock-field')?.querySelector('[data-stock-badge]');
+        if (badge) {
+          if (kg === 0) {
+            badge.dataset.status = 'sold-out';
+            badge.textContent = 'Sold out';
+          } else if (kg <= 5) {
+            badge.dataset.status = 'low-stock';
+            badge.textContent = 'Low stock';
+          } else {
+            badge.dataset.status = 'in-stock';
+            badge.textContent = 'In stock';
+          }
+        }
+      }
+      if (totalOut) totalOut.textContent = String(total);
+      if (dirtyBadge) dirtyBadge.hidden = !dirty;
+    }
+
+    for (const button of form.querySelectorAll('[data-stock-step][hidden]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const input = button.closest('.stock-control')?.querySelector('input[type="number"]');
+        if (!input) return;
+        const step = Number.parseInt(button.dataset.stockStep || '0', 10);
+        const min = Number.parseInt(input.min || '0', 10);
+        const max = Number.parseInt(input.max || '4294967295', 10);
+        const current = Number.parseInt(input.value, 10);
+        const base = Number.isFinite(current) ? current : 0;
+        input.value = String(Math.min(max, Math.max(min, base + step)));
+        syncStockSummary();
+      });
+    }
+    for (const input of inputs) {
+      input.addEventListener('input', syncStockSummary);
+    }
+    syncStockSummary();
   }
 
   function syncPage() {
@@ -121,6 +183,7 @@
     observeHeader();
     syncJournal();
     setupPasswordToggles();
+    setupStockControls();
   }
 
   function syncJournal() {
@@ -134,6 +197,7 @@
   observeHeader();
   syncJournal();
   setupPasswordToggles();
+  setupStockControls();
   window.addEventListener('hashchange', syncJournal);
 
   function loadStyle(style) {

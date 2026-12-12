@@ -15,13 +15,13 @@ func TestConsoleReadStates(t *testing.T) {
 	}
 	defer db.Close()
 	c := readConsole(context.Background(), db, false)
-	if !c.OrdersReady || len(c.Orders) != 0 || len(c.Stock) != len(products) {
+	if !c.OrdersReady || len(c.Orders) != 0 || len(c.Stock) != len(products) || c.SoldOutCount != len(products) || c.TotalStockKg != 0 || c.TotalActionable != 0 {
 		t.Fatalf("unexpected empty state: %+v", c)
 	}
 	if _, err = db.Exec("ALTER TABLE online_stock RENAME TO unavailable_stock"); err != nil {
 		t.Fatal(err)
 	}
-	if c := readConsole(context.Background(), db, false); !c.OrdersReady || c.Stock != nil {
+	if c := readConsole(context.Background(), db, false); !c.OrdersReady || c.Stock != nil || c.SoldOutCount != 0 || c.TotalStockKg != 0 {
 		t.Fatal("failed lookup reported ready")
 	}
 }
@@ -170,5 +170,54 @@ func TestConsoleDeliveryFilter(t *testing.T) {
 	got := readConsoleFor(ctx, db, false, "shipping")
 	if got.OrdersReady || len(got.Orders) != 0 || len(got.Stock) != len(products) {
 		t.Fatalf("failed queue read should keep stock available: %+v", got)
+	}
+}
+
+func TestConsoleSummaryAndActiveNavigation(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner := browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	accessExec(t, store, `
+		UPDATE online_stock SET kg=40 WHERE variant='bulat';
+		UPDATE online_stock SET kg=4 WHERE variant='panjang';
+		UPDATE online_stock SET kg=12 WHERE variant='warna-warni-panjang';
+		INSERT INTO accounts(id,customer_name) VALUES(201,'Toko Sari');
+		INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+		(101,201,NULL,'',NULL,'pickup','',80000,0,80000,1,1000,0,'k1','pickup_unpaid','at_pickup'),
+		(102,NULL,zeroblob(32),'Budi Tamu','628123456789','batam','Batam',1640000,40000,1680000,20,1000,1900,'k2','paid','online'),
+		(103,201,NULL,'',NULL,'pickup','',160000,0,160000,2,1000,1900,'k3','paid','online');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(101,'bulat',1,80000),(102,'bulat',20,80000),(103,'panjang',2,80000);
+		INSERT INTO order_alerts(order_id,kind) VALUES(101,'pickup_ready');`)
+
+	c := readConsoleFor(t.Context(), store, false, "")
+	if c.TotalActionable != 3 || c.PickupCount != 2 || c.ShippingCount != 1 || c.FilteredTotal != 3 ||
+		c.TotalStockKg != 56 || c.LowStockCount != 1 || c.SoldOutCount != 1 {
+		t.Fatalf("unexpected KPI summary: %+v", c)
+	}
+	if c.Orders[0].CustomerLabel != "Account #201 · Toko Sari" || c.Orders[0].Fulfillment != "pickup_ready" ||
+		c.Orders[1].CustomerLabel != "Guest · Budi Tamu" {
+		t.Fatalf("unexpected console customer/fulfillment metadata: %+v", c.Orders)
+	}
+
+	overview := owner.request("GET", "/admin", nil)
+	for _, want := range []string{
+		`56 kg`, `1 sold out`, `Account #201 · Toko Sari`, `Guest · Budi Tamu`, `Ready for pickup`,
+		`aria-current="page">Narita.</a>`,
+	} {
+		accessCode(t, overview, 200, want)
+	}
+
+	for path, current := range map[string]string{
+		"/admin/orders":   `<a aria-current="page" href="/admin/orders">Prepare orders</a>`,
+		"/admin/delivery": `<a aria-current="page" href="/admin/delivery">Moro delivery policy</a>`,
+		"/admin/stok":     `<a aria-current="page" href="/admin/stok">Online stock</a>`,
+		"/admin/akses":    `<a aria-current="page" href="/admin/akses">Owner access</a>`,
+	} {
+		res := owner.request("GET", path, nil)
+		accessCode(t, res, 200, current)
+		if strings.Contains(res.Body.String(), "/admin/buku/doku") {
+			t.Errorf("%s exposed retired /admin/buku/doku link", path)
+		}
 	}
 }

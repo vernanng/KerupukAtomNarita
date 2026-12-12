@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and keep financial records in Buku.
+Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
@@ -9,7 +9,6 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
-| [Buku guide](docs/buku.md) | Cash and production records, evidence, journals, DOKU reconciliation, and tax review |
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
@@ -31,7 +30,7 @@ New Bon credit and approvals have been retired. [Existing record handling](docs/
 
 ## Store dashboards
 
-Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue or **Edit stock** to change availability by variety. The admin menu excludes accounting. Verified owners can open Buku directly at `/admin/buku`.
+Open **Admin Console** to work through the oldest orders needing action and review live queue and stock summaries. Select an order to open its ticket, **Prepare orders** for the full queue, **Online stock** to change availability by variety, **Moro delivery policy** for channel rules, or **Owner access** to manage credentials.
 
 Open **Akun** after signing in to see the three newest orders and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
