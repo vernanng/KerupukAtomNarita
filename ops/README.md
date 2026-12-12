@@ -103,9 +103,9 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 
 Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
 
-### Customer names and Bon approval
+### Customer names and historical credit
 
-Existing customer accounts can have a blank recorded name until one is set. Verify the customer identity and name in **Admin Console → Customer Bon** before approving a request. Each new Bon request requires its own recorded owner approval. Rehearse requests, approvals, handovers and payments with synthetic identities and stock. Verified prepaid orders use their own fulfillment path.
+New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records). The financial ledger now opens Cash close. Use `/admin/buku/bon` for the historical receivables report.
 
 ### Managed owner and staff access
 

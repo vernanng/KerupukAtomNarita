@@ -109,10 +109,8 @@ dd { text-align: end; font-weight: 650; margin: 0; }
 .console .tools { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
 .console h3 { font:600 1rem/1.35 var(--body-font); margin:0; }
 .worklist,.tools,.metrics { display:grid; gap:.75rem; }
-.worklist h3 a,.tools a,.request { display:flex; align-items:center; justify-content:space-between; gap:.65rem; min-height:44px; }
+.worklist h3 a,.tools a { display:flex; align-items:center; justify-content:space-between; gap:.65rem; min-height:44px; }
 .worklist h3 b { color:var(--accent); font-size:1.45rem; }
-.request { border-top:1px solid var(--line); font-size:.92rem; }
-.request small { white-space:nowrap; color:var(--muted); }
 .tools a { text-decoration-thickness:1px; font-weight:600; }
 .metrics { padding:0; border:0; margin:0; }
 .metrics dd { margin:0; font:1.65rem var(--heading-font); color:var(--accent); }

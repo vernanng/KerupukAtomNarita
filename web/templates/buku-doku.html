@@ -14,7 +14,7 @@
 <label>Payment reference <input name="ref" maxlength="128" value="{{.Reference}}"></label>
 <label>Status <select name="status"><option value="">All</option><option value="pending"{{if eq .Filter "pending"}} selected{{end}}>Awaiting verification</option><option value="unmatched"{{if eq .Filter "unmatched"}} selected{{end}}>Unmatched</option><option value="amount_mismatch"{{if eq .Filter "amount_mismatch"}} selected{{end}}>Amount mismatch</option></select></label><button>Find payments</button>
 </form>
-<section class="buku-section"><h3>Orders and Bon installments</h3>
+<section class="buku-section"><h3>Payments</h3>
 {{range .Payments}}<details class="buku-detail"><summary><span>{{.Entity}} · {{.Reference}}</span><strong>{{.Verification}}</strong></summary><div class="buku-evidence">
 <dl><div><dt>Method</dt><dd>{{dokuName}} {{.Channel}}</dd></div><div><dt>Activity reference</dt><dd>{{.ProviderReference}}</dd></div>
 <div><dt>Amount</dt><dd>{{rupiah .Amount}}</dd></div><div><dt>Time</dt><dd>{{wibPaymentTime .At}}</dd></div>

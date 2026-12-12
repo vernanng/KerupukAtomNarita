@@ -1,6 +1,6 @@
 # Run the Narita store
 
-Open **Masuk** and use the configured owner’s Google account. The verified owner lands in **Admin Console** at `/admin`. In the console, select **Narita** to return to the overview. Buyers manage their orders and Bon through **Akun** on the storefront. [Owner access setup and recovery](../ops/README.md#managed-owner-and-staff-access)
+Open **Masuk** and use the configured owner’s Google account. The verified owner lands in **Admin Console** at `/admin`. In the console, select **Narita** to return to the overview. Buyers manage their orders through **Akun** on the storefront. [Owner access setup and recovery](../ops/README.md#managed-owner-and-staff-access)
 
 ## Prepare and hand over orders
 
@@ -18,15 +18,11 @@ For an uncollected, unpaid pickup, use **Cancel order** to release stock. Repeat
 
 Open **Menu → Online stock**. Enter the unreserved whole kilograms available for new online orders and choose **Save**. Changes you make save together. If a different edit or order reservation has changed one of those stock quantities in the meantime, the page displays the current values so you can review and try again.
 
-## Manage Bon
+## Settle existing records
 
-Use **Menu → Customer Bon** to find an account and open a pickup. Customers see requests, balances, installments, and receipts through **Akun → Bon saya**.
+Bon is retired. The former environment flag cannot enable new requests, credit limits or approvals. The verified owner can open `/admin/bon` directly for existing records. A customer with records can still use `/bon`. Empty archives return 404. Check identity and the saved pickup number before acting.
 
-New online and counter requests are closed unless the operator enables `NARITA_BON_REQUESTS_ENABLED=true`. Existing requests, pickups, and balances remain available. For a counter request, find the customer, enter a whole number of kilograms per variant, and choose **Record pickup request**. A signed-in shopper with an allowance can start an online request from the cart when enabled. Every request waits for owner approval and creates neither a stock hold nor a receivable at that stage.
-
-Open the request to choose **Approve this pickup only** or **Change limit and approve**. An online request reserves available stock on approval. If quantities exceed stock, the request stays pending. Record the handover and any amount received. Unpaid amounts become receivables. Approved in-store requests use the store allocation and follow the recorded handover.
-
-Record cash or a verified bank transfer from the pickup. An eligible customer can also use DOKU when the provider is enabled. A verified payment reduces the balance once. For example, a 30 kg pickup at Rp 80.000 per kg costs Rp 2.400.000. A Rp 1.000.000 payment leaves Rp 1.400.000. The full 30 kg counts against the allowance until settlement.
+Cancel old unapproved requests. For a previously reserved pickup, record an actual handover or cancel it to release its online reservation. Settle an outstanding balance using a verified receipt. DOKU callbacks and reconciliation continue to apply to historical payments. Never record the same receipt twice.
 
 ## Resolve a late payment
 

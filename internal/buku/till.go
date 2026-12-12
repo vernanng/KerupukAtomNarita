@@ -122,7 +122,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 		row := Row{
 			Label: day, Value: "Physical cash count unrecorded",
 			Facts: []Fact{
-				{"Opening cash", amountOrMissing(d.opening, !d.countedOK)}, {"Bon cash", money(d.bon)},
+				{"Opening cash", amountOrMissing(d.opening, !d.countedOK)}, {"Legacy installments", money(d.bon)},
 				{"Other cash sales", money(d.sales)}, {"Cash inflows", money(d.in)},
 				{"Cash expenses", money(d.out)}, {"Till deposits", money(d.deposit)},
 				{"Recorded cash balance", amountOrMissing(expectedClose, !d.countedOK)},
@@ -148,7 +148,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 	}
 	bank, matched, exceptions := tillBank(p, expected, entries)
 	return Report{
-		Description: "Balances by till and date. Bon transfers go directly to the bank and cash deposits reduce till cash. Bank matching uses references and amounts.",
+		Description: "Balances by till and date. Legacy receivable transfers go directly to the bank and cash deposits reduce till cash. Bank matching uses references and amounts.",
 		Totals: []Fact{
 			{"Recorded cash receipts", money(receiptTotal)},
 			{"Days with physical counts", fmt.Sprintf("%d of %d", countedDays, len(days))},
@@ -160,7 +160,7 @@ func readTill(ctx context.Context, tx *sql.Tx, p Period) (Report, error) {
 }
 
 func tillBank(p Period, expected []bankMatch, entries []bankEntry) (Section, int, int) {
-	report := Section{Title: "Bon transfers and cash deposits to bank", Empty: "No transfers, deposits or bank evidence recorded this period."}
+	report := Section{Title: "Legacy receivable transfers and cash deposits to bank", Empty: "No transfers, deposits or bank evidence recorded this period."}
 	type key struct{ kind, ref string }
 	byRef, used := make(map[key]bankEntry), make(map[string]bool)
 	for _, bank := range entries {

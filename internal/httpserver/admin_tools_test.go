@@ -18,9 +18,8 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 	for path, title := range map[string]string{
 		"/admin/orders":      "Store orders",
 		"/admin/stok":        "Online stock",
-		"/admin/bon":         "Bon",
 		"/admin/delivery":    "Moro delivery policy",
-		"/admin/buku":        "Bon receivables",
+		"/admin/buku":        "Cash close",
 		"/admin/buku/jurnal": "Journal and balances",
 		"/admin/buku/pajak":  "Tax review",
 		"/admin/akses":       "Manage staff access",
@@ -51,7 +50,7 @@ func TestAdminToolsRequireVerifiedOwner(t *testing.T) {
 			t.Fatal("non-owner account exposes an admin tool")
 		}
 		accessCode(t, visitor.request(http.MethodGet, "/orders", nil), 200, "")
-		accessCode(t, visitor.request(http.MethodGet, "/bon", nil), 200, "")
+		accessCode(t, visitor.request(http.MethodGet, "/bon", nil), 404, "")
 	}
 	accessCode(t, guest.request(http.MethodPost, "/admin/stok", stock), 401, "")
 	if kg, err := store.OnlineStock(t.Context()); err != nil || kg["bulat"] != 0 {

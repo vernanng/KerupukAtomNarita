@@ -4,7 +4,7 @@ As the verified owner, open **Menu → Financial ledger**. Set start and end dat
 
 ## Cash, receivables, and production
 
-- **Bon receivables** tracks amounts already handed over and payments already recorded. Compare opening balance plus handovers minus cash, transfers, and verified online receipts against closing balance. A later payment can explain the difference between a reporting date and the current account balance.
+- The legacy **Bon receivables** report at `/admin/buku/bon` tracks amounts already handed over and payments already recorded. Compare opening balance plus handovers minus cash, transfers, and verified online receipts against closing balance. A later payment can explain the difference between a reporting date and the current account balance.
 - **Cash close** records the opening float and physical close for each day. Enter other cash movements with a unique evidence reference. Buku calculates expected cash as opening cash plus receipts and other additions minus payments and deposits. Document differences against receipts or a count sheet. Verify bank credits against statement evidence and link each credit to the matching transfer or deposit.
 - **Production cost (HPP)** records actual ingredient, oil, packaging, labor, and eligible direct production costs. Record usable output in grams and link sales to the production batch. Cost per kg divides recorded cost by usable output. Compare each batch’s recorded sales and cost of the quantity sold to review its gross margin.
 

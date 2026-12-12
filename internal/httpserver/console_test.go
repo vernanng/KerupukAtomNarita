@@ -15,41 +15,14 @@ func TestConsoleReadStates(t *testing.T) {
 	}
 	defer db.Close()
 	c := readConsole(context.Background(), db, false)
-	if !c.Ready || c.Orders != 0 || c.Bon != 0 || c.Delivery != 0 {
+	if !c.Ready || c.Orders != 0 || c.Delivery != 0 {
 		t.Fatalf("unexpected empty state: %+v", c)
 	}
-	if _, err = db.Exec("ALTER TABLE bon_pickups RENAME TO unavailable_pickups"); err != nil {
+	if _, err = db.Exec("ALTER TABLE online_stock RENAME TO unavailable_stock"); err != nil {
 		t.Fatal(err)
 	}
 	if c := readConsole(context.Background(), db, false); c.Ready {
 		t.Fatal("failed lookup reported ready")
-	}
-}
-
-func TestConsolePendingBon(t *testing.T) {
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "console.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	_, err = db.Exec(`INSERT INTO accounts(id,customer_name) VALUES(1,'Ibu Sari');
- INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total,created_at) VALUES
- (1,1,'a','online','requested',1,80000,3),
- (2,1,'b','online','requested',2,160000,2),
- (3,1,'c','online','requested',1,80000,1),
- (4,1,'d','online','requested',1,80000,4),
- (5,1,'e','online','requested',1,80000,1); UPDATE bon_pickups SET state='cancelled' WHERE id=3`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := readConsole(context.Background(), db, false)
-	if !c.Ready || c.Bon != 4 || len(c.Requests) != 3 {
-		t.Fatalf("queue: %+v", c)
-	}
-	for i, id := range []int64{5, 2, 1} {
-		if c.Requests[i].ID != id || c.Requests[i].Name != "Ibu Sari" {
-			t.Fatalf("unexpected request: %+v", c.Requests[i])
-		}
 	}
 }
 
@@ -107,16 +80,16 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !strings.Contains(menu, `href="/admin/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/admin/orders">Moro deliveries <b>`) {
 		t.Fatal("Moro policy and delivery queue must have distinct labels and destinations")
 	}
-	if strings.Count(menu, "href=") != 8 || strings.Count(menu, "action=") != 1 {
-		t.Fatal("expected only eight admin links and the sign-out action")
+	if strings.Count(menu, "href=") != 7 || strings.Count(menu, "action=") != 1 {
+		t.Fatal("expected only seven admin links and the sign-out action")
 	}
-	for _, target := range []string{"/admin/orders", "/admin/bon", "/admin/delivery", "/admin/stok", "/admin/buku", "/admin/buku/jurnal", "/admin/buku/pajak", "/admin/akses", "/keluar"} {
+	for _, target := range []string{"/admin/orders", "/admin/delivery", "/admin/stok", "/admin/buku", "/admin/buku/jurnal", "/admin/buku/pajak", "/admin/akses", "/keluar"} {
 		_, menu, found = strings.Cut(menu, `="`+target+`"`)
 		if !found {
 			t.Errorf("missing or out-of-order owner menu destination %s", target)
 		}
 	}
-	accessExec(t, store, "ALTER TABLE bon_pickups RENAME TO unavailable_pickups")
+	accessExec(t, store, "ALTER TABLE online_stock RENAME TO unavailable_stock")
 	page = owner.request("GET", "/admin", nil)
 	for _, text := range []string{"The work queue is unavailable.", "The summary is unavailable."} {
 		if !strings.Contains(page.Body.String(), text) {

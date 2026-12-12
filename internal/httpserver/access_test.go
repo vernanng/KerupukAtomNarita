@@ -121,7 +121,7 @@ func TestOwnerAccessEnrollmentAndRotation(t *testing.T) {
 	wantRole(t, weak, store, "customer")
 	accessCode(t, weak.request(http.MethodGet, accessPath, nil), 403, "Verified owner access is required")
 
-	for _, path := range []string{"/admin/orders", "/admin/stok", "/admin/buku", "/admin/bon", "/admin/delivery"} {
+	for _, path := range []string{"/admin/orders", "/admin/stok", "/admin/buku", "/admin/delivery"} {
 		accessCode(t, local.request(http.MethodGet, path, nil), 200, "")
 	}
 	accessCode(t, accessPost(owner, "kata-sandi", csrf, ownerPasswordForm(fixtureOldPassword)), 303, "")

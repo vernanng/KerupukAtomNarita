@@ -5,14 +5,10 @@
 {{if .AccessAdmin}}<main id="konten-utama" class="design console" tabindex="-1">
 <header class="folio"><h1>Admin Console</h1></header>
 {{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-<section><h2>Needs attention</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Bon .Console.Delivery)}}<p role="status">You’re all caught up.</p>{{end}}
+<section><h2>Needs attention</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Delivery)}}<p role="status">You’re all caught up.</p>{{end}}
 <div class="worklist">
 <article>
 <h3><a href="/admin/orders">Store orders <b>{{.Console.Orders}}</b></a></h3></article>
-
-<article>
-<h3><a href="/admin/bon">Bon approvals <b>{{.Console.Bon}}</b></a></h3>
-{{range .Console.Requests}}<a class="request" href="/bon/{{.ID}}">{{.Name}} <small>Bon #{{.ID}}</small></a>{{end}}</article>
 
 <article>
 <h3><a href="/admin/orders">Moro deliveries <b>{{.Console.Delivery}}</b></a></h3></article>

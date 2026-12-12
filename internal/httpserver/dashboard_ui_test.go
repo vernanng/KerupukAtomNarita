@@ -12,12 +12,12 @@ func TestCustomerDashboardActions(t *testing.T) {
 	expectRedirect(t, b.form("/masuk/email", registrationForm("shopper@example.test", samplePassword)), testNext)
 	page := b.loginPage(testNext)
 	for _, want := range []string{
-		`class="dashboard"`, `href="/#produk">Lanjutkan`, `href="/orders"`, `href="/bon"`,
+		`class="dashboard"`, `href="/#produk">Lanjutkan`, `href="/orders"`,
 		"Belum ada pesanan.", "Email terhubung", `action="/keluar"`, "</main>",
 	} {
 		accessCode(t, page, 200, want)
 	}
-	if strings.Contains(page.Body.String(), "Tambahkan email") || strings.Contains(page.Body.String(), "Coba lagi") {
+	if strings.Contains(page.Body.String(), "/bon") || strings.Contains(page.Body.String(), "Tambahkan email") || strings.Contains(page.Body.String(), "Coba lagi") {
 		t.Error("linked email or empty order state has an incorrect action")
 	}
 	legacy := browser()

@@ -1,6 +1,6 @@
 {{define "staff-orders"}}<!doctype html>
 <html lang="en"><head>{{template "page-head"}}<title>Store orders · Narita</title></head>
-<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><h1>Store orders</h1><a href="/admin/bon">Manage customer Bon</a></header>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console")}}<main id="konten-utama" class="design staff" tabindex="-1"><header class="folio"><h1>Store orders</h1></header>
 <nav class="order-list-links" aria-label="Order views"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Needs action</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Order history</a></nav>
 <div class="queue">{{range .Orders}}<section class="ticket" aria-labelledby="pesanan-{{.ID}}"><h2 id="pesanan-{{.ID}}"{{if eq $.Selected .ID}} tabindex="-1"{{end}}>Order #{{.ID}}</h2>
 {{if .Sandbox}}<p><a href="/admin/buku/doku{{if .Payment.Reference}}?ref={{.Payment.Reference}}{{end}}">Check DOKU payment</a></p>{{end}}
