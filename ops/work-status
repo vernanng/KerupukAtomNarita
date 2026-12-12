@@ -176,6 +176,9 @@ print_worktrees() {
 			detached)
 				wt_detached=1
 				;;
+			bare)
+				wt_branch=bare
+				;;
 			"")
 				flush_worktree "$wt_path" "$wt_branch" "$wt_detached"
 				wt_path=""

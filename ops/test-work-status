@@ -120,8 +120,13 @@ assert_contains "$fail_out" "(unavailable: gh issue list failed)"
 assert_contains "$fail_out" "(unavailable: gh pr list failed)"
 assert_contains "$fail_out" "[issue-102-active] dirty (1) +1/-0"
 
-# Unknown flag exits 2
-if (cd "$tmp/repo" && sh "$script" --bogus >/dev/null 2>&1); then
-	printf 'expected --bogus to exit non-zero\n' >&2
+# Unknown flag exits 2 with usage on stderr
+set +e
+err_out=$(cd "$tmp/repo" && sh "$script" --bogus 2>&1 >/dev/null)
+rc=$?
+set -e
+if [ "$rc" -ne 2 ]; then
+	printf 'expected --bogus to exit 2, got %s\n' "$rc" >&2
 	exit 1
 fi
+assert_contains "$err_out" "Usage: sh ops/work-status"
