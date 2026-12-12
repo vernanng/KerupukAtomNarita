@@ -2,7 +2,7 @@
 <html lang="id"><head>{{template "layout-head" "checkout"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}</head>
 <body>{{template "private-page-start" "checkout"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .ReturnPath .PickerURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .ReturnPath .PickerURL)}}{{end}}
-<main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1">
+{{block "cart-panel" .}}<main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1"{{if or (eq .Step "cart") (eq .Step "shop")}}{{with navigation .SignedIn "shop" .ReturnPath .PickerURL}} data-shop-href="{{.ShopHref}}" data-account-href="{{.AccountHref}}"{{end}}{{end}}>
 <header class="checkout-heading">
 <div class="checkout-heading__copy">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
@@ -112,7 +112,7 @@
 {{if .Quote.ID}}{{template "checkout-summary" .}}{{end}}
 </div>
 {{end}}
-</main>
+</main>{{end}}
 <footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "meta-statistics"}}{{end}}</footer>
 {{template "page-end"}}</body></html>{{end}}
 

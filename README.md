@@ -8,6 +8,8 @@ Pos Reguler uses a stored rate per kilogram for the selected province. Checkout 
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
+Internal links and forms inherit HTMX navigation, including account completion, owner access and payment status checks. Quick pickup and the order popup use HTMX requests with separate queues so a late response cannot replace the page. The client checks the receipt or ticket before showing success. External sign-in, online payment launches and links to other sites use browser navigation. Swipe gestures and quantity previews run locally.
+
 | Guide | What it covers |
 | --- | --- |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
@@ -46,6 +48,8 @@ Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar*
 
 Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
 
+Cart edits and stock saves replace the current panel. Order filters refresh the customer order list or the owner queue with its counts and stock summary. Enhanced requests opt in with `Narita-Fragment`. The server checks access as usual and uses `HX-Retarget`, `HX-Reselect` and `HX-Reswap` to identify the replacement. Direct visits, history reloads and clients without this enhancement receive the full page.
+
 ## Storefront components
 
 The shopper header keeps Masuk or Akun and Pesan available when discovery links collapse into Menu. The native popover supports Escape and tapping outside. On phones, double taps on the storefront do not trigger smart zoom in browsers supporting `touch-action: manipulation`. Pinch zoom remains available.
@@ -70,6 +74,8 @@ Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. 
 [Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery and a 1 kg Bulat pickup. Only Bulat should drop from 60 to 59 kg, with one unpaid order for Rp 80.000.
 
 Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for 30 warmups and 300 measured homepage requests. The p50 and p95 values include client, server, body read and response validation in microseconds. Compare builds under the same conditions. The [earlier storefront measurements](docs/storefront-benchmark.md) also cover browser rendering, which this HTTP benchmark skips.
+
+Run `go test ./internal/httpserver -run '^$' -bench '^BenchmarkHTMXFragment$' -benchmem -count=3` to compare the same five handlers with full pages and fragment responses. The benchmark measures handler time, allocations and HTML bytes before compression. It excludes redirects, network latency and browser rendering.
 
 ## Develop on the MacBook
 
