@@ -34,7 +34,7 @@
     try {
       const merged = new Map();
       for (const [key, item] of consoleNotices) {
-        if (!key.startsWith('order-')) continue;
+        if (!key.startsWith('order-') || item.authOnly) continue;
         merged.set(key, {
           message: item.message,
           actionHref: item.actionHref || '',
@@ -106,6 +106,17 @@
   function deleteConsoleNotice(key) {
     if (!consoleNotices.delete(key)) return;
     persistConsoleNotices();
+  }
+
+  function clearAuthConsoleNotices() {
+    let changed = false;
+    for (const [key, item] of consoleNotices) {
+      if (item.authOnly) {
+        consoleNotices.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) persistConsoleNotices();
   }
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
@@ -291,7 +302,7 @@
     syncStockSummary();
   }
 
-  function syncPage() {
+  function syncPage({ clearAuth = false } = {}) {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
     document.body.classList.toggle('showcase', layout === 'showcase');
@@ -303,11 +314,16 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
-    syncConsoleNoticesForCurrentRoute();
+    syncConsoleNoticesForCurrentRoute({ clearAuth });
   }
 
-  function syncConsoleNoticesForCurrentRoute() {
+  function syncConsoleNoticesForCurrentRoute({ clearAuth = false } = {}) {
+    if (location.pathname === '/masuk') {
+      clearAuthConsoleNotices();
+      return;
+    }
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
+    if (clearAuth) clearAuthConsoleNotices();
     deleteConsoleNotice('refresh');
     const selected = location.pathname === '/admin/orders'
       ? (new URLSearchParams(location.search).get('pesanan') || '')
@@ -552,9 +568,9 @@
     }
   }
 
-  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false, authOnly = false } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh });
+    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly });
     persistConsoleNotices();
     if (key.startsWith('order-')) {
       orderFailureSeq++;
@@ -578,7 +594,7 @@
       const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
       if (!res.ok || finalPath !== '/admin') {
         if (isAuthError(res, finalPath)) {
-          showConsoleNotice('refresh', 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
+          showConsoleNotice('refresh', 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true, authOnly: true });
         } else {
           showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
         }
@@ -614,6 +630,7 @@
       replaceSection(curQueue, nextQueue);
       const nextSideEl = replaceSection(curSide, nextSide);
       consoleNotices.delete('refresh');
+      clearAuthConsoleNotices();
       renderConsoleNotices({ focusKey: focusedNoticeKey });
       const openDialog = document.getElementById('order-popup');
       if (!focusedNoticeKey && !(isDialogElement(openDialog) && openDialog.open)) {
@@ -749,7 +766,7 @@
             ? `Your admin session expired, and Order #${submittedOrderId} may already have been updated. Sign in and verify its status before trying again.`
             : 'Your admin access is unavailable or your session expired. Sign in again to continue.';
           if (!livePopup || res.redirected) {
-            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in');
+            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in', { authOnly: !res.redirected });
           }
           if (livePopup) {
             ++activeOrderToken;
@@ -1189,7 +1206,7 @@
         deleteConsoleNotice('order-' + fulfill.orderId);
       }
     }
-    syncPage();
+    syncPage({ clearAuth: ctx.response.status < 400 });
     shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
     if (!main) return;
