@@ -338,7 +338,7 @@
   align-items: center;
   min-height: 44px;
 }
-.shop-policy__contact .shop-policy__whatsapp {
+.shop-policy__contact a.shop-policy__whatsapp {
   gap: .65em;
   padding: .7em 1.25em;
   border-radius: 2em;
