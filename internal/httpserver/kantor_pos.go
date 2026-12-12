@@ -1,8 +1,10 @@
 package httpserver
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -11,19 +13,51 @@ const (
 	kantorPosMaxKg            int64 = 50
 	kantorPosWeightError            = "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan."
 	kantorPosProvinceError          = "Pilih provinsi tujuan untuk pengiriman Kantor Pos."
-	kantorPosAddressError           = "Isi alamat lengkap tujuan pengiriman termasuk kode pos 5 digit (contoh: 10110), maksimal 500 karakter."
+	kantorPosAddressError           = "Isi alamat lengkap tujuan pengiriman (nama jalan/kelurahan, kota/kabupaten, dan kode pos 5 digit), maksimal 500 karakter."
 )
 
 var kantorPosPostalCodePattern = regexp.MustCompile(`\b[1-9][0-9]{4}\b`)
 
 type kantorPosProvince struct {
-	Code       string `json:"code"`
-	Name       string `json:"name"`
-	Region     string `json:"region"`
-	Reference  string `json:"referenceCity"`
-	PostalCode string `json:"postalCode"`
-	RatePerKg  int64  `json:"ratePerKg"`
-	ETADays    int    `json:"etaDays"`
+	Code           string   `json:"code"`
+	Name           string   `json:"name"`
+	Region         string   `json:"region"`
+	Reference      string   `json:"referenceCity"`
+	PostalCode     string   `json:"postalCode"`
+	PostalPrefixes []string `json:"-"`
+	RatePerKg      int64    `json:"ratePerKg"`
+	ETADays        int      `json:"etaDays"`
+}
+
+func (p kantorPosProvince) matchesPostalCode(code string) bool {
+	for _, prefix := range p.PostalPrefixes {
+		if strings.HasPrefix(code, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateKantorPosAddress(address string, prov kantorPosProvince) string {
+	codes := kantorPosPostalCodePattern.FindAllString(address, -1)
+	if len(codes) == 0 {
+		return kantorPosAddressError
+	}
+	postalCode := codes[len(codes)-1]
+	withoutCodes := kantorPosPostalCodePattern.ReplaceAllString(address, " ")
+	letterCount := 0
+	for _, r := range withoutCodes {
+		if unicode.IsLetter(r) {
+			letterCount++
+		}
+	}
+	if letterCount < 6 || len(strings.Fields(withoutCodes)) < 2 {
+		return kantorPosAddressError
+	}
+	if !prov.matchesPostalCode(postalCode) {
+		return fmt.Sprintf("Kode pos %s tidak sesuai dengan provinsi %s. Periksa kembali provinsi atau kode pos tujuan.", postalCode, prov.Name)
+	}
+	return ""
 }
 
 type kantorPosRegionGroup struct {
@@ -34,54 +68,54 @@ type kantorPosRegionGroup struct {
 // Verified Pos Indonesia Pos Reguler rates from Moro (29663) across all 38 Indonesian provinces.
 var kantorPosProvinces = []kantorPosProvince{
 	// Sumatera (10)
-	{Code: "aceh", Name: "Aceh", Region: "Sumatera", Reference: "Banda Aceh", PostalCode: "23111", RatePerKg: 52_200, ETADays: 6},
-	{Code: "sumatera_utara", Name: "Sumatera Utara", Region: "Sumatera", Reference: "Medan", PostalCode: "20111", RatePerKg: 30_600, ETADays: 6},
-	{Code: "sumatera_barat", Name: "Sumatera Barat", Region: "Sumatera", Reference: "Padang", PostalCode: "25111", RatePerKg: 29_700, ETADays: 4},
-	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", RatePerKg: 27_000, ETADays: 5},
-	{Code: "kepulauan_riau", Name: "Kepulauan Riau", Region: "Sumatera", Reference: "Tanjungpinang", PostalCode: "29111", RatePerKg: 19_800, ETADays: 4},
-	{Code: "jambi", Name: "Jambi", Region: "Sumatera", Reference: "Jambi", PostalCode: "36111", RatePerKg: 40_500, ETADays: 6},
-	{Code: "sumatera_selatan", Name: "Sumatera Selatan", Region: "Sumatera", Reference: "Palembang", PostalCode: "30111", RatePerKg: 34_200, ETADays: 6},
-	{Code: "bangka_belitung", Name: "Kepulauan Bangka Belitung", Region: "Sumatera", Reference: "Pangkalpinang", PostalCode: "33111", RatePerKg: 42_300, ETADays: 7},
-	{Code: "bengkulu", Name: "Bengkulu", Region: "Sumatera", Reference: "Bengkulu", PostalCode: "38114", RatePerKg: 43_200, ETADays: 9},
-	{Code: "lampung", Name: "Lampung", Region: "Sumatera", Reference: "Bandar Lampung", PostalCode: "35111", RatePerKg: 39_600, ETADays: 6},
+	{Code: "aceh", Name: "Aceh", Region: "Sumatera", Reference: "Banda Aceh", PostalCode: "23111", PostalPrefixes: []string{"23", "24"}, RatePerKg: 52_200, ETADays: 6},
+	{Code: "sumatera_utara", Name: "Sumatera Utara", Region: "Sumatera", Reference: "Medan", PostalCode: "20111", PostalPrefixes: []string{"20", "21", "22"}, RatePerKg: 30_600, ETADays: 6},
+	{Code: "sumatera_barat", Name: "Sumatera Barat", Region: "Sumatera", Reference: "Padang", PostalCode: "25111", PostalPrefixes: []string{"25", "26", "27"}, RatePerKg: 29_700, ETADays: 4},
+	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", PostalPrefixes: []string{"28", "29"}, RatePerKg: 27_000, ETADays: 5},
+	{Code: "kepulauan_riau", Name: "Kepulauan Riau", Region: "Sumatera", Reference: "Tanjungpinang", PostalCode: "29111", PostalPrefixes: []string{"29"}, RatePerKg: 19_800, ETADays: 4},
+	{Code: "jambi", Name: "Jambi", Region: "Sumatera", Reference: "Jambi", PostalCode: "36111", PostalPrefixes: []string{"36", "37"}, RatePerKg: 40_500, ETADays: 6},
+	{Code: "sumatera_selatan", Name: "Sumatera Selatan", Region: "Sumatera", Reference: "Palembang", PostalCode: "30111", PostalPrefixes: []string{"30", "31", "32"}, RatePerKg: 34_200, ETADays: 6},
+	{Code: "bangka_belitung", Name: "Kepulauan Bangka Belitung", Region: "Sumatera", Reference: "Pangkalpinang", PostalCode: "33111", PostalPrefixes: []string{"33"}, RatePerKg: 42_300, ETADays: 7},
+	{Code: "bengkulu", Name: "Bengkulu", Region: "Sumatera", Reference: "Bengkulu", PostalCode: "38114", PostalPrefixes: []string{"38", "39"}, RatePerKg: 43_200, ETADays: 9},
+	{Code: "lampung", Name: "Lampung", Region: "Sumatera", Reference: "Bandar Lampung", PostalCode: "35111", PostalPrefixes: []string{"34", "35"}, RatePerKg: 39_600, ETADays: 6},
 
 	// Jawa (6)
-	{Code: "dki_jakarta", Name: "DKI Jakarta", Region: "Jawa", Reference: "Jakarta Pusat", PostalCode: "10110", RatePerKg: 43_650, ETADays: 5},
-	{Code: "banten", Name: "Banten", Region: "Jawa", Reference: "Serang", PostalCode: "42111", RatePerKg: 45_900, ETADays: 5},
-	{Code: "jawa_barat", Name: "Jawa Barat", Region: "Jawa", Reference: "Bandung", PostalCode: "40111", RatePerKg: 45_450, ETADays: 6},
-	{Code: "jawa_tengah", Name: "Jawa Tengah", Region: "Jawa", Reference: "Semarang", PostalCode: "50111", RatePerKg: 35_100, ETADays: 6},
-	{Code: "di_yogyakarta", Name: "DI Yogyakarta", Region: "Jawa", Reference: "Yogyakarta", PostalCode: "55111", RatePerKg: 40_500, ETADays: 6},
-	{Code: "jawa_timur", Name: "Jawa Timur", Region: "Jawa", Reference: "Surabaya", PostalCode: "60111", RatePerKg: 42_300, ETADays: 6},
+	{Code: "dki_jakarta", Name: "DKI Jakarta", Region: "Jawa", Reference: "Jakarta Pusat", PostalCode: "10110", PostalPrefixes: []string{"10", "11", "12", "13", "14"}, RatePerKg: 43_650, ETADays: 5},
+	{Code: "banten", Name: "Banten", Region: "Jawa", Reference: "Serang", PostalCode: "42111", PostalPrefixes: []string{"15", "42"}, RatePerKg: 45_900, ETADays: 5},
+	{Code: "jawa_barat", Name: "Jawa Barat", Region: "Jawa", Reference: "Bandung", PostalCode: "40111", PostalPrefixes: []string{"16", "17", "40", "41", "43", "44", "45", "46"}, RatePerKg: 45_450, ETADays: 6},
+	{Code: "jawa_tengah", Name: "Jawa Tengah", Region: "Jawa", Reference: "Semarang", PostalCode: "50111", PostalPrefixes: []string{"50", "51", "52", "53", "54", "56", "57", "58", "59"}, RatePerKg: 35_100, ETADays: 6},
+	{Code: "di_yogyakarta", Name: "DI Yogyakarta", Region: "Jawa", Reference: "Yogyakarta", PostalCode: "55111", PostalPrefixes: []string{"55"}, RatePerKg: 40_500, ETADays: 6},
+	{Code: "jawa_timur", Name: "Jawa Timur", Region: "Jawa", Reference: "Surabaya", PostalCode: "60111", PostalPrefixes: []string{"60", "61", "62", "63", "64", "65", "66", "67", "68", "69"}, RatePerKg: 42_300, ETADays: 6},
 
 	// Bali & Nusa Tenggara (3)
-	{Code: "bali", Name: "Bali", Region: "Bali & Nusa Tenggara", Reference: "Denpasar", PostalCode: "80111", RatePerKg: 42_300, ETADays: 7},
-	{Code: "nusa_tenggara_barat", Name: "Nusa Tenggara Barat", Region: "Bali & Nusa Tenggara", Reference: "Mataram", PostalCode: "83111", RatePerKg: 44_100, ETADays: 8},
-	{Code: "nusa_tenggara_timur", Name: "Nusa Tenggara Timur", Region: "Bali & Nusa Tenggara", Reference: "Kupang", PostalCode: "85111", RatePerKg: 83_250, ETADays: 8},
+	{Code: "bali", Name: "Bali", Region: "Bali & Nusa Tenggara", Reference: "Denpasar", PostalCode: "80111", PostalPrefixes: []string{"80", "81", "82"}, RatePerKg: 42_300, ETADays: 7},
+	{Code: "nusa_tenggara_barat", Name: "Nusa Tenggara Barat", Region: "Bali & Nusa Tenggara", Reference: "Mataram", PostalCode: "83111", PostalPrefixes: []string{"83", "84"}, RatePerKg: 44_100, ETADays: 8},
+	{Code: "nusa_tenggara_timur", Name: "Nusa Tenggara Timur", Region: "Bali & Nusa Tenggara", Reference: "Kupang", PostalCode: "85111", PostalPrefixes: []string{"85", "86", "87"}, RatePerKg: 83_250, ETADays: 8},
 
 	// Kalimantan (5)
-	{Code: "kalimantan_barat", Name: "Kalimantan Barat", Region: "Kalimantan", Reference: "Pontianak", PostalCode: "78111", RatePerKg: 53_100, ETADays: 8},
-	{Code: "kalimantan_tengah", Name: "Kalimantan Tengah", Region: "Kalimantan", Reference: "Palangka Raya", PostalCode: "73111", RatePerKg: 75_600, ETADays: 9},
-	{Code: "kalimantan_selatan", Name: "Kalimantan Selatan", Region: "Kalimantan", Reference: "Banjarbaru", PostalCode: "70712", RatePerKg: 67_500, ETADays: 8},
-	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", RatePerKg: 72_900, ETADays: 9},
-	{Code: "kalimantan_utara", Name: "Kalimantan Utara", Region: "Kalimantan", Reference: "Tanjung Selor", PostalCode: "77211", RatePerKg: 103_950, ETADays: 10},
+	{Code: "kalimantan_barat", Name: "Kalimantan Barat", Region: "Kalimantan", Reference: "Pontianak", PostalCode: "78111", PostalPrefixes: []string{"78", "79"}, RatePerKg: 53_100, ETADays: 8},
+	{Code: "kalimantan_tengah", Name: "Kalimantan Tengah", Region: "Kalimantan", Reference: "Palangka Raya", PostalCode: "73111", PostalPrefixes: []string{"73", "74"}, RatePerKg: 75_600, ETADays: 9},
+	{Code: "kalimantan_selatan", Name: "Kalimantan Selatan", Region: "Kalimantan", Reference: "Banjarbaru", PostalCode: "70712", PostalPrefixes: []string{"70", "71", "72"}, RatePerKg: 67_500, ETADays: 8},
+	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", PostalPrefixes: []string{"75", "76", "77"}, RatePerKg: 72_900, ETADays: 9},
+	{Code: "kalimantan_utara", Name: "Kalimantan Utara", Region: "Kalimantan", Reference: "Tanjung Selor", PostalCode: "77211", PostalPrefixes: []string{"77"}, RatePerKg: 103_950, ETADays: 10},
 
 	// Sulawesi (6)
-	{Code: "sulawesi_utara", Name: "Sulawesi Utara", Region: "Sulawesi", Reference: "Manado", PostalCode: "95111", RatePerKg: 90_900, ETADays: 9},
-	{Code: "gorontalo", Name: "Gorontalo", Region: "Sulawesi", Reference: "Gorontalo", PostalCode: "96111", RatePerKg: 109_350, ETADays: 9},
-	{Code: "sulawesi_tengah", Name: "Sulawesi Tengah", Region: "Sulawesi", Reference: "Palu", PostalCode: "94111", RatePerKg: 78_300, ETADays: 9},
-	{Code: "sulawesi_barat", Name: "Sulawesi Barat", Region: "Sulawesi", Reference: "Mamuju", PostalCode: "91511", RatePerKg: 88_200, ETADays: 9},
-	{Code: "sulawesi_selatan", Name: "Sulawesi Selatan", Region: "Sulawesi", Reference: "Makassar", PostalCode: "90111", RatePerKg: 72_900, ETADays: 8},
-	{Code: "sulawesi_tenggara", Name: "Sulawesi Tenggara", Region: "Sulawesi", Reference: "Kendari", PostalCode: "93111", RatePerKg: 92_250, ETADays: 8},
+	{Code: "sulawesi_utara", Name: "Sulawesi Utara", Region: "Sulawesi", Reference: "Manado", PostalCode: "95111", PostalPrefixes: []string{"95"}, RatePerKg: 90_900, ETADays: 9},
+	{Code: "gorontalo", Name: "Gorontalo", Region: "Sulawesi", Reference: "Gorontalo", PostalCode: "96111", PostalPrefixes: []string{"96"}, RatePerKg: 109_350, ETADays: 9},
+	{Code: "sulawesi_tengah", Name: "Sulawesi Tengah", Region: "Sulawesi", Reference: "Palu", PostalCode: "94111", PostalPrefixes: []string{"94"}, RatePerKg: 78_300, ETADays: 9},
+	{Code: "sulawesi_barat", Name: "Sulawesi Barat", Region: "Sulawesi", Reference: "Mamuju", PostalCode: "91511", PostalPrefixes: []string{"91"}, RatePerKg: 88_200, ETADays: 9},
+	{Code: "sulawesi_selatan", Name: "Sulawesi Selatan", Region: "Sulawesi", Reference: "Makassar", PostalCode: "90111", PostalPrefixes: []string{"90", "92"}, RatePerKg: 72_900, ETADays: 8},
+	{Code: "sulawesi_tenggara", Name: "Sulawesi Tenggara", Region: "Sulawesi", Reference: "Kendari", PostalCode: "93111", PostalPrefixes: []string{"93"}, RatePerKg: 92_250, ETADays: 8},
 
 	// Maluku & Papua (8)
-	{Code: "maluku", Name: "Maluku", Region: "Maluku & Papua", Reference: "Ambon", PostalCode: "97111", RatePerKg: 94_950, ETADays: 9},
-	{Code: "maluku_utara", Name: "Maluku Utara", Region: "Maluku & Papua", Reference: "Sofifi", PostalCode: "97827", RatePerKg: 105_750, ETADays: 14},
-	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", RatePerKg: 131_850, ETADays: 9},
-	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", RatePerKg: 177_300, ETADays: 9},
-	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", RatePerKg: 192_600, ETADays: 9},
-	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", RatePerKg: 189_900, ETADays: 12},
-	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", RatePerKg: 188_550, ETADays: 13},
-	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", RatePerKg: 133_200, ETADays: 9},
+	{Code: "maluku", Name: "Maluku", Region: "Maluku & Papua", Reference: "Ambon", PostalCode: "97111", PostalPrefixes: []string{"970", "971", "972", "973", "974", "975", "976"}, RatePerKg: 94_950, ETADays: 9},
+	{Code: "maluku_utara", Name: "Maluku Utara", Region: "Maluku & Papua", Reference: "Sofifi", PostalCode: "97827", PostalPrefixes: []string{"977", "978", "979"}, RatePerKg: 105_750, ETADays: 14},
+	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", PostalPrefixes: []string{"98", "99"}, RatePerKg: 131_850, ETADays: 9},
+	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"98"}, RatePerKg: 177_300, ETADays: 9},
+	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", PostalPrefixes: []string{"98"}, RatePerKg: 192_600, ETADays: 9},
+	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"98", "99"}, RatePerKg: 189_900, ETADays: 12},
+	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"99"}, RatePerKg: 188_550, ETADays: 13},
+	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"99"}, RatePerKg: 133_200, ETADays: 9},
 }
 
 var kantorPosProvinceByCode = func() map[string]kantorPosProvince {

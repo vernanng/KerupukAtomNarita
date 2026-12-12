@@ -27,8 +27,8 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 			if prov.Code == "" || prov.Name == "" || prov.Reference == "" || prov.PostalCode == "" {
 				t.Fatalf("incomplete province metadata: %+v", prov)
 			}
-			if prov.RatePerKg <= 0 || prov.ETADays <= 0 {
-				t.Fatalf("invalid rate or ETA for %s: %+v", prov.Code, prov)
+			if prov.RatePerKg <= 0 || prov.ETADays <= 0 || !prov.matchesPostalCode(prov.PostalCode) {
+				t.Fatalf("invalid rate, ETA, or postal prefix for %s: %+v", prov.Code, prov)
 			}
 			if seen[prov.Code] {
 				t.Fatalf("duplicate province code %q", prov.Code)
@@ -220,6 +220,14 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", noPostalAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, kantorPosAddressError)
 
+	postalOnlyAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "dki_jakarta", "10110", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", postalOnlyAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, kantorPosAddressError)
+
+	mismatchedPostalAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "kepulauan_riau", "Jl. Basuki Rahmat Km 8, Kota Sorong 98411", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", mismatchedPostalAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, "Kode pos 98411 tidak sesuai dengan provinsi Kepulauan Riau.")
+
 	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", strings.Repeat("a", 501), "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, kantorPosAddressError)
@@ -321,6 +329,16 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	}
 	guest.handler = handler
 	stranger.handler = handler
+
+	// Quick-order rejects postal-code-only and province-mismatched addresses too.
+	badQuick := url.Values{
+		"bulat": {"3"}, "method": {"kantor_pos"}, "province": {"kepulauan_riau"},
+		"address": {"29111"}, "payment_method": {"online"}, "guest_name": {"Tamu Pos"},
+		"contact_phone": {"081234567890"}, "intent": {"order"},
+	}
+	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badQuick), http.StatusBadRequest, kantorPosAddressError)
+	badQuick.Set("address", "Jl. Basuki Rahmat Km 8, Kota Sorong 98411")
+	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badQuick), http.StatusBadRequest, "Kode pos 98411 tidak sesuai dengan provinsi Kepulauan Riau.")
 
 	// No-JS native review path on quick order.
 	reviewForm := url.Values{

@@ -162,8 +162,11 @@ func newQuote(b cart, method, province, address, payment string, onlineReady boo
 				return q, &deliveryError{"delivery-address", "Isi alamat pengiriman, maksimal 500 karakter."}
 			}
 		}
-		if method == "kantor_pos" && !kantorPosPostalCodePattern.MatchString(q.Address) {
-			return q, &deliveryError{"delivery-address", kantorPosAddressError}
+		if method == "kantor_pos" {
+			prov, _ := lookupKantorPosProvince(q.ShippingProvince)
+			if addrErr := validateKantorPosAddress(q.Address, prov); addrErr != "" {
+				return q, &deliveryError{"delivery-address", addrErr}
+			}
 		}
 	}
 	return q, nil
