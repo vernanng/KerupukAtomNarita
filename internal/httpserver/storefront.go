@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,14 +22,55 @@ const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
 
 type product struct {
 	Key, Name, Image, Alt, ShopifyVariant, Color string
+	Description, Shape, FeedImage                string
 }
 
 // Update a variant's image URL version when replacing its WebP.
 var products = []product{
-	{Key: catalog.Bulat, Color: "Keemasan", ShopifyVariant: "51578262388793", Name: "Bulat", Image: "varian-bulat.webp?v=4", Alt: "Kerupuk Atom Narita Bulat dalam kemasan 500 g"},
-	{Key: catalog.WarnaWarniBulat, Color: "Krem, merah muda, hijau, dan kuning", ShopifyVariant: "51578262421561", Name: "Warna Warni Bulat", Image: "varian-warna-warni-bulat.webp?v=4", Alt: "Kerupuk Atom Narita Warna Warni Bulat dalam kemasan 500 g"},
-	{Key: catalog.Panjang, Color: "Putih", ShopifyVariant: "51578262454329", Name: "Panjang", Image: "varian-panjang.webp?v=4", Alt: "Kerupuk Atom Narita Panjang dalam kemasan 500 g"},
-	{Key: catalog.WarnaWarniPanjang, Color: "Putih, merah muda, hijau, dan kuning", ShopifyVariant: "51578262487097", Name: "Warna Warni Panjang", Image: "varian-warna-warni-panjang.webp?v=4", Alt: "Kerupuk Atom Narita Warna Warni Panjang dalam kemasan 500 g"},
+	{
+		Key:            catalog.Bulat,
+		Color:          "Keemasan",
+		ShopifyVariant: "51578262388793",
+		Name:           "Bulat",
+		Shape:          "Bulat",
+		Image:          "varian-bulat.webp?v=4",
+		FeedImage:      "varian-bulat.jpg",
+		Alt:            "Kerupuk Atom Narita Bulat dalam kemasan 500 g",
+		Description:    "Kerupuk Atom Narita varian Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna keemasan, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+	},
+	{
+		Key:            catalog.WarnaWarniBulat,
+		Color:          "Krem, merah muda, hijau, dan kuning",
+		ShopifyVariant: "51578262421561",
+		Name:           "Warna Warni Bulat",
+		Shape:          "Bulat",
+		Image:          "varian-warna-warni-bulat.webp?v=4",
+		FeedImage:      "varian-warna-warni-bulat.jpg",
+		Alt:            "Kerupuk Atom Narita Warna Warni Bulat dalam kemasan 500 g",
+		Description:    "Kerupuk Atom Narita varian Warna Warni Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna krem, merah muda, hijau, dan kuning, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+	},
+	{
+		Key:            catalog.Panjang,
+		Color:          "Putih",
+		ShopifyVariant: "51578262454329",
+		Name:           "Panjang",
+		Shape:          "Panjang",
+		Image:          "varian-panjang.webp?v=4",
+		FeedImage:      "varian-panjang.jpg",
+		Alt:            "Kerupuk Atom Narita Panjang dalam kemasan 500 g",
+		Description:    "Kerupuk Atom Narita varian Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna putih, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+	},
+	{
+		Key:            catalog.WarnaWarniPanjang,
+		Color:          "Putih, merah muda, hijau, dan kuning",
+		ShopifyVariant: "51578262487097",
+		Name:           "Warna Warni Panjang",
+		Shape:          "Panjang",
+		Image:          "varian-warna-warni-panjang.webp?v=4",
+		FeedImage:      "varian-warna-warni-panjang.jpg",
+		Alt:            "Kerupuk Atom Narita Warna Warni Panjang dalam kemasan 500 g",
+		Description:    "Kerupuk Atom Narita varian Warna Warni Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna-warni, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+	},
 }
 
 func (p product) LegacyKey() string {
@@ -82,6 +122,7 @@ type storefrontPage struct {
 	SignedIn, OnlineReady bool
 	Products              []product
 	Quick                 *quickOrderPage
+	SEO                   seoMeta
 }
 
 func (p storefrontPage) ReturnPath() string {
@@ -119,15 +160,16 @@ func acceptsStoreGzip(header string) bool {
 	return false
 }
 
-func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool) error {
+func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template, ready bool, publicOrigin string) error {
 	// The shop address and catalog are release data. Only the navigation differs by session.
 	shop, err := store.Shop(context.Background())
 	if err != nil {
 		return err
 	}
+	seo := homeSEO(publicOrigin, shop)
 	var pages [2]struct{ html, compressed bytes.Buffer }
 	for i := range pages {
-		if err := views.ExecuteTemplate(&pages[i].html, "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products, OnlineReady: ready}); err != nil {
+		if err := views.ExecuteTemplate(&pages[i].html, "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products, OnlineReady: ready, SEO: seo}); err != nil {
 			return err
 		}
 		writer := gzip.NewWriter(&pages[i].compressed)
@@ -147,7 +189,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 			resume := len(values["lanjut"]) == 1 && values.Get("lanjut") == "1"
 			shortcut := basket.Weight == 1 && r.URL.RawQuery == basket.Query
 			if err == nil && basket.Error == "" && basket.Weight > 0 && (resume || shortcut) {
-				checkout := shopperCheckout{store: store, views: views, ready: ready}
+				checkout := shopperCheckout{store: store, views: views, ready: ready, publicOrigin: publicOrigin}
 				if err := checkout.readStock(r, &basket); err != nil {
 					http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 					return
@@ -198,8 +240,18 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
 	})
 	routes := routing.New()
-	registerShopInformation(routes, store, views)
+	registerShopInformation(routes, store, views, publicOrigin)
+	routes.Handle("GET /produk/"+catalog.StorageKey(catalog.WarnaWarniBulat), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		destination := url.URL{Path: "/produk/" + catalog.WarnaWarniBulat, RawQuery: r.URL.RawQuery}
+		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
+	}))
 	for _, item := range products {
+		otherProducts := make([]product, 0, len(products)-1)
+		for _, other := range products {
+			if other.Key != item.Key {
+				otherProducts = append(otherProducts, other)
+			}
+		}
 		routes.Handle("GET /produk/"+item.Key, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			stock, err := store.OnlineStock(r.Context())
 			if err != nil {
@@ -212,10 +264,15 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 				product
 				Price, Available int64
 				SignedIn         bool
-				Schema           any
-			}{item, pricePerKg, kg, signedIn, nil}
-			if os.Getenv("NARITA_SEARCH_INDEXING") == "true" {
-				page.Schema = productGroupSchema(os.Getenv("NARITA_PUBLIC_URL"), item, kg)
+				OtherProducts    []product
+				SEO              seoMeta
+			}{
+				product:       item,
+				Price:         pricePerKg,
+				Available:     kg,
+				SignedIn:      signedIn,
+				OtherProducts: otherProducts,
+				SEO:           variantSEO(publicOrigin, item, kg),
 			}
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")

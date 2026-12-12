@@ -3,7 +3,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Narita · Kerupuk Atom dari Moro</title>
-<meta name="description" content="Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau.">
+{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
@@ -155,8 +155,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
-<meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
-{{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}
+{{template "seo-head" .SEO}}
 </head>
 <body class="showcase">
 {{template "navigation-start"}}
@@ -187,6 +186,10 @@
       <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
       {{end}}
       <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+      <nav class="variant-sheet__siblings" aria-label="Varian lainnya">
+        <span>Varian lain:</span>
+        {{range .OtherProducts}}<a href="/produk/{{.Key}}">{{.Name}}</a>{{end}}
+      </nav>
     </div>
   </div>
 </main>
