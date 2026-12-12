@@ -6,6 +6,8 @@ Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers
 
 Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
 
+On Grosir and checkout, **Cari daerah atau kode pos** searches a [local directory](internal/posdir/README.md) of 83,712 villages and kelurahan in all 38 provinces. Enter at least three characters and combine place names with a postcode to narrow the first 20 results. Choosing a match fills the province, city or regency and postcode. Manual entry works without JavaScript. A result that conflicts with the shipping rules is shown for review with selection disabled. Verify disputed codes with Pos Indonesia. The directory does not establish carrier availability or destination-specific prices.
+
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
 | Guide | What it covers |

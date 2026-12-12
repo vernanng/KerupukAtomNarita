@@ -112,6 +112,8 @@ function syncDeliveryForm(form, fromMethodChange = false) {
   const provinceNote = form.querySelector('[data-kantor-pos-note]');
   if (kantorPosWrap) {
     kantorPosWrap.hidden = !isKantorPos;
+    const search = kantorPosWrap.querySelector('.postal-search');
+    if (search) search.hidden = !isKantorPos;
     for (const control of [recipientInput, provinceSelect, cityInput, postalInput]) {
       if (!control) continue;
       control.required = isKantorPos;
@@ -214,4 +216,66 @@ document.addEventListener('htmx:after:swap', () => {
 document.addEventListener('change', event => {
   if (!event.target.matches('.checkout-delivery input[name="method"], .checkout-delivery select[name="province"]')) return;
   syncDeliveryForm(event.target.closest('.checkout-delivery'), event.target.matches('.checkout-delivery input[name="method"]'));
+});
+
+// Keep the optional lookup out of the order payload and survive HTMX form swaps.
+document.addEventListener('keydown', event => {
+  if (event.target.id === 'postal-query' && event.key === 'Enter') {
+    event.preventDefault();
+    event.target.closest('.postal-search').querySelector('button:enabled')?.focus();
+  }
+});
+
+let postalTimer;
+let postalRequest;
+document.addEventListener('input', event => {
+  const input = event.target;
+  if (input.id !== 'postal-query') return;
+  clearTimeout(postalTimer);
+  postalRequest?.abort();
+  const box = input.closest('.postal-search');
+  const status = box.querySelector('small');
+  const results = box.querySelector('.postal-results');
+  results.replaceChildren();
+  const query = input.value.trim();
+  if (query.length < 3) {
+    status.textContent = 'Ketik minimal 3 karakter atau isi tujuan secara manual.';
+    return;
+  }
+  status.textContent = 'Mencari daerah…';
+  postalTimer = setTimeout(async () => {
+    postalRequest = new AbortController();
+    const {signal} = postalRequest;
+    try {
+      const response = await fetch('/pesan/kode-pos?q=' + encodeURIComponent(query), {signal});
+      if (!response.ok) throw new Error();
+      const matches = await response.json();
+      if (signal.aborted || !input.isConnected) return;
+      status.textContent = matches.length === 20 ? '20 hasil pertama. Tambahkan nama daerah untuk mempersempit pencarian.'
+        : matches.length ? 'Pilih tujuan untuk mengisi provinsi, kota, dan kode pos.' : 'Daerah tidak ditemukan. Coba nama lain atau isi secara manual.';
+      for (const place of matches) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = place.Village + ', ' + place.District + ' · ' + place.City + ', ' + place.Province + ' ' + place.PostalCode;
+        if (!place.ProvinceCode) {
+          button.disabled = true;
+          button.textContent += ' · Periksa kembali kode pos dan provinsi.';
+        }
+        button.addEventListener('click', () => {
+          const fields = input.form.elements;
+          fields.province.value = place.ProvinceCode;
+          fields.city.value = place.City;
+          fields.postal_code.value = place.PostalCode;
+          fields.province.dispatchEvent(new Event('change', {bubbles: true}));
+          input.value = '';
+          results.replaceChildren();
+          status.textContent = 'Tujuan terisi. Cantumkan ' + place.Village + ', Kec. ' + place.District + ' di alamat jalan.';
+          fields.address.focus();
+        });
+        results.append(button);
+      }
+    } catch {
+      if (!signal.aborted) status.textContent = 'Pencarian tidak tersedia. Isi tujuan secara manual.';
+    }
+  }, 250);
 });
