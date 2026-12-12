@@ -63,7 +63,7 @@ func TestBlogArticles(t *testing.T) {
 	if index.Code != http.StatusOK ||
 		strings.Count(body, `<article class="blog-entry">`) != len(articles) ||
 		strings.Contains(body, `class="blog-pagination"`) ||
-		!strings.Contains(body, "Rasa<br>Moro.") {
+		!strings.Contains(body, "Rasa Moro.") {
 		t.Fatal("expected a single archive page with only the new Moro articles")
 	}
 	for _, page := range []string{"0", "2", "bad", "9999999999999999999999"} {
