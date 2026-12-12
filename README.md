@@ -49,7 +49,7 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 ## Request a feature
 
-Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. The [Feature workflow](.agents/skills/feature/SKILL.md) describes acceptance criteria, verification, review, and release.
+Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Check live issues, Draft PRs, worktrees, and preview ports with `sh ops/work-status`. The [Feature workflow](.agents/skills/feature/SKILL.md) and [delivery guide](docs/development.md#verify-and-deliver) describe the issue-first `Live State`, early Draft PR, self-verification, peer review, and release steps.
 
 ## Request a UI design or preview
 
