@@ -33,7 +33,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
-				`inputmode="tel"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
+				`inputmode="tel" placeholder="Contoh 081234567890"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
 			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {

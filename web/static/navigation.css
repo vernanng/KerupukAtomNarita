@@ -142,8 +142,9 @@ form[aria-busy="true"] button { cursor: wait; }
 }
 
 /* Shopper navigation. The account and order links remain outside the popover. */
+#narita-page { touch-action: manipulation; }
+
 #narita-page[lang=id] {
-  touch-action: manipulation;
 
   .masthead {
     background: rgb(255 255 255 / 95%);

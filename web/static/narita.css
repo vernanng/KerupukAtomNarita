@@ -83,41 +83,12 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .checkout-heading img { transform: none; }
 #narita-page[lang=id] :is(.checkout-heading, .auth-intro, .history .folio) :focus-visible { outline-color: var(--focus); }
 #narita-page[lang=id]:has(.dashboard) { --border: var(--line); --radius: .85rem; }
-#narita-page[lang=id] .desk-bar {
-  background: linear-gradient(110deg, #202124, #323336);
-  color: var(--paper);
-}
-
-#narita-page[lang=id] .desk-bar small,
-#narita-page[lang=id] .desk-coast {
-  color: #ffffff;
-}
-
-#narita-page[lang=id] .desk-bar h1 { font: 400 clamp(2rem, 5vw, 3.75rem)/1 var(--display); }
-#narita-page[lang=id] .desk-card { background: var(--surface); }
-#narita-page[lang=id] .dashboard .desk-button {
-  background: var(--surface);
-  color: var(--accent);
-}
-
-#narita-page[lang=id] .dashboard .desk-button:hover,
-#narita-page[lang=id] .dashboard .desk-tabs {
-  background: var(--soft);
-}
-
-#narita-page[lang=id] .desk-tabs a { color: var(--muted); }
-#narita-page[lang=id] .desk-tabs a[aria-current] { color: var(--accent); }
-
 #narita-page[lang=id] :is(h1, h2, h3, .et-choice__head strong, .quick-total, .et-trust strong) {
   font-weight: 750;
   letter-spacing: -.031em;
 }
 
-
-
-#narita-page[lang=id] .warisan-home {
-  --edge: clamp(1rem, 4vw, 4rem);
-  --red: var(--accent);
+#narita-page[lang=id] {
   --color-base-100: white;
   --color-base-200: var(--soft);
   --color-base-content: var(--ink);
@@ -130,6 +101,31 @@ html:has(#narita-page[lang=id]) {
   --depth: 0;
   --noise: 0;
 
+}
+
+#narita-page[lang=id] .checkout {
+  .checkout-steps { border-radius: 1.75rem; background: var(--soft); border-color: transparent; }
+  .checkout-steps [aria-current] {
+    background: white;
+    color: var(--accent);
+    border-radius: 1.5rem;
+    box-shadow: 0 1px 5px #20212414;
+  }
+  .basket-bar {
+    color: white;
+    background: var(--ink);
+    border: none;
+    border-radius: 1.3rem;
+    box-shadow: 0 .65rem 2rem #20212426;
+    bottom: .5rem;
+  }
+  .basket-bar .button { background: white; color: var(--ink); border-radius: 2rem; }
+  .basket-bar .button:hover { background: var(--sun); }
+}
+
+#narita-page[lang=id] .warisan-home {
+  --edge: clamp(1rem, 4vw, 4rem);
+  --red: var(--accent);
   .sun {
     margin-inline: max(1rem, 2.1vw, (100% - 91rem) / 2);
     border-radius: clamp(1.5rem, 3vw, 3.25rem);
@@ -359,6 +355,29 @@ html:has(#narita-page[lang=id]) {
   #narita-page[lang=id] .warisan-home .choices { grid-template-columns: minmax(0,1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] {
+    :is(.auth-body, .variant-sheet__order, .shop-policy__content, .checkout-steps [aria-current], .blog-article:target .journal-prose, .basket-bar) {
+      animation: reveal-order .24s var(--ease-out);
+    }
+    :is(.checkout-product, .choice, .blog-entry, .variant-sheet__siblings a, .shop-policy__aside a) {
+      transition: translate .22s var(--ease-out), box-shadow .22s var(--ease-out), background-color .2s;
+    }
+    :is(.checkout, .auth) button:active { scale: .97; }
+    @media (hover: hover) {
+      :is(.checkout-product, .choice, .blog-entry):hover {
+        translate: 0 -3px;
+        box-shadow: 0 .85rem 2rem #20212410;
+      }
+      :is(.variant-sheet__siblings a, .shop-policy__aside a):hover { translate: .18rem; }
+    }
+    @supports (animation-timeline: view()) {
+      :is(.story, .answers, .blog-entry:not(:first-child), .shop-policy__content section) {
+        animation: reveal-order linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 22%;
+      }
+    }
+  }
   #narita-page[lang=id] .warisan-home {
     .packet { translate: 0; transition: translate .18s var(--ease-out), transform .26s var(--ease-out); }
     .packet img { animation: pack-in .24s var(--ease-out); }
