@@ -1,0 +1,177 @@
+#!/bin/sh
+set -eu
+umask 077
+unset CDPATH
+
+usage() {
+	cat <<'EOF'
+Usage: ops/codex-run sol|astra [--new] [--ephemeral] [--write] [--worktree]
+                         [--json-schema FILE] [-o FILE] [--session KEY] [-C DIR] [--] PROMPT
+       ops/codex-run review [--base BRANCH | --uncommitted | --commit SHA]
+                         [--title TITLE] [--ephemeral] [-o FILE] [-C DIR] [--] [PROMPT]
+       ops/codex-run queue --thread ID --message TEXT [--no-resume] [-C DIR]
+       ops/codex-run session [show|clear|list] [--session KEY] [-C DIR]
+       ops/codex-run -h|--help
+Fresh runs default to read-only. Use --new to change sandbox on a saved session.
+EOF
+}
+
+fail() {
+	printf 'codex-run: %s\n' "$1" >&2
+	usage >&2
+	exit 2
+}
+
+cmd=${1:-}
+action=show
+case $cmd in
+-h|--help) usage; exit 0 ;;
+sol) model=gpt-6.2-sol ;;
+astra|review) model=gpt-6.3-astra ;;
+queue) ;;
+session)
+	case ${2:-} in
+	show|list|clear) action=$2; shift ;;
+	esac ;;
+*) fail "unknown or missing command: $cmd" ;;
+esac
+shift
+
+dir= key= schema= output= title= target= ref= thread= message=
+fresh=0 ephemeral=0 worktree=0 resume=1 sandbox=read-only
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	--) shift; break ;;
+	-C|-o|--session|--json-schema|--title|--base|--commit|--thread|--message)
+		case ${2:-} in ''|-?*) fail "missing value for $1" ;; esac ;;
+	-*) ;;
+	*) break ;;
+	esac
+	case "$cmd:$1" in
+	*:-C) dir=$2; shift ;;
+	sol:--new|astra:--new) fresh=1 ;;
+	sol:--write|astra:--write) sandbox=workspace-write ;;
+	sol:--worktree|astra:--worktree) worktree=1 ;;
+	sol:--json-schema|astra:--json-schema) schema=$2; shift ;;
+	sol:--session|astra:--session|session:--session) key=$2; shift ;;
+	sol:--ephemeral|astra:--ephemeral|review:--ephemeral) ephemeral=1 ;;
+	sol:-o|astra:-o|review:-o) output=$2; shift ;;
+	review:--title) title=$2; shift ;;
+	review:--base|review:--commit|review:--uncommitted)
+		[ -z "$target" ] || fail 'choose one review target'
+		target=$1
+		if [ "$target" != --uncommitted ]; then ref=$2; shift; fi ;;
+	queue:--thread) thread=$2; shift ;;
+	queue:--message) message=$2; shift ;;
+	queue:--no-resume) resume=0 ;;
+	*) fail "unknown option for $cmd: $1" ;;
+	esac
+	shift
+done
+
+prompt=${1:-}
+case $cmd in
+sol|astra) [ "$#" = 1 ] && [ -n "$prompt" ] || fail 'expected one prompt' ;;
+review) [ "$#" -le 1 ] || fail 'expected at most one review prompt' ;;
+queue)
+	[ "$#" = 0 ] && [ -n "$thread" ] && [ -n "$message" ] || fail 'expected --thread ID --message TEXT' ;;
+session) [ "$#" = 0 ] || fail "unknown session argument: $1" ;;
+esac
+
+codex_bin=${NARITA_CODEX_BIN:-codex}
+if [ "$cmd" != session ]; then
+	case $codex_bin in
+	/*) [ -x "$codex_bin" ] ;;
+	*/*) codex_bin=$PWD/$codex_bin; [ -x "$codex_bin" ] ;;
+	*) command -v "$codex_bin" >/dev/null 2>&1 ;;
+	esac || { printf 'codex-run: executable not found: %s\n' "$codex_bin" >&2; exit 127; }
+fi
+
+if [ "$cmd" = queue ]; then
+	set -- queue --thread "$thread" --message "$message"
+	if [ "$resume" = 1 ]; then set -- "$@" --resume; fi
+	if [ -n "$dir" ]; then set -- "$@" -C "$dir"; fi
+	exec "$codex_bin" "$@"
+fi
+
+if [ -z "$dir" ]; then dir=$(git rev-parse --show-toplevel 2>/dev/null || pwd); fi
+effort='model_reasoning_effort="medium"'
+if [ "$cmd" = review ]; then
+	cd "$dir"
+	if [ -z "$target" ]; then target=--base; ref=main; fi
+	set -- exec review -m "$model" -c "$effort" "$target"
+	if [ -n "$ref" ]; then set -- "$@" "$ref"; fi
+	if [ -n "$title" ]; then set -- "$@" --title "$title"; fi
+	if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
+	if [ -n "$output" ]; then set -- "$@" -o "$output"; fi
+	case $prompt in -*) set -- "$@" -- ;; esac
+	if [ -n "$prompt" ]; then set -- "$@" "$prompt"; fi
+	exec "$codex_bin" "$@"
+fi
+
+saved=
+if [ "$ephemeral" = 0 ]; then
+	session_dir=${NARITA_CODEX_SESSION_DIR:-}
+	if [ -z "$session_dir" ]; then
+		if common=$(git -C "$dir" rev-parse --git-common-dir 2>/dev/null); then
+			case $common in /*) ;; *) common=$dir/$common ;; esac
+			session_dir=$common/codex-sessions
+		else
+			session_dir=${TMPDIR:-/tmp}/narita-codex-sessions
+		fi
+	fi
+	if [ -z "$key" ]; then
+		key=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null || printf default)
+	fi
+	key=$(printf '%s' "$key" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
+	file=$session_dir/$key.id
+	if [ "$cmd" = session ]; then
+		case $action in
+		show) if [ -f "$file" ]; then cat "$file"; fi ;;
+		clear) rm -f "$file" ;;
+		list)
+			for item in "$session_dir"/*.id "$session_dir"/.*.id; do
+				[ -f "$item" ] || continue
+				name=${item##*/}
+				printf '%s\t%s\n' "${name%.id}" "$(cat "$item")"
+			done ;;
+		esac
+		exit 0
+	fi
+	if [ "$fresh" = 0 ] && [ -f "$file" ]; then saved=$(cat "$file"); fi
+fi
+
+if [ -n "$saved" ]; then
+	cd "$dir"
+	set -- exec resume -m "$model" -c "$effort"
+else
+	set -- exec -m "$model" -c "$effort" -s "$sandbox" -C "$dir"
+fi
+if [ "$worktree" = 1 ]; then set -- "$@" --worktree; fi
+if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
+if [ -n "$schema" ]; then set -- "$@" --output-schema "$schema"; fi
+if [ -n "$output" ]; then set -- "$@" -o "$output"; fi
+case $saved:$prompt in -*|*:-*) set -- "$@" -- ;; esac
+if [ -n "$saved" ]; then exec "$codex_bin" "$@" "$saved" "$prompt"; fi
+if [ "$ephemeral" = 1 ]; then exec "$codex_bin" "$@" "$prompt"; fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# POSIX pipelines report tee's status, so record the producer's status separately.
+{
+	rc=0
+	"$codex_bin" "$@" "$prompt" 2>&1 || rc=$?
+	printf '%s\n' "$rc" > "$tmp/status"
+} | tee "$tmp/output" || :
+rc=$(cat "$tmp/status")
+id=$(awk '/^[[:space:]]*session id:/ {
+	sub(/^[[:space:]]*session id:[[:space:]]*/, "")
+	sub(/[[:space:]]+$/, "")
+	print
+	exit
+}' "$tmp/output")
+if [ -n "$id" ]; then
+	mkdir -p "$session_dir" && printf '%s\n' "$id" > "$file" ||
+		printf 'codex-run: could not save %s\n' "$file" >&2
+fi
+exit "$rc"
