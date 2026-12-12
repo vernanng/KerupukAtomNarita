@@ -75,6 +75,46 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 	if pPeg, ok := lookupKantorPosProvince("papua_pegunungan"); !ok || pPeg.matchesPostalCode("99871") {
 		t.Fatalf("Mappi 99871 unexpectedly matched papua_pegunungan")
 	}
+	// Papua split boundaries (2022 DOB across Papua, Papua Barat, Papua Barat Daya, Papua Tengah, Papua Pegunungan, Papua Selatan).
+	papuaSplitCases := []struct {
+		postalCode   string
+		wantProvince string
+		notProvinces []string
+	}{
+		{"99411", "papua_pegunungan", []string{"papua", "papua_tengah", "papua_selatan"}}, // Tolikara (Karubaga) / Pegunungan Bintang (Alemsom)
+		{"99027", "papua_pegunungan", []string{"papua", "papua_tengah", "papua_selatan"}}, // Tolikara (Karubaga)
+		{"99415", "papua_pegunungan", []string{"papua", "papua_tengah", "papua_selatan"}}, // Pegunungan Bintang (Oksibil)
+		{"99922", "papua_pegunungan", []string{"papua", "papua_tengah", "papua_selatan"}}, // Nduga (Kenyam)
+		{"99751", "papua_pegunungan", []string{"papua", "papua_tengah", "papua_selatan"}}, // Yahukimo
+		{"99461", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Keerom (Waris)
+		{"99471", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Keerom (Arso)
+		{"98511", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Biak Numfor
+		{"98111", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Biak Kota
+		{"98211", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Kepulauan Yapen (Serui)
+		{"99111", "papua", []string{"papua_pegunungan", "papua_barat"}},                   // Jayapura
+		{"99952", "papua_tengah", []string{"papua", "papua_pegunungan", "papua_barat"}},   // Mimika (Timika)
+		{"99910", "papua_tengah", []string{"papua", "papua_pegunungan", "papua_barat"}},   // Mimika
+		{"98711", "papua_tengah", []string{"papua", "papua_pegunungan", "papua_barat"}},   // Paniai
+		{"98811", "papua_tengah", []string{"papua", "papua_pegunungan", "papua_barat"}},   // Nabire
+		{"98011", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Fakfak
+		{"98611", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Fakfak
+		{"98311", "papua_barat", []string{"papua", "papua_tengah", "papua_barat_daya"}},   // Manokwari
+		{"98411", "papua_barat_daya", []string{"papua", "papua_barat"}},                   // Sorong
+		{"99611", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Merauke
+		{"99771", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Asmat
+		{"99871", "papua_selatan", []string{"papua", "papua_pegunungan", "papua_tengah"}}, // Mappi
+	}
+	for _, tc := range papuaSplitCases {
+		wantProv, ok := lookupKantorPosProvince(tc.wantProvince)
+		if !ok || !wantProv.matchesPostalCode(tc.postalCode) {
+			t.Fatalf("postal %s did not match %s", tc.postalCode, tc.wantProvince)
+		}
+		for _, wrongCode := range tc.notProvinces {
+			if wrongProv, ok := lookupKantorPosProvince(wrongCode); ok && wrongProv.matchesPostalCode(tc.postalCode) {
+				t.Errorf("postal %s unexpectedly matched %s", tc.postalCode, wrongCode)
+			}
+		}
+	}
 	if grouped != 38 {
 		t.Fatalf("grouped province count = %d, want 38", grouped)
 	}
@@ -109,6 +149,20 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Account profile customer_name prefills checkout and quick-order start JSON when set.
+	if _, err := store.Exec("UPDATE accounts SET customer_name='Siti Profil' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	expectCheckoutPage(t, shopper.request(http.MethodGet, "/pesan/checkout?bulat=2", nil), http.StatusOK,
+		`id="guest-name" name="guest_name"`, `value="Siti Profil"`)
+	startRes := shopper.request(http.MethodGet, "/pesan/cepat/start", nil)
+	if startRes.Code != http.StatusOK || !strings.Contains(startRes.Body.String(), `"guest_name":"Siti Profil"`) {
+		t.Fatalf("quick-order start missing customer_name prefill: %d %s", startRes.Code, startRes.Body)
+	}
+	if _, err := store.Exec("UPDATE accounts SET customer_name='' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+
 	keyPattern := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`)
 	makeForm := func(buyer *authBrowser, quantities url.Values, province, city, postalCode, street, payment string) url.Values {
 		t.Helper()
@@ -130,6 +184,8 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		}
 		if buyer == guest {
 			form.Set("guest_name", "Budi Tamu")
+		} else {
+			form.Set("guest_name", "Siti Akun")
 		}
 		for variant, quantity := range quantities {
 			form[variant] = quantity
@@ -208,12 +264,16 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 			`name="city" autocomplete="address-level2" maxlength="100" value="`+tc.city+`"`,
 			`value="`+tc.postalCode+`"`, tc.street)
 
+		recipient := "Budi Tamu"
+		if tc.buyer == shopper {
+			recipient = "Siti Akun"
+		}
 		orderPath := fmt.Sprintf("/orders/%d", orderID)
 		for range 2 {
 			expectRedirect(t, tc.buyer.request(http.MethodPost, quote+"/reserve", nil), orderPath)
 		}
 		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, orderPath, nil), http.StatusOK,
-			"Kirim via Kantor Pos (Pos Reguler) · "+tc.provinceName+" · "+tc.address, tc.displayTotal)
+			"Kirim via Kantor Pos (Pos Reguler) · "+tc.provinceName+" · "+tc.address, "Nama penerima · "+recipient, tc.displayTotal)
 
 		var method, prov, addr, payment, status string
 		var subtotal, weight, fee, total int
@@ -228,8 +288,18 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		if _, err := store.Exec("UPDATE orders SET status='paid' WHERE id=?", orderID); err != nil {
 			t.Fatal(err)
 		}
-		expectCheckoutPage(t, staff.request(http.MethodGet, "/admin/orders", nil), http.StatusOK,
+		staffQueue := staff.request(http.MethodGet, "/admin/orders", nil)
+		expectCheckoutPage(t, staffQueue, http.StatusOK,
 			"Kantor Pos (Pos Reguler) · "+tc.provinceName+" · "+tc.address)
+		if tc.buyer == shopper {
+			expectCheckoutPage(t, staffQueue, http.StatusOK, "Narita account #1", "Recipient: Siti Akun")
+			if strings.Contains(staffQueue.Body.String(), "Guest · Siti Akun") {
+				t.Fatalf("signed-in account order rendered as guest: %s", staffQueue.Body)
+			}
+			if got := formatConsoleCustomerLabel("Siti Akun", 1, ""); got != "Account #1 · Siti Akun" {
+				t.Fatalf("formatConsoleCustomerLabel(Siti Akun, 1, '') = %q", got)
+			}
+		}
 		expectRedirect(t, staff.request(http.MethodPost, fmt.Sprintf("/admin/orders/%d/fulfill", orderID), url.Values{"action": {"dispatched"}}),
 			fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", orderID, orderID))
 		expectCheckoutPage(t, tc.buyer.request(http.MethodGet, orderPath, nil), http.StatusOK, "Dikirim")
@@ -249,24 +319,38 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	expectCheckoutPage(t, shopper.request(http.MethodGet, secondQuote, nil), http.StatusOK,
 		"DKI Jakarta", "Jl. Thamrin No. 1, Jakarta Pusat 10110", "Rp 436.500", "Rp 1.236.500")
 
-	// Adjusting above 50 kg preserves entered destination details so stepping back to 50 kg restores them.
+	// Signed-in buyer without guest_name must still be rejected on kantor_pos.
+	missingRecipient := makeForm(shopper, url.Values{"bulat": {"2"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Jl. Sudirman No. 1", "online")
+	missingRecipient.Set("guest_name", "   ")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", missingRecipient), http.StatusBadRequest,
+		`href="#guest-name"`, "Isi nama penerima, maksimal 100 karakter.")
+
+	// Adjusting above 50 kg preserves entered destination details so stepping back to 50 kg and down to 45 kg restores them.
 	overLimitForm := makeForm(shopper, url.Values{"bulat": {"50"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Jl. Thamrin No. 1", "online")
 	overLimitForm.Set("adjust", "bulat:5")
 	overLimitRes := shopper.request(http.MethodPost, "/checkout/quotes", overLimitForm)
 	expectCheckoutPage(t, overLimitRes, http.StatusOK, "Berat berubah. Pilih kembali cara menerima pesanan.",
-		`name="province" value="dki_jakarta"`, `name="city" value="Jakarta Pusat"`, `name="postal_code" value="10110"`, `name="address" value="Jl. Thamrin No. 1"`)
+		`name="guest_name" value="Siti Akun"`, `name="province" value="dki_jakarta"`, `name="city" value="Jakarta Pusat"`, `name="postal_code" value="10110"`, `name="address" value="Jl. Thamrin No. 1"`)
 	if strings.Contains(overLimitRes.Body.String(), `value="kantor_pos"`) {
 		t.Fatal("kantor_pos remained selectable at 55 kg")
 	}
 	stepBackKey := keyPattern.FindStringSubmatch(overLimitRes.Body.String())[1]
 	stepBackForm := url.Values{
 		"key": {stepBackKey}, "bulat": {"55"}, "adjust": {"bulat:-5"},
-		"province": {"dki_jakarta"}, "city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Thamrin No. 1"},
+		"guest_name": {"Siti Akun"}, "province": {"dki_jakarta"}, "city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Thamrin No. 1"},
 		"payment_method": {"online"}, "contact_phone": {"081234567891"},
 	}
 	restored := shopper.request(http.MethodPost, "/checkout/quotes", stepBackForm)
-	expectCheckoutPage(t, restored, http.StatusOK, `value="kantor_pos"`, `value="dki_jakarta"`, `selected>DKI Jakarta`,
+	expectCheckoutPage(t, restored, http.StatusOK, `value="kantor_pos"`, `value="Siti Akun"`, `value="dki_jakarta"`, `selected>DKI Jakarta`,
 		`value="Jakarta Pusat"`, `value="10110"`, "Jl. Thamrin No. 1")
+	step45Key := keyPattern.FindStringSubmatch(restored.Body.String())[1]
+	step45Form := url.Values{
+		"key": {step45Key}, "bulat": {"50"}, "adjust": {"bulat:-5"},
+		"guest_name": {"Siti Akun"}, "province": {"dki_jakarta"}, "city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Thamrin No. 1"},
+		"payment_method": {"online"}, "contact_phone": {"081234567891"},
+	}
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", step45Form), http.StatusOK,
+		`value="kantor_pos"`, `value="Siti Akun"`, `value="dki_jakarta"`, `value="Jakarta Pusat"`, `value="10110"`, "Jl. Thamrin No. 1")
 
 	// Failure paths.
 	missingProv := makeForm(shopper, url.Values{"bulat": {"2"}}, "", "Jakarta Pusat", "10110", "Jl. Sudirman No. 1", "online")
@@ -343,6 +427,15 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	yahukimoOnSelatan := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_selatan", "Kab. Yahukimo", "99751", "Jl. Poros Dekai No. 2", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", yahukimoOnSelatan), http.StatusBadRequest,
 		`href="#shipping-postal-code"`, "Kode pos 99751 tidak sesuai dengan provinsi Papua Selatan.")
+
+	tolikaraForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_pegunungan", "Kab. Tolikara", "99411", "Jl. Karubaga No. 2", "online")
+	tolikaraQuote := "/checkout/quotes/" + tolikaraForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", tolikaraForm), tolikaraQuote)
+	expectCheckoutPage(t, shopper.request(http.MethodGet, tolikaraQuote, nil), http.StatusOK, "Papua Pegunungan", "Rp 188.550", "Rp 268.550")
+
+	tolikaraOnPapua := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua", "Kab. Tolikara", "99411", "Jl. Karubaga No. 2", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", tolikaraOnPapua), http.StatusBadRequest,
+		`href="#shipping-postal-code"`, "Kode pos 99411 tidak sesuai dengan provinsi Papua.")
 
 	yahukimoForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_pegunungan", "Kab. Yahukimo", "99751", "Jl. Poros Dekai No. 2", "online")
 	yahukimoQuote := "/checkout/quotes/" + yahukimoForm.Get("key")
@@ -518,14 +611,30 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	placeForm.Set("total", strconv.Itoa(370_950))
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
 
-	// Unauthenticated DOKU return view must hide both address and destination province.
+	// Signed-in quick-order requires guest_name on kantor_pos too.
+	signedQuick := browser()
+	signedQuick.handler = handler
+	legacySession(t, store, signedQuick, 9, "customer")
+	badSignedQuick := url.Values{
+		"bulat": {"3"}, "method": {"kantor_pos"}, "province": {"dki_jakarta"},
+		"city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Kebon Sirih No. 5"},
+		"payment_method": {"online"}, "contact_phone": {"081234567890"}, "intent": {"order"},
+	}
+	expectCheckoutPage(t, signedQuick.request(http.MethodPost, "/pesan/cepat", badSignedQuick), http.StatusBadRequest, "Isi nama penerima, maksimal 100 karakter.")
+	badSignedQuick.Set("guest_name", "Siti Cepat")
+	signedQuickRes := signedQuick.request(http.MethodPost, "/pesan/cepat", badSignedQuick)
+	if signedQuickRes.Code != http.StatusSeeOther || !strings.HasPrefix(signedQuickRes.Header().Get("Location"), "/pesan/cepat/") {
+		t.Fatalf("signed-in kantor_pos quick order returned %d (%s)", signedQuickRes.Code, signedQuickRes.Header().Get("Location"))
+	}
+
+	// Unauthenticated DOKU return view must hide address, destination province, and recipient name.
 	parsedReturn, err := url.Parse(returnURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
 	expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
-	for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih"} {
+	for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", "Tamu Pos"} {
 		if strings.Contains(thankYou.Body.String(), secretText) {
 			t.Fatalf("unauthenticated DOKU return page leaked %q", secretText)
 		}

@@ -241,6 +241,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 				p.Quote.PaymentMethod = payOnline
 			}
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
+			if signedIn {
+				p.Quote.GuestName = p.Delivery.AccountName
+			}
 			if !signedIn && guestCheckoutSession(w, r) != nil {
 				authUnavailable(w)
 				return
@@ -388,6 +391,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		if r.PostForm.Get("review") != "1" || err != nil {
 			p.Quote.ContactPhone = rawPhone
 			if method != "moro" {
+				p.Quote.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
 				p.Quote.Address = address
 				p.Quote.ShippingProvince = province
 				p.Quote.ShippingCity = city
@@ -420,6 +424,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		p.Quote.ContactPhone = rawPhone
+		if !signedIn || method == "kantor_pos" {
+			p.Quote.GuestName = strings.TrimSpace(r.PostForm.Get("guest_name"))
+		}
 		if method != "moro" {
 			p.Quote.Address = address
 		}
@@ -469,7 +476,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 
 func quoteWithContact(basket cart, method, province, city, postalCode, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
 	q, err := newQuote(basket, method, province, city, postalCode, address, payment, ready)
-	if !signedIn {
+	if !signedIn || method == "kantor_pos" {
 		q.GuestName = strings.TrimSpace(guestName)
 		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
 			err = &deliveryError{"guest-name", "Isi nama penerima, maksimal 100 karakter."}
@@ -582,6 +589,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		}
 		if missingContact {
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
+		}
+		if p.SignedIn && p.Quote.GuestName == "" {
+			p.Quote.GuestName = p.Delivery.AccountName
 		}
 		if !edit && missingContact {
 			switch {

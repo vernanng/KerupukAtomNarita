@@ -20,7 +20,7 @@ type googleAdsPurchaseView struct {
 type orderSummary struct {
 	ID, Total                        int64
 	Status, Method, ShippingProvince string
-	Address                          string
+	Address, RecipientName           string
 	Items                            string
 	Deadline, Fulfillment            string
 	Subtotal, ShippingFee            int64
@@ -169,7 +169,7 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentReady, signedIn bool, ownerFilter *checkoutBuyer) (orderSummary, error) {
 	o := orderSummary{PaymentReady: paymentReady, SignedIn: signedIn}
 	var deadline int64
-	query := `SELECT o.id,o.total,o.status,o.method,o.shipping_province,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
+	query := `SELECT o.id,o.total,o.status,o.method,o.shipping_province,o.address,COALESCE(o.guest_name,''),o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
 		EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
 		FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 		LEFT JOIN order_pickup_collections p ON p.order_id=o.id
@@ -180,7 +180,7 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 		args = append(args, ownerFilter.accountValue(), ownerFilter.guest)
 	}
 	err := store.QueryRowContext(r.Context(), query, args...).
-		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.ShippingProvince, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
+		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.ShippingProvince, &o.Address, &o.RecipientName, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, err
 	}

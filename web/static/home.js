@@ -339,9 +339,12 @@ function setupStorePicker() {
     try {
       const response = await fetch('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
       if (!response.ok || !form.isConnected) return;
-      const {key, contact_phone: contact, stock} = await response.json();
+      const {key, contact_phone: contact, guest_name: recipientName, stock} = await response.json();
       if (typeof key === 'string') checkoutKey.value = key;
       if (!form.elements.contact_phone.value && typeof contact === 'string') form.elements.contact_phone.value = contact;
+      if (form.elements.guest_name && !form.elements.guest_name.value && typeof recipientName === 'string') {
+        form.elements.guest_name.value = recipientName;
+      }
       for (const input of inputs) {
         const available = stock?.[input.name];
         if (Number.isSafeInteger(available) && available >= 0) {
@@ -363,7 +366,8 @@ function setupStorePicker() {
     submitError.hidden = true;
     checkoutKey.value = '';
     update();
-    (form.elements.guest_name || form.elements.contact_phone).focus();
+    const recipient = form.elements.guest_name;
+    (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus();
     await prepareOrder();
   });
 
@@ -507,7 +511,8 @@ function setupStorePicker() {
     }
     const panel = form.querySelector('#quick-order');
     panel.scrollIntoView({block: 'start'});
-    (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
+    const recipient = form.elements.guest_name;
+    (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus({preventScroll: true});
   });
   form.addEventListener('input', event => {
     if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');

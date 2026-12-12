@@ -105,13 +105,14 @@ function syncDeliveryForm(form) {
   const method = selected?.value || '';
   const isKantorPos = method === 'kantor_pos';
   const kantorPosWrap = form.querySelector('[data-kantor-pos-fields]');
+  const recipientInput = kantorPosWrap?.querySelector('#guest-name');
   const provinceSelect = form.querySelector('#shipping-province');
   const cityInput = form.querySelector('#shipping-city');
   const postalInput = form.querySelector('#shipping-postal-code');
   const provinceNote = form.querySelector('[data-kantor-pos-note]');
   if (kantorPosWrap) {
     kantorPosWrap.hidden = !isKantorPos;
-    for (const control of [provinceSelect, cityInput, postalInput]) {
+    for (const control of [recipientInput, provinceSelect, cityInput, postalInput]) {
       if (!control) continue;
       control.required = isKantorPos;
       if (control === postalInput) {

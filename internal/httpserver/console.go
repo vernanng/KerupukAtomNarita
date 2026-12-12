@@ -32,14 +32,18 @@ func readConsole(ctx context.Context, s *sqlite.Store, includePending bool) cons
 }
 
 func formatConsoleCustomerLabel(guestName string, accountID int64, customerName string) string {
-	if guestName != "" {
-		return "Guest · " + guestName
-	}
 	if accountID > 0 {
-		if customerName != "" {
-			return fmt.Sprintf("Account #%d · %s", accountID, customerName)
+		name := customerName
+		if name == "" {
+			name = guestName
+		}
+		if name != "" {
+			return fmt.Sprintf("Account #%d · %s", accountID, name)
 		}
 		return fmt.Sprintf("Account #%d", accountID)
+	}
+	if guestName != "" {
+		return "Guest · " + guestName
 	}
 	return "Guest"
 }

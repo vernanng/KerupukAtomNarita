@@ -19,6 +19,7 @@ type deliveryOptions struct {
 	BatamFee       int64
 	KantorPosReady bool
 	AccountPhone   string
+	AccountName    string
 }
 
 const checkoutPhoneError = "Masukkan nomor WhatsApp yang valid, misalnya 081234567890."
@@ -40,8 +41,10 @@ func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int6
 		KantorPosReady: kg >= kantorPosMinKg && kg <= kantorPosMaxKg,
 	}
 	if account > 0 {
-		err := store.QueryRowContext(ctx, "SELECT COALESCE(phone,'') FROM accounts WHERE id=?", account).Scan(&o.AccountPhone)
+		var name string
+		err := store.QueryRowContext(ctx, "SELECT COALESCE(phone,''), COALESCE(customer_name,'') FROM accounts WHERE id=?", account).Scan(&o.AccountPhone, &name)
 		o.AccountPhone = normalizedPhone(o.AccountPhone)
+		o.AccountName = strings.TrimSpace(name)
 		return o, err
 	}
 	return o, nil

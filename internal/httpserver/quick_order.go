@@ -121,10 +121,11 @@ func (c shopperCheckout) startQuickOrder(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Key   string           `json:"key"`
-		Phone string           `json:"contact_phone"`
-		Stock map[string]int64 `json:"stock"`
-	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, availability})
+		Key       string           `json:"key"`
+		Phone     string           `json:"contact_phone"`
+		GuestName string           `json:"guest_name"`
+		Stock     map[string]int64 `json:"stock"`
+	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, options.AccountName, availability})
 }
 
 func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request, payments *dokuPayments) {
@@ -166,6 +167,9 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		p.Error, p.ErrorField = message, field
 		if !p.Review {
 			p.Quote.ContactPhone, p.Quote.Address = phone, address
+			if !signedIn || method == "kantor_pos" {
+				p.Quote.GuestName = strings.TrimSpace(guest)
+			}
 			if method == "kantor_pos" {
 				p.Quote.ShippingProvince = province
 				p.Quote.ShippingCity = city

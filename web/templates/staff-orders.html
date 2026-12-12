@@ -29,7 +29,8 @@
   <div class="ticket-meta">
     <div class="ticket-meta-block">
       <span class="ticket-meta-label">Customer</span>
-      <span class="ticket-meta-value">{{if .GuestName}}Guest · {{.GuestName}}{{else}}Narita account #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</span>
+      <span class="ticket-meta-value">{{if not .AccountID}}Guest · {{.GuestName}}{{else}}Narita account #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</span>
+      {{if and .AccountID .GuestName}}<span class="ticket-meta-sub">Recipient: {{.GuestName}}</span>{{end}}
       <span class="ticket-meta-sub">{{if .Phone}}WhatsApp: {{.Phone}}{{else}}No WhatsApp number{{end}}</span>
     </div>
     <div class="ticket-meta-block">
