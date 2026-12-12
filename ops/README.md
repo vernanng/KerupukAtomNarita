@@ -14,6 +14,7 @@ The build uses the Go pin in `go.mod`. The server startup log reports the actual
 ```sh
 go test ./...
 go test ./internal/httpserver -run 'Test(GuestCheckout|ShopperCheckoutAndFulfillment|UnavailableCheckoutPreservesOrdersAndStock|CheckoutRequiresWhatsApp|RegionalCheckoutPersistsShipping|MoroPayAtPickup|BatamCheckout)$'
+go test ./internal/httpserver -run '^TestQuickOrder'
 go test ./internal/sqlite -run '^TestEmbeddedEngineVersion$' -v
 ```
 
