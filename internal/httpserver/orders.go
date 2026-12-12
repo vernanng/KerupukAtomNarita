@@ -6,10 +6,16 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"time"
 
 	"example.com/go-web-app/internal/sqlite"
 )
+
+type googleAdsPurchaseView struct {
+	TransactionID string
+	Value         int64
+}
 
 type orderSummary struct {
 	ID, Total                        int64
@@ -18,11 +24,16 @@ type orderSummary struct {
 	Deadline, Fulfillment            string
 	Subtotal, ShippingFee            int64
 	Lines                            []orderItem
-	Notice                           string
+	Notice, StatusNotice             string
 	PaymentReady, PaymentHeld        bool
 	SignedIn, Guest, PickupCollected bool
+	ThankYou, ReturnView             bool
+	CanCheckPayment                  bool
+	CheckAction                      string
 	Payment                          paymentDetails
 	PaymentMethod                    string
+	MetaPurchase                     int64
+	GoogleAdsPurchase                *googleAdsPurchaseView
 }
 
 type orderItem struct {
@@ -35,7 +46,7 @@ var indonesianMonths = [...]string{
 	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
 }
 
-func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool) {
+func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool, analytics *storeAnalytics, meta *metaEvents) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		b, _ := requestBuyer(store, r)
@@ -43,50 +54,35 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			loginRedirect(w, r, r.URL.RequestURI(), "")
 			return
 		}
-		o := orderSummary{PaymentReady: paymentReady, SignedIn: b.account > 0}
-		var deadline int64
-		err := store.QueryRowContext(r.Context(), `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
-			EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
-			FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
-			LEFT JOIN order_pickup_collections p ON p.order_id=o.id
-			WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?)`, r.PathValue("id"), b.accountValue(), b.guest).
-			Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
+		id, err := bonID(r)
+		if err != nil {
+			pageNotFound(w)
+			return
+		}
+		o, err := loadOrderSummary(r, store, id, paymentReady, b.account > 0, &b)
 		if errors.Is(err, sql.ErrNoRows) {
 			pageNotFound(w)
 			return
 		}
 		if err != nil {
-			http.Error(w, "Status belum tersedia.", 500)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if now := time.Now().Unix(); o.Status == "pending" && deadline <= now {
-			err = store.ExpireOrders(r.Context(), now)
-			if err == nil {
-				err = store.QueryRowContext(r.Context(), "SELECT status FROM orders WHERE id=?", o.ID).Scan(&o.Status)
+		o.ThankYou = r.URL.Query().Get("terima_kasih") == "1"
+		o.CanCheckPayment = paymentReady && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
+		o.CheckAction = fmt.Sprintf("/orders/%d/periksa", o.ID)
+		applyOrderNotices(&o, r.URL.Query())
+		if o.Status == "paid" && meta != nil && metaConsent(r) {
+			if attributed, attrErr := store.HasMetaOrderAttribution(r.Context(), o.ID); attrErr == nil && attributed {
+				o.MetaPurchase = o.ID
 			}
-			if err != nil {
-				http.Error(w, "Status belum tersedia.", 500)
-				return
-			}
 		}
-		localDeadline := time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60))
-		o.Deadline = localDeadline.Format("02 ") + indonesianMonths[localDeadline.Month()-1] + localDeadline.Format(" 2006 15:04:05 MST")
-		o.Lines, err = orderItems(r, store, o.ID)
-		if err != nil {
-			http.Error(w, "Rincian pesanan belum tersedia.", http.StatusInternalServerError)
-			return
-		}
-		o.Payment, err = orderPaymentDetails(r.Context(), store, o.ID)
-		if err != nil {
-			http.Error(w, "Rincian pembayaran belum tersedia.", 500)
-			return
-		}
-		if o.Status == "pending" {
-			switch r.URL.Query().Get("pembayaran") {
-			case "gagal":
-				o.Notice = dokuLinkFailure
-			case "menunggu":
-				o.Notice = dokuPaymentPending
+		if o.Status == "paid" && analytics != nil && analytics.config.AdsPurchaseTarget() != "" && analyticsConsent(r) {
+			if claimed, err := store.ClaimOrderGoogleAdsPurchase(r.Context(), o.ID); err == nil && claimed {
+				o.GoogleAdsPurchase = &googleAdsPurchaseView{
+					TransactionID: fmt.Sprintf("NARITA-%d", o.ID),
+					Value:         o.Subtotal,
+				}
 			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -173,6 +169,69 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 		}
 	}
 	return orders, rows.Err()
+}
+
+func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentReady, signedIn bool, ownerFilter *checkoutBuyer) (orderSummary, error) {
+	o := orderSummary{PaymentReady: paymentReady, SignedIn: signedIn}
+	var deadline int64
+	query := `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
+		EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
+		FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+		LEFT JOIN order_pickup_collections p ON p.order_id=o.id
+		WHERE o.id=?`
+	args := []any{id}
+	if ownerFilter != nil {
+		query += ` AND (o.account_id=? OR o.guest_browser_hash=?)`
+		args = append(args, ownerFilter.accountValue(), ownerFilter.guest)
+	}
+	err := store.QueryRowContext(r.Context(), query, args...).
+		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
+	if errors.Is(err, sql.ErrNoRows) {
+		return o, err
+	}
+	if err != nil {
+		return o, errors.New("Status belum tersedia.")
+	}
+	if now := time.Now().Unix(); o.Status == "pending" && deadline <= now {
+		err = store.ExpireOrders(r.Context(), now)
+		if err == nil {
+			err = store.QueryRowContext(r.Context(), "SELECT status FROM orders WHERE id=?", o.ID).Scan(&o.Status)
+		}
+		if err != nil {
+			return o, errors.New("Status belum tersedia.")
+		}
+	}
+	localDeadline := time.Unix(deadline, 0).In(time.FixedZone("WIB", 7*60*60))
+	o.Deadline = localDeadline.Format("02 ") + indonesianMonths[localDeadline.Month()-1] + localDeadline.Format(" 2006 15:04:05 MST")
+	o.Lines, err = orderItems(r, store, o.ID)
+	if err != nil {
+		return o, errors.New("Rincian pesanan belum tersedia.")
+	}
+	o.Payment, err = orderPaymentDetails(r.Context(), store, o.ID)
+	if err != nil {
+		return o, errors.New("Rincian pembayaran belum tersedia.")
+	}
+	return o, nil
+}
+
+func applyOrderNotices(o *orderSummary, query url.Values) {
+	if o.Status != "pending" {
+		return
+	}
+	switch query.Get("pembayaran") {
+	case "gagal":
+		o.Notice = dokuLinkFailure
+	case "menunggu":
+		o.Notice = dokuPaymentPending
+	}
+	switch query.Get("periksa") {
+	case "gagal":
+		o.Notice = "Status pembayaran belum dapat diperiksa dari DOKU. Coba lagi sebentar lagi."
+	case "tunggu":
+		o.StatusNotice = "Tunggu sebentar sebelum memeriksa status pembayaran lagi."
+	case "menunggu":
+		o.StatusNotice = "Pembayaran masih menunggu konfirmasi dari DOKU. Jika baru saja membayar, tunggu sebentar lalu periksa lagi."
+	}
 }
 
 func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, error) {

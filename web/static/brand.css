@@ -79,6 +79,18 @@
   text-underline-offset: .3em;
 }
 .shop-service-links a:hover { text-decoration-color: currentColor; }
+.footer-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .6rem; }
+.shop-service-links .footer-shortcuts a {
+  gap: .4rem;
+  padding-inline: .85rem;
+  border: 1px solid #fff9ec80;
+  border-radius: 2rem;
+  background: #ae1c12;
+  color: white;
+  text-decoration: none;
+}
+.shop-service-links .footer-shortcuts a[href^="https://www.facebook.com/"] { background: #0866ff; }
+footer .shop-service-links .footer-shortcuts a:hover { color: white; text-decoration: underline; }
 
 @font-face {
   font-family: "Lilita One";

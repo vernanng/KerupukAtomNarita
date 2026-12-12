@@ -1,5 +1,11 @@
 {{define "storefront-information-links"}}
 <nav class="shop-service-links" aria-label="Informasi belanja">
+{{if not .}}
+<span class="footer-shortcuts">
+<a href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false">{{template "facebook-mark"}}Facebook</a>
+<a href="/#produk"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M1 1h7v7H1zm9 0h7v7h-7zM1 10h7v7H1zm9 0h7v7h-7z"/></svg>Menu</a>
+</span>
+{{end}}
 <a href="/policies/contact-information"{{if eq . "/policies/contact-information"}} aria-current="page"{{end}}>Kontak</a>
 <a href="/policies/shipping-policy"{{if eq . "/policies/shipping-policy"}} aria-current="page"{{end}}>Pengiriman</a>
 <a href="/policies/refund-policy"{{if eq . "/policies/refund-policy"}} aria-current="page"{{end}}>Pengembalian</a>
@@ -24,13 +30,16 @@
     <aside class="shop-policy__aside">{{template "storefront-information-links" .Path}}</aside>
     <article class="shop-policy__content" aria-label="{{.Title}}">
 {{if eq .Path "/policies/contact-information"}}
-<div class="shop-policy__address">{{template "showcase-address" .Shop}}</div>
+<p>Untuk menanyakan ongkos kirim, sebutkan tujuan dan berat pesanan dalam kilogram. Jika sudah memesan, sertakan nomor pesanan Anda.</p>
 <ul class="shop-policy__contact">
-<li>Email dukungan pelanggan <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
+<li><a class="shop-policy__whatsapp" href="https://wa.me/6281268415522" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat via WhatsApp <span aria-hidden="true">↗</span></a></li>
 <li>Telepon <a href="tel:+6281268415522">081268415522</a></li>
-<li><a href="https://wa.me/628983703325" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp</a></li>
-<li><a href="{{.Shop.MapsURL}}" target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a></li>
+<li>Email <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
 </ul>
+<div class="shop-policy__address">
+{{template "showcase-address" .Shop}}
+<a href="{{.Shop.MapsURL}}" target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>
+</div>
 {{else if eq .Path "/policies/shipping-policy"}}
 <p>Pesanan disiapkan di Moro, Kepulauan Riau. Pilihan yang tersedia dan total biaya ditampilkan sebelum Anda membuat pesanan.</p>
 <h2>Ambil di toko Narita, Moro</h2>
@@ -56,8 +65,8 @@
 <p>Narita menggunakan data yang Anda masukkan untuk mengelola akun, menyimpan keranjang, memenuhi pesanan, dan menghubungi Anda mengenai pesanan. Data pesanan mencakup nama penerima, nomor WhatsApp, produk, dan alamat atau tujuan pengambilan jika diperlukan.</p>
 <h2>Akun, pesanan, dan pembayaran</h2>
 <p>Cookie toko menjaga sesi akun dan mengaitkan keranjang serta pesanan tamu dengan browser yang sama. Jika Anda memilih masuk dengan Google atau Facebook, Narita memakai identitas terverifikasi dari penyedia tersebut (dan nama profil untuk membantu pengisian nama pelanggan saat mendaftar) hanya untuk masuk ke akun Anda. Untuk meminta penghapusan akun atau data masuk Facebook Anda, <a href="/policies/contact-information">hubungi Narita</a>. Pembayaran online yang tersedia dilakukan di DOKU. Narita menyimpan informasi pesanan dan status pembayaran.</p>
-<h2>Pengukuran Google</h2>
-<p>Jika fitur pengukuran tersedia, Anda dapat mengaktifkannya atau mematikannya dari kontrol statistik di beranda dan halaman produk. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Kontrol Meta yang terpisah mengizinkan Meta menerima data kunjungan, produk, dan permulaan checkout, harga produk, jumlah, identitas browser untuk pengukuran, serta pengenal klik iklan jika tersedia. Nama, nomor kontak, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
+<h2>Pengukuran Google dan Meta</h2>
+<p>Jika fitur pengukuran tersedia, Anda dapat mengaktifkannya atau mematikannya dari kontrol statistik di beranda dan halaman produk. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Kontrol Meta yang terpisah mengizinkan Meta menerima data kunjungan, produk, penambahan keranjang, permulaan checkout, pembelian yang telah lunas, pendaftaran akun, harga produk, jumlah, alamat IP, identitas browser untuk pengukuran, serta pengenal klik iklan jika tersedia. Nama, nomor kontak, email, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
 <p>Untuk pertanyaan privasi atau permintaan terkait data Anda, <a href="/policies/contact-information">hubungi Narita</a>.</p>
 {{end}}
     </article>

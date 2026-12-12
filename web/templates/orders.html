@@ -1,15 +1,21 @@
 {{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "pickup_unpaid"}}Belum dibayar · bayar saat ambil{{else if eq . "cancelled"}}Dibatalkan{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
 {{define "order-status"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<title>Pesanan #{{.ID}} · Narita</title></head>
+<html lang="id"><head>{{template "page-head"}}<meta name="robots" content="noindex, nofollow"><title>{{if .ThankYou}}Terima kasih · {{end}}Pesanan #{{.ID}} · Narita</title></head>
 <body>{{template "private-page-start"}}{{if .SignedIn}}{{template "site-header" (navigation true "account-area" (printf "/orders/%d" .ID))}}{{else}}{{template "site-header" (navigation false "checkout" (printf "/orders/%d" .ID))}}{{end}}
-<main id="konten-utama" class="design checkout detail" tabindex="-1">
+<main id="konten-utama" class="design checkout detail" tabindex="-1"{{if .MetaPurchase}} data-meta-purchase="{{.MetaPurchase}}"{{end}}>
 <header class="checkout-heading">
-{{if .Guest}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a><p>Pesanan tamu</p>{{else}}<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>{{end}}
+{{if .ReturnView}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a>{{else if .Guest}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a><p>Pesanan tamu</p>{{else}}<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>{{end}}
 <h1>Pesanan #{{.ID}}</h1>
 <span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
 </header>
-{{if .Guest}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
+{{if .ThankYou}}
+<section class="order-thank-you" data-status="{{.Status}}" aria-labelledby="thank-you-heading">
+<h2 id="thank-you-heading">{{if eq .Status "paid"}}Terima kasih atas pesanan Anda!{{else if eq .Status "pending"}}Terima kasih! Pesanan #{{.ID}} telah kami terima.{{else if eq .Status "late_paid"}}Terima kasih! Pembayaran Pesanan #{{.ID}} telah diterima.{{else if eq .Status "expired"}}Waktu pembayaran Pesanan #{{.ID}} sudah berakhir{{else if eq .Status "cancelled"}}Pesanan #{{.ID}} telah dibatalkan{{else if eq .Status "refunded"}}Dana Pesanan #{{.ID}} telah dikembalikan{{else}}Terima kasih atas pesanan #{{.ID}}{{end}}</h2>
+<p>{{if eq .Status "paid"}}Pembayaran untuk Pesanan #{{.ID}} sudah terverifikasi. Pesanan Anda segera kami proses.{{else if eq .Status "pending"}}Kami telah menerima kepulangan Anda dari {{dokuName}}. Jika Anda baru saja membayar, pilih Periksa status pembayaran untuk memperbarui status pesanan ini.{{else if eq .Status "late_paid"}}Pembayaran diterima setelah batas waktu. {{if .ReturnView}}Masuk atau buka dari peramban asal untuk memilih penyelesaian stok.{{else}}Periksa pilihan penyelesaian stok di bawah.{{end}}{{else if eq .Status "expired"}}Batas waktu pembayaran untuk pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi Narita dengan nomor pesanan ini.{{else if eq .Status "cancelled"}}Pesanan ini dibatalkan. Anda dapat membuat pesanan baru kapan saja.{{else if eq .Status "refunded"}}Pengembalian dana sudah tercatat untuk pesanan ini.{{else}}Periksa status terbaru pesanan Anda di bawah.{{end}}</p>
+</section>
+{{end}}
+{{if and .Guest (not .ReturnView)}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
 <p class="step-direction"><strong>{{if eq .Status "pending"}}Menunggu pembayaran{{else if eq .Status "pickup_unpaid"}}Bayar saat ambil{{else if eq .Status "paid"}}Pembayaran lunas{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if eq .Status "expired"}}Waktu pembayaran habis{{else if eq .Status "cancelled"}}Pesanan dibatalkan{{else if eq .Status "refunded"}}Dana dikembalikan{{else}}Status pesanan{{end}}</strong>
 {{if eq .Status "pending"}}{{if .PaymentHeld}}Hubungi toko dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya.{{else if .PaymentReady}}Jika belum membayar, cocokkan total lalu pilih Bayar. Jika sudah membayar, tunggu verifikasi dan periksa kembali status pesanan ini.{{else}}Pembayaran online belum tersedia.{{end}}
 {{else if eq .Status "pickup_unpaid"}}Bayar total saat mengambil pesanan di toko Narita, Moro. Periksa status penyiapan di bawah.
@@ -27,9 +33,11 @@
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
 {{if eq .Status "pending"}}
 <p>Stok disisihkan sampai {{.Deadline}}.</p>
+{{if .StatusNotice}}<p class="order-status-note" role="status">{{.StatusNotice}}</p>{{end}}
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
 {{end}}
-{{if eq .Status "late_paid"}}{{block "order-resolution" .}}{{end}}{{end}}
+{{if and (eq .Status "late_paid") (not .ReturnView)}}{{block "order-resolution" .}}{{end}}{{end}}
+{{if .ReturnView}}<p class="order-return-note">{{if .Guest}}Anda membuka konfirmasi ini tanpa sesi peramban asal. Untuk melihat rincian lengkap atau melanjutkan pembayaran, buka kembali dari peramban yang Anda gunakan saat memesan.{{else}}Untuk melihat alamat lengkap, melanjutkan pembayaran, atau melihat semua riwayat pesanan, Anda dapat masuk ke akun Narita Anda.{{end}}</p>{{end}}
 </section>
 <aside class="checkout-panel checkout-summary" aria-labelledby="order-summary">
 <h2 id="order-summary">Ringkasan pesanan</h2>
@@ -41,10 +49,11 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
-{{if and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}{{template "order-payment" .}}{{end}}
+{{if .ReturnView}}{{if .CanCheckPayment}}<div class="order-payment-actions">{{template "order-payment-check" .}}</div>{{end}}{{else if and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}<div class="order-payment-actions">{{template "order-payment" .}}{{if .CanCheckPayment}}{{template "order-payment-check" .}}{{end}}</div>{{end}}
 </aside>
 </div>
-<div class="order-actions"><a class="button" href="/#produk">Belanja lagi</a><a class="button checkout-secondary" href="/">Kembali ke toko</a></div>
+<div class="order-actions"><a class="button" href="/#produk">Belanja lagi</a><a class="button checkout-secondary" href="/">Kembali ke toko</a>{{if and .ReturnView (not .Guest) (not .SignedIn)}}<a class="button checkout-secondary" href="/masuk?next=%2Forders%2F{{.ID}}">Masuk ke akun</a>{{end}}</div>
+{{with .GoogleAdsPurchase}}<div data-google-purchase="{{.TransactionID}}" data-google-value="{{.Value}}" hidden></div>{{end}}
 </main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
 
 {{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span></li>{{else}}<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>{{end}}</ul></main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}

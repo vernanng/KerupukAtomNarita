@@ -1,0 +1,104 @@
+{{define "meta-admin"}}<!doctype html>
+<html lang="en"><head>{{template "page-head"}}<title>Meta Conversions API · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "meta")}}
+<main id="konten-utama" class="dashboard" tabindex="-1">
+  <header class="desk-bar">
+    <div><small>Narita &nbsp; / &nbsp; Measurement</small><h1>Meta Conversions API</h1></div>
+    {{template "desk-coast"}}
+    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+  </header>
+  {{template "desk-notice" .}}
+
+  <section class="desk-stats" aria-label="Meta Conversions API readiness">
+    <div class="desk-card desk-stat">
+      <small>Storefront CAPI</small>
+      <strong>{{if .StorefrontActive}}Active ({{.GraphVersion}}){{else}}Inactive in preview{{end}}</strong>
+      <span>{{if and .IndexingEnabled .MetaEventsFlag .PublicOriginHTTPS}}Public HTTPS enabled{{else}}Requires NARITA_SEARCH_INDEXING=true, NARITA_META_EVENTS=true, HTTPS origin{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Pixel / Dataset</small>
+      <strong>{{if .PixelValid}}{{.PixelID}}{{else}}Invalid or unset{{end}}</strong>
+      <span>{{if .TokenConfigured}}Access token configured{{else}}NARITA_META_ACCESS_TOKEN not set{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Test Event Code</small>
+      <strong>{{if .DefaultTestCode}}{{.DefaultTestCode}}{{else}}Not set{{end}}</strong>
+      <span>{{if .PublicOrigin}}Origin: {{.PublicOrigin}}{{else}}NARITA_PUBLIC_URL not set{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Logged dispatches</small>
+      <strong>{{.Stats.TotalEvents}} total</strong>
+      <span>{{.Stats.SentCount}} sent · {{.Stats.PurchaseCount}} Purchase · {{.Stats.FailedCount}} failed</span>
+    </div>
+  </section>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>Send Test Event</h2><span>Requires Meta Test Event Code</span></header>
+      <form class="desk-form" method="post" action="/admin/meta/test-event">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <div class="desk-form-row">
+          <div>
+            <label for="meta-event-name">Standard event</label>
+            <select id="meta-event-name" name="event_name">
+              <option value="PageView"{{if eq .SelectedEvent "PageView"}} selected{{end}}>PageView</option>
+              <option value="ViewContent"{{if eq .SelectedEvent "ViewContent"}} selected{{end}}>ViewContent (1 kg Bulat)</option>
+              <option value="AddToCart"{{if eq .SelectedEvent "AddToCart"}} selected{{end}}>AddToCart (1 kg Bulat)</option>
+              <option value="InitiateCheckout"{{if eq .SelectedEvent "InitiateCheckout"}} selected{{end}}>InitiateCheckout (1 kg Bulat)</option>
+              <option value="Purchase"{{if eq .SelectedEvent "Purchase"}} selected{{end}}>Purchase (synthetic Rp 80.000)</option>
+              <option value="CompleteRegistration"{{if eq .SelectedEvent "CompleteRegistration"}} selected{{end}}>CompleteRegistration</option>
+            </select>
+          </div>
+          <div>
+            <label for="meta-test-code">Test Event Code</label>
+            <input id="meta-test-code" name="test_event_code" required maxlength="64" placeholder="TEST12345" value="{{.SubmittedTestCode}}">
+          </div>
+        </div>
+        <button type="submit">Send test event to Graph API {{.GraphVersion}}</button>
+      </form>
+    </section>
+
+    <section class="desk-card">
+      <header><h2>Configured standard events</h2><span>Opt-in via narita_meta_consent=yes</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div><strong>PageView &amp; ViewContent</strong><small>Homepage, /pesan, /blog, and /produk/&lt;variant&gt; with product contents</small></div>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
+        </li>
+        <li class="desk-meta-row">
+          <div><strong>AddToCart</strong><small>Cart additions on /pesan/keranjang using positive kg deltas</small></div>
+          <span class="desk-pill" data-status="paid">Server CAPI</span>
+        </li>
+        <li class="desk-meta-row">
+          <div><strong>InitiateCheckout</strong><small>Direct quick checkout and /pesan/checkout quote creation (deduplicated)</small></div>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
+        </li>
+        <li class="desk-meta-row">
+          <div><strong>Purchase (paid orders only)</strong><small>Fires once when DOKU confirms payment or staff marks pay-at-pickup paid</small></div>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
+        </li>
+        <li class="desk-meta-row">
+          <div><strong>CompleteRegistration</strong><small>New customer email, Google, or Facebook sign-up completion (no PII)</small></div>
+          <span class="desk-pill" data-status="paid">Server CAPI</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="desk-card">
+    <header><h2>Recent Conversions API dispatches</h2><span>Newest 25 events (no PII stored)</span></header>
+    {{if .Events}}
+    <ul class="desk-list-meta">{{range .Events}}
+      <li class="desk-meta-row">
+        <div>
+          <strong>{{.EventName}}</strong> <small>ID {{.EventID}}{{if .OrderID}} · Order #{{.OrderID}}{{end}}{{if .TestEventCode}} · Test {{.TestEventCode}}{{end}}</small>
+          <small>HTTP {{.HTTPStatus}} · received {{.EventsReceived}}{{if .FBTraceID}} · trace {{.FBTraceID}}{{end}}{{if .SourceURL}} · {{.SourceURL}}{{end}}</small>
+          {{if .ErrorDetail}}<small role="alert">{{.ErrorDetail}}</small>{{end}}
+          <small>{{.Time}}</small>
+        </div>
+        <span class="desk-pill" data-status="{{if eq .Status "sent"}}paid{{else}}failed{{end}}">{{.Status}}</span>
+      </li>
+    {{end}}</ul>
+    {{else}}<p>No Meta Conversions API events have been dispatched from this database yet.</p>{{end}}
+  </section>
+</main>{{template "page-end"}}</body></html>{{end}}

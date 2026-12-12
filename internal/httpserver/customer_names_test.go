@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"database/sql"
 	"net/http"
 	"net/url"
 	"strings"
@@ -58,18 +59,40 @@ func TestGoogleCustomerNameRequiredBeforeAccountExists(t *testing.T) {
 	}
 	namePage := first.request(http.MethodGet, path, nil)
 	accessCode(t, namePage, 200, `name="customer_name"`)
+	accessCode(t, namePage, 200, `name="registration_phone"`)
 	accessCode(t, namePage, 200, `<div class="auth-account-switch">`)
 	accessCode(t, namePage, 200, `<a href="/masuk?next=%2F%23produk">Kembali ke halaman masuk</a>`)
 	expectNotice(t, other.request(http.MethodGet, path, nil), "expired")
-	accessCode(t, first.form(path, url.Values{"customer_name": {"  "}}), 400, "Masukkan nama yang valid")
+
+	badBoth := first.form(path, url.Values{"customer_name": {"  "}, "registration_phone": {"021"}})
+	accessCode(t, badBoth, 400, "Masukkan nama yang valid")
+	accessCode(t, badBoth, 400, `id="registration-phone-error"`)
+
+	badName := first.form(path, url.Values{"customer_name": {"  "}, "registration_phone": {"08123456789"}})
+	accessCode(t, badName, 400, `id="customer-name-error"`)
+	accessCode(t, badName, 400, `value="08123456789"`)
+
+	badPhone := first.form(path, url.Values{"customer_name": {"M. Dwi"}, "registration_phone": {"+65812345678"}})
+	accessCode(t, badPhone, 400, `id="registration-phone-error"`)
+	accessCode(t, badPhone, 400, `value="M. Dwi"`)
+	accessCode(t, badPhone, 400, `value="&#43;65812345678"`)
+
 	var count int
 	if err := store.QueryRow(`SELECT (SELECT count(*) FROM accounts)+(SELECT count(*) FROM sessions)+
-		(SELECT count(*) FROM google_identities)`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("unnamed Google registration left identity or session rows: %d (%v)", count, err)
+		(SELECT count(*) FROM google_identities)+(SELECT count(*) FROM registration_contacts)`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("invalid Google registration left identity, contact, or session rows: %d (%v)", count, err)
 	}
-	expectRedirect(t, first.form(path, url.Values{"customer_name": {"  M. Dwi  "}, "next": {"/different"}}), testNext)
+	expectRedirect(t, first.form(path, url.Values{"customer_name": {"  M. Dwi  "}, "registration_phone": {"0812-3456-789"}, "next": {"/different"}}), testNext)
 	id := wantRole(t, first, store, "customer")
-	accessCode(t, first.loginPage(testNext), 200, "Nama pelanggan: M. Dwi")
+	var legacyPhone sql.NullString
+	var regPhone string
+	if err := store.QueryRow(`SELECT a.phone, c.whatsapp FROM accounts a JOIN registration_contacts c ON c.account_id=a.id WHERE a.id=?`, id).
+		Scan(&legacyPhone, &regPhone); err != nil || legacyPhone.Valid || regPhone != "+628123456789" {
+		t.Fatalf("Google registration stored phone=%v regPhone=%q err=%v", legacyPhone, regPhone, err)
+	}
+	dash := first.loginPage(testNext)
+	accessCode(t, dash, 200, "Nama pelanggan: M. Dwi")
+	accessCode(t, dash, 200, "Nomor HP / WhatsApp: &#43;628123456789")
 	other.cookies[googleRegistrationCookie] = ticket
 	expectNotice(t, other.request(http.MethodGet, path, nil), "expired")
 	other.loginPage(testNext)
@@ -77,5 +100,125 @@ func TestGoogleCustomerNameRequiredBeforeAccountExists(t *testing.T) {
 	expectRedirect(t, other.request(http.MethodGet, callbackPath(q), nil), testNext)
 	if wantRole(t, other, store, "customer") != id {
 		t.Fatal("Google sign-in changed the named account")
+	}
+}
+
+func TestReturningIncompleteSocialCustomerPromptsForProfile(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	fb := newMockFacebook(t, testOrigin)
+	store, browser := authFixtureWithFacebook(t, g.googleProvider, fb.facebookProvider, fixtureOwner)
+
+	// Seed pre-existing Google and Facebook customers created without registration_contacts.
+	accessExec(t, store, `
+		INSERT INTO accounts(id,role,customer_name) VALUES(201,'customer','Siti Google'),(202,'customer','Budi Facebook');
+		INSERT INTO google_identities(subject,account_id,linked_at) VALUES('legacy-google-no-phone',201,1000);
+		INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('legacy-fb-no-phone',202,1000);
+	`)
+
+	// Google returning customer missing phone/WA is redirected to /masuk/profil?next=...
+	gb := browser()
+	gb.loginPage("/orders")
+	qg := g.start(gb, "signin", "/orders", "legacy-google-no-phone")
+	expectRedirect(t, gb.request(http.MethodGet, callbackPath(qg), nil), "/masuk/profil?next=%2Forders")
+	if id, role := gb.account(store); id != 201 || role != "customer" {
+		t.Fatalf("expected signed-in customer 201, got %d (%s)", id, role)
+	}
+	profilePage := gb.request(http.MethodGet, "/masuk/profil?next=%2Forders", nil)
+	accessCode(t, profilePage, 200, "Lengkapi profil Anda")
+	accessCode(t, profilePage, 200, `value="Siti Google"`)
+	accessCode(t, profilePage, 200, `name="registration_phone"`)
+
+	// Visiting /masuk directly while incomplete also offers the profile completion form.
+	accessCode(t, gb.loginPage("/orders"), 200, `action="/masuk/profil"`)
+
+	// Invalid phone returns 400 and preserves entered values.
+	bad := gb.form("/masuk/profil", url.Values{"customer_name": {"Siti Baru"}, "registration_phone": {"021555"}, "next": {"/orders"}})
+	accessCode(t, bad, 400, `id="registration-phone-error"`)
+	accessCode(t, bad, 400, `value="Siti Baru"`)
+	accessCode(t, bad, 400, `value="021555"`)
+
+	// Invalid name returns 400 and preserves entered phone.
+	badName := gb.form("/masuk/profil", url.Values{"customer_name": {"  "}, "registration_phone": {"081234567890"}, "next": {"/orders"}})
+	accessCode(t, badName, 400, `id="customer-name-error"`)
+	accessCode(t, badName, 400, `value="081234567890"`)
+
+	// Unauthenticated GET/POST /masuk/profil are rejected.
+	anon := browser()
+	anon.loginPage("/orders")
+	expectNotice(t, anon.request(http.MethodGet, "/masuk/profil?next=%2Forders", nil), "session")
+	accessCode(t, anon.form("/masuk/profil", url.Values{"customer_name": {"Tamu"}, "registration_phone": {"081234567890"}}), 403, "pelanggan")
+
+	// Valid submission saves both, keeps accounts.phone NULL, and redirects to next.
+	expectRedirect(t, gb.form("/masuk/profil", url.Values{"customer_name": {"Siti Baru"}, "registration_phone": {"081234567890"}, "next": {"/orders"}}), "/orders")
+	var gName string
+	var gLegacy sql.NullString
+	var gReg string
+	if err := store.QueryRow(`SELECT a.customer_name,a.phone,c.whatsapp FROM accounts a JOIN registration_contacts c ON c.account_id=a.id WHERE a.id=201`).
+		Scan(&gName, &gLegacy, &gReg); err != nil || gName != "Siti Baru" || gLegacy.Valid || gReg != "+6281234567890" {
+		t.Fatalf("saved Google profile name=%q legacy=%v reg=%q err=%v", gName, gLegacy, gReg, err)
+	}
+	// Repeat submission after profile is complete is rejected.
+	expectNotice(t, gb.form("/masuk/profil", url.Values{"customer_name": {"Other"}, "registration_phone": {"081299999999"}, "next": {"/orders"}}), "session")
+
+	// Subsequent Google sign-in goes straight to next without prompting.
+	gb2 := browser()
+	gb2.loginPage("/orders")
+	qg2 := g.start(gb2, "signin", "/orders", "legacy-google-no-phone")
+	expectRedirect(t, gb2.request(http.MethodGet, callbackPath(qg2), nil), "/orders")
+
+	// Facebook returning customer missing phone/WA follows the same /masuk/profil flow.
+	fbb := browser()
+	fbb.loginPage("/pesan")
+	fb.userID, fb.meID = "legacy-fb-no-phone", "legacy-fb-no-phone"
+	qf := fb.start(fbb, "signin", "/pesan")
+	expectRedirect(t, fbb.request(http.MethodGet, fbCallbackPath(qf), nil), "/masuk/profil?next=%2Fpesan")
+	fbPage := fbb.request(http.MethodGet, "/masuk/profil?next=%2Fpesan", nil)
+	accessCode(t, fbPage, 200, `value="Budi Facebook"`)
+	expectRedirect(t, fbb.form("/masuk/profil", url.Values{"customer_name": {"Budi Facebook"}, "registration_phone": {"+6285211112222"}, "next": {"/pesan"}}), "/pesan")
+
+	fbb2 := browser()
+	fbb2.loginPage("/pesan")
+	qf2 := fb.start(fbb2, "signin", "/pesan")
+	expectRedirect(t, fbb2.request(http.MethodGet, fbCallbackPath(qf2), nil), "/pesan")
+
+	// Owner Google sign-in is never redirected to /masuk/profil.
+	owner := browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+}
+
+func TestSocialRegistrationRollsBackWhenSessionFails(t *testing.T) {
+	for _, provider := range []string{"google", "facebook"} {
+		t.Run(provider, func(t *testing.T) {
+			g := newMockGoogle(t, "https://mock-google.invalid/auth")
+			fb := newMockFacebook(t, testOrigin)
+			store, browser := authFixtureWithFacebook(t, g.googleProvider, fb.facebookProvider, "")
+			b := browser()
+			b.loginPage(testNext)
+			var path string
+			if provider == "google" {
+				q := g.start(b, "register", testNext, "rollback-google")
+				expectRedirect(t, b.request(http.MethodGet, callbackPath(q), nil), "/masuk/google/nama")
+				path = "/masuk/google/nama"
+			} else {
+				fb.userID, fb.meID = "rollback-fb", "rollback-fb"
+				q := fb.start(b, "register", testNext)
+				expectRedirect(t, b.request(http.MethodGet, fbCallbackPath(q), nil), "/masuk/facebook/nama")
+				path = "/masuk/facebook/nama"
+			}
+			if _, err := store.Exec(`CREATE TRIGGER reject_social_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'fixture'); END`); err != nil {
+				t.Fatal(err)
+			}
+			res := b.form(path, url.Values{"customer_name": {"Gagal Sesi"}, "registration_phone": {"08123456789"}})
+			if res.Code != http.StatusServiceUnavailable || b.cookies[sessionCookie] != nil {
+				t.Fatalf("expected 503 without session, got %d", res.Code)
+			}
+			var count int
+			err := store.QueryRow(`SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM registration_contacts) +
+				(SELECT count(*) FROM google_identities) + (SELECT count(*) FROM facebook_identities) +
+				(SELECT count(*) FROM sessions)`).Scan(&count)
+			if err != nil || count != 0 {
+				t.Fatalf("failed %s registration left %d rows: %v", provider, count, err)
+			}
+		})
 	}
 }

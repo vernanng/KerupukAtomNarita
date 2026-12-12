@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
@@ -111,31 +110,8 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	return serverWithAuthAndDoku(store, provider, nil, ownerEmail, sandbox)
 }
 
-func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
-	if sandbox != nil {
-		mode := "sandbox"
-		if sandbox.client.Production {
-			mode = "production"
-		}
-		var bound string
-		err := store.QueryRow(`INSERT INTO doku_environment(id,mode) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET mode=doku_environment.mode RETURNING mode`, mode).Scan(&bound)
-		if err != nil {
-			return nil, err
-		}
-		if bound != mode {
-			return nil, errors.New("this SQLite database belongs to another DOKU environment")
-		}
-	}
-	assets, err := embeddedAssets()
-	if err != nil {
-		return nil, err
-	}
-	journal, err := loadJournal()
-	if err != nil {
-		return nil, err
-	}
-	meta := configuredMeta()
-	views := template.Must(template.New("").Funcs(template.FuncMap{
+func loadServerViews(assets staticAssets, sandbox *dokuPayments, meta *metaEvents, googleCfg googleConfig) *template.Template {
+	return template.Must(template.New("").Funcs(template.FuncMap{
 		"layoutStyle": func(filename, layouts, activeLayout string) templateLayoutStyle {
 			return templateLayoutStyle{
 				Path:    "static/" + filename,
@@ -151,30 +127,16 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 			}
 			return "DOKU Sandbox"
 		},
-		"metaEvents":     func() bool { return meta != nil },
-		"googleEvents":   googleEventsEnabled,
-		"rupiah":         rupiah,
-		"wibPaymentTime": wibPaymentTime,
-		"dokuOutcome":    dokuOutcome,
-		"knownRupiah":    knownRupiah,
-		"dokuEvidenceForm": func(token, reference string) map[string]string {
-			return map[string]string{"Token": token, "Reference": reference}
-		},
-		"dokuPayoutView": func(token, batch string, payout buku.DokuPayout) any {
-			return struct {
-				Token  string
-				Open   bool
-				Payout buku.DokuPayout
-			}{token, batch != "", payout}
-		},
-		"dokuPayoutPost": func(token, reference, kind string) map[string]string {
-			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
-		},
-		"productName":        productName,
-		"productSlug":        catalog.Slug,
-		"deliveryLabel":      deliveryLabel,
-		"adminDeliveryLabel": adminDeliveryLabel,
-		"adminPaymentTime":   adminPaymentTime,
+		"metaEvents":             func() bool { return meta != nil },
+		"googleEvents":           googleEventsEnabled,
+		"googleSiteVerification": func() string { return googleCfg.SiteVerificationMeta },
+		"rupiah":                 rupiah,
+		"wibPaymentTime":         wibPaymentTime,
+		"productName":            productName,
+		"productSlug":            catalog.Slug,
+		"deliveryLabel":          deliveryLabel,
+		"adminDeliveryLabel":     adminDeliveryLabel,
+		"adminPaymentTime":       adminPaymentTime,
 		"navigation": func(signedIn bool, section string, destinations ...string) navigationView {
 			if section == "console" {
 				active := ""
@@ -194,6 +156,37 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 			return navigationView{SignedIn: signedIn, Section: section, AccountHref: account, ShopHref: shop}
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
+}
+
+func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
+	if sandbox != nil {
+		mode := "sandbox"
+		if sandbox.client.Production {
+			mode = "production"
+		}
+		var bound string
+		err := store.QueryRow(`INSERT INTO doku_environment(id,mode) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET mode=doku_environment.mode RETURNING mode`, mode).Scan(&bound)
+		if err != nil {
+			return nil, err
+		}
+		if bound != mode {
+			return nil, errors.New("this SQLite database belongs to another DOKU environment")
+		}
+	}
+	googleCfg, err := loadGoogleConfig()
+	if err != nil {
+		return nil, err
+	}
+	assets, err := embeddedAssets()
+	if err != nil {
+		return nil, err
+	}
+	journal, err := loadJournal()
+	if err != nil {
+		return nil, err
+	}
+	meta := configuredMeta(store)
+	views := loadServerViews(assets, sandbox, meta, googleCfg)
 	mux := http.NewServeMux()
 	meta.register(mux, store)
 	searchSandbox := sandbox != nil && !sandbox.client.Production
@@ -201,51 +194,46 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	if err != nil {
 		return nil, err
 	}
-	searchHeaders, err := registerSearch(mux, searchSandbox)
+	searchHeaders, err := registerSearchWithConfig(mux, searchSandbox, googleCfg)
 	if err != nil {
 		return nil, err
 	}
 	if shop, err := store.Shop(context.Background()); err != nil {
 		return nil, err
 	} else {
-		registerCatalogFeeds(mux, store, shop, publicOrigin)
+		registerCatalogFeeds(mux, store, shop, publicOrigin, googleCfg)
 	}
+	analytics := registerAnalyticsWithConfig(mux, store, googleCfg)
 	registerBlog(mux, store, views, journal, publicOrigin)
 	registerBon(mux, store, views, sandbox)
-	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)
 	if sandbox != nil {
+		sandbox.analytics = analytics
+		sandbox.meta = meta
 		sandbox.register(mux, views)
 	}
 
 	includePending := sandbox != nil
-	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending)
+	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending, meta)
 	registerStock(mux, store, views)
-	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
+	registerWhatsApp(mux, store, views)
+	registerMetaAdmin(mux, store, views, meta)
+	registerGoogleAdmin(mux, store, views, googleCfg, publicOrigin, provider, os.Getenv("NARITA_GOOGLE_CLIENT_ID"), strings.TrimSpace(os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")) != "", ownerEmail, analytics)
+	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready, analytics, meta)
 	registerLoyalty(mux, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assets.serve(w, r, strings.TrimPrefix(r.URL.Path, "/"))
 	})))
-	// Shared links to these former JPEGs still load the corresponding WebP.
-	for _, name := range []string{
-		"home-pack-labelled", "pesan-pack", "sample-bulat", "sample-warna-warni-panjang",
-	} {
-		mux.HandleFunc("GET /static/"+name+".jpg", func(w http.ResponseWriter, r *http.Request) {
-			assets.serve(w, r, "static/"+name+".webp")
-		})
-	}
-	for _, prefix := range []string{"sample-", "varian-"} {
-		// Preserve shared WebP URLs after correcting the variant's public slug.
-		mux.HandleFunc("GET /static/"+prefix+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
-			assets.serve(w, r, "static/"+prefix+catalog.WarnaWarniBulat+".webp")
-		})
-	}
+	// Preserve the shared WebP URL after correcting the variant's public slug.
+	mux.HandleFunc("GET /static/varian-"+catalog.StorageKey(catalog.WarnaWarniBulat)+".webp", func(w http.ResponseWriter, r *http.Request) {
+		assets.serve(w, r, "static/varian-"+catalog.WarnaWarniBulat+".webp")
+	})
 	ready := sandbox != nil && sandbox.ready
 	if err := registerStorefront(mux, store, views, ready, publicOrigin); err != nil {
 		return nil, err
 	}
-	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta, publicOrigin)
-	registerStaffOrders(mux, store, views, includePending)
+	registerCheckout(mux, store, views, ready, auth, analytics, sandbox, meta, publicOrigin)
+	registerStaffOrders(mux, store, views, includePending, analytics, meta)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if path == "/staff" || path == "/staf" || strings.HasPrefix(path, "/staff/") || strings.HasPrefix(path, "/staf/") {

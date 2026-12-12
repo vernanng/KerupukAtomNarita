@@ -7,9 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
-	"example.com/go-web-app/internal/buku"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -76,10 +74,10 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		b := browser()
 		b.cookies[sessionCookie] = old.cookies[sessionCookie]
 		wantRole(t, b, store, "customer")
-		for _, path := range []string{accessPath, "/admin/buku", "/admin/stok", "/admin/orders", "/admin/delivery", dokuReviewPath} {
+		for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/meta", "/admin/orders", "/admin/delivery"} {
 			accessCode(t, b.request(http.MethodGet, path, nil), 403, "")
 		}
-		for _, path := range []string{"/admin/buku/jurnal/jurnal", "/admin/stok", "/admin/orders/1/fulfill", dokuReviewPath + "/import", accessPath + "/kata-sandi"} {
+		for _, path := range []string{"/admin/stok", "/admin/whatsapp/templates", "/admin/meta/test-event", "/admin/orders/1/fulfill", accessPath + "/kata-sandi"} {
 			accessCode(t, b.request(http.MethodPost, path, nil), 403, "")
 		}
 		accessCode(t, b.request(http.MethodGet, "/orders", nil), 200, "")
@@ -107,24 +105,16 @@ func TestExclusiveAdminSuppressesExistingAccess(t *testing.T) {
 		t.Fatal("trusted admin should preserve the Google-only account ID")
 	}
 	wantRole(t, unverified, store, "")
-	for _, path := range []string{accessPath, "/admin/buku", "/admin/buku/jurnal", "/admin/stok", "/admin/orders", "/admin/delivery", dokuReviewPath} {
+	for _, path := range []string{accessPath, "/admin/stok", "/admin/whatsapp", "/admin/meta", "/admin/orders", "/admin/delivery"} {
 		accessCode(t, admin.request(http.MethodGet, path, nil), 200, "")
 	}
+	accessCode(t, admin.request(http.MethodGet, "/admin/buku", nil), 404, "")
+	accessCode(t, admin.request(http.MethodGet, "/admin/buku/doku", nil), 404, "")
 	page := admin.request(http.MethodGet, accessPath, nil)
 	if strings.Contains(page.Body.String(), "Add staff") {
 		t.Fatal("sole admin was shown staff invite controls")
 	}
 	formToken := accessFormToken(admin.cookies[sessionCookie].Value)
-	ledgerToken := ledgerFormToken(admin.cookies[sessionCookie].Value)
-	accessCode(t, admin.request(http.MethodPost, "/admin/buku/bukti/bukti", url.Values{
-		"form_token": {ledgerToken}, "day": {time.Now().In(buku.WIB).Format(buku.Date)},
-		"reference": {"admin-evidence"}, "source": {"fixture"}, "amount": {"125000"}, "origin": {"document"},
-	}), 303, "")
-	var submittedBy int64
-	if err := store.QueryRow("SELECT submitted_by FROM buku_documents WHERE reference='admin-evidence'").Scan(&submittedBy); err != nil || submittedBy != adminID {
-		t.Fatal("admin evidence did not keep the verified actor", err)
-	}
-	accessCode(t, admin.request(http.MethodPost, dokuReviewPath+"/import", url.Values{"form_token": {ledgerToken}}), 400, "is invalid")
 	accessCode(t, accessPost(admin, "tambah", formToken, url.Values{"email": {"extra@gmail.com"}}), 403, "")
 	accessCode(t, accessPost(admin, "cabut", formToken, url.Values{"id": {"1"}, "kind": {"email"}}), 403, "")
 	accessCode(t, admin.request(http.MethodPost, "/admin/delivery", url.Values{"action": {"grant"}, "account_id": {"31"}}), 410, "")

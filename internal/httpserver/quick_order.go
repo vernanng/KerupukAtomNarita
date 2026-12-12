@@ -26,6 +26,22 @@ type quickOrderPage struct {
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
+		_, _, signedIn := currentAccount(c.store, r)
+		basket := readCart(r.URL.Query())
+		if basket.Error != "" {
+			http.Error(w, basket.Error, http.StatusBadRequest)
+			return
+		}
+		if err := c.readStock(r, &basket); err != nil {
+			authUnavailable(w)
+			return
+		}
+		page := checkoutPage{Cart: basket, SignedIn: signedIn}
+		fee := batamShippingFee(basket.Weight)
+		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -134,7 +150,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method"}
+	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
@@ -155,6 +171,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
 	q, err := quoteWithContact(basket, method, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
+	optIn, optErr := parseMarketingOptIn(r.PostForm)
+	if err == nil && optErr != nil {
+		err = optErr
+	}
+	q.MarketingOptIn = optIn
 	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
 	renderError := func(status int, message, field string) {
 		p.Error, p.ErrorField = message, field
@@ -230,9 +251,17 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
 	}
+	if q.MarketingOptIn {
+		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
+			log.Printf("quick order whatsapp opt-in: %v", err)
+			authUnavailable(w)
+			return
+		}
+	}
 	if created {
+		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
-		c.meta.beginCheckout(r, q.ID, basket)
+		c.meta.beginCheckout(r, q.ID, basket, "/")
 	}
 	if intent == "order" {
 		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
@@ -264,6 +293,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		authUnavailable(w)
 		return
 	}
+	c.meta.recordOrderAttribution(r, id)
 	if q.PaymentMethod == payOnline {
 		r.SetPathValue("id", strconv.FormatInt(id, 10))
 		payments.start(w, r, false)

@@ -1,0 +1,204 @@
+{{define "whatsapp-admin"}}<!doctype html>
+<html lang="en"><head>{{template "page-head"}}<title>WhatsApp API · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "whatsapp")}}
+<main id="konten-utama" class="dashboard" tabindex="-1">
+  <header class="desk-bar">
+    <div><small>Narita &nbsp; / &nbsp; Messaging</small><h1>WhatsApp Cloud &amp; Marketing API</h1></div>
+    {{template "desk-coast"}}
+    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+  </header>
+  {{template "desk-notice" .}}
+
+  <section class="desk-stats" aria-label="WhatsApp delivery summary">
+    <div class="desk-card desk-stat">
+      <small>Sender API</small>
+      <strong>{{if .SenderReady}}Configured ({{.Config.GraphVersion}}){{else}}Not configured{{end}}</strong>
+      <span>{{if .MaskedPhoneID}}Phone ID {{.MaskedPhoneID}}{{else}}Set WHATSAPP_PHONE_NUMBER_ID{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Marketing Messages API</small>
+      <strong>{{if .Config.MarketingEnabled}}Enabled (/marketing_messages){{else}}Disabled{{end}}</strong>
+      <span>Policy: {{.PolicyDisplay}} · Sharing: {{.SharingDisplay}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Webhook (/webhooks/whatsapp)</small>
+      <strong>{{if .WebhookReady}}Signature &amp; verify ready{{else}}Token or secret unset{{end}}</strong>
+      <span>Opted-in audience: {{.Stats.OptedInCount}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Logged deliveries</small>
+      <strong>{{.Stats.TotalMessages}} total</strong>
+      <span>{{.Stats.DeliveredCount}} delivered/read · {{.Stats.FailedCount}} failed/unknown</span>
+    </div>
+  </section>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>Send marketing campaign</h2><span>Routes to /marketing_messages</span></header>
+      <form class="desk-form" method="post" action="/admin/whatsapp/campaigns">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <label for="campaign-template">Approved marketing template name</label>
+        <input id="campaign-template" name="template_name" required maxlength="128" placeholder="narita_promo_stok" value="{{.CampaignTemplate}}">
+        <div class="desk-form-row">
+          <div>
+            <label for="campaign-language">Language code</label>
+            <input id="campaign-language" name="template_language" required maxlength="20" value="{{.CampaignLanguage}}">
+          </div>
+          <div>
+            <label for="campaign-ttl">TTL seconds (optional, 43200–2592000)</label>
+            <input id="campaign-ttl" type="number" name="ttl_seconds" min="43200" max="2592000" placeholder="86400" value="{{.CampaignTTL}}">
+          </div>
+        </div>
+        <label for="campaign-param">Body parameter {{`{{1}}`}} (optional)</label>
+        <input id="campaign-param" name="body_param" maxlength="200" placeholder="Promo akhir pekan 10%" value="{{.CampaignBodyParam}}">
+        <div class="desk-form-row">
+          <div>
+            <label for="campaign-policy">Product policy</label>
+            <select id="campaign-policy" name="product_policy">
+              <option value="STRICT"{{if ne .CampaignPolicy "CLOUD_API_FALLBACK"}} selected{{end}}>STRICT (Marketing Messages API only)</option>
+              <option value="CLOUD_API_FALLBACK"{{if eq .CampaignPolicy "CLOUD_API_FALLBACK"}} selected{{end}}>CLOUD_API_FALLBACK</option>
+            </select>
+          </div>
+          <div>
+            <label for="campaign-target">Audience</label>
+            <select id="campaign-target" name="target_mode">
+              <option value="opted_in"{{if ne .CampaignTarget "test_phone"}} selected{{end}}>All opted-in shoppers ({{.Stats.OptedInCount}})</option>
+              <option value="test_phone"{{if eq .CampaignTarget "test_phone"}} selected{{end}}>Single test number</option>
+            </select>
+          </div>
+        </div>
+        <label for="campaign-test-phone">Test WhatsApp number (when Audience is Single test number)</label>
+        <input id="campaign-test-phone" type="tel" name="test_phone" maxlength="30" placeholder="081234567890" value="{{.CampaignTestPhone}}">
+        <button type="submit">Send via Marketing Messages API</button>
+      </form>
+    </section>
+
+    <section class="desk-card">
+      <header><h2>Template category routing</h2><span>Cloud API marketing sunset: Oct 13, 2027</span></header>
+      <form class="desk-form" method="post" action="/admin/whatsapp/templates">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <div class="desk-form-row">
+          <div>
+            <label for="tmpl-name">Template name</label>
+            <input id="tmpl-name" name="name" required maxlength="128" placeholder="order_paid">
+          </div>
+          <div>
+            <label for="tmpl-lang">Language</label>
+            <input id="tmpl-lang" name="language" maxlength="20" value="{{.Config.OrderLanguage}}">
+          </div>
+        </div>
+        <label for="tmpl-category">Active Meta category</label>
+        <select id="tmpl-category" name="category">
+          <option value="utility">utility → /messages</option>
+          <option value="marketing">marketing → /marketing_messages</option>
+          <option value="authentication">authentication → /messages</option>
+          <option value="service">service → /messages</option>
+        </select>
+        <button type="submit">Save template routing</button>
+      </form>
+      {{if .Templates}}
+      <ul class="desk-list-meta">{{range .Templates}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.Name}}</strong> <small>{{.Language}} · {{if .ConfiguredFor}}{{.ConfiguredFor}} · {{end}}source: {{.Source}}</small>
+            {{if .ReclassifiedFrom}}<small>Reclassified from {{.ReclassifiedFrom}}</small>{{end}}
+            {{if .PendingCategory}}<small>Scheduled reclassification to {{.PendingCategory}}{{if .PendingWhen}} at {{.PendingWhen}}{{end}}</small>{{end}}
+          </div>
+          <span class="desk-pill" data-status="{{.Category}}">{{.Category}} → {{.Endpoint}}</span>
+        </li>
+      {{end}}</ul>
+      {{else}}<p>No templates registered yet. Configure order templates in the environment or add one above.</p>{{end}}
+    </section>
+  </div>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>Recent message deliveries</h2><span>Cloud API &amp; MM API audit</span></header>
+      {{if .Messages}}
+      <ul class="desk-list-meta">{{range .Messages}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.TemplateName}}</strong> <small>{{.Phone}} · {{.TemplateCategory}} → /{{.APIEndpoint}}{{if .OrderID}} · Order #{{.OrderID}} ({{.OrderAlertKind}}){{end}}{{if .CampaignID}} · Campaign #{{.CampaignID}}{{end}}</small>
+            {{if .ProviderMessageID}}<small>ID: {{.ProviderMessageID}}{{if .PricingCategory}} · pricing: {{.PricingCategory}}{{end}}</small>{{end}}
+            {{if .ErrorDetail}}<small role="alert">{{.ErrorDetail}}</small>{{end}}
+            <small>{{.Time}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{.Status}}">{{.Status}}</span>
+        </li>
+      {{end}}</ul>
+      {{else}}<p>No WhatsApp API messages have been dispatched from this database yet.</p>{{end}}
+    </section>
+
+    <section class="desk-card">
+      <header><h2>Opt-in audience</h2><span>{{.Stats.OptedInCount}} active</span></header>
+      <form class="desk-form" method="post" action="/admin/whatsapp/consents">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <div class="desk-form-row">
+          <div>
+            <label for="consent-phone">WhatsApp number</label>
+            <input id="consent-phone" type="tel" name="phone" required maxlength="30" placeholder="081234567890">
+          </div>
+          <div>
+            <label for="consent-name">Name (optional)</label>
+            <input id="consent-name" name="customer_name" maxlength="100" placeholder="Ibu Siti">
+          </div>
+        </div>
+        <button type="submit" name="action" value="opt_in">Add / opt in number</button>
+      </form>
+      {{if .Consents}}
+      <ul class="desk-list-meta">{{range .Consents}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.Phone}}</strong>{{if .CustomerName}} <span>· {{.CustomerName}}</span>{{end}}
+            <small>Source: {{.Source}} · {{.Time}}</small>
+          </div>
+          <div class="desk-inline-actions">
+            <span class="desk-pill" data-status="{{if .OptedIn}}opted_in{{else}}inactive{{end}}">{{if .OptedIn}}Opted in{{else}}Opted out{{end}}</span>
+            <form method="post" action="/admin/whatsapp/consents">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="phone" value="{{.Phone}}">
+              <input type="hidden" name="customer_name" value="{{.CustomerName}}">
+              {{if .OptedIn}}
+                <button type="submit" name="action" value="opt_out" class="desk-btn-secondary">Opt out</button>
+              {{else}}
+                <button type="submit" name="action" value="opt_in" class="desk-btn-secondary">Opt in</button>
+              {{end}}
+            </form>
+          </div>
+        </li>
+      {{end}}</ul>
+      {{else}}<p>No WhatsApp marketing consent records yet.</p>{{end}}
+    </section>
+  </div>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>Recent campaigns</h2></header>
+      {{if .Campaigns}}
+      <ul class="desk-list-meta">{{range .Campaigns}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>#{{.ID}} · {{.TemplateName}}</strong> <small>{{.TemplateLanguage}} · {{.TargetMode}}{{if .ProductPolicy}} · {{.ProductPolicy}}{{end}}{{if .TTLSeconds}} · TTL {{.TTLSeconds}}s{{end}}</small>
+            <small>{{.Time}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if eq .FailedCount 0}}paid{{else if eq .AcceptedCount 0}}failed{{else}}pending{{end}}">{{.AcceptedCount}}/{{.RecipientCount}} accepted</span>
+        </li>
+      {{end}}</ul>
+      {{else}}<p>No marketing campaigns sent yet.</p>{{end}}
+    </section>
+
+    <section class="desk-card">
+      <header><h2>Recent webhook events</h2></header>
+      {{if .Events}}
+      <ul class="desk-list-meta">{{range .Events}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.EventKind}}</strong> <small>{{.Summary}}</small>
+            <small>{{.Time}}</small>
+          </div>
+        </li>
+      {{end}}</ul>
+      {{else}}<p>No webhook events received yet.</p>{{end}}
+    </section>
+  </div>
+</main>{{template "page-end"}}</body></html>{{end}}

@@ -112,8 +112,6 @@ type checkoutPage struct {
 
 func (line cartLine) CanAddOne() bool  { return line.Kg < 4294967295 && line.Available-line.Kg >= 1 }
 func (line cartLine) CanAddFive() bool { return line.Kg <= 4294967295-5 && line.Available-line.Kg >= 5 }
-func (line cartLine) LowStock() bool   { return line.Available > 0 && line.Available < 5 }
-func (line cartLine) SmallKg() bool    { return line.Kg > 0 && line.Kg < 5 }
 
 func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
 func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }
@@ -341,7 +339,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		r.PostForm.Set(key, strconv.FormatInt(kg, 10))
 	}
-	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total")
+	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
 	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -360,6 +358,11 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		payment = payOnline
 	}
 	q, err := quoteWithContact(basket, method, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
+	optIn, optErr := parseMarketingOptIn(r.PostForm)
+	if err == nil && optErr != nil {
+		err = optErr
+	}
+	q.MarketingOptIn = optIn
 	q.ID = key
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
 		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
@@ -411,7 +414,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		c.renderDelivery(w, r, http.StatusBadRequest, p)
 		return
 	}
-	accepted, _, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
+	accepted, created, err := c.saveDeliveryQuote(r.Context(), b, basket, q)
 	if err != nil {
 		log.Printf("checkout quote: %v", err)
 		http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
@@ -426,6 +429,20 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		p.Error = "Formulir lama sudah digunakan. Periksa perubahan lalu pilih Lihat Pesanan lagi."
 		c.renderDelivery(w, r, http.StatusConflict, p)
 		return
+	}
+	if created {
+		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
+		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
+	}
+	if q.MarketingOptIn {
+		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
+			log.Printf("checkout whatsapp opt-in: %v", err)
+			http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
+			return
+		}
+	}
+	if created {
+		c.meta.beginCheckout(r, q.ID, basket, "/pesan/checkout")
 	}
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
 }
@@ -517,6 +534,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	q.Total = subtotal + q.ShippingFee
 	q.ContactPhone = normalizedPhone(q.ContactPhone)
+	q.MarketingOptIn, _ = c.store.QuoteWhatsAppOptIn(r.Context(), q.ID)
 	deliveryIssue := savedDeliveryIssue(q.Method, basket.Weight, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	edit := queryValues.Get("ubah") == "1"
@@ -622,6 +640,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		log.Printf("checkout reservation: %v", err)
 		http.Error(w, "Stok belum dapat disisihkan.", http.StatusInternalServerError)
 	default:
+		c.meta.recordOrderAttribution(r, id)
 		if strings.HasSuffix(r.URL.Path, "/reserve/pay") {
 			http.Redirect(w, r, fmt.Sprintf("/orders/%d/pay", id), http.StatusTemporaryRedirect)
 			return
@@ -667,5 +686,18 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 		}
 		return lines, phone, nil
 	})
+	if err == nil {
+		c.analytics.attachOrderAttribution(ctx, id, key)
+		if optedIn, optErr := c.store.QuoteWhatsAppOptIn(ctx, key); optErr == nil && optedIn {
+			var phone, name string
+			var acctID int64
+			if scanErr := c.store.QueryRowContext(ctx, `SELECT COALESCE(o.contact_phone,''), COALESCE(o.account_id,0),
+				COALESCE(NULLIF(o.guest_name,''), a.customer_name, '')
+				FROM orders o LEFT JOIN accounts a ON a.id=o.account_id WHERE o.id=?`, id).
+				Scan(&phone, &acctID, &name); scanErr == nil && normalizedPhone(phone) != "" {
+				_ = c.store.UpsertWhatsAppConsent(ctx, normalizedPhone(phone), acctID, name, true, "checkout")
+			}
+		}
+	}
 	return id, basket, err
 }

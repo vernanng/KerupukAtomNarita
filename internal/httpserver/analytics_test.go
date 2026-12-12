@@ -21,7 +21,7 @@ func TestStoreEvents(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	defer sink.Close()
-	sender := storeAnalytics{sink.URL, sink.Client(), make(chan struct{}, 1)}
+	sender := storeAnalytics{endpoint: sink.URL, client: sink.Client(), slots: make(chan struct{}, 1)}
 	r := httptest.NewRequest("GET", "/pesan/keranjang?bulat=2&panjang=1", nil)
 	r.AddCookie(&http.Cookie{Name: "narita_ga_client", Value: "123.456"})
 	basket := readCart(r.URL.Query())

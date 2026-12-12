@@ -228,17 +228,28 @@ func TestFacebookSignInCreatesAndResumesCustomer(t *testing.T) {
 	namePage := b.request(http.MethodGet, "/masuk/facebook/nama", nil)
 	accessCode(t, namePage, http.StatusOK, "Lengkapi pendaftaran Facebook")
 	accessCode(t, namePage, http.StatusOK, `value="Sari Facebook"`)
-	badName := b.form("/masuk/facebook/nama", url.Values{"customer_name": {"   "}})
+	accessCode(t, namePage, http.StatusOK, `name="registration_phone"`)
+	badName := b.form("/masuk/facebook/nama", url.Values{"customer_name": {"   "}, "registration_phone": {"08123456789"}})
 	accessCode(t, badName, http.StatusBadRequest, "customer-name-error")
-	expectRedirect(t, b.form("/masuk/facebook/nama", url.Values{"customer_name": {"Toko Sari"}}), testNext)
+	badPhone := b.form("/masuk/facebook/nama", url.Values{"customer_name": {"Toko Sari"}, "registration_phone": {"021555"}})
+	accessCode(t, badPhone, http.StatusBadRequest, "registration-phone-error")
+	accessCode(t, badPhone, http.StatusBadRequest, `value="Toko Sari"`)
+	accessCode(t, badPhone, http.StatusBadRequest, `value="021555"`)
+	expectRedirect(t, b.form("/masuk/facebook/nama", url.Values{"customer_name": {"Toko Sari"}, "registration_phone": {"0812-3456-789"}}), testNext)
 
 	id, role := b.account(store)
 	if id == 0 || role != "customer" {
 		t.Fatalf("expected customer session, got id=%d role=%q", id, role)
 	}
+	var legacyPhone, regPhone string
+	if err := store.QueryRow(`SELECT COALESCE(phone,''), COALESCE((SELECT whatsapp FROM registration_contacts WHERE account_id=accounts.id),'')
+		FROM accounts WHERE id=?`, id).Scan(&legacyPhone, &regPhone); err != nil || legacyPhone != "" || regPhone != "+628123456789" {
+		t.Fatalf("unexpected Facebook registration contacts legacy=%q reg=%q err=%v", legacyPhone, regPhone, err)
+	}
 	dash := b.loginPage(testNext)
 	accessCode(t, dash, http.StatusOK, "Facebook terhubung")
 	accessCode(t, dash, http.StatusOK, "Nama pelanggan: Toko Sari")
+	accessCode(t, dash, http.StatusOK, "Nomor HP / WhatsApp: &#43;628123456789")
 	if strings.Contains(dash.Body.String(), "Hubungkan akun Facebook") {
 		t.Fatal("linked account still offers link Facebook button")
 	}
@@ -259,7 +270,7 @@ func TestFacebookSignInCreatesAndResumesCustomer(t *testing.T) {
 	b3.loginPage(testNext)
 	q3 := fb.start(b3, "register", testNext)
 	expectRedirect(t, b3.request(http.MethodGet, fbCallbackPath(q3), nil), "/masuk/facebook/nama")
-	expectRedirect(t, b3.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pembeli Tanpa Email"}}), testNext)
+	expectRedirect(t, b3.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pembeli Tanpa Email"}, "registration_phone": {"6281999888777"}}), testNext)
 	id3, role3 := b3.account(store)
 	if id3 == 0 || id3 == id || role3 != "customer" {
 		t.Fatalf("unexpected account for no-email Facebook user: id=%d role=%q", id3, role3)
@@ -317,7 +328,7 @@ func TestFacebookCannotClaimOrLinkManagedAccess(t *testing.T) {
 		c.loginPage(testNext)
 		q := fb.start(c, "signin", testNext)
 		expectRedirect(t, c.request(http.MethodGet, fbCallbackPath(q), nil), "/masuk/facebook/nama")
-		expectRedirect(t, c.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pelanggan"}}), testNext)
+		expectRedirect(t, c.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pelanggan"}, "registration_phone": {"08123456789"}}), testNext)
 		if _, role := c.account(store); role != "customer" {
 			t.Fatalf("Facebook sign-in with %s got role %q, want customer", email, role)
 		}
@@ -496,7 +507,7 @@ func TestFacebookCheckoutCartPreservationLogoutAndFlowRetention(t *testing.T) {
 	bReg.loginPage(cart)
 	qReg := fb.start(bReg, "register", cart)
 	expectRedirect(t, bReg.request(http.MethodGet, fbCallbackPath(qReg), nil), "/masuk/facebook/nama")
-	expectRedirect(t, bReg.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pembeli Keranjang"}}), cart)
+	expectRedirect(t, bReg.form("/masuk/facebook/nama", url.Values{"customer_name": {"Pembeli Keranjang"}, "registration_phone": {"+628123456789"}}), cart)
 
 	// Logout clears Facebook cookies.
 	bReg.cookies[facebookFlowCookie] = &http.Cookie{Name: facebookFlowCookie, Value: strings.Repeat("a", 64)}

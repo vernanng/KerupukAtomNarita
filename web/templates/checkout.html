@@ -7,7 +7,7 @@
 <div class="checkout-heading__copy">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
 <h1>{{if eq .Step "shop"}}Pilih kerupuk{{else}}{{.Title}}{{end}}</h1>
-{{if eq .Step "shop"}}<p>Gunakan tombol ±5 kg untuk pesanan besar. Foto menunjukkan kemasan 500 g.</p><a href="/#produk">Pilih per 1 kg di beranda →</a>{{end}}
+{{if eq .Step "shop"}}<p>Ketik jumlah dalam kg atau gunakan tombol ±1 dan ±5. Foto menunjukkan kemasan 500 g.</p>{{end}}
 </div>
 {{if eq .Step "shop"}}<img class="checkout-heading__pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="288" height="288">{{end}}
 </header>
@@ -29,6 +29,8 @@
 {{if or (eq .Step "shop") (eq .Step "cart")}}
 <form id="edit-cart" method="post" action="/pesan/keranjang">
 <input type="hidden" name="account" value="{{.Account}}"><input type="hidden" name="step" value="{{.Step}}">
+<input type="hidden" name="original" value="{{.Cart.Query}}">
+<span hidden><button name="action" value="update">Perbarui jumlah</button></span>
 {{if .Base}}<input type="hidden" name="base" value="{{.Base}}">{{end}}
 </form>
 {{if .GuestDraft.Weight}}<section class="basket-recovery"><p>Tambahkan {{.GuestDraft.Weight}} kg dari keranjang tamu ke akun ini?</p><button form="edit-cart" name="action" value="import">Tambahkan ke akun</button> <button form="edit-cart" name="action" value="skip">Lewati</button></section>{{end}}
@@ -43,7 +45,7 @@
 {{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
 <button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
 {{if .ResumeGuest}}<section class="basket-recovery"><p>Keranjang tamu tersimpan tersedia untuk dilanjutkan.</p><button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button></section>{{end}}
-<form method="get" action="/pesan/keranjang" data-basket="shop" data-price="{{.UnitPrice}}">
+<div data-basket="shop" data-price="{{.UnitPrice}}">
 <div class="checkout-products">
 {{range .Cart.Lines}}
 <div class="checkout-product">
@@ -53,18 +55,18 @@
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
 <p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>
 <p><strong>{{rupiah $.UnitPrice}}</strong> / kg</p>
-{{template "product-stepper" .}}
+{{template "cart-stepper" .}}
 </div></div>
 {{end}}
 </div>
 {{template "product-image-note"}}
 <div class="basket-bar">
 <div><small>Subtotal produk · <span data-weight>{{.Cart.Weight}} kg</span></small><strong data-subtotal>{{rupiah .Cart.Total}}</strong></div>
-<button class="button" type="submit">Lihat keranjang</button></div>
-</form>
+<button class="button" form="edit-cart" name="action" value="cart">Lihat keranjang</button></div>
+</div>
 {{else if eq .Step "cart"}}
 {{if or .Cart.Weight .Error}}
-<form method="get" action="/pesan/checkout" class="checkout-layout" {{if not .Error}}data-basket="cart"{{end}} data-price="{{.UnitPrice}}">
+<div class="checkout-layout" data-basket="cart" data-price="{{.UnitPrice}}">
 <section class="checkout-panel">
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
@@ -81,9 +83,9 @@
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <dl class="checkout-costs"><div><dt>Berat</dt><dd data-weight>{{.Cart.Weight}} kg</dd></div><div><dt>Subtotal produk</dt><dd data-subtotal>{{rupiah .Cart.Total}}</dd></div><div><dt>Ongkir</dt><dd>Sesuai pilihan pengiriman</dd></div></dl>
 {{if .Short}}<p class="checkout-empty-note">Sesuaikan jumlah yang melebihi stok untuk melanjutkan ke pengiriman.</p>{{end}}
-{{if and (not .Short) (not .Error) .Cart.Weight}}<button class="button checkout-continue" type="submit">Lanjut ke pengiriman</button>{{end}}
+{{if and (not .Short) (not .Error) .Cart.Weight}}<button class="button checkout-continue" form="edit-cart" name="action" value="delivery">Lanjut ke pengiriman</button>{{else}}<button class="button" form="edit-cart" name="action" value="update">Perbarui jumlah</button>{{end}}
 </aside>
-</form>
+</div>
 {{else}}<section class="cart-empty"><img src="{{staticAsset "static/etalase-bulat.webp"}}" width="288" height="288" alt=""><div><h2>Keranjang masih kosong.</h2><a class="button" href="{{.PickerURL}}">Pilih produk</a></div></section>{{end}}
 {{else}}
 <div class="checkout-layout">
@@ -101,6 +103,7 @@
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
+{{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
 {{if and (not .Error) (eq .Quote.PaymentMethod "at_pickup")}}<h2>Pembayaran</h2><p>Bayar saat ambil di toko Narita, Moro.</p>{{else}}{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>Pilih Bayar online untuk melanjutkan ke DOKU. Stok disisihkan selama 15 menit.</p>{{end}}{{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>
 {{end}}
@@ -126,6 +129,7 @@
 <p id="contact-phone-hint">Untuk keperluan pesanan ini. Contoh 081234567890.</p>
 {{template "delivery-field-error" (and (eq .ErrorField "contact-phone") .)}}
 <input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" inputmode="tel" enterkeyhint="done" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
+<label class="checkout-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if .Quote.MarketingOptIn}} checked{{end}}> Kirim info promo dan stok baru Narita via WhatsApp</label>
 </fieldset>
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
@@ -164,7 +168,7 @@
 <input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
 <input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
 <input type="hidden" name="guest_name" value="{{.Quote.GuestName}}"><input type="hidden" name="contact_phone" value="{{.Quote.ContactPhone}}">
-<input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}"></form>{{end}}
+<input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}">{{if .Quote.MarketingOptIn}}<input type="hidden" name="whatsapp_marketing_opt_in" value="1">{{end}}</form>{{end}}
 {{template "checkout-cost-breakdown" .}}
 {{if eq .Step "delivery"}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
 {{if and (eq .Step "quote") (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}{{if eq .Quote.PaymentMethod "online"}}<form method="post" target="_top" hx-boost="false" action="/checkout/quotes/{{.Quote.ID}}/reserve/pay"><button class="button checkout-continue" type="submit">Bayar online</button></form>{{else}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button checkout-continue" type="submit">Buat pesanan</button></form>{{end}}{{end}}
@@ -188,18 +192,10 @@
 </dl>
 {{end}}
 
-{{define "product-stepper"}}
-<div class="quantity-stepper"><input type="hidden" name="{{.Key}}" value="{{.Kg}}">
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-5" aria-label="Kurangi 5 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−5 kg</button>
-{{if .SmallKg}}<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi 1 kg {{.Name}}">−1 kg</button>{{end}}
-<output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
-{{if .LowStock}}<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="+1 kg {{.Name}}" {{if not .CanAddOne}}disabled{{end}}>+1 kg</button>{{end}}
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5 kg</button></div>{{end}}
-
 {{define "cart-stepper"}}
-<div class="quantity-stepper"><input type="hidden" name="{{.Key}}" value="{{.Kg}}">
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-5" aria-label="Kurangi 5 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−5 kg</button>
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi 1 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−1 kg</button>
-<output aria-label="Jumlah {{.Name}}">{{.Kg}} kg</output>
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="+1 kg {{.Name}}" {{if not .CanAddOne}}disabled{{end}}>+1 kg</button>
-<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5 kg</button></div>{{end}}
+<div class="quantity-stepper quantity-edit" data-stock="{{.Available}}">
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-5" aria-label="Kurangi 5 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−5</button>
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:-1" aria-label="Kurangi 1 kg {{.Name}}" {{if not .Kg}}disabled{{end}}>−1</button>
+<input form="edit-cart" aria-label="Jumlah {{.Name}} (kg)" type="number" inputmode="numeric" min="0" max="4294967295" step="1" required name="{{.Key}}" value="{{.Kg}}">
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:1" aria-label="+1 kg {{.Name}}" {{if not .CanAddOne}}disabled{{end}}>+1</button>
+<button class="quantity-step" form="edit-cart" name="action" value="{{.Key}}:5" aria-label="+5 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5</button></div>{{end}}

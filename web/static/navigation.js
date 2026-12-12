@@ -238,8 +238,10 @@
     if (!document.getElementById('blog')) return;
     const login = document.querySelector('#site-menu a[href^="/masuk"]');
     if (!login) return;
-    const next = '/blog' + (journalAnchor.test(location.hash) ? location.hash : '');
-    login.href = '/masuk?' + new URLSearchParams({ next });
+    const article = document.getElementById(location.hash.slice(1));
+    login.href = article?.matches('article[id^="blog-"]')
+      ? '/masuk?' + new URLSearchParams({ next: '/blog' + location.hash })
+      : '/masuk';
   }
 
   observeHeader();
@@ -1028,7 +1030,8 @@
       (ctx.response.status < 500 && main.querySelector('[aria-invalid="true"]')) ||
       main.querySelector('[role="alert"]:not([data-console-notice])')
     );
-    if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200) return;
+    if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200 &&
+        ctx.request.submitter?.value.includes(':')) return;
     const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
     if (!isError && savedY !== null && currentTab) {
       window.scrollTo(window.scrollX, savedY);

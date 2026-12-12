@@ -6,8 +6,8 @@ Develop, test and preview on the MacBook. A feature release is the reviewed merg
 
 1. Record the merged revision and the **Go CI** push run for that revision. If a later push cancels the run, confirm the later successful revision contains the merge.
 2. Build the merged checkout on the MacBook. Start a loopback preview with synthetic data in an ignored `.preview-*` directory. Use the resizable toolbar to exercise the changed path at desktop and phone widths. Check an ordinary link or form submission when the workflow supports it.
-3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment or ledger changes, verify the saved receipt or journal and repeat the provider response or form submit to check that it applies once.
-4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references, Bon balances and ledger totals. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
+3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment changes, verify the saved receipt and repeat the provider response or form submit to check that it applies once.
+4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references and Bon balances. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
 
 The build uses the Go pin in `go.mod`. The server startup log reports the actual SQLite version. Run the full suite, then the checks relevant to the changed behavior.
 
@@ -73,12 +73,15 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 
 | Migration | Recovery impact |
 | --- | --- |
-| 013, 016–018 | Add Buku reporting, accounting and tax history. Older binaries show the reports they support. The accounting migration preserves historical evidence for review. |
+| 013, 016–018 | Historical Buku accounting and tax schema retained for existing SQLite databases. |
 | 019–021 | SQLite retains the `warna-warna-bulat` storage key behind the current public spelling. Migration 020 converts stock, orders, Bon lines and saved quotes to the Panjang key in one transaction. After migration 021 commits, the startup guard blocks binaries that predate the conversion. Recover forward with a release that includes 021. |
 | 023–024 | Sole-admin bindings and registration contacts are additive. An older binary can apply its earlier role policy. Use a sole-admin-capable release when that mode is active. |
 | 025–028 | Guest checkout, bank-credit corrections, customer names, Bon approvals and saved carts preserve prior records. Guest orders and new Bon approvals need their supporting binary. After 027, earlier reservation logic cannot bypass per-request Bon approval. |
 | 029–032 | The new regional and pickup flows retain existing orders. Use a compatible binary to process the newer fulfillment and collection states. The older binary can still show a prepaid pickup as ready even after the newer build records its collection. |
 | 034 | Adds `facebook_identities`, `facebook_login_flows`, `facebook_customer_registrations`, and allows `method='facebook'` in `account_recovery_requests`. Additive for existing accounts and orders; recover forward with a release supporting Facebook sign-in if shoppers use Facebook recovery or linking. |
+| 035 | Adds WhatsApp API template routing, marketing opt-ins, campaigns, delivery logs, and webhook audit tables. Additive only; previous binaries continue serving storefront, order, and account routes while omitting `/admin/whatsapp` and `/webhooks/whatsapp`. |
+| 036 | Adds `quote_google_analytics` and `order_google_analytics` attribution tables for consented GA4 server-side `purchase` deduplication and Google Ads purchase conversions. Additive only; older binaries continue serving storefront, order, and account routes cleanly. |
+| 037 | Adds `meta_order_attribution` and `meta_capi_events` for paid `Purchase` deduplication and `/admin/meta` delivery logs. Additive only; previous binaries continue serving storefront, order, and account routes while omitting `/admin/meta` and `Purchase` attribution. |
 
 ## Measure storefront performance
 
@@ -98,7 +101,7 @@ go test ./internal/httpserver -run 'Test(Email|Google|Facebook|Login|ExclusiveAd
 
 Use credentials from one Google OAuth **Web application** client and set `NARITA_GOOGLE_LOGIN_ENABLED=true`, `NARITA_GOOGLE_CLIENT_ID`, `NARITA_GOOGLE_CLIENT_SECRET` and the canonical `NARITA_PUBLIC_URL`. Keep the client secret in the protected server environment. The normal redirect URI is the canonical origin plus `/masuk/google/callback`. Authorize that exact URI and give the intended accounts access through the client's consent screen. Preserve the original Host through the proxy and keep OAuth callback query strings out of access logs. [Google web server OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-After changing settings, restart the intended preview and verify **Lanjutkan dengan Google** on the canonical address. A valid first Google customer sign-in asks the shopper for a name. A returning sign-in should reopen the intended cart or page. If Google reports a redirect mismatch, compare the request URI with the client configuration. When investigating provider trouble, email sign-in remains available.
+After changing settings, restart the intended preview and verify **Lanjutkan dengan Google** on the canonical address. A valid first Google customer sign-in asks the shopper for a name and Indonesian WhatsApp number (stored in `registration_contacts`, while leaving `accounts.phone` empty), and returning incomplete customer accounts are directed to `/masuk/profil`. A returning complete sign-in should reopen the intended cart or page. If Google reports a redirect mismatch, compare the request URI with the client configuration. When investigating provider trouble, email sign-in remains available.
 
 ### Google in the disposable preview
 
@@ -106,7 +109,7 @@ Keep the private test web-client values in the primary checkout's Git-ignored `.
 
 ### Facebook sign-in activation
 
-Use credentials from a Meta app configured with the consumer **Authenticate and request data from users with Facebook Login** use case (with `public_profile` and `email` permissions, not **Facebook Login for Business**). Set `NARITA_FACEBOOK_LOGIN_ENABLED=true`, `NARITA_FACEBOOK_APP_ID`, `NARITA_FACEBOOK_APP_SECRET`, and the canonical `NARITA_PUBLIC_URL`. Keep the app secret in the protected server environment. The normal redirect URI is the canonical origin plus `/masuk/facebook/callback`. Facebook sign-in is customer-only; owner and staff access remains pinned to Google (`NARITA_ADMIN_EMAIL`). [Facebook Login manual flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/)
+Use credentials from a Meta app configured with the consumer **Authenticate and request data from users with Facebook Login** use case (with `public_profile` and `email` permissions, not **Facebook Login for Business**). Set `NARITA_FACEBOOK_LOGIN_ENABLED=true`, `NARITA_FACEBOOK_APP_ID`, `NARITA_FACEBOOK_APP_SECRET`, and the canonical `NARITA_PUBLIC_URL`. Keep the app secret in the protected server environment. The normal redirect URI is the canonical origin plus `/masuk/facebook/callback`. First-time Facebook sign-in requires the shopper's name and Indonesian WhatsApp number (`registration_contacts`), and returning incomplete customer accounts are directed to `/masuk/profil`. Facebook sign-in is customer-only; owner and staff access remains pinned to Google (`NARITA_ADMIN_EMAIL`). [Facebook Login manual flow](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/)
 
 ### Facebook in the disposable preview
 
@@ -116,7 +119,7 @@ To roll back Facebook sign-in without affecting orders, email login, or Google s
 
 ### Customer names and historical credit
 
-New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records). The financial ledger now opens Cash close. Use `/admin/buku/bon` for the historical receivables report.
+New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records).
 
 ### Managed owner and staff access
 
@@ -145,11 +148,20 @@ The tool rejects expired or previously approved requests, occupied credentials a
 
 Before a sign-in change, verify the callback on a disposable copy and record how privileged operators retain access. Keep the account IDs, linked login methods, session history and business records together. Earlier WhatsApp-authentication builds expect a legacy phone number and can fail for customers created after the newer signup flow. Recover forward once those accounts exist. For a failure limited to Google, disabling `NARITA_GOOGLE_LOGIN_ENABLED` on the current build preserves email sign-in and order handling.
 
-### Order and fulfillment notifications
+### WhatsApp Cloud API and Marketing Messages API
 
-Set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` for the approved Business sender. Set `NARITA_STAFF_WHATSAPP` to the staff recipient in international format and `WHATSAPP_PAID_TEMPLATE` to the approved paid-order utility template. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` for the respective customer messages. Each template takes the order number as its single body parameter. The locale uses `WHATSAPP_ORDER_LANGUAGE` and defaults to `id`. The Graph version override is optional.
+Narita routes approved WhatsApp templates by Meta category to remain ready for Meta's October 13, 2027 Cloud API marketing sunset:
 
-Use **Admin Console → Prepare orders** to reconcile an uncertain notification against WhatsApp Business. A missing template leaves eligible messages pending while configured templates continue. The WhatsApp link used for stock inquiries is configured independently through `NARITA_PREORDER_WHATSAPP`, using the shop's confirmed Indonesian mobile number in international format.
+- **Utility, authentication, and service templates** route to Cloud API `POST /{version}/{phone_number_id}/messages`.
+- **Marketing templates** — including utility templates reclassified to `marketing` by Meta — route to the Marketing Messages API `POST /{version}/{phone_number_id}/marketing_messages`.
+
+Set `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` for the approved Business sender. Set `NARITA_STAFF_WHATSAPP` to the staff recipient in international format and `WHATSAPP_PAID_TEMPLATE` to the approved paid-order utility template. Configure `WHATSAPP_PICKUP_TEMPLATE` and `WHATSAPP_DISPATCH_TEMPLATE` for the respective customer messages. Each order template takes the order number as its single body parameter. The locale uses `WHATSAPP_ORDER_LANGUAGE` and defaults to `id`. The Graph version override (`WHATSAPP_GRAPH_VERSION`) is optional and defaults to `v27.0`.
+
+For marketing campaigns on `/marketing_messages`, accept Meta's Marketing Messages API terms in Business Manager and optionally set `WHATSAPP_MARKETING_TEMPLATE`, `WHATSAPP_MARKETING_API_ENABLED` (`true` by default), `WHATSAPP_MARKETING_PRODUCT_POLICY` (`STRICT` or `CLOUD_API_FALLBACK`), and `WHATSAPP_MESSAGE_ACTIVITY_SHARING` (`true`/`false`). Campaign sends also support a per-message TTL between `43200` and `2592000` seconds.
+
+To receive delivery receipts (`sent`, `delivered`, `read`, `failed`), automatic `template_category_update` reclassifications, and inbound `STOP` / `BERHENTI` opt-outs, configure `WHATSAPP_WEBHOOK_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` and point Meta's webhook callback URL to `https://<public-origin>/webhooks/whatsapp`. Narita verifies `GET` subscription challenges with constant-time token comparison and `POST` payloads using `X-Hub-Signature-256` HMAC-SHA256.
+
+Use **Admin Console → WhatsApp API** (`/admin/whatsapp`) to review configuration readiness, adjust template category routing, manage opted-in shoppers, send marketing campaigns, and inspect delivery and webhook logs. Use **Admin Console → Prepare orders** to reconcile uncertain order notifications. A missing order template leaves eligible messages pending while configured templates continue. The WhatsApp link used for stock inquiries is configured independently through `NARITA_PREORDER_WHATSAPP`, using the shop's confirmed Indonesian mobile number in international format.
 
 ## DOKU Sandbox preview
 
@@ -160,87 +172,58 @@ sh ops/local-preview --doku-sandbox 19982
 go test ./internal/httpserver -run '^TestDoku' -v
 ```
 
-With private inquiry, the application disables inbound DOKU notifications and checks the saved attempt when the owner selects **Recheck with DOKU**. In hosted Checkout, choose **DOKU Virtual Account**, enter the issued number in DOKU's simulator, wait at least 60 seconds after payment, then recheck. Verify that the saved invoice, original request reference and IDR amount match. Repeat the check and compare the receipt and stock or remaining Bon balance. A browser return can show pending before the signed status is recorded. [Sandbox simulator](https://sandbox.doku.com/gtw-config-v2/simulator) · [Non-SNAP status inquiry](https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap)
+With private inquiry, the application disables inbound DOKU notifications and checks the saved attempt when the owner selects **Recheck with DOKU** or when the shopper selects **Periksa status pembayaran** on the order or thank-you return page (15-second shopper cooldown). Order returns from DOKU land on a signed per-attempt `/orders/<id>/terima-kasih/<token>` URL so browsers returning without session/guest cookies still see a redacted Bahasa Indonesia thank-you confirmation instead of `/masuk?next=%2Forders%2F<id>`, while owning sessions redirect to `/orders/<id>?terima_kasih=1`. In hosted Checkout, choose **DOKU Virtual Account**, enter the issued number in DOKU's simulator, wait at least 60 seconds after payment, then recheck (or use **Periksa status pembayaran** after 15 seconds). Verify that the saved invoice, original request reference and IDR amount match. Repeat the check and compare the receipt and stock or remaining Bon balance. A browser return can show pending before the signed status is recorded. [Sandbox simulator](https://sandbox.doku.com/gtw-config-v2/simulator) · [Non-SNAP status inquiry](https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap)
 
 For a direct sandbox launch, `NARITA_DOKU_MODE=sandbox` requires a loopback listener and explicit database file. Use only matched `DOKU_SANDBOX_CLIENT_ID` and `DOKU_SANDBOX_SECRET_KEY`. Set `DOKU_SANDBOX_RETURN_ORIGIN` to the shopper's private origin and `DOKU_SANDBOX_PRIVATE_INQUIRY=true` for HTTPS private inquiry. Use a reachable HTTPS ingress that forwards only `POST /webhooks/doku` if commissioning notifications separately, and set `DOKU_SANDBOX_CALLBACK_READY=true` once that path is configured. The optional `DOKU_API_BASE_URL` must match `https://api-sandbox.doku.com`. With no configured Sandbox credentials, online payment remains unavailable and store pickup can use payment at collection. [DOKU notification configuration](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url)
 
 If a payment method fails, use the hosted page's retry or alternative method when available. If its state is unclear, recheck the existing attempt and confirm expiration before creating a replacement. For an eligible late sandbox payment, test the wait or full-refund flow and keep the refund activity reference. A successful Virtual Account inquiry without currency may use the saved IDR evidence when the service, channel and original transaction match exactly. An explicit mismatch and ambiguous refund evidence require review. [DOKU refund workflow](https://docs.doku.com/get-started/manage-business/manage-finances/refund)
 
-### DOKU settlement evidence
-
-In a disposable Sandbox database, start with verified activity for a prepaid order of Rp 80.000 and a Bon installment of Rp 100.000. Use **Financial ledger → DOKU Sandbox** to import normalized evidence. Use independent bank evidence for the credit. The example uses synthetic provider references and filenames.
-
-```json
-{
-  "reference": "FIXTURE-PAYOUT-01",
-  "day": "2025-08-19",
-  "source": "sandbox-settlements/example.csv line 8",
-  "evidence_kind": "fixture",
-  "items": [
-    {"provider_reference":"FIXTURE-ORDER-REQUEST","invoice":"FIXTURE-ORDER","kind":"payment","amount":80000,"fee":3000},
-    {"provider_reference":"FIXTURE-BON-REQUEST","invoice":"FIXTURE-BON","kind":"payment","amount":100000,"fee":0}
-  ]
-}
-```
-
-Use `sandbox_export` for evidence transcribed from a redacted Sandbox export. Include the complete activity list, use a positive whole rupiah amount for each payment or refund, and write `null` for an undocumented fee. Submit the same list with newly documented fees to complete the evidence. Record the bank credit under **Catat kredit bank** with its own unique reference and source, for example Rp 177.000 on 2025-08-20. Expected net is Rp 80.000 + Rp 100.000 − Rp 3.000. See the original exports for the amount and investigate any difference.
-
-Buku reconciles at Sandbox startup and every minute. Once the activity, fees and independent bank credit match, it posts applicable fee and payout journals in one transaction. Fees debit expense and credit clearing on the settlement date. The payout debits bank and credits clearing on the independent bank date. Payment and refund activity still goes through owner review. **In progress** identifies missing evidence. **Needs review** identifies conflicts. Correct a mistaken bank transcription before posting and record the reason. Use **Journal and balances** to reverse a posted journal and verify the audit record, then use the owner action if reposting is justified.
-
-```sh
-go test ./internal/httpserver -run '^TestDokuSandboxWorkedExample$' -v
-```
-
 ## DOKU production configuration
 
 Commission production only on the intended public HTTPS storefront with its own SQLite database and protected server environment. Set `NARITA_DOKU_MODE=production`, the matched `DOKU_PRODUCTION_CLIENT_ID` and `DOKU_PRODUCTION_SECRET_KEY`, and the canonical `NARITA_PUBLIC_URL` without a path or port. Register the exact `/webhooks/doku` URL for the enabled merchant channels. Forward the original request body, path and signature headers. Set `DOKU_PRODUCTION_CALLBACK_READY=true` after the route and merchant settings are in place. The optional API override must match `https://api.doku.com`. Verify the actual hosted redirect and notification delivery before releasing online payment. [DOKU backend integration](https://developers.doku.com/accept-payments/doku-checkout/integration-guide/backend-integration) · [DOKU notification configuration](https://developers.doku.com/get-started-with-doku-api/notification/setup-notification-url)
 
-Narita verifies provider signatures and correlates evidence to the saved merchant, request, invoice, currency and amount. The hosted Checkout redirect is limited to the selected environment. A payment-enabled database is bound to its DOKU environment. Preserve the original environment when reconciling pending attempts, and use separate databases and backups for Sandbox and production. The Mac preview launcher supports the disabled-payment and Sandbox modes. Production supports signed status inquiries and payment or refund evidence review. Sandbox payout import is a separate feature.
-
-## Verify Buku keuangan
-
-Open **Admin Console → Financial ledger** with a verified owner session. Read the Bon receivables, till close and production cost reports for a known period. Check journals, balances, and tax profile history against the selected date. The private routes redirect signed-out GET requests to `/masuk` and return HTTP 403 to signed-in customers. Use a disposable database for monetary writes and compare them with an independent total.
-
-```sh
-go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPeriodWIB|BukuUMKMMonthFromReviewedEvidence|BukuTaxProfileHistoryAndAccess|AdminToolsRequireVerifiedOwner)$'
-```
+Narita verifies provider signatures and correlates evidence to the saved merchant, request, invoice, currency and amount. The hosted Checkout redirect is limited to the selected environment. A payment-enabled database is bound to its DOKU environment. Preserve the original environment when reconciling pending attempts, and use separate databases and backups for Sandbox and production. The Mac preview launcher supports the disabled-payment and Sandbox modes. Production supports signed status inquiries.
 
 ## Meta measurement
 
-The Shopify storefront exposes Narita’s Pixel ID `1131900442997359`. For an approved public Go storefront, set `NARITA_META_PIXEL_ID` to this ID, configure the canonical public HTTPS `NARITA_PUBLIC_URL`, set `NARITA_SEARCH_INDEXING=true`, and enable `NARITA_META_EVENTS=true`. Set `NARITA_META_ACCESS_TOKEN` from that same dataset’s Events Manager to enable Conversions API. The browser Pixel uses the public ID. Keep the access token in the ignored `.env` with mode `0600`. Loopback previews keep measurement off.
+The Shopify storefront exposes Narita’s Pixel ID `1131900442997359`. For an approved public Go storefront, set `NARITA_META_PIXEL_ID` to this ID, configure the canonical public HTTPS `NARITA_PUBLIC_URL`, set `NARITA_SEARCH_INDEXING=true`, and enable `NARITA_META_EVENTS=true`. Set `NARITA_META_ACCESS_TOKEN` from that same dataset’s Events Manager to enable Conversions API (Graph API `v27.0` by default, or override with `NARITA_META_GRAPH_VERSION`). The browser Pixel uses the public ID. Keep the access token in the ignored `.env` with mode `0600`. Loopback previews keep storefront measurement off.
 
-After a visitor enables Meta from the home or product footer, a first-party measurement frame makes the Pixel image requests. Its companion server events share the Pixel’s event name and ID. The homepage emits `PageView`, and detail pages also emit `ViewContent` (with `content_ids`, `content_name`, and `content_category` matching the page’s `product:retailer_item_id` microdata and catalog feeds). Accepted direct checkout quotes emit Conversions API `InitiateCheckout` once. The native quote review and inline pickup receipt can also emit the corresponding browser event. The online handoff from the enhanced checkout records its event server-side. Events contain the public page URL and product or settlement-independent checkout data, browser measurement identifiers, and the user agent. Checkout names, addresses, contact information and payment credentials do not enter the measurement payload. [Meta event deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+After a visitor enables Meta from the home or product footer, a first-party measurement frame makes the Pixel image requests. Its companion server events share the Pixel’s event name and ID. Public storefront pages emit `PageView` (`/`, `/pesan`, `/blog`, `/produk/<variant>`), and detail pages also emit `ViewContent` (with `content_ids`, `contents`, `content_name`, and `content_category` matching the page’s `product:retailer_item_id` microdata and catalog feeds). Cart additions on `/pesan/keranjang` emit `AddToCart` using positive kilogram deltas. Accepted direct and standard checkout quotes emit Conversions API `InitiateCheckout` once, and the native quote review and inline pickup receipt emit the matching browser Pixel beacon. When an order is placed with consent, Narita saves non-PII attribution (`fbp`, `fbc`, user agent, and public client IP) and emits a single deduplicated `Purchase` event (`order_id`, `contents`, `value` in `IDR`) only after payment is verified (DOKU webhook/status inquiry or staff **Record payment and pickup**). New consented customer registrations emit `CompleteRegistration`. Events contain only the canonical public page URL, product/order totals, browser measurement identifiers, user agent, and public IP address; checkout names, emails, WhatsApp numbers, addresses, and payment credentials never enter the payload. [Meta event deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
 
 To sync the catalog into Meta Commerce Manager on a public Go storefront, register either the scheduled CSV feed (`/feeds/products.csv`) or RSS XML feed (`/feeds/products.xml`), or connect the Pixel (`1131900442997359`) to auto-ingest `product:*` Open Graph microdata from `/produk/<variant>`. Both the feeds and Open Graph tags serve 640×640 JPEG `image_link` URLs and live SQLite stock.
 
-Use Events Manager Test Events to verify the public domain and same dataset. Set `NARITA_META_TEST_EVENT_CODE` for the server side of a test and remove it afterward. Enable Meta consent, open a product, and start a direct checkout with an authorized test order. Verify the browser and server event names and matching IDs, and check the deduplication status. Revoke consent and repeat the navigation to verify no requests are emitted. [Meta setup verification](https://developers.facebook.com/documentation/ads-commerce/conversions-api/verifying-setup)
+Use **Admin Console → Meta CAPI** (`/admin/meta`) and Events Manager Test Events to verify configuration readiness, inspect recent `meta_capi_events` dispatches (`events_received` and `fbtrace_id`), and send synthetic test events with a required `test_event_code`. Set `NARITA_META_TEST_EVENT_CODE` for the server side of a test and remove it afterward. Enable Meta consent, open a product, start checkout, and complete payment on an authorized test order. Verify the browser and server event names and matching IDs, and check the deduplication status. Revoke consent and repeat the navigation to verify no requests are emitted. To roll back Meta measurement without affecting orders, set `NARITA_META_EVENTS=false` and restart the server. [Meta setup verification](https://developers.facebook.com/documentation/ads-commerce/conversions-api/verifying-setup)
 
 ## Google measurement
 
-On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. The existing Shopify web stream is `G-WFMQGQ7MTS`. Server-side cart and direct checkout measurement uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.
+On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. By default, Narita uses the existing Shopify web stream `G-WFMQGQ7MTS`, Google Ads destination `AW-18162754374` (`ZXQcCOCewskdEMbG1tRD` page view, `u6KPCOOewskdEMbG1tRD` product view), and Merchant tag `MC-EHZ6ZQGRFJ`. Override any of those via `NARITA_GA4_MEASUREMENT_ID`, `NARITA_GOOGLE_ADS_ID`, `NARITA_GOOGLE_ADS_PAGE_VIEW_LABEL`, `NARITA_GOOGLE_ADS_VIEW_ITEM_LABEL`, `NARITA_GOOGLE_ADS_PURCHASE_LABEL`, and `NARITA_GOOGLE_MERCHANT_TAG_ID`. Server-side cart, checkout, and paid-order `purchase` Measurement Protocol delivery uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.
 
-1. Open the storefront and check that Google tags wait for visitor consent. After opting in, inspect the homepage and a product detail page with Google tag diagnostics. Check GA4 Realtime for the applicable page, catalog and product event. Google Ads uses the existing Shopify page-view and product-view conversion actions. The product detail page sends both actions. The Google tag keeps ad storage, ad user data and ad personalization denied.
-2. Open a nonempty cart in the same browser and check GA4 Realtime for `view_cart`. Compare its IDR subtotal and variant quantities with the checkout.
-3. Submit a new quick checkout and check GA4 Realtime for `begin_checkout`. Compare the reported product subtotal and quantities with the order. Repeating the same checkout submission should produce one event for that quote.
-4. Withdraw consent and check subsequent visits, cart views and quick checkout.
+1. Open the storefront and check that Google tags wait for visitor consent. After opting in, inspect the homepage and a product detail page with Google tag diagnostics. Check GA4 Realtime for `page_view`, `view_item_list`, `view_item`, and `add_to_cart` when increasing kilogram quantities or clicking a product order shortcut. Google Ads sends the configured page-view and product-view conversion actions while keeping ad storage, ad user data, and ad personalization denied.
+2. Open a nonempty cart or repeat/import a saved order in the same browser and check GA4 Realtime for `view_cart` and `add_to_cart`. Compare its IDR subtotal and variant quantities with the checkout.
+3. Submit a new quick checkout or regular `/pesan/checkout` quote and check GA4 Realtime for `begin_checkout`. Repeating the same checkout submission produces one event and persists the visitor's consented `ga_client_id` / `ga_session_id` onto the quote and order without PII.
+4. When a consented order transitions to `paid` (via verified DOKU notification/recheck or staff **Record payment and pickup**), the server emits one deduplicated GA4 Measurement Protocol `purchase` event with `transaction_id` (`NARITA-<id>`), IDR `value`, `shipping`, and item lines. If `NARITA_GOOGLE_ADS_PURCHASE_LABEL` is set, the buyer's paid `/orders/{id}` confirmation renders a one-time sanitized Ads purchase conversion marker.
+5. Withdraw consent and check subsequent visits, cart views, checkout quotes, and order confirmations.
 
-Run the local Google smoke checks with a disposable SQLite database. The JavaScript fixture validates the browser command queue and strips unrelated campaign fields without requesting third-party resources. The Go fixtures check consent, basket values and private-page boundaries.
+Use **Admin Console → Google Products** (`/admin/google`) to inspect readiness across all 6 Google products, view recent zero-PII GA4 purchase deliveries, and run **Validate GA4 payload via /debug/mp/collect** against Google's Measurement Protocol validation endpoint. Run the local Google smoke checks with a disposable SQLite database:
 
 ```sh
 node ops/test-google-events.cjs
-go test ./internal/httpserver -run 'Test(PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect|ShopifyLandingPages|StoreMeasurementDocument|StoreEvents|QuickOrderBeginCheckout)'
+go test ./internal/httpserver -run 'Test(PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect|ShopifyLandingPages|StoreMeasurementDocument|StoreEvents|QuickOrderBeginCheckout|Google)'
 ```
 
 Google's Measurement Protocol `/debug/mp/collect` endpoint checks payload structure without adding events to reports or validating the secret. Use Realtime on the public store to check that the intended property received the event. [Google Measurement Protocol ecommerce events](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference/events#begin_checkout) · [Google Measurement Protocol validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events)
 
-## Google Shopping and Search Console
+## Google Shopping, Search Console, and Business Profile
 
-When `NARITA_SEARCH_INDEXING=true` on a verified public HTTPS origin, Narita exposes `/feeds/products.xml` (RSS 2.0 XML with `g:` attributes, live SQLite stock, `80000 IDR` pricing, 640×640 JPEG `image_link`, `g:identifier_exists=no`, and `g:shipping` for Moro pickup), `/feeds/products.csv`, `/feeds/products.json`, and `/llms.txt`. Register `/feeds/products.xml` as a scheduled fetch in Google Merchant Center after confirming the domain’s contact, shipping, return, and refund pages. [Merchant Center landing URLs](https://support.google.com/merchants/answer/6324416)
+When `NARITA_SEARCH_INDEXING=true` on a verified public HTTPS origin:
 
-Submit `/sitemap.xml` (with Image Sitemap entries) and `/sitemap.txt` in Google Search Console and inspect the home page, `/produk/<variant>`, `/pesan`, `/blog`, and policy pages. Confirm their canonical URLs, `hreflang`, and crawlability and check each variant’s `ProductGroup`, `Product`, `Offer` (`OfferShippingDetails`, `MerchantReturnPolicy`), and `BreadcrumbList` markup with Rich Results Test. Legacy `/produk/warna-warna-bulat` and `/products/kerupuk-atom-narita-1-kg` URLs redirect with HTTP 301 to the canonical variant pages while preserving campaign query strings. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
+- **Search Console verification:** Set `NARITA_GOOGLE_SITE_VERIFICATION` for the `<meta name="google-site-verification" ...>` tag on public pages and/or `NARITA_GOOGLE_SITE_VERIFICATION_FILE` (matching `google<16-hex-chars>.html`) to serve the static HTML verification file. Both stay disabled and return `404`/omitted in private previews.
+- **Sitemaps & Rich Results:** Submit `/sitemap.xml` (with Image Sitemap entries) and `/sitemap.txt` in Google Search Console and inspect `/`, `/produk/<variant>`, `/pesan`, `/blog`, and policy pages. Confirm canonical URLs, `hreflang`, and `ProductGroup` / `Product` / `Offer` (`OfferShippingDetails`, `MerchantReturnPolicy`) / `BreadcrumbList` / `Store` markup with Rich Results Test. Legacy `/produk/warna-warna-bulat` and `/products/kerupuk-atom-narita-1-kg` URLs redirect with HTTP 301 while preserving campaign query strings. [Google merchant listing markup](https://developers.google.com/search/docs/appearance/structured-data/merchant-listing#how-to-add-structured-data)
+- **Merchant Center feeds:** Register `/feeds/products.xml` (RSS 2.0 XML with `g:` attributes, live SQLite stock, `80000 IDR` pricing, 640×640 JPEG `image_link`, `g:unit_pricing_measure=1 kg`, `g:adult=no`, `g:is_bundle=no`, `g:identifier_exists=no`, and `g:shipping` for Moro pickup) as a scheduled fetch in Google Merchant Center after confirming contact, shipping, return, and refund pages. Set `NARITA_GOOGLE_STORE_CODE` to also expose the Local Inventory feed at `/feeds/local-inventory.csv` (`store_code`, `id`, `price`, `availability`, `quantity`, `pickup_method`, `pickup_sla`). `/feeds/products.csv`, `/feeds/products.json`, and `/llms.txt` stay aligned with live stock. [Merchant Center landing URLs](https://support.google.com/merchants/answer/6324416)
+- **Google Business Profile & Maps:** Store JSON-LD and `/feeds/products.json` include exact `GeoCoordinates` (`0.752988, 103.709734` for Plus Code `6PG5QP35+5VX`) and optional `NARITA_GOOGLE_BUSINESS_PLACE_ID` (`Google Place ID`) and `NARITA_GOOGLE_STORE_CODE` (`branchCode`). Verify the exact address, Plus Code, and OAuth Authorized Origins/Redirect URIs on `/admin/google`.
 
 ```sh
-go test ./internal/httpserver -run 'Test(SEODisabledInPrivatePreview|PublicSEOAndUniversalCatalog|PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect)'
+go test ./internal/httpserver -run 'Test(SEODisabledInPrivatePreview|PublicSEOAndUniversalCatalog|PublicSearch|SearchRejectsPreview|ShopifyProductGroupAndCampaignRedirect|GoogleProducts)'
 ```
 
 ## Pure Go public HTTPS

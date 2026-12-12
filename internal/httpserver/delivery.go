@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -46,6 +47,21 @@ type deliveryQuote struct {
 	ID, Method, Address, ContactPhone string
 	GuestName, PaymentMethod          string
 	ShippingFee, Total                int64
+	MarketingOptIn                    bool
+}
+
+func parseMarketingOptIn(values url.Values) (bool, error) {
+	entries := values["whatsapp_marketing_opt_in"]
+	if len(entries) == 0 {
+		return false, nil
+	}
+	if len(entries) == 1 && entries[0] == "1" {
+		return true, nil
+	}
+	if len(entries) == 1 && entries[0] == "" {
+		return false, nil
+	}
+	return false, &deliveryError{"whatsapp-opt-in", "Pilihan promo WhatsApp tidak valid."}
 }
 
 type deliveryError struct{ field, message string }

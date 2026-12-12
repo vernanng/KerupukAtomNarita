@@ -125,6 +125,10 @@ type storefrontPage struct {
 	SEO                   seoMeta
 }
 
+func (p storefrontPage) Grosir() bool {
+	return p.Quick != nil && (p.Quick.Quote.Method == "batam" || portShippingRate(p.Quick.Quote.Method) > 0)
+}
+
 func (p storefrontPage) ReturnPath() string {
 	if p.Quick == nil {
 		return "/"
@@ -134,6 +138,9 @@ func (p storefrontPage) ReturnPath() string {
 	}
 	if p.Quick.Review {
 		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
+	}
+	if p.Grosir() {
+		return p.Quick.Cart.link("/grosir")
 	}
 	if p.Quick.Cart.Weight > 0 {
 		return "/?lanjut=1&" + p.Quick.Cart.Query + "#quick-order"

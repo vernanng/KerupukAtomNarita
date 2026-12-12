@@ -12,7 +12,7 @@ func TestShopInformationNavigation(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
 	for path, wants := range map[string][]string{
-		contactPagePath:             {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, ">081268415522</a>", "kerupukatomnarita@gmail.com", "Jl. Jend. Sudirman", `href="https://wa.me/628983703325" target="_blank" rel="noopener noreferrer"`, `target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>`},
+		contactPagePath:             {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, `<h1>Hubungi Kami</h1>`, `href="tel:+6281268415522">081268415522</a>`, "sertakan nomor pesanan", `href="mailto:kerupukatomnarita@gmail.com"`, "Jl. Jend. Sudirman", `href="https://wa.me/6281268415522" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat via WhatsApp`, `target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>`},
 		"/policies/shipping-policy": {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "Rp 40.000 per 20 kg", "Rp 30.000 per 20 kg", "Rp 20.000 per 20 kg", "Gratis"},
 		"/policies/refund-policy":   {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "cacat, rusak, atau keliru", "metode pembayaran awal", `<a href="/policies/contact-information">Hubungi Narita</a> untuk menanyakan status pengembalian dana.`},
 		"/policies/privacy-policy":  {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "DOKU", "Google Maps", "kontrol statistik"},
@@ -29,6 +29,10 @@ func TestShopInformationNavigation(t *testing.T) {
 		res := guest.request(http.MethodGet, path, nil)
 		for _, info := range shopInformationPages {
 			accessCode(t, res, http.StatusOK, `href="`+info.Path+`"`)
+		}
+		if path != "/produk/bulat" {
+			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
+			accessCode(t, res, http.StatusOK, `href="/#produk"><svg`)
 		}
 	}
 	alias := guest.request(http.MethodGet, "/pages/contact", nil)

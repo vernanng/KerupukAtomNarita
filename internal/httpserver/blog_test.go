@@ -63,7 +63,7 @@ func TestBlogArticles(t *testing.T) {
 	if index.Code != http.StatusOK ||
 		strings.Count(body, `<article class="blog-entry">`) != len(articles) ||
 		strings.Contains(body, `class="blog-pagination"`) ||
-		!strings.Contains(body, "Rasa<br>Moro.") {
+		!strings.Contains(body, "<h1>Rasa Moro.</h1>") {
 		t.Fatal("expected a single archive page with only the new Moro articles")
 	}
 	for _, page := range []string{"0", "2", "bad", "9999999999999999999999"} {
@@ -73,6 +73,9 @@ func TestBlogArticles(t *testing.T) {
 		}
 	}
 	fullBody := index.Body.String()
+	if !strings.Contains(fullBody, `href="/masuk">Masuk</a>`) {
+		t.Error("Blog index should link directly to /masuk")
+	}
 	for _, policyPath := range []string{"/policies/contact-information", "/policies/shipping-policy", "/policies/refund-policy", "/policies/privacy-policy"} {
 		if !strings.Contains(fullBody, `href="`+policyPath+`"`) {
 			t.Errorf("Blog index footer is missing %s", policyPath)
@@ -81,7 +84,9 @@ func TestBlogArticles(t *testing.T) {
 	if strings.Index(fullBody, "</main>") >= strings.Index(fullBody, `<footer class="journal-footer">`) {
 		t.Error("Blog footer does not appear after </main>")
 	}
-	checkBlogLocalURLs(t, fullBody)
+	content, footer, _ := strings.Cut(fullBody, `<footer class="journal-footer">`)
+	checkBlogLocalURLs(t, content)
+	checkBlogLocalURLs(t, strings.Replace(footer, `href="https://www.facebook.com/kerupukatomnarita"`, "", 1))
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
 		if strings.Contains(body, promotion) {
 			t.Errorf("Blog index still includes %q", promotion)
@@ -109,7 +114,7 @@ func TestBlogArticles(t *testing.T) {
 				t.Fatal("missing inline story")
 			}
 			for _, want := range []string{
-				`<h2 itemprop="headline">` + article.title + "</h2>", `href="#blog">Kembali ke Blog Narita`,
+				`<h1 itemprop="headline">` + article.title + "</h1>", `href="#blog">Kembali ke Blog Narita`,
 				`loading="lazy" src="` + imagePath + `"`, `alt="` + article.alt,
 				"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
 			} {

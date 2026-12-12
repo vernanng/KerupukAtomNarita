@@ -2,21 +2,30 @@ package httpserver
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
+
+	"example.com/go-web-app/internal/catalog"
+	"example.com/go-web-app/internal/sqlite"
 )
 
 // These public destinations are shared with the Narita Shopify storefront.
-const measurementID = "G-WFMQGQ7MTS"
-const adsPageView = "AW-18162754374/ZXQcCOCewskdEMbG1tRD"
-const adsViewItem = "AW-18162754374/u6KPCOOewskdEMbG1tRD"
-const merchantTag = "MC-EHZ6ZQGRFJ"
+const measurementID = defaultMeasurementID
+const adsPageView = defaultAdsID + "/" + defaultAdsPageViewLabel
+const adsViewItem = defaultAdsID + "/" + defaultAdsViewItemLabel
+const merchantTag = defaultMerchantTag
 
 // Allow Google destinations only inside the opt-in measurement document.
 const storeAnalyticsCSP = "default-src 'none'; " +
@@ -26,15 +35,42 @@ const storeAnalyticsCSP = "default-src 'none'; " +
 	"frame-src https://www.googletagmanager.com; frame-ancestors 'self'"
 
 type storeAnalytics struct {
-	endpoint string
-	client   *http.Client
-	slots    chan struct{}
+	endpoint      string
+	debugEndpoint string
+	client        *http.Client
+	slots         chan struct{}
+	config        googleConfig
+	store         *sqlite.Store
 }
 
 func registerAnalytics(mux *http.ServeMux) *storeAnalytics {
+	cfg, err := loadGoogleConfig()
+	if err != nil {
+		cfg = mustDefaultGoogleConfig()
+	}
+	a := registerAnalyticsWithConfig(mux, nil, cfg)
+	if cfg.GA4APISecret == "" {
+		return nil
+	}
+	return a
+}
+
+func registerAnalyticsWithConfig(mux *http.ServeMux, store *sqlite.Store, cfg googleConfig) *storeAnalytics {
 	if !googleEventsEnabled() {
 		return nil
 	}
+	var attrs strings.Builder
+	attrs.WriteString(`<!doctype html><html lang="id"`)
+	attrs.WriteString(` data-stream="` + html.EscapeString(cfg.MeasurementID) + `"`)
+	attrs.WriteString(` data-ads="` + html.EscapeString(cfg.AdsPageViewTarget()) + `"`)
+	attrs.WriteString(` data-ads-view-item="` + html.EscapeString(cfg.AdsViewItemTarget()) + `"`)
+	if target := cfg.AdsPurchaseTarget(); target != "" {
+		attrs.WriteString(` data-ads-purchase="` + html.EscapeString(target) + `"`)
+	}
+	attrs.WriteString(` data-merchant="` + html.EscapeString(cfg.MerchantTagID) + `"`)
+	attrs.WriteString(`><title>Statistik toko</title><script src="/static/store-events.js" defer></script></html>`)
+	tagDoc := []byte(attrs.String())
+
 	mux.HandleFunc("GET /statistik/toko", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		if !analyticsConsent(r) {
@@ -43,23 +79,26 @@ func registerAnalytics(mux *http.ServeMux) *storeAnalytics {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", storeAnalyticsCSP)
-		w.Write([]byte(`<!doctype html><html lang="id" data-stream="` + measurementID + `" data-ads="` + adsPageView + `" data-ads-view-item="` + adsViewItem + `" data-merchant="` + merchantTag + `"><title>Statistik toko</title><script src="/static/store-events.js" defer></script></html>`))
+		w.Write(tagDoc)
 	})
-	secret := os.Getenv("NARITA_GA4_API_SECRET")
-	if secret == "" {
-		return nil
-	}
-	query := url.Values{"measurement_id": {measurementID}, "api_secret": {secret}}
-	return &storeAnalytics{
-		endpoint: "https://www.google-analytics.com/mp/collect?" + query.Encode(),
-		client: &http.Client{
-			Timeout: 3 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
+	client := &http.Client{
+		Timeout: 3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
 		},
-		slots: make(chan struct{}, 8),
 	}
+	a := &storeAnalytics{
+		client: client,
+		slots:  make(chan struct{}, 8),
+		config: cfg,
+		store:  store,
+	}
+	if cfg.GA4APISecret != "" {
+		query := url.Values{"measurement_id": {cfg.MeasurementID}, "api_secret": {cfg.GA4APISecret}}
+		a.endpoint = "https://www.google-analytics.com/mp/collect?" + query.Encode()
+		a.debugEndpoint = "https://www.google-analytics.com/debug/mp/collect?" + query.Encode()
+	}
+	return a
 }
 
 func analyticsConsent(r *http.Request) bool {
@@ -69,18 +108,60 @@ func analyticsConsent(r *http.Request) bool {
 
 var analyticsID = regexp.MustCompile(`^[0-9]{1,20}\.[0-9]{1,20}$`)
 
+func readAnalyticsIdentity(r *http.Request) (clientID string, sessionID int64, ok bool) {
+	if !analyticsConsent(r) {
+		return "", 0, false
+	}
+	cookie, err := r.Cookie("narita_ga_client")
+	if err != nil || !analyticsID.MatchString(cookie.Value) {
+		return "", 0, false
+	}
+	if session, err := r.Cookie("narita_ga_session"); err == nil {
+		if id, err := strconv.ParseUint(session.Value, 10, 53); err == nil && id > 0 {
+			sessionID = int64(id)
+		}
+	}
+	return cookie.Value, sessionID, true
+}
+
+func (a *storeAnalytics) saveQuoteAttribution(ctx context.Context, r *http.Request, quoteID string) {
+	if a == nil || a.store == nil || quoteID == "" {
+		return
+	}
+	clientID, sessionID, ok := readAnalyticsIdentity(r)
+	if !ok {
+		return
+	}
+	if err := a.store.SaveQuoteGoogleAnalytics(ctx, quoteID, clientID, sessionID); err != nil {
+		log.Printf("save quote Google Analytics attribution: %v", err)
+	}
+}
+
+func (a *storeAnalytics) attachOrderAttribution(ctx context.Context, orderID int64, quoteID string) {
+	if a == nil || a.store == nil || orderID <= 0 || quoteID == "" {
+		return
+	}
+	if err := a.store.AttachOrderGoogleAnalytics(ctx, orderID, quoteID); err != nil {
+		log.Printf("attach order Google Analytics attribution: %v", err)
+	}
+}
+
 func (a *storeAnalytics) viewCart(r *http.Request, c cart) {
 	if r.Method == http.MethodGet {
 		a.sendBasketEvent(r, c, "view_cart")
 	}
 }
 
+func (a *storeAnalytics) addToCart(r *http.Request, c cart) {
+	a.sendBasketEvent(r, c, "add_to_cart")
+}
+
 func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) {
-	if a == nil || !analyticsConsent(r) || c.Weight == 0 || c.Error != "" {
+	if a == nil || a.endpoint == "" || c.Weight == 0 || c.Error != "" {
 		return
 	}
-	cookie, err := r.Cookie("narita_ga_client")
-	if err != nil || !analyticsID.MatchString(cookie.Value) {
+	clientID, sessionID, ok := readAnalyticsIdentity(r)
+	if !ok {
 		return
 	}
 	items := []map[string]any{}
@@ -90,13 +171,11 @@ func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) 
 		}
 	}
 	params := map[string]any{"currency": "IDR", "value": c.Total, "items": items, "engagement_time_msec": 1}
-	if session, err := r.Cookie("narita_ga_session"); err == nil {
-		if id, err := strconv.ParseUint(session.Value, 10, 53); err == nil && id > 0 {
-			params["session_id"] = id
-		}
+	if sessionID > 0 {
+		params["session_id"] = sessionID
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"client_id": cookie.Value,
+		"client_id": clientID,
 		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
 		"events":    []any{map[string]any{"name": event, "params": params}}})
 	select {
@@ -116,6 +195,158 @@ func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) 
 			log.Print("Google Analytics basket event rejected: ", response.StatusCode)
 		}
 	}()
+}
+
+func productByStorageKey(variant string) (product, bool) {
+	slug := catalog.Slug(variant)
+	for _, item := range products {
+		if item.Key == slug {
+			return item, true
+		}
+	}
+	return product{}, false
+}
+
+func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
+	items := make([]map[string]any, 0, len(order.Lines))
+	for _, line := range order.Lines {
+		itemID := line.Variant
+		itemName := productName(line.Variant)
+		if p, ok := productByStorageKey(line.Variant); ok {
+			itemID = p.ShopifyVariant
+			itemName = p.Name
+		}
+		items = append(items, map[string]any{
+			"item_id":   itemID,
+			"item_name": itemName,
+			"price":     line.UnitPrice,
+			"quantity":  line.Kg,
+		})
+	}
+	params := map[string]any{
+		"transaction_id":       fmt.Sprintf("NARITA-%d", order.OrderID),
+		"currency":             "IDR",
+		"value":                order.Subtotal,
+		"shipping":             order.ShippingFee,
+		"engagement_time_msec": 1,
+		"items":                items,
+	}
+	if order.SessionID > 0 {
+		params["session_id"] = order.SessionID
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"client_id": order.ClientID,
+		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
+		"events":    []any{map[string]any{"name": "purchase", "params": params}},
+	})
+	return payload
+}
+
+func (a *storeAnalytics) sendPurchaseForOrder(ctx context.Context, orderID int64) {
+	if a == nil || a.store == nil || a.endpoint == "" || orderID <= 0 {
+		return
+	}
+	order, err := a.store.ClaimOrderGooglePurchase(ctx, orderID)
+	if err != nil {
+		log.Printf("claim Google Analytics purchase for order %d: %v", orderID, err)
+		return
+	}
+	if order == nil {
+		return
+	}
+	payload := buildPurchasePayload(order)
+	select {
+	case a.slots <- struct{}{}:
+	default:
+		_ = a.store.RecordOrderGooglePurchaseStatus(context.Background(), order.OrderID, "failed:queue_full")
+		return
+	}
+	go func() {
+		defer func() { <-a.slots }()
+		a.deliverPurchasePayload(order.OrderID, payload)
+	}()
+}
+
+func (a *storeAnalytics) deliverPurchasePayload(orderID int64, payload []byte) {
+	response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
+	status := "sent"
+	if err != nil {
+		log.Printf("Google Analytics purchase event delivery failed for order %d", orderID)
+		status = "failed:network"
+	} else {
+		response.Body.Close()
+		if response.StatusCode/100 != 2 {
+			log.Printf("Google Analytics purchase event rejected for order %d: %d", orderID, response.StatusCode)
+			status = fmt.Sprintf("failed:http_%d", response.StatusCode)
+		}
+	}
+	if err := a.store.RecordOrderGooglePurchaseStatus(context.Background(), orderID, status); err != nil {
+		log.Printf("record Google Analytics purchase status for order %d: %v", orderID, err)
+	}
+}
+
+func (a *storeAnalytics) validateDebugPayload(ctx context.Context) (valid bool, messages []string, err error) {
+	if a == nil || a.debugEndpoint == "" {
+		return false, nil, fmt.Errorf("NARITA_GA4_API_SECRET is not configured")
+	}
+	sample := &sqlite.GooglePurchaseOrder{
+		OrderID:   0,
+		Subtotal:  pricePerKg,
+		ClientID:  "555.1234567890",
+		SessionID: 1,
+		Lines: []sqlite.GooglePurchaseLine{{
+			Variant:   products[0].Key,
+			Kg:        1,
+			UnitPrice: pricePerKg,
+		}},
+	}
+	payload := buildPurchasePayload(sample)
+	payload = bytes.Replace(payload, []byte(`"NARITA-0"`), []byte(`"NARITA-DIAGNOSTIC"`), 1)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.debugEndpoint, bytes.NewReader(payload))
+	if err != nil {
+		return false, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := a.client.Do(req)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Err != nil {
+			return false, nil, urlErr.Err
+		}
+		return false, nil, errors.New("request failed")
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return false, nil, err
+	}
+	if resp.StatusCode/100 != 2 {
+		return false, nil, fmt.Errorf("HTTP %d from Google debug endpoint", resp.StatusCode)
+	}
+	var decoded struct {
+		ValidationMessages []struct {
+			Description string `json:"description"`
+			FieldPath   string `json:"fieldPath"`
+		} `json:"validationMessages"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return false, nil, err
+	}
+	if len(decoded.ValidationMessages) == 0 {
+		return true, nil, nil
+	}
+	for _, msg := range decoded.ValidationMessages {
+		text := strings.TrimSpace(msg.Description)
+		if msg.FieldPath != "" && text != "" {
+			text = msg.FieldPath + ": " + text
+		} else if text == "" {
+			text = msg.FieldPath
+		}
+		if text != "" {
+			messages = append(messages, text)
+		}
+	}
+	return false, messages, nil
 }
 
 func googleEventsEnabled() bool {
