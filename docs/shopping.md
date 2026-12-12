@@ -12,6 +12,8 @@ On **Pesan**, a recent order appears under **Pesanan terakhir**. **Pesan lagi** 
 
 ## Arrange pickup or delivery
 
+For Kantor Pos orders on **Grosir** or checkout, use **Cari daerah atau kode pos** to find a village, district, city or postcode. Select a match and enter the street, house number, village and district in the address box. If no match appears, fill the fields manually. If a result is disabled, confirm the province and postal code with Pos Indonesia before ordering.
+
 Choose a pickup or delivery method in **Pesanan Anda**. If you opened the full cart, select **Lanjut ke pengiriman** to reach the delivery form. For **Kirim via Kantor Pos (Pos Reguler)**, choose any of Indonesia’s **38 provinces** and enter your complete street, city/regency, and postal code address. Enter the full address for Batam or the destination port for other eligible routes in Karimun. For shop pickup or Tanjung Batu, the destination is fixed.
 
 | Method | When available | Fee |

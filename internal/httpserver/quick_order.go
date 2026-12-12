@@ -26,6 +26,7 @@ type quickOrderPage struct {
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
 	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(c.store, r)
 		basket := readCart(r.URL.Query())

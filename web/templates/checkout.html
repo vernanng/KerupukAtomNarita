@@ -116,6 +116,13 @@
 <footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "meta-statistics"}}{{end}}</footer>
 {{template "page-end"}}</body></html>{{end}}
 
+{{define "postal-search"}}<div class="postal-search" hidden>
+<label for="postal-query">Cari daerah atau kode pos (opsional)</label>
+<input id="postal-query" type="search" autocomplete="off" maxlength="80" placeholder="Contoh: Moro Timur atau 29663" aria-describedby="postal-status">
+<small id="postal-status" role="status">Ketik minimal 3 karakter atau isi tujuan secara manual.</small>
+<div class="postal-results"></div>
+</div>{{end}}
+
 {{define "checkout-delivery"}}
 <form id="delivery-form" class="checkout-delivery" method="post" action="/checkout/quotes">
 <input type="hidden" name="key" value="{{.Quote.ID}}">
@@ -155,7 +162,7 @@
 </fieldset>
 {{if and .Ready .Delivery.KantorPosReady}}<div data-kantor-pos-fields>{{if .SignedIn}}<label for="guest-name">Nama penerima (untuk paket Kantor Pos)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "guest-name") .)}}
-<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{.Quote.GuestName}}" enterkeyhint="next"{{if eq .ErrorField "guest-name"}} aria-invalid="true" aria-describedby="guest-name-error"{{end}}>{{end}}<div data-shipping-province><label for="shipping-province">Provinsi tujuan (Kantor Pos · asal Moro 29663)</label>
+<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{.Quote.GuestName}}" enterkeyhint="next"{{if eq .ErrorField "guest-name"}} aria-invalid="true" aria-describedby="guest-name-error"{{end}}>{{end}}{{template "postal-search"}}<div data-shipping-province><label for="shipping-province">Provinsi tujuan (Kantor Pos · asal Moro 29663)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "shipping-province") .)}}
 <select id="shipping-province" name="province" autocomplete="address-level1"{{if eq .ErrorField "shipping-province"}} aria-invalid="true" aria-describedby="shipping-province-error"{{end}}>
 <option value="">Pilih provinsi tujuan...</option>

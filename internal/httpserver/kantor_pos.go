@@ -1,12 +1,45 @@
 package httpserver
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"example.com/go-web-app/internal/posdir"
 )
+
+func searchPostalDestinations(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 80 {
+		http.Error(w, "Pencarian tidak valid.", http.StatusBadRequest)
+		return
+	}
+	type result struct {
+		posdir.Destination
+		ProvinceCode string
+	}
+	results := []result{}
+	for _, d := range posdir.Search(q) {
+		item := result{Destination: d}
+		// Directory entries cannot override the province used to charge freight.
+		for _, p := range kantorPosProvinces {
+			if p.Name == d.Province && p.matchesPostalCode(d.PostalCode) {
+				item.ProvinceCode = p.Code
+				break
+			}
+		}
+		results = append(results, item)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := json.NewEncoder(w).Encode(results); err != nil {
+		return
+	}
+}
 
 const (
 	kantorPosOriginPostalCode       = "29663"

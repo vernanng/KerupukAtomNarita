@@ -112,3 +112,16 @@ footer .shop-service-links .footer-shortcuts a:hover { color: white; text-decora
   font-family: var(--body-font);
 }
 html:has(#narita-page[lang=id]) { font-family: system-ui,sans-serif; background:#fff9ec; }
+
+.postal-search { min-width: 0; grid-column: 1 / -1; }
+.postal-search #postal-query { width: 100%; font-size: 16px; }
+.postal-search small { display: block; margin-top: .35rem; }
+.postal-results { max-height: 15rem; overflow-y: auto; }
+.postal-results button[type=button] {
+  display: block; width: 100%; min-height: 44px; height: auto; padding: .65rem;
+  background: white; color: #302721; border: 0; border-bottom: 1px solid #d6cec2;
+  border-radius: 0; text-align: left; font: 500 .95rem/1.45 system-ui;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.postal-results button:enabled:is(:hover, :focus-visible) { background: #fff0e7; text-decoration: underline; }
+.postal-results button:disabled { color: #705950; cursor: default; }

@@ -303,6 +303,8 @@ function setupStorePicker() {
     }
     const shipping = method.value !== 'pickup';
     const isKantorPos = method.value === 'kantor_pos';
+    const search = form.querySelector('.postal-search');
+    if (search) search.hidden = !isKantorPos;
     for (const wrap of kantorPosWraps) {
       wrap.hidden = !isKantorPos;
       for (const control of wrap.querySelectorAll('select, input')) {

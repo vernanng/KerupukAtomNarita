@@ -228,6 +228,7 @@
 <option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
 <option value="kantor_pos"{{if and .Quick (eq .Quick.Quote.Method "kantor_pos")}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 </select></label>
+{{template "postal-search"}}
 <label for="shipping-province" data-province data-kantor-pos-field>Provinsi tujuan (Kantor Pos · asal Moro 29663)<select id="shipping-province" name="province" autocomplete="address-level1"{{if and .Quick (eq .Quick.ErrorField "shipping-province")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="">Pilih provinsi tujuan...</option>
 {{range kantorPosRegions}}<optgroup label="{{.Region}}">

@@ -746,3 +746,32 @@ func TestKantorPosShippingPolicyAndCatalogFeed(t *testing.T) {
 		t.Fatal("products.json missing kantor_pos shipping entry")
 	}
 }
+
+func TestPostalDestinationSearch(t *testing.T) {
+	configureDokuCheckoutFixture(t)
+	store, browser := authFixture(t, nil)
+	if _, err := store.Exec("UPDATE online_stock SET kg=30"); err != nil {
+		t.Fatal(err)
+	}
+	guest := browser()
+	for _, path := range []string{"/grosir", "/pesan/checkout?bulat=2"} {
+		expectCheckoutPage(t, guest.request(http.MethodGet, path, nil), http.StatusOK,
+			`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`)
+	}
+	for _, tc := range []struct{ q, want string }{
+		{"moro timur 29663", `"ProvinceCode":"kepulauan_riau"`},
+		{"98383 kasi baru", `"ProvinceCode":""`},
+		{"00000", "[]"},
+		{"12", "[]"},
+	} {
+		res := guest.request(http.MethodGet, "/pesan/kode-pos?q="+url.QueryEscape(tc.q), nil)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), tc.want) {
+			t.Errorf("lookup %q: %d %s", tc.q, res.Code, res.Body)
+		}
+	}
+	for _, q := range []string{strings.Repeat("a", 81), "%FF"} {
+		if res := guest.request(http.MethodGet, "/pesan/kode-pos?q="+q, nil); res.Code != http.StatusBadRequest {
+			t.Errorf("invalid query returned %d", res.Code)
+		}
+	}
+}
