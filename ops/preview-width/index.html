@@ -21,6 +21,7 @@
   const slider = document.querySelector('#width');
   const frame = document.querySelector('iframe');
   const siteOrigin = new URL(frame.src).origin;
+  const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
   function requestLocation() {
     frame.contentWindow.postMessage('narita-preview-location', siteOrigin);
   }
@@ -31,11 +32,14 @@
       history.replaceState(history.state, '', '/admin');
       return;
     }
-    if (typeof event.data?.naritaBlogURL !== 'string' || !URL.canParse(event.data.naritaBlogURL)) return;
-    const article = new URL(event.data.naritaBlogURL);
-    if (article.origin !== siteOrigin || !/^\/blog(?:\/[a-z0-9-]+)?$/.test(article.pathname)) return;
+    const anchor = event.data?.naritaBlogAnchor;
+    if (typeof anchor !== 'string') return;
     // The frame already supplies the browser history entry for this visit.
-    history.replaceState(history.state, '', article.pathname + article.search + article.hash);
+    if (journalAnchor.test(anchor)) {
+      history.replaceState(history.state, '', '/' + anchor);
+    } else if (anchor === '' && location.pathname === '/' && journalAnchor.test(location.hash)) {
+      history.replaceState(history.state, '', '/');
+    }
   });
   if (location.hash) frame.src += location.hash;
   const readout = document.querySelector('output');

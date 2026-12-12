@@ -13,15 +13,19 @@
   let request;
   let nativeSubmissions = new WeakSet();
 
-  // Share blog URLs and only the bare console path with the loopback toolbar.
+  // Share public journal anchors and the bare console path with the loopback toolbar.
   if (parent !== window && location.hostname === '127.0.0.1') {
     let toolbarOrigin;
+    const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
     function reportPreviewLocation() {
       if (!toolbarOrigin) return;
       if (location.pathname === '/admin') {
         parent.postMessage('narita-admin-console', toolbarOrigin);
-      } else if (/^\/blog(?:\/[a-z0-9-]+)?$/.test(location.pathname)) {
-        parent.postMessage({ naritaBlogURL: location.href }, toolbarOrigin);
+      } else {
+        const anchor = location.pathname === '/' && journalAnchor.test(location.hash)
+          ? location.hash
+          : '';
+        parent.postMessage({ naritaBlogAnchor: anchor }, toolbarOrigin);
       }
     }
     window.addEventListener('message', event => {
