@@ -26,10 +26,10 @@ Use this workflow on Kerupuk Atom Narita when coordinating Antigravity with Open
 1. **Preflight & Claim:** Run `sh ops/work-status` (or `--offline` without network). Check `== Collision & Hygiene Warnings ==` for overlapping PR files, merged stale worktrees, and active preview listeners. Claim an issue with `Live State`, create an `issue-<N>-<short-slug>` worktree, and open a Draft PR (`Refs #<N>`).
 2. **Contract-First Freeze:** Before launching parallel edits, agree on and commit only shared interfaces (routes, Go view structs, SQLite schema/errors, output formats, acceptance criteria) so neither agent guesses the other's contract.
 3. **True Parallel Build (Warm Sessions):**
-   - Give Codex its own helper worktree (e.g., `issue-<N>-<short-slug>-ops`) with strict file ownership and launch it in the background (`--write -C <codex-worktree>`).
-   - Build Antigravity's slice simultaneously in the primary issue worktree.
-   - Reuse the branch's warm Codex session automatically via `sh ops/codex-run sol|astra` (which persists the session ID per git branch under `.git/codex-sessions/`, falling back to `codex exec resume`), avoiding cold-start token overhead. Use `--new` to reset or `--ephemeral` for one-off queries.
-4. **Integrate & Reality-Check:** Merge Codex's branch into the integration worktree, remove the helper worktree immediately, and run `go vet ./...`, `go test ./...`, `sh ops/test-codex-run`, `sh ops/test-work-status`, SQLite checks, and live Browser QA.
+   - For independent parallel parts, track the outcome in a parent issue and give each Codex contributor its own sub-issue, Narita board card (`In Progress`), `issue-<N>-<short-slug>` branch, linked Draft PR (`Refs #<sub-issue>`), and separate worktree with strict file ownership, then launch it in the background (`--write -C <codex-worktree>`).
+   - Build Antigravity's slice simultaneously in the coordinator's worktree.
+   - Reuse the branch's warm Codex session automatically via `sh ops/codex-run sol|astra` (which persists the session ID and sandbox mode per branch/worktree under `.git/codex-sessions/`, falling back to `codex exec resume`), avoiding cold-start token overhead. Use `--session <key>` to separate concurrent read-only and write sessions, `--new` to reset, or `--ephemeral` for one-off queries.
+4. **Integrate & Reality-Check:** Merge Codex's branch into the integration worktree, link completed sub-issues in the integration PR, remove finished helper worktrees immediately, and run `go vet ./...`, `go test ./...`, `sh ops/test-codex-run`, `sh ops/test-work-status`, SQLite checks, and live Browser QA.
 5. **Fresh-Context Cross-Model Peer Review:** Before marking the PR ready, run:
    ```sh
    sh ops/codex-run review --base origin/main

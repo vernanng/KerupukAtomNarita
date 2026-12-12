@@ -13,7 +13,7 @@ Usage: ops/codex-run sol|astra [--new] [--ephemeral] [--write] [--worktree]
        ops/codex-run queue --thread ID --message TEXT [--no-resume] [-C DIR]
        ops/codex-run session [show|clear|list] [--session KEY] [-C DIR]
        ops/codex-run -h|--help
-Fresh runs default to read-only. Use --new to change sandbox on a saved session.
+Fresh runs default to read-only. Changing sandbox starts a fresh session unless --session KEY separates them.
 EOF
 }
 
@@ -134,8 +134,7 @@ if [ "$cmd" = review ]; then
 	if [ -n "$title" ]; then set -- "$@" --title "$title"; fi
 	if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
 	if [ -n "$output" ]; then set -- "$@" -o "$output"; fi
-	case $prompt in -*) set -- "$@" -- ;; esac
-	if [ -n "$prompt" ]; then set -- "$@" "$prompt"; fi
+	if [ -n "$prompt" ]; then set -- "$@" -- "$prompt"; fi
 	exec "$codex_bin" "$@"
 fi
 
@@ -165,10 +164,11 @@ if [ "$ephemeral" = 0 ]; then
 	hash=$(printf '%s' "$raw" | cksum | awk '{print $1 "-" $2}')
 	file_key=${safe}_${hash}
 	file=$session_dir/$file_key.id
+	mode_file=$session_dir/$file_key.sandbox
 	if [ "$cmd" = session ]; then
 		case $action in
 		show) if [ -f "$file" ]; then cat "$file"; fi ;;
-		clear) rm -f "$file" ;;
+		clear) rm -f "$file" "$mode_file" ;;
 		list)
 			for item in "$session_dir"/*.id "$session_dir"/.*.id; do
 				[ -f "$item" ] || continue
@@ -178,7 +178,15 @@ if [ "$ephemeral" = 0 ]; then
 		esac
 		exit 0
 	fi
-	if [ "$fresh" = 0 ] && [ -f "$file" ]; then saved=$(cat "$file"); fi
+	if [ "$fresh" = 0 ] && [ -f "$file" ]; then
+		saved_sandbox=
+		if [ -f "$mode_file" ]; then saved_sandbox=$(cat "$mode_file"); fi
+		if [ -z "$saved_sandbox" ] || [ "$saved_sandbox" = "$sandbox" ]; then
+			saved=$(cat "$file")
+		else
+			printf 'codex-run: starting fresh %s session (saved session is %s)\n' "$sandbox" "$saved_sandbox" >&2
+		fi
+	fi
 fi
 
 mode=exec
@@ -198,7 +206,7 @@ if [ "$worktree" = 1 ]; then set -- "$@" --worktree; fi
 if [ "$ephemeral" = 1 ]; then set -- "$@" --ephemeral; fi
 if [ -n "$schema" ]; then set -- "$@" --output-schema "$schema"; fi
 if [ -n "$output" ]; then set -- "$@" -o "$output"; fi
-case $saved:$prompt in -*|*:-*) set -- "$@" -- ;; esac
+set -- "$@" --
 if [ "$mode" = resume ]; then exec "$codex_bin" "$@" "$saved" "$prompt"; fi
 if [ "$ephemeral" = 1 ]; then exec "$codex_bin" "$@" "$prompt"; fi
 
@@ -223,7 +231,9 @@ id=$(awk '/^[[:space:]]*session id:/ {
 	exit
 }' "$tmp/err" "$tmp/out")
 if [ -n "$id" ]; then
-	mkdir -p "$session_dir" && printf '%s\n' "$id" > "$file" ||
+	mkdir -p "$session_dir" &&
+		printf '%s\n' "$id" > "$file" &&
+		printf '%s\n' "$sandbox" > "$mode_file" ||
 		printf 'codex-run: could not save %s\n' "$file" >&2
 fi
 exit "$rc"

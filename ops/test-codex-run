@@ -61,28 +61,35 @@ custom_key=$(key_for "custom:custom" "custom")
 [ "$branch_key" != "$underscore_key" ]
 file=$repo/.git/codex-sessions/$branch_key.id
 
-status 0 sol 'first prompt'
-expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" 'first prompt'
+status 0 sol 'help'
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" -- 'help'
 grep -q sess-111 "$tmp/err"
 ! grep -q sess-111 "$tmp/out"
 [ "$(cat "$file")" = sess-111 ]
 
 status 0 astra 'follow up'
-expect "$repo" exec resume -m "$astra" -c "$effort" sess-111 'follow up'
+expect "$repo" exec resume -m "$astra" -c "$effort" -- sess-111 'follow up'
+
+# Switching from read-only to --write starts a fresh workspace-write session instead of resuming read-only
+(stub_id=sess-rw status 0 astra --write 'apply edit')
+expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" -- 'apply edit'
+[ "$(cat "$file")" = sess-rw ]
+status 0 sol --write 'follow up write'
+expect "$repo" exec resume -m "$sol" -c "$effort" -- sess-rw 'follow up write'
 
 (stub_id=sess-222 status 0 sol --new replace)
-expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" replace
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" -- replace
 [ "$(cat "$file")" = sess-222 ]
 
 status 0 sol --ephemeral transient
-expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemeral transient
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemeral -- transient
 [ "$(cat "$file")" = sess-222 ]
 
 status 0 astra --write --worktree --json-schema 'schema file' -o 'last message' --session custom -C "$repo" build
-expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema "$repo/sub/schema file" -o "$repo/sub/last message" build
+expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema "$repo/sub/schema file" -o "$repo/sub/last message" -- build
 [ "$(cat "$repo/sub/last message")" = "$repo/sub/last message" ]
 
-(stub_id=sess-forked status 0 sol --session custom --worktree --json-schema schema -o result -- '-prompt')
+(stub_id=sess-forked status 0 sol --session custom --write --worktree --json-schema schema -o result -- '-prompt')
 expect "$repo" exec fork -m "$sol" -c "$effort" --worktree --output-schema "$repo/sub/schema" -o "$repo/sub/result" -- sess-111 -prompt
 [ "$(cat "$repo/sub/result")" = "$repo/sub/result" ]
 [ "$(cat "$repo/.git/codex-sessions/$custom_key.id")" = sess-forked ]
@@ -94,7 +101,7 @@ expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --uncommitted
 status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review-out
 expect "$repo/sub" exec -s read-only review -m "$astra" -c "$effort" --commit abc --title 'my title' --ephemeral -o "$repo/sub/review-out"
 status 0 review 'check acceptance criteria'
-expect "$repo" exec -s read-only review -m "$astra" -c "$effort" 'check acceptance criteria'
+expect "$repo" exec -s read-only review -m "$astra" -c "$effort" -- 'check acceptance criteria'
 status 2 review --base develop 'check this'
 [ "$(cat "$file")" = sess-222 ]
 
@@ -124,6 +131,7 @@ grep -q "^${branch_key}[[:space:]]sess-222\$" "$tmp/out"
 grep -q "^${custom_key}[[:space:]]sess-forked\$" "$tmp/out"
 status 0 session clear -C "$repo"
 [ ! -f "$file" ]
+[ ! -f "$repo/.git/codex-sessions/$branch_key.sandbox" ]
 [ "$("$run" session -C "$repo" --session custom)" = sess-forked ]
 export NARITA_CODEX_SESSION_DIR="$tmp/sessions"
 (stub_rc=42 status 42 sol retry)
