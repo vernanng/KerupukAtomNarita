@@ -15,13 +15,13 @@ func TestConsoleReadStates(t *testing.T) {
 	}
 	defer db.Close()
 	c := readConsole(context.Background(), db, false)
-	if !c.Ready || c.Orders != 0 || c.Delivery != 0 {
+	if !c.OrdersReady || len(c.Orders) != 0 || len(c.Stock) != len(products) {
 		t.Fatalf("unexpected empty state: %+v", c)
 	}
 	if _, err = db.Exec("ALTER TABLE online_stock RENAME TO unavailable_stock"); err != nil {
 		t.Fatal(err)
 	}
-	if c := readConsole(context.Background(), db, false); c.Ready {
+	if c := readConsole(context.Background(), db, false); !c.OrdersReady || c.Stock != nil {
 		t.Fatal("failed lookup reported ready")
 	}
 }
@@ -39,21 +39,27 @@ func TestConsoleStoreOrders(t *testing.T) {
  (44,102,'pickup','',400000,0,400000,5,unixepoch(),unixepoch()+900,'d','pending','online');
  INSERT INTO order_lines(order_id,variant,kg,unit_price) SELECT id,'bulat',5,80000 FROM orders;
  INSERT INTO order_alerts(order_id,kind) VALUES(41,'pickup_ready'),(42,'pickup_ready'),(43,'dispatched')`)
-	check := func(count string, empty bool) {
+	check := func(count int, empty bool) {
 		t.Helper()
 		body := owner.request("GET", "/admin", nil).Body.String()
-		if !strings.Contains(body, "Store orders <b>"+count+"</b>") || strings.Contains(body, "You’re all caught up.") != empty {
-			t.Fatalf("expected %s actionable orders, caught up=%t", count, empty)
+		if strings.Count(body, `href="/admin/orders?pesanan=`) != count || strings.Contains(body, "You’re all caught up.") != empty {
+			t.Fatalf("expected %d actionable orders, caught up=%t", count, empty)
 		}
 	}
-	check("2", false)
-	if c := readConsole(context.Background(), store, true); !c.Ready || c.Orders != 3 {
+	check(2, false)
+	page := owner.request("GET", "/admin", nil)
+	accessCode(t, page, 200, `href="/admin/orders?pesanan=41#pesanan-41"`)
+	accessCode(t, page, 200, "Unpaid · pay at pickup")
+	accessCode(t, page, 200, "Rp 400.000")
+	accessCode(t, page, 200, `href="/admin/stok">Edit stock`)
+	accessCode(t, owner.request("GET", "/admin/orders?pesanan=41", nil), 200, `id="pesanan-41"`)
+	if c := readConsole(context.Background(), store, true); !c.OrdersReady || len(c.Orders) != 3 || c.Orders[0].ID != 41 || c.Orders[2].ID != 44 {
 		t.Fatalf("including pending: %+v", c)
 	}
 	accessExec(t, store, "INSERT INTO order_pickup_collections(order_id,staff_id) VALUES(42,102)")
-	check("1", false)
+	check(1, false)
 	accessExec(t, store, "UPDATE orders SET status='cancelled' WHERE id=41")
-	check("0", true)
+	check(0, true)
 }
 
 func TestOwnerConsoleLanguage(t *testing.T) {
@@ -77,8 +83,8 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !found || !closed || !strings.Contains(body, "owner-masthead") {
 		t.Fatal("missing owner menu")
 	}
-	if !strings.Contains(menu, `href="/admin/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/admin/orders">Moro deliveries <b>`) {
-		t.Fatal("Moro policy and delivery queue must have distinct labels and destinations")
+	if !strings.Contains(menu, `href="/admin/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/admin/orders">Prepare orders`) {
+		t.Fatal("Moro policy and order queue must have distinct labels and destinations")
 	}
 	if strings.Count(menu, "href=") != 7 || strings.Count(menu, "action=") != 1 {
 		t.Fatal("expected only seven admin links and the sign-out action")
@@ -91,7 +97,10 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	}
 	accessExec(t, store, "ALTER TABLE online_stock RENAME TO unavailable_stock")
 	page = owner.request("GET", "/admin", nil)
-	for _, text := range []string{"The work queue is unavailable.", "The summary is unavailable."} {
+	accessCode(t, page, 200, "You’re all caught up.")
+	accessExec(t, store, "ALTER TABLE orders RENAME TO unavailable_orders")
+	page = owner.request("GET", "/admin", nil)
+	for _, text := range []string{"The work queue is unavailable.", "Online stock is unavailable."} {
 		if !strings.Contains(page.Body.String(), text) {
 			t.Errorf("missing %q", text)
 		}

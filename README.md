@@ -29,11 +29,13 @@ Choose the kilograms for each variety under **Produk**. Enter your order contact
 
 New Bon credit and approvals have been retired. [Existing record handling](docs/store-operations.md#settle-existing-records) covers old balances and reserved stock.
 
-## Customer dashboard
+## Store dashboards
+
+Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue or **Edit stock** to change availability by variety. Financial reports stay in Buku.
 
 Open **Akun** after signing in to see the three newest orders and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
-Go generates the dashboard from the signed-in view. Edit the order and profile sections in [dashboard.html](web/templates/dashboard.html) and the local color and radius variables in [dashboard.css](web/static/dashboard.css). Keep payment labels in the shared `payment-status` template. The layout works with ordinary links and forms and needs no additional JavaScript or model service.
+Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
 
 ## Develop on the MacBook
 

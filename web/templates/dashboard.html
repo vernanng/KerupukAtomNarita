@@ -1,71 +1,108 @@
-{{define "customer-dashboard"}}
+{{define "owner-dashboard"}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="dash-line">
-    <div>
-      <h1>Akun Narita</h1>
-      <p>Nomor akun Narita: {{.AccountID}}</p>
-    </div>
-    <a class="dash-action" href="{{.Next}}">{{if eq .Next "/"}}Belanja{{else}}Lanjutkan{{end}} {{template "dash-arrow"}}</a>
+  <header class="desk-bar">
+    <h1>Admin Console</h1>
+    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
-  {{if .Message}}<p class="dash-card" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-  {{if .NeedsName}}
-  <form class="dash-card auth-email" method="post" action="/masuk/nama">
-    {{template "auth-fields" .}}{{template "customer-name-field" .}}
-    <button type="submit">Simpan nama</button>
-  </form>
-  {{end}}
-  <div class="dash-grid">
-    {{template "dash-orders" .}}
-    {{template "dash-profile" .}}
+  {{template "desk-notice" .}}
+  <div class="desk-grid">
+    <section class="desk-card">
+      <header><h2>Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
+      {{if not .Console.OrdersReady}}
+        <p role="status">The work queue is unavailable. <a href="/admin/orders">Try again</a></p>
+      {{else if .Console.Orders}}
+        <ul>{{range .Console.Orders}}
+          <li><a class="desk-row" href="{{.URL}}">
+            <span><strong>Order #{{.ID}}</strong><small>{{adminDeliveryLabel .Method}}</small></span>
+            <span class="desk-pill" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
+            <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
+          </a></li>
+        {{end}}</ul>
+      {{else}}
+        <div class="desk-empty" role="status">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+          <strong>You’re all caught up.</strong>
+          <span>New orders that need action will appear here.</span>
+        </div>
+      {{end}}
+    </section>
+    <section class="desk-card">
+      <header><h2>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
+      {{if .Console.Stock}}
+        <ul>{{range .Console.Stock}}
+          <li class="desk-stock">
+            <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="40" height="40">
+            <span>{{productName .Variant}}</span>
+            {{if .Kg}}<strong>{{.Kg}} kg</strong>{{else}}<span class="desk-pill">Sold out</span>{{end}}
+          </li>
+        {{end}}</ul>
+      {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
+    </section>
   </div>
 </main>
 {{end}}
 
-{{define "dash-orders"}}
-<section class="dash-card">
-  <div class="dash-line">
-    <h2>Pesanan saya</h2>
-    <a href="/orders">Lihat semua</a>
-  </div>
-  {{if .OrdersUnavailable}}
-    <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
-  {{else if .RecentOrders}}
-    <ul>
-      {{range .RecentOrders}}
-      <li><a class="dash-line" href="/orders/{{.ID}}">
-        <span><strong>Pesanan #{{.ID}}</strong><span>{{rupiah .Total}}</span></span>
-        <span class="dash-status" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
-        {{template "dash-arrow"}}
-      </a></li>
+{{define "customer-dashboard"}}
+<main id="konten-utama" class="dashboard" tabindex="-1">
+  <header class="desk-bar">
+    <h1>Akun saya</h1>
+    {{if eq .Next "/"}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
+    {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
+  </header>
+  {{template "desk-notice" .}}
+  {{if .NeedsName}}
+    <form class="desk-card auth-email" method="post" action="/masuk/nama">
+      {{template "auth-fields" .}}{{template "customer-name-field" .}}
+      <button type="submit">Simpan nama</button>
+    </form>
+  {{end}}
+  <div class="desk-grid">
+    <section class="desk-card">
+      <header><h2>Pesanan saya</h2><a href="/orders">Lihat semua</a></header>
+      {{if .OrdersUnavailable}}
+        <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
+      {{else if .RecentOrders}}
+        <ul>{{range .RecentOrders}}
+          <li><a class="desk-row" href="/orders/{{.ID}}">
+            <span><strong>Pesanan #{{.ID}}</strong><small>{{deliveryLabel .Method}}</small></span>
+            <span class="desk-pill" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
+            <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
+          </a></li>
+        {{end}}</ul>
+      {{else}}
+        <div class="desk-empty">
+          <img src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="88" height="88">
+          <strong>Belum ada pesanan.</strong>
+          <a href="/#produk">Pilih produk {{template "desk-arrow"}}</a>
+        </div>
       {{end}}
-    </ul>
-  {{else}}
-    <div class="dash-empty">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
-      <strong>Belum ada pesanan.</strong>
-      <p>Pesanan pertama Anda akan muncul di sini.</p>
-      <a href="/#produk">Pilih produk</a>
-    </div>
-  {{end}}
+    </section>
+    {{template "desk-profile" .}}
+  </div>
+</main>
+{{end}}
+
+{{define "desk-profile"}}
+<section class="desk-card">
+  <header><h2>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
+  <div class="desk-access">
+    {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
+    {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
+    {{if .GoogleLinked}}<span class="desk-pill" data-status="linked">Google terhubung</span>{{end}}
+    {{if and (not .Managed) (not .EmailLinked)}}
+      {{if eq .Mode "link"}}<h3>Tambahkan email dan kata sandi</h3>
+        {{template "email-auth-form" .}}
+      {{else}}<a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a>{{end}}
+    {{end}}
+    {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
+      <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+    {{end}}
+    <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+  </div>
 </section>
 {{end}}
 
-{{define "dash-profile"}}
-<section class="dash-card">
-  <h2>Profil dan akses</h2>
-  {{if .CustomerName}}<p>Nama pelanggan: {{.CustomerName}}</p>{{end}}
-  {{if .EmailLinked}}<p class="dash-linked">Email terhubung</p>{{end}}
-  {{if .GoogleLinked}}<p class="dash-linked">Google terhubung</p>{{end}}
-  {{if and (not .Managed) (not .EmailLinked)}}
-  {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
-  {{template "email-auth-form" .}}
-  {{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
-  {{end}}
-  {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
-  <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
-  {{end}}
-  <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
-</section>
+{{define "desk-notice"}}
+  {{if .Message}}<p class="desk-card" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
 {{end}}
-
-{{define "dash-arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>{{end}}
+{{define "desk-arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>{{end}}

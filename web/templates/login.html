@@ -2,20 +2,7 @@
 <html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
 <title>{{if .AccessAdmin}}Admin Console{{else if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
 <body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
-{{if .AccessAdmin}}<main id="konten-utama" class="design console" tabindex="-1">
-<header class="folio"><h1>Admin Console</h1></header>
-{{if .Message}}<p role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
-<section><h2>Needs attention</h2>{{if .Console.Ready}}{{if not (or .Console.Orders .Console.Delivery)}}<p role="status">You’re all caught up.</p>{{end}}
-<div class="worklist">
-<article>
-<h3><a href="/admin/orders">Store orders <b>{{.Console.Orders}}</b></a></h3></article>
-
-<article>
-<h3><a href="/admin/orders">Moro deliveries <b>{{.Console.Delivery}}</b></a></h3></article>
-
-</div>{{else}}<p role="status">The work queue is unavailable.</p>{{end}}</section>
-<section><h2>Today’s summary</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Orders received</dt><dd>{{.Console.Today}}</dd></div><div><dt>Product sales on paid orders</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Current online stock</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>The summary is unavailable.</p>{{end}}</section>
-<footer><h2>Narita account</h2><p>Account number: {{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}</p></footer></main>{{else if .SignedIn}}
+{{if .AccessAdmin}}{{template "owner-dashboard" .}}{{else if .SignedIn}}
 {{template "customer-dashboard" .}}
 {{else}}
 <main id="konten-utama" class="auth" tabindex="-1">

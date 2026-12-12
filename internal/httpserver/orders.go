@@ -109,7 +109,7 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 // SQLite accepts -1 for the full history. Project expired payments on the
 // account page without running the store-wide stock release on sign-in.
 func customerOrders(r *http.Request, store *sqlite.Store, account int64, limit int) ([]orderSummary, error) {
-	rows, err := store.QueryContext(r.Context(), `SELECT id,total,
+	rows, err := store.QueryContext(r.Context(), `SELECT id,total,method,
 		CASE WHEN status='pending' AND expires_at<=? THEN 'expired' ELSE status END
 		FROM orders WHERE account_id=? ORDER BY id DESC LIMIT ?`, time.Now().Unix(), account, limit)
 	if err != nil {
@@ -119,7 +119,7 @@ func customerOrders(r *http.Request, store *sqlite.Store, account int64, limit i
 	var orders []orderSummary
 	for rows.Next() {
 		var o orderSummary
-		if err := rows.Scan(&o.ID, &o.Total, &o.Status); err != nil {
+		if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Status); err != nil {
 			return nil, err
 		}
 		orders = append(orders, o)
