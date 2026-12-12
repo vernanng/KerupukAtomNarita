@@ -31,6 +31,7 @@ type dokuPayments struct {
 	origin         string
 	ready          bool
 	privateInquiry bool
+	analytics      *storeAnalytics
 }
 
 // ValidateDokuConfiguration lets server startup reject an invalid provider
@@ -238,6 +239,9 @@ func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Confirmation unavailable", 503)
 		return
 	}
+	if orderID, err := p.store.OrderIDForDokuReference(r.Context(), event.Order.Reference); err == nil && orderID > 0 {
+		p.analytics.sendPurchaseForOrder(r.Context(), orderID)
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -270,7 +274,13 @@ func (p *dokuPayments) recheckWithCooldown(ctx context.Context, ref string, minA
 	if err != nil {
 		return err
 	}
-	return p.store.RecordDokuEvent(ctx, event, "status", request, "status")
+	if err := p.store.RecordDokuEvent(ctx, event, "status", request, "status"); err != nil {
+		return err
+	}
+	if orderID, lookupErr := p.store.OrderIDForDokuReference(ctx, event.Order.Reference); lookupErr == nil && orderID > 0 {
+		p.analytics.sendPurchaseForOrder(ctx, orderID)
+	}
+	return nil
 }
 
 func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views *template.Template) {

@@ -31,6 +31,16 @@ enableLocationCopy();
 document.addEventListener('htmx:after:swap', enableLocationCopy);
 
 function setupStoreStatistics() {
+  const purchase = document.querySelector('[data-google-purchase]');
+  if (purchase && document.cookie.split('; ').includes('narita_statistik=yes') && !purchase.dataset.googleMeasured) {
+    purchase.dataset.googleMeasured = 'true';
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.title = 'Statistik toko';
+    frame.referrerPolicy = 'no-referrer';
+    frame.src = '/statistik/toko';
+    purchase.append(frame);
+  }
   const control = document.querySelector('[data-store-statistics]');
   if (!control || control.dataset.ready) return;
   control.dataset.ready = 'true';

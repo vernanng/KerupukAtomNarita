@@ -243,6 +243,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if created {
+		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
 		c.meta.beginCheckout(r, q.ID, basket)
 	}

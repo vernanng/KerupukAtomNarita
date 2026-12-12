@@ -103,6 +103,14 @@ func buildXMLSitemap(origin string) ([]byte, error) {
 
 // Search is opt-in because private previews also use NARITA_PUBLIC_URL.
 func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter, *http.Request), error) {
+	gcfg, err := loadGoogleConfig()
+	if err != nil {
+		return nil, err
+	}
+	return registerSearchWithConfig(mux, sandbox, gcfg)
+}
+
+func registerSearchWithConfig(mux *http.ServeMux, sandbox bool, gcfg googleConfig) (func(http.ResponseWriter, *http.Request), error) {
 	origin, err := publicSearchOrigin(sandbox)
 	if err != nil {
 		return nil, err
@@ -114,6 +122,7 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 	for _, item := range products {
 		paths = append(paths, "/produk/"+item.Key)
 	}
+	var verificationPath string
 	robots := "User-agent: *\nDisallow: /\n"
 	if origin != "" {
 		robots = strings.Join([]string{
@@ -158,6 +167,16 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 			w.Write(xmlSitemap)
 		})
+
+		if gcfg.SiteVerificationFile != "" {
+			verificationPath = "/" + gcfg.SiteVerificationFile
+			verificationBody := "google-site-verification: " + gcfg.SiteVerificationFile + "\n"
+			mux.HandleFunc("GET "+verificationPath, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "public, max-age=300")
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Write([]byte(verificationBody))
+			})
+		}
 	}
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		if origin != "" {
@@ -177,6 +196,8 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 				r.URL.Path == "/feeds/products.xml" ||
 				r.URL.Path == "/feeds/products.csv" ||
 				r.URL.Path == "/feeds/products.json" ||
+				(gcfg.StoreCode != "" && r.URL.Path == "/feeds/local-inventory.csv") ||
+				(verificationPath != "" && r.URL.Path == verificationPath) ||
 				r.URL.Path == "/sitemap.xml" ||
 				r.URL.Path == "/sitemap.txt" ||
 				r.URL.Path == "/robots.txt" ||

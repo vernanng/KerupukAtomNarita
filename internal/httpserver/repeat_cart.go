@@ -334,6 +334,9 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 		authUnavailable(w)
 		return
 	}
+	if (action == "repeat" || action == "merge" || action == "replace" || action == "import") && basket.Weight > 0 {
+		c.analytics.addToCart(r, basket)
+	}
 	if r.Header.Get("HX-Request") == "true" {
 		dest, _, _ = strings.Cut(dest, "#")
 	}

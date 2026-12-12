@@ -1,0 +1,232 @@
+{{define "google-admin"}}<!doctype html>
+<html lang="en"><head>{{template "page-head"}}<title>Google Products · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "google")}}
+<main id="konten-utama" class="dashboard" tabindex="-1">
+  <header class="desk-bar">
+    <div><small>Narita &nbsp; / &nbsp; Ecosystem</small><h1>Google Products</h1></div>
+    {{template "desk-coast"}}
+    <a class="desk-button" href="/admin">Overview {{template "desk-arrow"}}</a>
+  </header>
+  {{template "desk-notice" .}}
+
+  <section class="desk-stats" aria-label="Google integration summary">
+    <div class="desk-card desk-stat">
+      <small>Search Console &amp; SEO</small>
+      <strong>{{if .IndexingEnabled}}Public indexing on{{else}}Private preview{{end}}</strong>
+      <span>{{if .IndexingEnabled}}{{.PublicOrigin}}{{else}}Set NARITA_SEARCH_INDEXING=true on public HTTPS{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Merchant Center</small>
+      <strong>{{.InStockCount}}/{{.TotalVariants}} in stock</strong>
+      <span>Tag {{.MerchantTagID}}{{if .StoreCode}} · Store {{.StoreCode}}{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>GA4 &amp; Google Ads</small>
+      <strong>{{if .GoogleEventsEnabled}}{{.MeasurementID}}{{else}}Events off{{end}}</strong>
+      <span>Ads {{.AdsID}} · API secret {{if .APISecretSet}}configured{{else}}unset{{end}}</span>
+    </div>
+    <div class="desk-card desk-stat">
+      <small>Google Sign-In</small>
+      <strong>{{if .OAuthEnabled}}Enabled{{else}}Disabled{{end}}</strong>
+      <span>{{if .AdminEmail}}Owner {{.AdminEmail}}{{else}}Set NARITA_ADMIN_EMAIL{{end}}</span>
+    </div>
+  </section>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>1. Google Search Console</h2><span class="desk-pill" data-status="{{if and .IndexingEnabled (or .SiteMetaSet .SiteFileName)}}paid{{else if .IndexingEnabled}}pending{{else}}inactive{{end}}">{{if and .IndexingEnabled (or .SiteMetaSet .SiteFileName)}}Verified ready{{else if .IndexingEnabled}}Verification unset{{else}}Disabled in preview{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>Meta verification tag</strong>
+            <small>NARITA_GOOGLE_SITE_VERIFICATION</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .SiteMetaSet}}paid{{else}}inactive{{end}}">{{if .SiteMetaSet}}Configured{{else}}Not set{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>HTML verification file</strong>
+            <small>{{if .SiteFileName}}/{{.SiteFileName}}{{else}}NARITA_GOOGLE_SITE_VERIFICATION_FILE{{end}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .SiteFileName}}paid{{else}}inactive{{end}}">{{if .SiteFileName}}Configured{{else}}Not set{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Sitemaps &amp; robots</strong>
+            <small>/sitemap.xml · /sitemap.txt · /robots.txt · JSON-LD schemas</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Public{{else}}Noindex{{end}}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="desk-card">
+      <header><h2>2. Google Merchant Center</h2><span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Feeds active{{else}}Private preview{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>Scheduled feeds</strong>
+            <small>/feeds/products.xml · /feeds/products.csv · /feeds/products.json</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Live{{else}}Off{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Local inventory feed</strong>
+            <small>{{if .StoreCode}}/feeds/local-inventory.csv (store_code: {{.StoreCode}}){{else}}Set NARITA_GOOGLE_STORE_CODE to enable{{end}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if and .IndexingEnabled .StoreCode}}paid{{else}}inactive{{end}}">{{if and .IndexingEnabled .StoreCode}}Enabled{{else}}Optional{{end}}</span>
+        </li>
+        {{range .Variants}}
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.Name}}</strong>
+            <small>ID {{.ShopifyVariant}} · /produk/{{.Key}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if gt .AvailableKg 0}}paid{{else}}sold-out{{end}}">{{.AvailableKg}} kg</span>
+        </li>
+        {{end}}
+      </ul>
+    </section>
+  </div>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>3. GA4 &amp; Measurement Protocol</h2><span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .APISecretSet}}paid{{else if .GoogleEventsEnabled}}pending{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .APISecretSet}}Full funnel ready{{else if .GoogleEventsEnabled}}Browser tags only{{else}}Off{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>Web stream ID</strong>
+            <small>{{.MeasurementID}} · /statistik/toko consent iframe</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .GoogleEventsEnabled}}paid{{else}}inactive{{end}}">{{if .GoogleEventsEnabled}}Enabled{{else}}Off{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Server Measurement Protocol</strong>
+            <small>add_to_cart · view_cart · begin_checkout · deduplicated purchase</small>
+          </div>
+          <span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .APISecretSet}}paid{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .APISecretSet}}Secret set{{else}}Secret unset{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Tracked purchase funnel</strong>
+            <small>{{.GAStats.TrackedOrders}} attributed · {{.GAStats.PurchasesSent}} sent · {{.GAStats.PurchasesPending}} pending · {{.GAStats.PurchasesFailed}} failed</small>
+          </div>
+          <span class="desk-pill" data-status="{{if gt .GAStats.PurchasesFailed 0}}failed{{else if gt .GAStats.PurchasesSent 0}}paid{{else}}inactive{{end}}">{{.GAStats.PurchasesSent}} sent</span>
+        </li>
+      </ul>
+      <form class="desk-form" method="post" action="/admin/google/validate-mp">
+        <input type="hidden" name="form_token" value="{{.FormToken}}">
+        <button type="submit">Validate GA4 payload via /debug/mp/collect</button>
+      </form>
+    </section>
+
+    <section class="desk-card">
+      <header><h2>4. Google Ads Conversions</h2><span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .AdsPurchaseTarget}}paid{{else if .GoogleEventsEnabled}}pending{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .AdsPurchaseTarget}}Purchase action set{{else if .GoogleEventsEnabled}}Landing + item active{{else}}Off{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>Page view conversion</strong>
+            <small>{{.AdsPageViewTarget}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .GoogleEventsEnabled}}paid{{else}}inactive{{end}}">Configured</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Product view conversion</strong>
+            <small>{{.AdsViewItemTarget}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .GoogleEventsEnabled}}paid{{else}}inactive{{end}}">Configured</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Purchase conversion</strong>
+            <small>{{if .AdsPurchaseTarget}}{{.AdsPurchaseTarget}}{{else}}Set NARITA_GOOGLE_ADS_PURCHASE_LABEL to enable{{end}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .AdsPurchaseTarget}}paid{{else}}inactive{{end}}">{{if .AdsPurchaseTarget}}Configured{{else}}Optional{{end}}</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="desk-grid desk-whatsapp-grid">
+    <section class="desk-card">
+      <header><h2>5. Google Sign-In &amp; OAuth</h2><span class="desk-pill" data-status="{{if .OAuthEnabled}}paid{{else}}inactive{{end}}">{{if .OAuthEnabled}}Active{{else}}Disabled{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>OAuth Web Client</strong>
+            <small>{{if .OAuthClientMasked}}Client {{.OAuthClientMasked}}{{else}}Set NARITA_GOOGLE_CLIENT_ID{{end}} · Secret {{if .OAuthSecretSet}}configured{{else}}unset{{end}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if and .OAuthClientMasked .OAuthSecretSet}}paid{{else}}inactive{{end}}">{{if and .OAuthClientMasked .OAuthSecretSet}}Ready{{else}}Incomplete{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Authorized JavaScript origin</strong>
+            <small>{{if .ExpectedOrigin}}{{.ExpectedOrigin}}{{else}}Set NARITA_PUBLIC_URL{{end}}</small>
+          </div>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Authorized redirect URI</strong>
+            <small>{{if .ExpectedCallbackURI}}{{.ExpectedCallbackURI}}{{else}}Set NARITA_PUBLIC_URL{{end}}</small>
+          </div>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Local HTTPS preview callback</strong>
+            <small>{{.PreviewCallbackURI}}</small>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="desk-card">
+      <header><h2>6. Business Profile &amp; Maps</h2><span class="desk-pill" data-status="{{if .BusinessPlaceID}}paid{{else}}pending{{end}}">{{if .BusinessPlaceID}}Place ID linked{{else}}Geo + Maps ready{{end}}</span></header>
+      <ul class="desk-list-meta">
+        <li class="desk-meta-row">
+          <div>
+            <strong>{{.Shop.Name}}</strong>
+            <small>{{.Shop.Street}}, {{.Shop.Area}}</small>
+          </div>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>GeoCoordinates &amp; Plus Code</strong>
+            <small>{{.GeoLat}}, {{.GeoLng}} · {{.FullPlusCode}} ({{.Shop.PlusCode}})</small>
+          </div>
+          <span class="desk-pill" data-status="paid">JSON-LD</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Google Place ID</strong>
+            <small>{{if .BusinessPlaceID}}{{.BusinessPlaceID}}{{else}}Set NARITA_GOOGLE_BUSINESS_PLACE_ID (optional){{end}}</small>
+          </div>
+          <span class="desk-pill" data-status="{{if .BusinessPlaceID}}paid{{else}}inactive{{end}}">{{if .BusinessPlaceID}}Linked{{else}}Optional{{end}}</span>
+        </li>
+        <li class="desk-meta-row">
+          <div>
+            <strong>Google Maps link</strong>
+            <small>{{.Shop.MapsURL}}</small>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="desk-card">
+    <header><h2>Recent GA4 purchase deliveries</h2><span>Zero-PII order attribution log</span></header>
+    {{if .PurchaseLogs}}
+    <ul class="desk-list-meta">{{range .PurchaseLogs}}
+      <li class="desk-meta-row">
+        <div>
+          <strong>Order #{{.OrderID}}</strong>
+          <small>Attributed: {{.CreatedTime}}{{if .PurchaseSentTime}} · GA4 sent: {{.PurchaseSentTime}}{{end}}{{if .AdsConversionTime}} · Ads tag: {{.AdsConversionTime}}{{end}}</small>
+        </div>
+        <span class="desk-pill" data-status="{{if eq .Status "sent"}}paid{{else if eq .Status "pending"}}pending{{else if eq .Status "sending"}}pending{{else}}failed{{end}}">{{.Status}}</span>
+      </li>
+    {{end}}</ul>
+    {{else}}<p>No consented GA4-attributed orders have been recorded in this database yet.</p>{{end}}
+  </section>
+</main>{{template "page-end"}}</body></html>{{end}}

@@ -1,17 +1,47 @@
-// This document lives only inside the public storefront.
+// This document lives only inside the public storefront or consented order confirmation.
 (() => {
   const hasConsent = () => document.cookie.split('; ').includes('narita_statistik=yes');
   if (!hasConsent()) return;
-  const {stream, ads, adsViewItem, merchant} = document.documentElement.dataset;
+  const {stream, ads, adsViewItem, adsPurchase, merchant} = document.documentElement.dataset;
   const parentPage = window.parent.document;
   const shop = parentPage.querySelector('.warisan-order');
   const variant = parentPage.querySelector('[data-store-variant]');
+  const purchase = parentPage.querySelector('[data-google-purchase]');
   const landing = new URL(parentPage.URL);
-  if (!(shop && landing.pathname === '/') && !(variant && /^\/produk\/[a-z0-9-]+$/.test(landing.pathname))) return;
+  const isHome = Boolean(shop && landing.pathname === '/');
+  const isVariant = Boolean(variant && /^\/produk\/[a-z0-9-]+$/.test(landing.pathname));
+  const isPurchase = Boolean(purchase && adsPurchase && /^\/orders\/\d+$/.test(landing.pathname));
+  if (!isHome && !isVariant && !isPurchase) return;
+
   window.dataLayer = [];
   function tag() { window.dataLayer.push(arguments); }
   tag('consent', 'default', {analytics_storage:'granted', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'});
   tag('js', new Date());
+
+  if (isPurchase) {
+    const adsID = adsPurchase.split('/')[0];
+    const purchaseSettings = {
+      send_page_view: false,
+      page_location: landing.origin + '/orders/confirmed',
+      page_title: 'Konfirmasi Pesanan · Narita',
+      page_referrer: '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    };
+    tag('config', adsID, purchaseSettings);
+    tag('event', 'conversion', {
+      send_to: adsPurchase,
+      value: Number(purchase.dataset.googleValue),
+      currency: 'IDR',
+      transaction_id: purchase.dataset.googlePurchase
+    });
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + adsID;
+    document.head.append(script);
+    return;
+  }
+
   const pageURL = new URL(landing.pathname, landing.origin);
   for (const [name, value] of landing.searchParams) {
     if (/^(?:utm_(?:source|medium|campaign|id|content|term|source_platform|creative_format|marketing_tactic)|gclid|dclid|gbraid|wbraid|gad_source|gad_campaignid|srsltid)$/.test(name) &&
@@ -33,19 +63,62 @@
   tag('config', merchant, settings);
   tag('event', 'page_view', {...settings, send_to:[stream, merchant]});
   tag('event', 'conversion', {...settings, send_to:ads});
-  if (shop) {
-    const items = Array.from(shop.querySelectorAll('.choice')).map(card => ({
+  if (isHome) {
+    const cards = Array.from(shop.querySelectorAll('.choice'));
+    const items = cards.map(card => ({
       item_id: card.querySelector('[data-variant]').dataset.variant,
       item_name: card.querySelector('strong').textContent.trim(),
       price: Number(shop.dataset.price)
     }));
     tag('event', 'view_item_list', {send_to: stream, item_list_name: 'Varian Narita', items});
+
+    const prevQuantities = new Map();
+    for (const card of cards) {
+      const id = card.querySelector('[data-variant]').dataset.variant;
+      const input = card.querySelector('input[type="number"]');
+      prevQuantities.set(id, Math.max(0, Math.trunc(Number(input?.value) || 0)));
+    }
+    if (typeof shop.addEventListener === 'function') {
+      shop.addEventListener('change', () => {
+        if (!hasConsent()) return;
+        const added = [];
+        for (const card of shop.querySelectorAll('.choice')) {
+          const id = card.querySelector('[data-variant]').dataset.variant;
+          const input = card.querySelector('input[type="number"]');
+          const next = Math.max(0, Math.trunc(Number(input?.value) || 0));
+          const prev = prevQuantities.get(id) ?? 0;
+          prevQuantities.set(id, next);
+          if (next > prev) {
+            added.push({
+              item_id: id,
+              item_name: card.querySelector('strong').textContent.trim(),
+              price: Number(shop.dataset.price),
+              quantity: next - prev
+            });
+          }
+        }
+        if (added.length > 0) {
+          const value = added.reduce((sum, item) => sum + item.price * item.quantity, 0);
+          tag('event', 'add_to_cart', {send_to: [stream, merchant], currency: 'IDR', value, items: added});
+        }
+      });
+    }
   } else {
     const { storeVariant, variantName, price } = variant.dataset;
     const item = {item_id: storeVariant, item_name: variantName, price: Number(price), quantity: 1};
     const product = {currency: 'IDR', value: item.price, items: [item]};
     tag('event', 'view_item', {...product, send_to: [stream, merchant]});
     tag('event', 'conversion', {...settings, currency: product.currency, value: product.value, send_to: adsViewItem});
+    if (typeof parentPage.querySelectorAll === 'function') {
+      for (const link of parentPage.querySelectorAll('a[href^="/?"]')) {
+        if (typeof link.addEventListener === 'function') {
+          link.addEventListener('click', () => {
+            if (!hasConsent()) return;
+            tag('event', 'add_to_cart', {...product, send_to: [stream, merchant]});
+          });
+        }
+      }
+    }
   }
   function saveMeasurementCookie(name, value, maxAge) {
     if (hasConsent()) {
