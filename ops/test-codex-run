@@ -113,6 +113,7 @@ expect "$repo" exec -s workspace-write fork -m "$sol" -c "$effort" --worktree --
 
 status 0 review
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base main
+git -C "$repo" commit -q --allow-empty -m "init"
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 status 0 review
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base origin/main
@@ -127,7 +128,6 @@ status 2 review --base develop 'check this'
 [ "$(cat "$file")" = "read-only${tab}sess-222" ]
 
 # Detached worktrees and scoped --session keys across linked worktrees stay isolated
-git -C "$repo" commit -q --allow-empty -m "init"
 git -C "$repo" worktree add -q --detach "$tmp/wt-one" HEAD
 git -C "$repo" worktree add -q --detach "$tmp/wt-two" HEAD
 (stub_id=sess-wt1 status 0 sol -C "$tmp/wt-one" 'wt one')
