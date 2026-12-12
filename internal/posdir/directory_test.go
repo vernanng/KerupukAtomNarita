@@ -65,3 +65,23 @@ func TestSearchRepresentsExactCityAndRegency(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchRanksQualifiedExactNames(t *testing.T) {
+	for _, query := range []string{"Kintamani 80652", "80652 Bali Kintamani"} {
+		want := Destination{"Bali", "Kabupaten Bangli", "Kintamani", "Kintamani", "80652"}
+		if !slices.Contains(Search(query), want) {
+			t.Errorf("Search(%q) did not find %+v", query, want)
+		}
+	}
+	for _, city := range []string{"Kabupaten Bandung", "Kota Bandung"} {
+		if !slices.ContainsFunc(Search("Bandung Jawa Barat"), func(d Destination) bool { return d.City == city }) {
+			t.Errorf("Search(Bandung Jawa Barat) did not represent %s", city)
+		}
+	}
+	if got := Search("Karanganyar"); len(got) == 0 || got[0].City != "Kabupaten Karanganyar" {
+		t.Errorf("Search(Karanganyar) must prioritize Kabupaten Karanganyar, got %v", got)
+	}
+	if got := Search("Moro 29663 10110"); len(got) != 0 {
+		t.Errorf("Search using two different postcodes = %v, want no results", got)
+	}
+}

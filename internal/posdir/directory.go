@@ -63,26 +63,45 @@ func Search(query string) []Destination {
 		return nil
 	}
 
+	var postcode string
+	words := terms[:0]
+	for _, term := range terms {
+		if len(term) == 5 && strings.Trim(term, "0123456789") == "" {
+			if postcode != "" && postcode != term {
+				return nil
+			}
+			postcode = term
+		} else {
+			words = append(words, term)
+		}
+	}
+
 	const limit = 20
-	name := strings.Join(strings.Fields(query), " ")
-	var exact, additional, partial []Destination
+	name := strings.Join(words, " ")
+	var cities, localities, additional, partial []Destination
 	places := make(map[Destination]bool)
 next:
 	for _, entry := range directory() {
-		for _, term := range terms {
+		d := entry.destination
+		if postcode != "" && d.PostalCode != postcode {
+			continue
+		}
+		for _, term := range words {
 			if !strings.Contains(entry.text, term) {
 				continue next
 			}
 		}
-		d := entry.destination
+		localName := withoutProvince(name, d.Province)
 		cityName := strings.TrimPrefix(strings.TrimPrefix(d.City, "Kabupaten "), "Kota ")
 		place := Destination{Province: d.Province, City: d.City}
+		group := &localities
 		switch {
-		case strings.EqualFold(name, d.Village):
+		case strings.EqualFold(localName, d.City), strings.EqualFold(localName, cityName):
+			group = &cities
+		case strings.EqualFold(localName, d.Village):
 			place.District, place.Village = d.District, d.Village
-		case strings.EqualFold(name, d.District) || name == d.PostalCode:
+		case strings.EqualFold(localName, d.District) || name == "" && postcode != "":
 			place.District = d.District
-		case strings.EqualFold(name, d.City), strings.EqualFold(name, cityName):
 		default:
 			if len(partial) < limit {
 				partial = append(partial, d)
@@ -91,15 +110,28 @@ next:
 		}
 		// Represent each exact place before filling the remaining slots with its localities.
 		if !places[place] {
-			places[place] = true
-			exact = append(exact, d)
-			if len(exact) == limit {
-				return exact
+			if len(*group) < limit {
+				places[place] = true
+				*group = append(*group, d)
 			}
 		} else if len(additional) < limit {
 			additional = append(additional, d)
 		}
 	}
-	exact = append(exact, additional[:min(len(additional), limit-len(exact))]...)
-	return append(exact, partial[:min(len(partial), limit-len(exact))]...)
+	for _, group := range [][]Destination{localities, additional, partial} {
+		cities = append(cities, group[:min(len(group), limit-len(cities))]...)
+	}
+	return cities
+}
+
+func withoutProvince(query, province string) string {
+	if i := len(province); len(query) > i {
+		if query[i] == ' ' && strings.EqualFold(query[:i], province) {
+			return query[i+1:]
+		}
+		if start := len(query) - i; query[start-1] == ' ' && strings.EqualFold(query[start:], province) {
+			return query[:start-1]
+		}
+	}
+	return query
 }
