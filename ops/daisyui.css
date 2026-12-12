@@ -1,0 +1,8 @@
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source inline("du-btn du-btn-circle du-join du-join-item du-card du-card-title du-card-body du-btn-primary du-badge du-tabs du-tabs-box du-tab du-tab-active du-stats du-stat du-stat-title du-stat-value du-stat-desc");
+@plugin "daisyui" {
+  themes: false;
+  include: card, button, join, badge, tab, stat;
+  prefix: du-;
+  logs: false;
+}

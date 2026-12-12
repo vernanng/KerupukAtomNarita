@@ -26,18 +26,23 @@ func TestStorefrontShowcase(t *testing.T) {
 			want := []string{
 				`<html lang="id">`, `<title>Narita · Kerupuk Atom dari Moro</title>`, `content="Kenali varian Kerupuk Atom Narita`,
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
-				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`,
+				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`, `class="order-jump" href="#quick-order" hidden`, `aria-label="Varian berikutnya"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `data-slot="number-field-group"`, `data-slot="button"`,
 				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.`,
 				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
-				`inputmode="tel"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
+				`inputmode="tel" placeholder="Contoh 081234567890"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
 			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {
 					t.Errorf("missing %q", content)
+				}
+			}
+			for _, item := range products {
+				if strings.Count(body, `data-pack="`+item.Key+`"`) != 1 {
+					t.Errorf("missing or repeated package for %s", item.Key)
 				}
 			}
 			rest := body

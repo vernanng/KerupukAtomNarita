@@ -330,7 +330,7 @@
       style.link.media = style.layouts.includes(layout) ? 'all' : 'not all';
     }
     observeHeader();
-    syncJournal();
+    syncNavigation();
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
@@ -357,9 +357,16 @@
     if (selectedKey) deleteConsoleNotice(selectedKey);
   }
 
-  function syncJournal() {
+  function syncNavigation() {
+    if (location.pathname === '/') {
+      const section = ['#produk', '#cerita'].includes(location.hash) ? location.hash : '#konten-utama';
+      for (const link of document.querySelectorAll('#site-menu a[href^="/#"]')) {
+        if (link.hash === section) link.setAttribute('aria-current', section === '#konten-utama' ? 'page' : 'location');
+        else link.removeAttribute('aria-current');
+      }
+    }
     if (!document.getElementById('blog')) return;
-    const login = document.querySelector('#site-menu a[href^="/masuk"]');
+    const login = document.querySelector('#brand-navigation a[href^="/masuk"]');
     if (!login) return;
     const article = document.getElementById(location.hash.slice(1));
     login.href = article?.matches('article[id^="blog-"]')
@@ -368,7 +375,7 @@
   }
 
   observeHeader();
-  syncJournal();
+  syncNavigation();
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
@@ -381,7 +388,7 @@
     }
   } catch {}
   syncConsoleNoticesForCurrentRoute({ clearAuth: Boolean(document.querySelector('.owner-masthead')) });
-  window.addEventListener('hashchange', syncJournal);
+  window.addEventListener('hashchange', syncNavigation);
 
   function isDialogElement(el) {
     return typeof HTMLDialogElement === 'function' &&
@@ -1126,7 +1133,7 @@
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    link.closest('.site-menu[popover]')?.hidePopover();
+    link.closest('.site-menu[popover]')?.hidePopover?.();
     if (location.hash !== link.hash) location.hash = link.hash;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
@@ -1181,7 +1188,7 @@
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
     const openMenu = sourceElement.closest('.site-menu[popover]');
-    if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
+    if (openMenu?.hidePopover && openMenu.matches(':popover-open')) openMenu.hidePopover();
     const openDialog = sourceElement.closest('dialog[open]');
     if (isDialogElement(openDialog)) openDialog.close();
     ctx.request.form?.setAttribute('aria-busy', 'true');
@@ -1218,7 +1225,7 @@
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
     if (hasPage) {
-      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .order-list-links')) {
+      if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
         shell.style.minBlockSize = shell.offsetHeight + 'px';
       } else {
@@ -1283,7 +1290,7 @@
     );
     if (ctx.request.form?.id === "edit-cart" && ctx.response.status === 200 &&
         ctx.request.submitter?.value.includes(':')) return;
-    const currentTab = main.querySelector('.desk-tabs [aria-current="page"], .order-list-links [aria-current="page"]');
+    const currentTab = main.querySelector(':is(.desk-tabs, .customer-filter, .order-list-links) [aria-current="page"]');
     if (!isError && savedY !== null && currentTab) {
       window.scrollTo(window.scrollX, savedY);
       currentTab.focus({ preventScroll: true });

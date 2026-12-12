@@ -10,14 +10,14 @@
   </div>
   <div class="admin-header-actions">
     <span class="admin-pill">Total: <output data-stock-total>{{.TotalKg}}</output> kg</span>
-    {{if .IsOwner}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{else}}<a class="admin-btn-secondary" href="/admin/orders">Store orders</a>{{end}}
+    {{if .IsOwner}}<a class="admin-btn-secondary du-btn" href="/admin">Back to Console</a>{{else}}<a class="admin-btn-secondary du-btn" href="/admin/orders">Store orders</a>{{end}}
   </div>
 </header>
 {{if .Saved}}<p role="status">Online stock saved.</p>{{end}}
 {{if .Error}}<p role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
 <form class="stock-form" method="post" action="/admin/stok" aria-labelledby="stock-title">
   <div class="stock-grid">
-  {{range .Lines}}<div class="stock-field">
+  {{range .Lines}}<div class="stock-field du-card">
     <div class="stock-card-head">
       <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" alt="" width="56" height="56">
       <div class="stock-card-title">
@@ -28,11 +28,11 @@
     </div>
     <input type="hidden" name="previous-{{.Key}}" value="{{.Previous}}">
     <div class="stock-control">
-      <button type="button" class="stock-step" hidden data-stock-step="-5" aria-label="Decrease {{.Name}} by 5 kg">−5</button>
-      <button type="button" class="stock-step" hidden data-stock-step="-1" aria-label="Decrease {{.Name}} by 1 kg">−</button>
+      <button type="button" class="stock-step du-btn" hidden data-stock-step="-5" aria-label="Decrease {{.Name}} by 5 kg">−5</button>
+      <button type="button" class="stock-step du-btn" hidden data-stock-step="-1" aria-label="Decrease {{.Name}} by 1 kg">−</button>
       <input id="stock-{{.Key}}" name="{{.Key}}" type="number" min="0" max="{{.Max}}" step="1" inputmode="numeric" required value="{{.Value}}" data-previous="{{.Previous}}"{{if .Error}} aria-invalid="true" aria-describedby="stock-error-{{.Key}}"{{end}}>
-      <button type="button" class="stock-step" hidden data-stock-step="1" aria-label="Increase {{.Name}} by 1 kg">+</button>
-      <button type="button" class="stock-step" hidden data-stock-step="5" aria-label="Increase {{.Name}} by 5 kg">+5</button>
+      <button type="button" class="stock-step du-btn" hidden data-stock-step="1" aria-label="Increase {{.Name}} by 1 kg">+</button>
+      <button type="button" class="stock-step du-btn" hidden data-stock-step="5" aria-label="Increase {{.Name}} by 5 kg">+5</button>
     </div>
     {{if .Error}}<p id="stock-error-{{.Key}}" class="stock-field-error">{{.Error}}</p>{{end}}
   </div>{{end}}
@@ -43,8 +43,8 @@
       <span class="admin-pill" data-stock-dirty hidden data-status="low-stock">Unsaved changes</span>
     </div>
     <div class="stock-footer-actions">
-      <a class="admin-btn-secondary" href="{{if .IsOwner}}/admin{{else}}/admin/orders{{end}}">Cancel</a>
-      <button type="submit">Save</button>
+      <a class="admin-btn-secondary du-btn" href="{{if .IsOwner}}/admin{{else}}/admin/orders{{end}}">Cancel</a>
+      <button type="submit" class="du-btn du-btn-primary">Save</button>
     </div>
   </div>
 </form>

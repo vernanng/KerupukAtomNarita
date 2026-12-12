@@ -1,39 +1,38 @@
 {{define "owner-dashboard"}}
-<main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
+<main id="konten-utama" class="dashboard owner-desk" tabindex="-1">
+  <header class="desk-bar du-card">
     <div>
-      <small>Narita &nbsp; / &nbsp; Operations</small>
+      <small>Store operations</small>
       <h1>Admin Console</h1>
-      <p class="desk-bar-lead">Track orders awaiting preparation, monitor online stock, and jump straight into store operations.</p>
+      <p class="desk-bar-lead">Prepare orders and see what’s available to sell online.</p>
     </div>
-    {{template "desk-coast"}}
-    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
-  <section class="admin-kpis" aria-label="Operational summary">
-    <a class="admin-kpi" href="/admin/orders">
-      <span class="admin-kpi-label">Needs attention</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
+  <section class="admin-kpis du-stats" aria-label="Operational summary">
+    <a class="admin-kpi du-stat du-card" href="/admin/orders">
+      <span class="admin-kpi-label du-stat-title">Needs attention</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.TotalActionable}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc"{{if and .Console.OrdersReady (gt .Console.TotalActionable 0)}} data-tone="warn"{{else if .Console.OrdersReady}} data-tone="ok"{{end}}>{{if not .Console.OrdersReady}}Queue unavailable{{else if eq .Console.TotalActionable 0}}All caught up{{else}}Active queue{{end}}</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=pickup#needs-attention">
-      <span class="admin-kpi-label">Store pickup</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta">Moro store counter</span>
+    <a class="admin-kpi du-stat du-card" href="/admin?view=pickup#needs-attention"{{if eq .OrderFilter "pickup"}} aria-current="page"{{end}}>
+      <span class="admin-kpi-label du-stat-title">Store pickup</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.PickupCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc">Moro store counter</span>
     </a>
-    <a class="admin-kpi" href="/admin?view=shipping#needs-attention">
-      <span class="admin-kpi-label">Delivery &amp; ports</span>
-      <strong class="admin-kpi-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta">Batam &amp; ports</span>
+    <a class="admin-kpi du-stat du-card" href="/admin?view=shipping#needs-attention"{{if eq .OrderFilter "shipping"}} aria-current="page"{{end}}>
+      <span class="admin-kpi-label du-stat-title">Delivery &amp; ports</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.OrdersReady}}{{.Console.ShippingCount}}{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc">Batam &amp; ports</span>
     </a>
-    <a class="admin-kpi" href="/admin/stok">
-      <span class="admin-kpi-label">Online stock</span>
-      <strong class="admin-kpi-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
-      <span class="admin-kpi-meta"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
+    <a class="admin-kpi du-stat du-card" href="/admin/stok">
+      <span class="admin-kpi-label du-stat-title">Online stock</span>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
+      <span class="admin-kpi-meta du-stat-desc"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
     </a>
   </section>
   <div class="desk-grid">
-    <section class="desk-card" id="needs-attention">
+    <section class="desk-card du-card" id="needs-attention">
       <header><h2>{{template "desk-box"}}Needs attention</h2><a href="/admin/orders?riwayat=1">Order history</a></header>
       <nav class="desk-tabs" aria-label="Fulfillment">
         <a href="/admin" {{if not .OrderFilter}}aria-current="page"{{end}}>All{{if .Console.OrdersReady}} <span class="desk-tab-count">{{.Console.TotalActionable}}</span>{{end}}</a>
@@ -68,44 +67,44 @@
         </div>
       {{end}}
     </section>
-    <div class="admin-side-stack">
-      <section class="desk-card">
-        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
-        {{if .Console.Stock}}
-          <ul>{{range .Console.Stock}}
-            <li class="desk-stock">
-              <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
-              <div class="desk-stock-info">
-                <span class="desk-stock-name">{{productName .Variant}}</span>
-                <progress class="desk-stock-meter" value="{{.Kg}}" max="60" data-level="{{if eq .Kg 0}}out{{else if le .Kg 5}}low{{else}}high{{end}}" aria-hidden="true"></progress>
-              </div>
-              {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
-              {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
-              {{else}}<strong>{{.Kg}} kg</strong>{{end}}
-            </li>
-          {{end}}</ul>
-        {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
-      </section>
-      <section class="desk-card">
-        <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>Store operations</h2></header>
-        <ul class="admin-tool-list">
-          <li><a href="/admin/orders?riwayat=1"><span>Order history<small>Completed pickups, dispatches, and cancellations</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/stok"><span>Online stock<small>Update available kg across all four varieties</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping reference</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Cloud API, Marketing Messages API, opt-ins, and webhooks</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/meta"><span>Meta Conversions API<small>Pixel readiness, test events, and CAPI delivery logs</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/google"><span>Google Products<small>Search Console, Merchant Center, GA4, Ads, OAuth, and Maps readiness</small></span>{{template "desk-arrow"}}</a></li>
-          <li><a href="/admin/akses"><span>Owner access<small>Manage staff Google access and owner password</small></span>{{template "desk-arrow"}}</a></li>
-        </ul>
-      </section>
-    </div>
+    <section class="desk-card du-card">
+      <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
+      {{if .Console.Stock}}
+        <ul>{{range .Console.Stock}}
+          <li class="desk-stock">
+            <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
+            <span class="desk-stock-name">{{productName .Variant}}</span>
+            {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
+            {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
+            {{else}}<strong>{{.Kg}} kg</strong>{{end}}
+          </li>
+        {{end}}</ul>
+      {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
+    </section>
+  </div>
+  <div class="admin-management">
+    <section class="desk-card du-card" aria-labelledby="admin-store-tools">
+      <header><h2 id="admin-store-tools" class="du-card-title">Store settings</h2></header>
+      <ul class="admin-tool-list">
+        <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/akses"><span>Owner access<small>Staff access and owner password</small></span>{{template "desk-arrow"}}</a></li>
+      </ul>
+    </section>
+    <section class="desk-card du-card" aria-labelledby="admin-integrations">
+      <header><h2 id="admin-integrations" class="du-card-title">Integrations</h2></header>
+      <ul class="admin-tool-list">
+        <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Messaging, opt-ins and delivery logs</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/meta"><span>Meta Conversions API<small>Pixel status, test events and delivery logs</small></span>{{template "desk-arrow"}}</a></li>
+        <li><a href="/admin/google"><span>Google Products<small>Search, Merchant Center, Analytics, Ads and sign-in</small></span>{{template "desk-arrow"}}</a></li>
+      </ul>
+    </section>
   </div>
   <dialog id="order-popup" class="admin-dialog" closedby="any" aria-labelledby="order-popup-title">
     <header class="admin-dialog-head">
       <h1 id="order-popup-title">Order details</h1>
       <div class="admin-dialog-head-actions">
-        <a class="admin-btn-secondary" data-order-popup-full href="/admin/orders">Open full page</a>
-        <form method="dialog"><button type="submit" class="admin-btn-secondary" aria-label="Close order popup">Close</button></form>
+        <a class="admin-btn-secondary du-btn" data-order-popup-full href="/admin/orders">Open full page</a>
+        <form method="dialog"><button type="submit" class="admin-btn-secondary du-btn" aria-label="Close order popup">Close</button></form>
       </div>
     </header>
     <div id="order-popup-body" class="admin-dialog-body" hx-boost:inherited="false"></div>
@@ -114,48 +113,54 @@
 {{end}}
 
 {{define "customer-dashboard"}}
-<main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
-    <div><small>Narita &nbsp; / &nbsp; Pelanggan</small><h1>Akun saya</h1></div>
-    {{template "desk-coast"}}
-    {{if or (eq .Next "") (eq .Next "/") (eq .Next "/masuk")}}<a class="desk-button" href="/#produk">Belanja {{template "desk-arrow"}}</a>
-    {{else}}<a class="desk-button" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>{{end}}
+<main id="konten-utama" class="dashboard customer-desk" tabindex="-1">
+  <header class="customer-hero du-card">
+    <div>
+      <h1>Akun saya</h1>
+      {{if .CustomerName}}<p>Halo, {{.CustomerName}}</p>{{end}}
+      {{if or (eq .Next "") (eq .Next "/") (eq .Next "/masuk")}}
+        <a class="customer-hero-action du-btn" href="/#produk">Belanja {{template "desk-arrow"}}</a>
+      {{else}}
+        <a class="customer-hero-action du-btn" href="{{.Next}}">Lanjutkan {{template "desk-arrow"}}</a>
+      {{end}}
+    </div>
+    <img class="customer-hero-pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="208" height="208">
   </header>
   {{template "desk-notice" .}}
   {{if .NeedsPhone}}
-    <form class="desk-card auth-email" method="post" action="/masuk/profil">
+    <form class="desk-card du-card auth-email" method="post" action="/masuk/profil">
+      <h2>Lengkapi profil</h2>
       {{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}
-      <button type="submit">Simpan profil</button>
+      <button class="du-btn" type="submit">Simpan profil</button>
     </form>
   {{else if .NeedsName}}
-    <form class="desk-card auth-email" method="post" action="/masuk/nama">
+    <form class="desk-card du-card auth-email" method="post" action="/masuk/nama">
+      <h2>Lengkapi nama</h2>
       {{template "auth-fields" .}}{{template "customer-name-field" .}}
-      <button type="submit">Simpan nama</button>
+      <button class="du-btn" type="submit">Simpan nama</button>
     </form>
   {{end}}
-  <div class="desk-grid">
-    <section class="desk-card">
-      <header><h2>{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua</a></header>
-      <nav class="desk-tabs" aria-label="Filter pesanan">
-        <a href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
-        <a href="/masuk?view=unpaid&amp;next={{urlquery .Next}}" {{if .OrderFilter}}aria-current="page"{{end}}>Belum dibayar</a>
+  <div class="customer-grid">
+    <section class="desk-card du-card" aria-labelledby="customer-orders-title">
+      <header><h2 id="customer-orders-title">{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua {{template "desk-arrow"}}</a></header>
+      <nav class="customer-filter du-tabs du-tabs-box" aria-label="Filter pesanan">
+        <a class="du-tab{{if not .OrderFilter}} du-tab-active{{end}}" href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
+        <a class="du-tab{{if .OrderFilter}} du-tab-active{{end}}" href="/masuk?view=unpaid&amp;next={{urlquery .Next}}" {{if .OrderFilter}}aria-current="page"{{end}}>Belum dibayar</a>
       </nav>
       {{if .OrdersUnavailable}}
-        <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
+        <p class="customer-orders-error" role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
       {{else if .RecentOrders}}
-        <ul>{{range .RecentOrders}}
-          <li><a class="desk-row" href="/orders/{{.ID}}">
-            <span><strong>Pesanan #{{.ID}}</strong>{{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}<small>{{deliveryLabel .Method}}</small></span>
-            <span class="desk-pill" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
-            <strong>{{rupiah .Total}}</strong>{{template "desk-arrow"}}
-          </a></li>
-        {{end}}</ul>
+        <ul>{{range .RecentOrders}}{{template "customer-order-row" .}}{{end}}</ul>
       {{else}}
         <div class="desk-empty">
-          <img src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="88" height="88">
-          {{if .OrderFilter}}<strong>Tidak ada pesanan yang perlu dibayar.</strong><a href="/masuk?next={{urlquery .Next}}">Lihat pesanan terbaru</a>{{else}}
-          <strong>Belum ada pesanan.</strong>
-          <a href="/#produk">Pilih produk {{template "desk-arrow"}}</a>{{end}}
+          {{template "desk-box"}}
+          {{if .OrderFilter}}
+            <strong>Tidak ada pesanan yang perlu dibayar.</strong>
+            <a class="du-btn" href="/masuk?next={{urlquery .Next}}">Lihat pesanan terbaru</a>
+          {{else}}
+            <strong>Belum ada pesanan.</strong>
+            <a class="du-btn" href="/#produk">Pilih produk {{template "desk-arrow"}}</a>
+          {{end}}
         </div>
       {{end}}
     </section>
@@ -165,41 +170,65 @@
 <footer class="dashboard-footer">{{template "storefront-information-links"}}</footer>
 {{end}}
 
+{{define "customer-order-row"}}
+<li>
+  <a class="customer-order-row" href="/orders/{{.ID}}">
+    <span class="customer-order-icon">{{template "desk-box"}}</span>
+    <span class="customer-order-info">
+      <strong>Pesanan #{{.ID}}</strong>
+      {{if .Items}}<span class="desk-items">{{.Items}}</span>{{end}}
+      <small>{{deliveryLabel .Method}}</small>
+      <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
+    </span>
+    <strong class="customer-order-total">{{rupiah .Total}}</strong>
+    <span class="customer-order-arrow">{{template "desk-arrow"}}</span>
+  </a>
+</li>
+{{end}}
+
 {{define "desk-profile"}}
-<section class="desk-card">
-  <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
+<section class="desk-card du-card customer-profile" aria-labelledby="customer-profile-title">
+  <header><h2 id="customer-profile-title"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></svg>Profil</h2><small>Nomor akun Narita: {{.AccountID}}</small></header>
   <div class="desk-access">
-    {{if .CustomerName}}<strong>Nama pelanggan: {{.CustomerName}}</strong>{{end}}
-    {{if .RegistrationContact}}<span>Nomor HP / WhatsApp: {{.RegistrationContact}}</span>{{end}}
-    {{if .EmailLinked}}<span class="desk-pill" data-status="linked">Email terhubung</span>{{end}}
-    {{if .GoogleLinked}}<span class="desk-pill" data-status="linked">Google terhubung</span>{{end}}
-    {{if .FacebookLinked}}<span class="desk-pill" data-status="linked">Facebook terhubung</span>{{end}}
+    {{if or .CustomerName .RegistrationContact}}
+      <dl class="customer-profile-info">
+        {{if .CustomerName}}<div><dt>Nama pelanggan</dt><dd>{{.CustomerName}}</dd></div>{{end}}
+        {{if .RegistrationContact}}<div><dt>Nomor HP / WhatsApp</dt><dd>{{.RegistrationContact}}</dd></div>{{end}}
+      </dl>
+    {{end}}
+    {{if or .EmailLinked .GoogleLinked .FacebookLinked}}
+      <div class="customer-linked">
+        {{if .EmailLinked}}<span class="desk-pill du-badge" data-status="linked">Email terhubung</span>{{end}}
+        {{if .GoogleLinked}}<span class="desk-pill du-badge" data-status="linked">Google terhubung</span>{{end}}
+        {{if .FacebookLinked}}<span class="desk-pill du-badge" data-status="linked">Facebook terhubung</span>{{end}}
+      </div>
+    {{end}}
     {{if and (not .Managed) (not .EmailLinked)}}
       {{if eq .Mode "link"}}<h3>Tambahkan email dan kata sandi</h3>
         {{template "email-auth-form" .}}
       {{else}}<a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a>{{end}}
     {{end}}
     {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
-      <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+      <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button class="du-btn" name="intent" value="link">Hubungkan akun Google</button></form>
     {{end}}
     {{if and .FacebookReady (not .Staff) (not .Managed) (not .FacebookLinked)}}
-      <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Facebook</button></form>
+      <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button class="du-btn" name="intent" value="link">Hubungkan akun Facebook</button></form>
     {{end}}
     <form class="desk-whatsapp-pref" method="post" action="/masuk/whatsapp">
       {{template "auth-fields" .}}
       <div class="desk-whatsapp-head">
         <strong>Promo WhatsApp</strong>
-        <span class="desk-pill" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
+        <span class="desk-pill du-badge" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
       </div>
       <label for="akun-whatsapp">Nomor WhatsApp</label>
       <input id="akun-whatsapp" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required placeholder="081234567890" value="{{.WhatsAppPhone}}">
       {{if .WhatsAppOptIn}}
-        <button type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
+        <button class="du-btn" type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
       {{else}}
-        <button type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
+        <button class="du-btn" type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
       {{end}}
     </form>
-    <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+    <form action="/keluar" method="post"><button class="du-btn" type="submit">Keluar</button></form>
   </div>
 </section>
 {{end}}

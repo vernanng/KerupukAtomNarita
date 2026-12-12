@@ -28,21 +28,22 @@
     </div>
   </div>
   <figure class="snack">
-    <svg class="sun-art" viewBox="0 0 600 560" fill="none" aria-hidden="true">
-      <g stroke="#fff8dc" stroke-width="6" stroke-linecap="round">
-        <path d="M110 135l-32 -9M121 114L96 85M151 99L142 61M475 385l32 17M459 403l14 27"/>
-        <path d="M53 336Q125 247 123 312C121 345 61 314 100 278Q145 234 214 226M407 150C580 186 531 254 501 217Q481 182 558 157" stroke-width="4"/>
-      </g>
-      <path fill="#ad2015" d="M54 174q0 25 22 28-22 3-22 27-3-24-22-27 19-3 22-28M540 320q0 24 18 25-18 4-18 24-3-21-20-24 17-2 20-25"/>
-      <path fill="#fff8dc" d="M450 40q1 27 22 30-21 2-22 29-1-27-22-29 21-3 22-30M124 454q0 32 26 35-26 3-26 34-3-31-26-34 23-3 26-35"/>
+    <svg class="orbit" viewBox="0 0 560 480" fill="none" aria-hidden="true">
+      <ellipse cx="280" cy="240" rx="273" ry="120" transform="rotate(-26 280 240)" stroke="currentColor" stroke-opacity=".54" stroke-dasharray="3 6" stroke-width="1.5"/>
+      <path d="M80 175l-23-7m34-9-17-20m33 9-7-23m368 196 24 5m-34 11 19 18m-34-7 8 21" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
     </svg>
-    {{with index .Products 0}}<div class="packet"><img src="/static/{{.Image}}" srcset="{{staticAsset "static/etalase-bulat.webp"}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 620px) min(79vw, 345px), (max-width: 1440px) 45vw, 634px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}"></div>{{end}}
-    <div class="seal"><span>Buatan</span><b>Moro</b><span>• Narita •</span></div>
+    {{range $index, $product := .Products}}
+    <div class="packet" data-pack="{{.Key}}"{{if $index}} hidden{{end}}><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 680px) 76vw, (max-width: 1440px) 40vw, 576px" width="640" height="640" {{if $index}}loading="lazy"{{else}}fetchpriority="high"{{end}} alt="{{.Alt}}"></div>
+    {{end}}
     <i class="puff puff-a"></i><i class="puff puff-b"></i><i class="puff puff-c"></i>
+    <figcaption class="pack-picker" hidden>
+      <button class="du-btn du-btn-circle" type="button" aria-label="Varian sebelumnya">←</button>
+      <span aria-live="polite" aria-atomic="true"></span>
+      <button class="du-btn du-btn-circle" type="button" aria-label="Varian berikutnya">→</button>
+    </figcaption>
   </figure>
 </div>
 </section>
-<div class="ribbon" aria-hidden="true"><div><span>Kerupuk Atom</span> ✳ <span>Ikan Tenggiri Asli</span> ✳ <span>Buatan Moro</span><b class="family">✳</b><span class="family">Resep Keluarga</span></div></div>
 {{end}}
 <section class="et-order" id="produk" aria-labelledby="variants">
 {{if .Grosir}}
@@ -60,16 +61,19 @@
 <input type="hidden" name="key" value="">
 <input type="hidden" name="total" value="" disabled>
 <div class="quick-order-layout">
+<div class="catalog-grid">
 <div class="choices">
 {{range $index, $product := .Products}}
-<article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
-<div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
+<article class="choice du-card">
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 23vw, 340px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
+<div class="et-choice__head"><strong class="du-card-title">{{.Name}}</strong><a class="et-detail du-btn du-btn-circle" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}"><span aria-hidden="true">↗</span></a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
 <p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
 {{template "store-number-field" (storeNumberField $product $index $.Quick)}}
 </article>
 {{end}}
+</div>
+<a class="order-jump" href="#quick-order" hidden><span></span><b>Lihat pesanan ↓</b></a>
 </div>
 {{template "quick-order-fields" .}}
 </div>
@@ -119,7 +123,7 @@
   <a href="/blog" class="more">Baca cerita Moro <span aria-hidden="true">↗</span></a></div>
   <div class="story-pair">
   {{range .Products}}{{if or (eq .Key "panjang") (eq .Key "warna-warni-bulat")}}
-    <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 750px) 44vw, 24vw" alt="{{.Alt}}" loading="lazy" width="288" height="288">
+    <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 750px) 44vw, 24vw" alt="{{.Alt}}" loading="lazy" width="288" height="288">
   {{end}}{{end}}
   </div>
 </section>
@@ -180,7 +184,7 @@
       <h1>{{.Name}}</h1>
     </header>
     <figure class="variant-sheet__photo">
-      <img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 740px) calc(100vw - 2rem), (max-width: 1296px) 48vw, 616px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}">
+      <img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 740px) calc(100vw - 2rem), (max-width: 1296px) 48vw, 616px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}">
     </figure>
     <div class="variant-sheet__order">
       <p class="variant-sheet__description">Kerupuk ikan tenggiri dari Moro, Kepulauan Riau. Foto menampilkan kemasan 500 g. Pemesanan per kilogram.</p>
@@ -209,13 +213,13 @@
 </html>{{end}}
 
 {{define "quick-order-fields"}}
-<section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
+<section id="quick-order" class="quick-order-panel" tabindex="-1" aria-labelledby="quick-order-title">
 {{if .Grosir}}<h2 id="quick-order-title">Pesanan Anda</h2>{{else}}<h3 id="quick-order-title">Pesanan Anda</h3>{{end}}
 <p data-picked-lines hidden></p>
 <noscript>{{with .Quick}}{{range .Cart.Lines}}{{if .Kg}}<p>{{.Name}} · {{.Kg}} kg</p>{{end}}{{end}}{{end}}</noscript>
 <div class="quick-order-fields">
 {{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
-<label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" enterkeyhint="done" aria-describedby="quick-phone-hint{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} quick-order-error{{end}}"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true"{{end}}><small id="quick-phone-hint">Contoh 081234567890</small></label>
+<label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" placeholder="Contoh 081234567890" enterkeyhint="done"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
 <label class="quick-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if and .Quick .Quick.Quote.MarketingOptIn}} checked{{end}}> <span>Kirim info promo dan stok baru Narita via WhatsApp</span></label>
 {{if .Grosir}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
@@ -239,6 +243,7 @@
 <p class="quick-order-hint">Ambil dan bayar di toko Narita, Moro. Pengambilan gratis.</p>
 {{end}}
 </div>
+<div class="order-recap">
 <dl class="quick-totals">
 <div><dt>Berat pesanan</dt><dd data-order-weight>{{with .Quick}}{{.Cart.Weight}}{{else}}0{{end}} kg</dd></div>
 <div><dt>Subtotal produk</dt><dd data-order-subtotal>{{with .Quick}}{{rupiah .Cart.Total}}{{else}}Rp 0{{end}}</dd></div>
@@ -248,6 +253,7 @@
 <p class="quick-order-error" data-submit-error role="alert" tabindex="-1" hidden></p>
 <button class="primary-action quick-submit" type="submit" name="intent" value="order" data-quick-action>Tinjau pesanan</button>
 <div class="quick-submission-links"><button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
+</div>
 </section>
 {{end}}
 

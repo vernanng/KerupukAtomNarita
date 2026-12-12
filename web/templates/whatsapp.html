@@ -2,42 +2,41 @@
 <html lang="en"><head>{{template "page-head"}}<title>WhatsApp API · Narita</title></head>
 <body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "whatsapp")}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
+  <header class="desk-bar du-card">
     <div><small>Narita &nbsp; / &nbsp; Messaging</small><h1>WhatsApp Cloud &amp; Marketing API</h1></div>
-    {{template "desk-coast"}}
-    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin">Admin Console {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
 
   <section class="desk-stats" aria-label="WhatsApp delivery summary">
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Sender API</small>
       <strong>{{if .SenderReady}}Configured ({{.Config.GraphVersion}}){{else}}Not configured{{end}}</strong>
       <span>{{if .MaskedPhoneID}}Phone ID {{.MaskedPhoneID}}{{else}}Set WHATSAPP_PHONE_NUMBER_ID{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Marketing Messages API</small>
       <strong>{{if .Config.MarketingEnabled}}Enabled (/marketing_messages){{else}}Disabled{{end}}</strong>
       <span>Policy: {{.PolicyDisplay}} · Sharing: {{.SharingDisplay}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Webhook (/webhooks/whatsapp)</small>
       <strong>{{if .WebhookReady}}Signature &amp; verify ready{{else}}Token or secret unset{{end}}</strong>
       <span>Opted-in audience: {{.Stats.OptedInCount}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Logged deliveries</small>
       <strong>{{.Stats.TotalMessages}} total</strong>
       <span>{{.Stats.DeliveredCount}} delivered/read · {{.Stats.FailedCount}} failed/unknown</span>
     </div>
   </section>
 
-  <section class="desk-card" aria-label="Live Meta connection check">
+  <section class="desk-card du-card" aria-label="Live Meta connection check">
     <header>
       <div><h2>Live Meta Graph API check</h2><span>Verifies access token, phone status, and template approvals</span></div>
       <form method="post" action="/admin/whatsapp/check">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
-        <button type="submit" class="desk-btn-secondary">Test Meta connection</button>
+        <button type="submit" class="desk-btn-secondary du-btn">Test Meta connection</button>
       </form>
     </header>
     {{with .Health}}
@@ -65,7 +64,7 @@
   </section>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Send marketing campaign</h2><span>Routes to /marketing_messages</span></header>
       <form class="desk-form" method="post" action="/admin/whatsapp/campaigns">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
@@ -105,7 +104,7 @@
       </form>
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Template category routing</h2><span>Cloud API marketing sunset: Oct 13, 2027</span></header>
       <form class="desk-form" method="post" action="/admin/whatsapp/templates">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
@@ -144,7 +143,7 @@
   </div>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Recent message deliveries</h2><span>Cloud API &amp; MM API audit</span></header>
       {{if .Messages}}
       <ul class="desk-list-meta">{{range .Messages}}
@@ -161,7 +160,7 @@
       {{else}}<p>No WhatsApp API messages have been dispatched from this database yet.</p>{{end}}
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Opt-in audience</h2><span>{{.Stats.OptedInCount}} active</span></header>
       <form class="desk-form" method="post" action="/admin/whatsapp/consents">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
@@ -191,9 +190,9 @@
               <input type="hidden" name="phone" value="{{.Phone}}">
               <input type="hidden" name="customer_name" value="{{.CustomerName}}">
               {{if .OptedIn}}
-                <button type="submit" name="action" value="opt_out" class="desk-btn-secondary">Opt out</button>
+                <button type="submit" name="action" value="opt_out" class="desk-btn-secondary du-btn">Opt out</button>
               {{else}}
-                <button type="submit" name="action" value="opt_in" class="desk-btn-secondary">Opt in</button>
+                <button type="submit" name="action" value="opt_in" class="desk-btn-secondary du-btn">Opt in</button>
               {{end}}
             </form>
           </div>
@@ -204,7 +203,7 @@
   </div>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Recent campaigns</h2></header>
       {{if .Campaigns}}
       <ul class="desk-list-meta">{{range .Campaigns}}
@@ -219,7 +218,7 @@
       {{else}}<p>No marketing campaigns sent yet.</p>{{end}}
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Recent webhook events</h2></header>
       {{if .Events}}
       <ul class="desk-list-meta">{{range .Events}}
