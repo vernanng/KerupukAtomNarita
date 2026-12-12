@@ -168,20 +168,21 @@
     return 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
   }
 
-  // Treat the storefront product link as an in-page jump even after a
-  // quantity shortcut or sign-in has added a query string to the URL.
+  // Keep the live storefront form when following section links, even
+  // when a shortcut or sign-in added a query string to the URL.
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest('a[href="/#produk"]');
-    const products = document.getElementById('produk');
-    if (!link || !products || !products.querySelector('.warisan-order')) return;
+    const link = event.target.closest('a[href^="/#"]');
+    if (!link || !document.querySelector('.warisan-order:not([data-order-received])')) return;
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
     event.preventDefault();
     event.stopPropagation();
     link.closest('.site-menu[popover]')?.hidePopover();
-    products.tabIndex = -1;
-    products.focus({ preventScroll: true });
-    products.scrollIntoView();
-    history.replaceState(history.state, '', '#produk');
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView();
+    history.replaceState(history.state, '', link.hash);
   }, true);
 
   document.addEventListener('htmx:before:request', event => {

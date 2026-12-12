@@ -179,6 +179,7 @@ func TestShopperReturnPaths(t *testing.T) {
 			accessCode(t, page, 200, `href="/masuk?next=`+url.QueryEscape(tc.next)+`"`)
 			if strings.HasPrefix(tc.path, "/pesan/keranjang") {
 				accessCode(t, page, 200, `method="get" action="/pesan/checkout"`)
+				accessCode(t, page, 200, `href="/pesan?bulat=2" aria-current="location">Pesan</a>`)
 			}
 			login := b.loginPage(tc.next)
 			accessCode(t, login, 200, `mode=register&amp;next=`+url.QueryEscape(tc.next))

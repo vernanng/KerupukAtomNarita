@@ -39,6 +39,7 @@ type navigationView struct {
 	SignedIn    bool
 	Section     string
 	AccountHref string
+	ShopHref    string
 }
 
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
@@ -159,7 +160,11 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			if len(destinations) != 0 && destinations[0] != "" && destinations[0] != "/" {
 				account += "?next=" + url.QueryEscape(localNext(destinations[0]))
 			}
-			return navigationView{SignedIn: signedIn, Section: section, AccountHref: account}
+			shop := "/pesan"
+			if len(destinations) > 1 {
+				shop = destinations[1]
+			}
+			return navigationView{SignedIn: signedIn, Section: section, AccountHref: account, ShopHref: shop}
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()

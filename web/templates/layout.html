@@ -51,7 +51,7 @@
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
 <li><a href="/#produk">Produk</a></li>
-<li><a href="/pesan"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
+<li><a href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{else if eq .Section "article"}} aria-current="location"{{end}}>Blog</a></li>
 <li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
 {{end}}</ul></nav></div></header>{{end}}
