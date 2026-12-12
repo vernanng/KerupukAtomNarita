@@ -1,8 +1,8 @@
 {{define "payment-status"}}{{if eq . "pending"}}Menunggu pembayaran{{else if eq . "pickup_unpaid"}}Belum dibayar · bayar saat ambil{{else if eq . "cancelled"}}Dibatalkan{{else if eq . "expired"}}Waktu pembayaran habis{{else if eq . "paid"}}Lunas{{else if eq . "late_paid"}}Lunas · menunggu penyelesaian stok{{else if eq . "refunded"}}Dana dikembalikan{{else}}{{.}}{{end}}{{end}}
 
 {{define "order-status"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<meta name="robots" content="noindex, nofollow"><title>{{if .ThankYou}}Terima kasih · {{end}}Pesanan #{{.ID}} · Narita</title></head>
-<body>{{template "private-page-start"}}{{if .SignedIn}}{{template "site-header" (navigation true "account-area" (printf "/orders/%d" .ID))}}{{else}}{{template "site-header" (navigation false "checkout" (printf "/orders/%d" .ID))}}{{end}}
+<html lang="id"><head>{{template "layout-head" "checkout"}}<meta name="robots" content="noindex, nofollow"><title>{{if .ThankYou}}Terima kasih · {{end}}Pesanan #{{.ID}} · Narita</title></head>
+<body>{{template "private-page-start" "checkout"}}{{if .SignedIn}}{{template "site-header" (navigation true "account-area" (printf "/orders/%d" .ID))}}{{else}}{{template "site-header" (navigation false "checkout" (printf "/orders/%d" .ID))}}{{end}}
 <main id="konten-utama" class="design checkout detail" tabindex="-1"{{if .MetaPurchase}} data-meta-purchase="{{.MetaPurchase}}"{{end}}>
 <header class="checkout-heading">
 {{if .ReturnView}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a>{{else if .Guest}}<a class="checkout-home-link" href="/">‹ Kembali ke toko</a><p>Pesanan tamu</p>{{else}}<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>{{end}}
@@ -57,6 +57,30 @@
 {{with .GoogleAdsPurchase}}<div data-google-purchase="{{.TransactionID}}" data-google-value="{{.Value}}" hidden></div>{{end}}
 </main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
 
-{{define "order-list"}}<!doctype html><html lang="id"><head>{{template "page-head"}}<title>Pesanan saya · Narita</title></head><body>{{template "private-page-start"}}{{template "masthead" true}}<main id="konten-utama" class="design history" tabindex="-1"><header class="folio"><a href="/masuk">Akun Narita</a><h1>Pesanan saya</h1></header><ul class="ledger">{{range .}}<li><a href="/orders/{{.ID}}">Pesanan #{{.ID}}</a> <strong>{{rupiah .Total}}</strong> <span class="badge" data-status="{{.Status}}">{{template "payment-status" .Status}}</span></li>{{else}}<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>{{end}}</ul></main><footer class="design">{{template "storefront-information-links"}}</footer>{{template "page-end"}}</body></html>{{end}}
+{{define "order-list"}}<!doctype html>
+<html lang="id">
+<head>{{template "layout-head" "customer"}}<meta name="robots" content="noindex, nofollow"><title>Pesanan saya · Narita</title></head>
+<body>
+{{template "private-page-start" "customer"}}{{template "masthead" true}}
+<main id="konten-utama" class="dashboard customer-desk" tabindex="-1">
+  <header class="customer-history-heading">
+    <a href="/masuk"><span aria-hidden="true">‹</span> Akun Narita</a>
+    <h1>Pesanan saya</h1>
+  </header>
+  <section class="desk-card du-card" aria-label="Riwayat pesanan">
+    {{if .}}
+    <ul>{{range .}}{{template "customer-order-row" .}}{{end}}</ul>
+    {{else}}
+    <div class="desk-empty">
+      {{template "desk-box"}}
+      <strong>Belum ada pesanan.</strong>
+      <a class="du-btn" href="/#produk">Pilih produk {{template "desk-arrow"}}</a>
+    </div>
+    {{end}}
+  </section>
+</main>
+<footer class="dashboard-footer">{{template "storefront-information-links"}}</footer>
+{{template "page-end"}}</body></html>
+{{end}}
 
 {{define "admin-payment-status"}}{{if eq . "pending"}}Awaiting payment{{else if eq . "pickup_unpaid"}}Unpaid · pay at pickup{{else if eq . "cancelled"}}Cancelled{{else if eq . "expired"}}Payment window expired{{else if eq . "paid"}}Paid{{else if eq . "late_paid"}}Paid · awaiting stock resolution{{else if eq . "refunded"}}Refunded{{else}}{{.}}{{end}}{{end}}

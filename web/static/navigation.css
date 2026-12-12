@@ -87,7 +87,7 @@ html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }
   .site-menu[popover]:popover-open { display: grid; }
   .owner-masthead .menu-divider { border-block-start: 1px solid var(--line); padding-block-start: .25rem; }
 
-  @media (width > 27rem) {
+  @media (width >= 58rem) {
     .masthead:not(.is-compact):has(.site-menu[popover]) .site-menu-toggle { display: none; }
     .masthead:not(.is-compact) .site-menu[popover]:not(:popover-open) {
       display: flex;
@@ -141,31 +141,144 @@ form[aria-busy="true"] button { cursor: wait; }
   }
 }
 
-/* Shop navigation */
-#narita-page[lang=id] .masthead { background:var(--cream); border:0; box-shadow:0 1px #65230021; }
-#narita-page[lang=id] .masthead-inner { max-inline-size: 90rem; padding-inline:clamp(1rem,6vw,6rem); min-block-size:clamp(4rem,6.3vw,5.5rem); }
-#narita-page[lang=id] .wordmark {
-  font: 400 clamp(2.2rem,3.6vw,3.5rem)/1 var(--display);
-  letter-spacing:-.055em;
-  transform:skew(-8deg) rotate(-4deg);
-  color:var(--accent);
+/* Shopper navigation. The account and order links remain outside the popover. */
+#narita-page { touch-action: manipulation; }
+
+#narita-page[lang=id] {
+
+  .masthead {
+    background: rgb(255 255 255 / 95%);
+    backdrop-filter: blur(18px);
+    border: 0;
+    box-shadow: 0 1px #1f22250b;
+  }
+  .masthead-inner {
+    min-block-size: var(--header-height);
+    max-inline-size: 94rem;
+    padding-inline: clamp(.85rem, 3.4vw, 3.4rem);
+    gap: .65rem;
+  }
+  .wordmark {
+    font: 400 clamp(2.1rem,3.6vw,3.4rem)/1 "Lilita One", "Arial Black", system-ui, sans-serif;
+    letter-spacing: -.055em;
+    transform: skew(-8deg) rotate(-4deg);
+    color: var(--accent);
+  }
+  #brand-navigation, .shop-actions {
+    display: flex;
+    align-items: center;
+    gap: clamp(.35rem, 1vw, 1rem);
+  }
+  #brand-navigation { flex: 1 0 auto; justify-content: end; }
+  .shop-actions { list-style: none; padding: 0; margin: 0; }
+  .shop-actions a, .site-menu a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: .55rem;
+    padding-inline: clamp(.85rem, 1.35vw, 1.4rem);
+    border-radius: 2rem;
+    color: var(--ink);
+    font: 620 .9rem/1.2 var(--body-font);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .site-menu {
+    margin-inline: auto;
+    padding: .22rem;
+    background: var(--soft);
+    gap: .12rem;
+    border-radius: 2rem;
+  }
+  .site-menu a:hover, .profile a:hover, .site-menu-toggle:hover { background: #e9e9ec; }
+  .site-menu a[aria-current], .profile a[aria-current] {
+    background: white;
+    color: var(--accent);
+    box-shadow: 0 1px 4px #14151b1c, inset 0 0 0 1px #14151b0a;
+  }
+  .site-menu a[aria-current]::before {
+    content: "";
+    width: .42rem;
+    height: .42rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .profile a { padding-inline: .65rem; }
+  .profile a::before, .bag a::before {
+    content: "";
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    mask: url(/static/shopping-bag.svg) center/contain no-repeat;
+  }
+  .profile a::before { mask-image: url(/static/shop-account.svg); }
+  .bag a { background: var(--accent); color: white; font-weight: 700; }
+  .bag a:hover { background: var(--accent-dark); }
+  .bag a[aria-current] { background: var(--ink); text-decoration: underline; text-underline-offset: .26em; }
+  .site-menu-toggle {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    font-size: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+  .site-menu-toggle::before {
+    content: "";
+    width: 18px;
+    height: 6px;
+    border-block: 2px solid;
+    box-sizing: content-box;
+  }
+  .site-menu-toggle:has(+ :popover-open)::before {
+    border: 0;
+    height: 18px;
+    background: linear-gradient(45deg, transparent 45%, currentColor 46% 54%, transparent 55%),
+                linear-gradient(-45deg, transparent 45%, currentColor 46% 54%, transparent 55%);
+  }
+  .site-menu[popover]:popover-open {
+    margin: 0;
+    inset-inline: auto clamp(.75rem,3.4vw,3.4rem);
+    inline-size: min(23rem, calc(100% - 1.5rem));
+    padding: .6rem;
+    background: white;
+    border-radius: 1.45rem;
+    box-shadow: 0 18px 50px #1c121726;
+    transform-origin: top right;
+  }
+  .site-menu:popover-open a {
+    justify-content: start;
+    border-radius: 1rem;
+    min-height: 52px;
+    font-size: 1rem;
+  }
+  .site-menu:popover-open a::after { content: "↗" / ""; margin-left: auto; font-size: 1.1rem; }
+  .site-menu:popover-open a[aria-current] { background: #fff1f2; box-shadow: none; }
 }
-#narita-page[lang=id] .site-menu a { font: 700 clamp(.88rem,1.14vw,1rem)/1.25 system-ui,sans-serif; border-radius:2rem; }
-#narita-page[lang=id] .is-inline .site-menu { gap:clamp(.15rem,1vw,1rem); align-items:center; }
-#narita-page[lang=id] .is-inline .bag { order:5; }
-#narita-page[lang=id] .is-inline .bag a { background:var(--accent); color:white; padding:0 1.4rem; gap:.6rem; }
-@media (width > 27rem) {
-  #narita-page[lang=id] .masthead:not(.is-compact) .site-menu { gap:clamp(.15rem,1vw,1rem); align-items:center; }
-  #narita-page[lang=id] .masthead:not(.is-compact) .bag { order:5; }
-  #narita-page[lang=id] .masthead:not(.is-compact) .bag a { background:var(--accent); color:white; padding:0 1.4rem; gap:.6rem; }
+@media (width < 32rem) {
+  #narita-page[lang=id] .profile a { width: 44px; font-size: 0; gap: 0; padding: 0; }
+  #narita-page[lang=id] .bag a { padding-inline: .9rem; font-size: .85rem; }
 }
-@media (hover: hover) {
-  #narita-page[lang=id] .is-inline .bag a:hover { background: var(--accent-dark); }
+@media (width < 21rem) {
+  #narita-page[lang=id] .masthead-inner { padding-inline: .5rem; gap: .25rem; }
+  #narita-page[lang=id] :is(.shop-actions, #brand-navigation) { gap: .18rem; }
+  #narita-page[lang=id] .wordmark { font-size: 1.9rem; }
 }
-@media (hover: hover) and (width > 27rem) {
-  #narita-page[lang=id] .masthead:not(.is-compact) .bag a:hover { background: var(--accent-dark); }
+@media (width < 18rem) {
+  #narita-page[lang=id] .bag a { font-size: 0; width: 44px; padding: 0; gap: 0; }
 }
-.bag a { gap:.5rem; }
-.bag a:before { content:""; flex:none; width:18px; height:20px; background:currentColor; mask:url(/static/shopping-bag.svg) center/contain no-repeat; }
-#narita-page[lang=id] .site-menu-toggle { border:1.5px solid; border-radius:2rem; gap:8px; }
-#narita-page[lang=id] .site-menu-toggle:before { content:""; width:15px; height:5px; border-block:2px solid; }
+@supports not selector(:popover-open) {
+  #narita-page[lang=id] #brand-navigation { flex-wrap: wrap; flex-basis: 100%; }
+  #narita-page[lang=id] .masthead { position: static; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #narita-page[lang=id] .site-menu[popover]:popover-open { animation: menu-in 170ms var(--ease-out); }
+  #narita-page[lang=id] #brand-navigation :is(a,button) { transition: background-color 150ms, scale 130ms var(--ease-out); }
+  #narita-page[lang=id] #brand-navigation :is(a,button):active { scale: .96; }
+}
+@keyframes menu-in {
+  from { transform: translateY(-5px) scale(.98); }
+}

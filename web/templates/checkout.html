@@ -1,6 +1,6 @@
 {{define "checkout-page"}}<!doctype html>
-<html lang="id"><head>{{template "page-head"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}</head>
-<body>{{template "private-page-start"}}
+<html lang="id"><head>{{template "layout-head" "checkout"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}</head>
+<body>{{template "private-page-start" "checkout"}}
 {{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .ReturnPath .PickerURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .ReturnPath .PickerURL)}}{{end}}
 <main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1">
 <header class="checkout-heading">
@@ -48,8 +48,8 @@
 <div data-basket="shop" data-price="{{.UnitPrice}}">
 <div class="checkout-products">
 {{range .Cart.Lines}}
-<div class="checkout-product">
-<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 24rem) 100vw, (max-width: 54rem) 42vw, 268px" width="256" height="256" decoding="async" alt="{{.Alt}}">
+<div class="checkout-product du-card">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 34rem) 30vw, (max-width: 54rem) 42vw, 268px" width="256" height="256" decoding="async" alt="{{.Alt}}">
 <div>
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
@@ -62,7 +62,7 @@
 {{template "product-image-note"}}
 <div class="basket-bar">
 <div><small>Subtotal produk · <span data-weight>{{.Cart.Weight}} kg</span></small><strong data-subtotal>{{rupiah .Cart.Total}}</strong></div>
-<button class="button" form="edit-cart" name="action" value="cart">Lihat keranjang</button></div>
+<button class="button du-btn du-btn-primary" form="edit-cart" name="action" value="cart">Lihat keranjang</button></div>
 </div>
 {{else if eq .Step "cart"}}
 {{if or .Cart.Weight .Error}}
@@ -71,7 +71,7 @@
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
 <div class="checkout-item" data-item id="product-{{.Key}}">
-<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="128px" width="256" height="256" alt="">
+<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="128px" width="256" height="256" alt="">
 <div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "cart-stepper" .}}
 <p>Stok online {{.Available}} kg</p>{{if gt .Kg .Available}}<p id="short-{{.Key}}">{{.Kg}} kg diminta, {{.Available}} kg tersedia.{{if $.LosesBatam .}} Jika dikurangi, pengiriman Batam tidak tersedia. Pilih ambil di Narita, Moro.{{end}}</p>{{if .Available}}<button form="edit-cart" name="action" value="{{.Key}}:available:{{.Available}}" aria-describedby="short-{{.Key}}">Pakai {{.Available}} kg · {{rupiah .AvailablePrice}}</button>{{end}}{{end}}{{if .PreorderURL}}<p>Staf akan membalas di WhatsApp. Keranjang tetap tersimpan.</p><a href="{{.PreorderURL}}" hx-boost="false" target="_blank" rel="noopener noreferrer">Tanya {{.Kg}} kg via WhatsApp</a>{{end}}
 </div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><button form="edit-cart" name="action" value="{{.Key}}:remove" aria-label="Hapus {{.Name}}">Hapus</button></div>
@@ -127,9 +127,9 @@
 <input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{.Quote.GuestName}}" enterkeyhint="next"{{if eq .ErrorField "guest-name"}} aria-invalid="true" aria-describedby="guest-name-error"{{end}}>
 {{end}}
 <label for="contact-phone">Nomor WhatsApp</label>
-<p id="contact-phone-hint">Untuk keperluan pesanan ini. Contoh 081234567890.</p>
+<p id="contact-phone-hint">Untuk keperluan pesanan ini.</p>
 {{template "delivery-field-error" (and (eq .ErrorField "contact-phone") .)}}
-<input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" inputmode="tel" enterkeyhint="done" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
+<input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" inputmode="tel" placeholder="Contoh 081234567890" enterkeyhint="done" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
 <label class="checkout-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if .Quote.MarketingOptIn}} checked{{end}}> Kirim info promo dan stok baru Narita via WhatsApp</label>
 </fieldset>
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>

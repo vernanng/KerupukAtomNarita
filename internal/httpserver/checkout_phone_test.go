@@ -57,6 +57,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 			}
 			kg := fmt.Sprint(tc.kg)
 			page := b.request(http.MethodGet, "/pesan/checkout?bulat="+kg, nil)
+			accessCode(t, page, 200, `placeholder="Contoh 081234567890"`)
 			accessCode(t, page, 200, `<label for="contact-phone">Nomor WhatsApp</label>`)
 			accessCode(t, page, 200, `id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="`+tc.defaultPhone+`"`)
 			key := keyPattern.FindStringSubmatch(page.Body.String())

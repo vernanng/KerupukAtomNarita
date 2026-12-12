@@ -248,8 +248,8 @@ func TestFacebookSignInCreatesAndResumesCustomer(t *testing.T) {
 	}
 	dash := b.loginPage(testNext)
 	accessCode(t, dash, http.StatusOK, "Facebook terhubung")
-	accessCode(t, dash, http.StatusOK, "Nama pelanggan: Toko Sari")
-	accessCode(t, dash, http.StatusOK, "Nomor HP / WhatsApp: &#43;628123456789")
+	accessCode(t, dash, http.StatusOK, `<dt>Nama pelanggan</dt><dd>Toko Sari</dd>`)
+	accessCode(t, dash, http.StatusOK, `<dt>Nomor HP / WhatsApp</dt><dd>&#43;628123456789</dd>`)
 	if strings.Contains(dash.Body.String(), "Hubungkan akun Facebook") {
 		t.Fatal("linked account still offers link Facebook button")
 	}
