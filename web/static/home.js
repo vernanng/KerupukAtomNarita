@@ -441,6 +441,7 @@ function setupStorePicker() {
         form.dataset.orderReceived = 'true';
         shortcut?.remove();
         if (shopLink) shopLink.href = '/pesan';
+        if (grosirLink) grosirLink.href = '/grosir';
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');

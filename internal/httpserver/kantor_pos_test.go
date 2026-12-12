@@ -584,7 +584,14 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 
 	homePage := guest.request(http.MethodGet, "/", nil)
 	expectCheckoutPage(t, homePage, http.StatusOK, `href="/grosir">Grosir</a>`, `name="method" value="pickup"`, `name="intent" value="grosir"`, `name="intent" value="cart"`)
-	if strings.Contains(homePage.Body.String(), `value="kantor_pos"`) || strings.Contains(homePage.Body.String(), `<a href="/pesan">keranjang</a>`) {
+	homeBody := homePage.Body.String()
+	orderBtnIdx := strings.Index(homeBody, `name="intent" value="order"`)
+	grosirBtnIdx := strings.Index(homeBody, `name="intent" value="grosir"`)
+	cartBtnIdx := strings.Index(homeBody, `name="intent" value="cart"`)
+	if orderBtnIdx <= 0 || grosirBtnIdx <= orderBtnIdx || cartBtnIdx <= orderBtnIdx {
+		t.Fatalf("primary order submit must precede grosir/cart submit buttons (order=%d grosir=%d cart=%d)", orderBtnIdx, grosirBtnIdx, cartBtnIdx)
+	}
+	if strings.Contains(homeBody, `value="kantor_pos"`) || strings.Contains(homeBody, `<a href="/pesan">keranjang</a>`) {
 		t.Fatal("pickup homepage quick-order leaked kantor_pos or quantity-dropping cart link")
 	}
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir?bulat=3")

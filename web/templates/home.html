@@ -237,7 +237,7 @@
 <input type="hidden" name="payment_method" value="online">
 {{else if .OnlineReady}}
 <input type="hidden" name="method" value="pickup">
-<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), buka <button class="quick-inline-link" type="submit" name="intent" value="grosir" formnovalidate>Grosir</button> atau <button class="quick-inline-link" type="submit" name="intent" value="cart" formnovalidate>keranjang</button>.</p>
+<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), pilih Kirim via Grosir atau Buka di keranjang di bawah.</p>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>
 <option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>
@@ -256,7 +256,7 @@
 </dl>
 <p class="quick-order-error" data-submit-error role="alert" tabindex="-1" hidden></p>
 <button class="primary-action quick-submit" type="submit" name="intent" value="order" data-quick-action>Tinjau pesanan</button>
-<div class="quick-submission-links"><button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
+<div class="quick-submission-links">{{if and (not .Grosir) .OnlineReady}}<button type="submit" name="intent" value="grosir" formnovalidate>Kirim via Grosir</button>{{end}}<button type="submit" name="intent" value="cart" formnovalidate>Buka di keranjang</button><a href="/pesan/keranjang">Keranjang tersimpan</a></div>
 </section>
 {{end}}
 
