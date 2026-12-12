@@ -83,18 +83,9 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
-  const pending = document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
     .filter(name => name.startsWith('narita_meta_pending_'));
-  if (granted() && pending.length) measurement(document.body, { pending: 1 });
-  const checkout = document.querySelector('[data-meta-checkout]');
-  if (checkout && granted() && !checkout.dataset.metaMeasured) {
-    checkout.dataset.metaMeasured = 'true';
-    const params = { checkout: checkout.dataset.metaCheckout };
-    if (checkout.dataset.metaCheckoutPath) {
-      params.source = checkout.dataset.metaCheckoutPath;
-    }
-    measurement(checkout, params);
-  }
+  if (granted() && pending().length) measurement(document.body, { pending: 1 });
   const purchase = document.querySelector('[data-meta-purchase]');
   if (purchase && granted() && !purchase.dataset.metaMeasured) {
     purchase.dataset.metaMeasured = 'true';
@@ -115,7 +106,13 @@ function setupMetaMeasurement() {
     document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
       '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
     if (!input.checked) {
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending]) {
+      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
+      if (fbp) {
+        fetch('/statistik/meta/revoke', {
+          method: 'POST', keepalive: true, headers: { 'X-Narita-Fbp': fbp.split('=')[1] }
+        }).catch(() => {});
+      }
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }
       document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());

@@ -173,8 +173,11 @@ func (m *metaEvents) requestExternalID(r *http.Request) string {
 }
 
 func metaCookiesFromRequest(r *http.Request) (fbp, fbc string) {
-	if cookie, err := r.Cookie("narita_meta_fbp"); err == nil && metaBrowserID.MatchString(cookie.Value) {
-		fbp = cookie.Value
+	for _, cookie := range r.CookiesNamed("narita_meta_fbp") {
+		if metaBrowserID.MatchString(cookie.Value) {
+			fbp = cookie.Value
+			break
+		}
 	}
 	if cookie, err := r.Cookie("narita_meta_fbc"); err == nil && metaClickCookie.MatchString(cookie.Value) {
 		fbc = cookie.Value
@@ -182,7 +185,23 @@ func metaCookiesFromRequest(r *http.Request) (fbp, fbc string) {
 	return fbp, fbc
 }
 
-func (m *metaEvents) event(r *http.Request, name, id, path string, created time.Time) metaEvent {
+// Consent can be granted before the first PageView frame has finished.
+func ensureMetaBrowser(w http.ResponseWriter, r *http.Request) string {
+	fbp, _ := metaCookiesFromRequest(r)
+	if fbp == "" {
+		id, err := checkoutKey()
+		if err != nil {
+			return ""
+		}
+		number, _ := strconv.ParseUint(id[:16], 16, 64)
+		fbp = fmt.Sprintf("fb.1.%d.%d", time.Now().UnixMilli(), number)
+		writeMetaCookie(w, "narita_meta_fbp", fbp)
+		r.AddCookie(&http.Cookie{Name: "narita_meta_fbp", Value: fbp})
+	}
+	return fbp
+}
+
+func (m *metaEvents) event(w http.ResponseWriter, r *http.Request, name, id, path string, created time.Time) metaEvent {
 	user := map[string]string{"client_user_agent": r.UserAgent()}
 	if ip := metaClientIP(r); ip != "" {
 		user["client_ip_address"] = ip
@@ -190,10 +209,8 @@ func (m *metaEvents) event(r *http.Request, name, id, path string, created time.
 	if extID := m.requestExternalID(r); extID != "" {
 		user["external_id"] = extID
 	}
-	fbp, fbc := metaCookiesFromRequest(r)
-	if fbp != "" {
-		user["fbp"] = fbp
-	}
+	user["fbp"] = ensureMetaBrowser(w, r)
+	_, fbc := metaCookiesFromRequest(r)
 	if fbc != "" {
 		user["fbc"] = fbc
 	}
@@ -342,23 +359,23 @@ func (m *metaEvents) addToCart(w http.ResponseWriter, r *http.Request, added car
 	if err != nil {
 		return
 	}
-	event := m.event(r, "AddToCart", id, "/pesan/keranjang", time.Now())
+	event := m.event(w, r, "AddToCart", id, "/pesan/keranjang", time.Now())
 	event.Data = metaBasketData(added)
 	m.deferPixel(w, event)
 	m.send(event)
 }
 
-func (m *metaEvents) beginCheckout(r *http.Request, key string, basket cart, path string) *metaEvent {
+func (m *metaEvents) beginCheckout(w http.ResponseWriter, r *http.Request, key string, basket cart, path string) {
 	if m == nil || !metaConsent(r) || basket.Error != "" || basket.Weight <= 0 {
-		return nil
+		return
 	}
 	if path == "" {
 		path = "/"
 	}
-	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), path, time.Now())
+	event := m.event(w, r, "InitiateCheckout", metaCheckoutID(key), path, time.Now())
 	event.Data = metaBasketData(basket)
+	m.deferPixel(w, event)
 	m.send(event)
-	return &event
 }
 
 func (m *metaEvents) completeRegistration(w http.ResponseWriter, r *http.Request) {
@@ -369,7 +386,7 @@ func (m *metaEvents) completeRegistration(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return
 	}
-	event := m.event(r, "CompleteRegistration", id, "/masuk", time.Now())
+	event := m.event(w, r, "CompleteRegistration", id, "/masuk", time.Now())
 	event.Data = map[string]any{
 		"content_name": "Akun Narita",
 		"status":       true,
@@ -386,17 +403,18 @@ func (m *metaEvents) addPaymentInfo(w http.ResponseWriter, r *http.Request, orde
 	if err != nil || len(lines) == 0 {
 		return
 	}
-	event := m.event(r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
+	event := m.event(w, r, "AddPaymentInfo", metaPaymentInfoID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
 	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
 	m.deferPixel(w, event)
 	m.sendWithOrder(event, orderID, 0)
 }
 
-func (m *metaEvents) recordOrderAttribution(r *http.Request, orderID int64) {
+func (m *metaEvents) recordOrderAttribution(w http.ResponseWriter, r *http.Request, orderID int64) {
 	if m == nil || m.store == nil || orderID <= 0 || !metaConsent(r) {
 		return
 	}
-	fbp, fbc := metaCookiesFromRequest(r)
+	fbp := ensureMetaBrowser(w, r)
+	_, fbc := metaCookiesFromRequest(r)
 	if fbp == "" && fbc == "" {
 		return
 	}
@@ -590,6 +608,25 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 	if m == nil {
 		return
 	}
+	mux.HandleFunc("POST /statistik/meta/revoke", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Sec-Fetch-Site") != "same-origin" || store == nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		buyer, _ := requestBuyer(store, r)
+		fbp := r.Header.Get("X-Narita-Fbp")
+		if buyer.valid() && metaBrowserID.MatchString(fbp) {
+			_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution
+				WHERE purchase_sent_at=0 AND fbp=? AND order_id IN
+				(SELECT id FROM orders WHERE account_id=? OR guest_browser_hash=?)`, fbp, buyer.accountValue(), buyer.guest)
+			if err != nil {
+				log.Printf("meta opt-out: %v", err)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /statistik/meta", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		// The helper is frame-only. Direct visits, speculative requests, or
@@ -600,10 +637,6 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 		}
 		if r.URL.Query().Has("pending") {
 			m.pendingPixels(w, r)
-			return
-		}
-		if key := r.URL.Query().Get("checkout"); key != "" {
-			m.checkoutPixel(w, r, store, key)
 			return
 		}
 		if rawOrderID := r.URL.Query().Get("purchase"); rawOrderID != "" {
@@ -622,13 +655,7 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			return
 		}
 		now := time.Now()
-		event := m.event(r, "PageView", id, path, now)
-		if event.User["fbp"] == "" {
-			number, _ := strconv.ParseUint(id[:16], 16, 64)
-			fbp := fmt.Sprintf("fb.1.%d.%d", now.UnixMilli(), number)
-			writeMetaCookie(w, "narita_meta_fbp", fbp)
-			event.User["fbp"] = fbp
-		}
+		event := m.event(w, r, "PageView", id, path, now)
 		if click := r.URL.Query().Get("click"); metaClick.MatchString(click) {
 			fbc := fmt.Sprintf("fb.1.%d.%s", now.UnixMilli(), click)
 			writeMetaCookie(w, "narita_meta_fbc", fbc)
@@ -660,32 +687,6 @@ func writeMetaCookie(w http.ResponseWriter, name, value string) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: int(metaLifetime.Seconds())})
 }
 
-func (m *metaEvents) checkoutPixel(w http.ResponseWriter, r *http.Request, store *sqlite.Store, key string) {
-	buyer, _ := requestBuyer(store, r)
-	if !buyer.valid() || len(key) != 32 {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var query string
-	var timestamp int64
-	err := store.QueryRowContext(r.Context(), `SELECT cart,created_at FROM delivery_quotes
-		WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`,
-		key, buyer.accountValue(), buyer.guest, time.Now().Add(-10*time.Minute).Unix()).Scan(&query, &timestamp)
-	values, parseErr := url.ParseQuery(query)
-	basket := readCart(values)
-	if err != nil || parseErr != nil || basket.Error != "" || basket.Weight <= 0 {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	source := "/"
-	if r.URL.Query().Get("source") == "/pesan/checkout" {
-		source = "/pesan/checkout"
-	}
-	event := m.event(r, "InitiateCheckout", metaCheckoutID(key), source, time.Unix(timestamp, 0))
-	event.Data = metaBasketData(basket)
-	m.renderPixels(w, []metaEvent{event})
-}
-
 func (m *metaEvents) purchasePixel(w http.ResponseWriter, r *http.Request, store *sqlite.Store, rawOrderID string) {
 	buyer, _ := requestBuyer(store, r)
 	orderID, err := strconv.ParseInt(rawOrderID, 10, 64)
@@ -711,7 +712,7 @@ func (m *metaEvents) purchasePixel(w http.ResponseWriter, r *http.Request, store
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	event := m.event(r, "Purchase", metaPurchaseID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
+	event := m.event(w, r, "Purchase", metaPurchaseID(orderID), fmt.Sprintf("/orders/%d", orderID), time.Now())
 	event.Data = metaOrderCustomData(orderID, total, totalKg, lines)
 	m.renderPixels(w, []metaEvent{event})
 }

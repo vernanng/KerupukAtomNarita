@@ -442,7 +442,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if created {
-		c.meta.beginCheckout(r, q.ID, basket, "/pesan/checkout")
+		c.meta.beginCheckout(w, r, q.ID, basket, "/pesan/checkout")
 	}
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
 }
@@ -640,7 +640,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		log.Printf("checkout reservation: %v", err)
 		http.Error(w, "Stok belum dapat disisihkan.", http.StatusInternalServerError)
 	default:
-		c.meta.recordOrderAttribution(r, id)
+		c.meta.recordOrderAttribution(w, r, id)
 		if strings.HasSuffix(r.URL.Path, "/reserve/pay") {
 			http.Redirect(w, r, fmt.Sprintf("/orders/%d/pay", id), http.StatusTemporaryRedirect)
 			return

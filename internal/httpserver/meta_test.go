@@ -269,6 +269,23 @@ func checkPendingPixel(t *testing.T, m *metaEvents, cookies []*http.Cookie, even
 	get(204)
 }
 
+func TestMetaBeforePageView(t *testing.T) {
+	m, events := metaFixture(t)
+	req := httptest.NewRequest(http.MethodPost, "/masuk/email", nil)
+	req.AddCookie(&http.Cookie{Name: metaConsentCookie, Value: "yes"})
+	res := httptest.NewRecorder()
+	m.completeRegistration(res, req)
+	flushMetaSlots(m)
+	if len(events) != 1 {
+		t.Fatal("missing registration before first page view")
+	}
+	event := <-events
+	if !metaBrowserID.MatchString(event.User["fbp"]) {
+		t.Fatal("missing browser identifier")
+	}
+	checkPendingPixel(t, m, res.Result().Cookies(), event)
+}
+
 func TestMetaAddToCart(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	m, events := metaFixtureWithStore(t, store)
@@ -387,10 +404,8 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 	req.AddCookie(guest.cookies[guestCheckoutCookie])
 	res = httptest.NewRecorder()
 	mux.ServeHTTP(res, req)
-	pixel := metaPixelValues(t, res.Body.String())["InitiateCheckout"]
-	if res.Code != http.StatusOK || pixel.Get("eid") != event.ID || pixel.Get("cd[value]") != "240000" ||
-		strings.Contains(res.Body.String(), key) || strings.Contains(res.Body.String(), form.Get("contact_phone")) {
-		t.Fatal("checkout browser Pixel exposed private data or did not match the server event")
+	if res.Code != http.StatusNotFound {
+		t.Fatal("quote key alone replayed checkout Pixel")
 	}
 }
 
@@ -417,6 +432,7 @@ func TestMetaStandardCheckoutInitiateCheckout(t *testing.T) {
 		"guest_name":     {"Budi"},
 		"contact_phone":  {"081234567890"},
 	}
+	var handoff []*http.Cookie
 	for range 2 {
 		req := httptest.NewRequest(http.MethodPost, "/checkout/quotes", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -425,6 +441,7 @@ func TestMetaStandardCheckoutInitiateCheckout(t *testing.T) {
 		req.AddCookie(fbp)
 		res := httptest.NewRecorder()
 		checkout.createQuote(res, req)
+		handoff = append(handoff, res.Result().Cookies()...)
 		expectRedirect(t, res, "/checkout/quotes/"+quoteKey)
 	}
 	flushMetaSlots(m)
@@ -432,6 +449,7 @@ func TestMetaStandardCheckoutInitiateCheckout(t *testing.T) {
 		t.Fatalf("expected 1 InitiateCheckout from standard checkout, got %d", len(events))
 	}
 	ev := <-events
+	checkPendingPixel(t, m, handoff, ev)
 	if ev.Name != "InitiateCheckout" || ev.URL != "https://shop.example.com/pesan/checkout" || ev.Data["value"] != float64(240000) {
 		t.Fatalf("unexpected standard checkout event: %+v", ev)
 	}
@@ -552,7 +570,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.recordOrderAttribution(req2, id2)
+	m.recordOrderAttribution(httptest.NewRecorder(), req2, id2)
 	attempt, err := store.ClaimDokuAttempt(t.Context(), sql.NullInt64{}, buyer2.guest, id2, 0, false, time.Now().Unix())
 	if err != nil {
 		t.Fatal(err)
@@ -602,7 +620,25 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	}
 	reqNoConsent := httptest.NewRequest(http.MethodPost, "/pesan/cepat", nil)
 	reqNoConsent.AddCookie(fbp)
-	m.recordOrderAttribution(reqNoConsent, id3)
+	m.recordOrderAttribution(httptest.NewRecorder(), reqNoConsent, id3)
+	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || ok {
+		t.Fatal("unconsented attribution")
+	}
+	// Opting out after reservation must suppress the later server Purchase too.
+	reqNoConsent.AddCookie(consent)
+	m.recordOrderAttribution(httptest.NewRecorder(), reqNoConsent, id3)
+	revoke := httptest.NewRequest("POST", "/statistik/meta/revoke", nil)
+	revoke.Header.Set("Sec-Fetch-Site", "same-origin")
+	revoke.Header.Set("X-Narita-Fbp", fbp.Value)
+	mux.ServeHTTP(httptest.NewRecorder(), revoke)
+	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || !ok {
+		t.Fatal("unrelated browser revoked attribution")
+	}
+	revoke.AddCookie(guestNoConsent.cookies[guestCheckoutCookie])
+	mux.ServeHTTP(httptest.NewRecorder(), revoke)
+	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || ok {
+		t.Fatal("opt-out left attribution")
+	}
 	if err := finishPickup(t.Context(), store, id3, staffID, "pickup_paid"); err != nil {
 		t.Fatal(err)
 	}
@@ -892,29 +928,15 @@ func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
 		t.Fatalf("saveDeliveryQuote failed: %v", err)
 	}
 
-	// Standard quote review renders data-meta-checkout + data-meta-checkout-path=/pesan/checkout.
+	// A quote accepted without consent cannot acquire a Pixel on a later visit.
 	mux.HandleFunc("GET /checkout/quotes/{key}", checkout.showQuote)
 	quoteReq := httptest.NewRequest(http.MethodGet, "/checkout/quotes/"+quoteKey, nil)
 	quoteReq.AddCookie(guest.cookies[guestCheckoutCookie])
+	quoteReq.AddCookie(consent)
 	quoteRes := httptest.NewRecorder()
 	mux.ServeHTTP(quoteRes, quoteReq)
-	if quoteRes.Code != http.StatusOK ||
-		!strings.Contains(quoteRes.Body.String(), `data-meta-checkout="`+quoteKey+`"`) ||
-		!strings.Contains(quoteRes.Body.String(), `data-meta-checkout-path="/pesan/checkout"`) {
-		t.Fatalf("standard checkout review missing data-meta-checkout attributes: %d", quoteRes.Code)
-	}
-	// Verify checkoutPixel handles source=/pesan/checkout cleanly.
-	pxReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?checkout="+quoteKey+"&source=%2Fpesan%2Fcheckout", nil)
-	pxReq.Header.Set("Sec-Fetch-Site", "same-origin")
-	pxReq.Header.Set("Sec-Fetch-Dest", "iframe")
-	pxReq.AddCookie(consent)
-	pxReq.AddCookie(fbp)
-	pxReq.AddCookie(guest.cookies[guestCheckoutCookie])
-	pxRes := httptest.NewRecorder()
-	mux.ServeHTTP(pxRes, pxReq)
-	pixel := metaPixelValues(t, pxRes.Body.String())["InitiateCheckout"]
-	if pxRes.Code != http.StatusOK || pixel.Get("dl") != "https://shop.example.com/pesan/checkout" {
-		t.Fatalf("standard checkout pixel mismatch: code=%d dl=%q", pxRes.Code, pixel.Get("dl"))
+	if quoteRes.Code != http.StatusOK || strings.Contains(quoteRes.Body.String(), "data-meta-checkout") || len(quoteRes.Result().Cookies()) != 0 {
+		t.Fatal("quote review created a retroactive checkout Pixel")
 	}
 
 	orderID, _, err := checkout.confirmOrder(t.Context(), buyer, quoteKey)
