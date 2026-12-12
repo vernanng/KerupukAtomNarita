@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log"
 	"net"
@@ -92,7 +93,7 @@ func configuredDoku(store *sqlite.Store) (*dokuPayments, error) {
 	}, nil
 }
 
-func (p *dokuPayments) register(mux *http.ServeMux) {
+func (p *dokuPayments) register(mux *http.ServeMux, views *template.Template) {
 	mux.HandleFunc("POST /orders/{id}/pay", func(w http.ResponseWriter, r *http.Request) { p.start(w, r, false) })
 	mux.HandleFunc("POST /orders/{id}/periksa", p.checkOrder)
 	mux.HandleFunc("GET /orders/{id}/terima-kasih/{token}", func(w http.ResponseWriter, r *http.Request) { p.orderReturn(w, r, views) })
