@@ -127,7 +127,10 @@ html:has(#narita-page[lang=id]) { background: #f8f5ec; }
 }
 #narita-page[lang=id] .seal::before,
 #narita-page[lang=id] .seal::after { content: none; }
-#narita-page[lang=id] .seal b { font-style: italic; }
+#narita-page[lang=id] .seal b {
+  font-size: clamp(1rem, 2.8vw, 2.5rem);
+  font-style: italic;
+}
 
 #narita-page[lang=id] .ribbon {
   background: var(--deep-water);
@@ -142,6 +145,11 @@ html:has(#narita-page[lang=id]) { background: #f8f5ec; }
 }
 #narita-page[lang=id] .et-order__head { text-align: start; }
 #narita-page[lang=id] .et-order__head .eyeline { justify-content: start; }
+#narita-page[lang=id] .et-order__head h1 {
+  margin-block-end: .25em;
+  color: var(--lagoon);
+  font: 400 clamp(2.55rem, 6vw, 5.5rem)/.98 var(--coastal-display);
+}
 #narita-page[lang=id] .warisan-home h2 { text-wrap: wrap; }
 #narita-page[lang=id] .choice {
   background: #fffdf7;
@@ -165,6 +173,7 @@ html:has(#narita-page[lang=id]) { background: #f8f5ec; }
   background: #fffdf7;
   border-color: #87978a;
   border-radius: .4rem;
+  scroll-margin-block-start: 1.7rem;
 }
 #narita-page[lang=id] .quick-order-fields :is(input:not([type=checkbox]),textarea,select):is([aria-invalid=true],:user-invalid) {
   color: #87291e;
@@ -251,7 +260,15 @@ html:has(#narita-page[lang=id]) { background: #f8f5ec; }
   }
   #narita-page[lang=id] .pitch h1 span { font-size: inherit; }
   #narita-page[lang=id] .snack { width: min(84%, 320px); }
-  #narita-page[lang=id] .ribbon > div { letter-spacing: .035em; }
+  #narita-page[lang=id] .seal b { font-size: clamp(.9rem, 4.7vw, 1.5rem); }
+  #narita-page[lang=id] .ribbon > div {
+    justify-content: center;
+    gap: .38rem;
+    padding-inline: 1rem;
+    font-size: .65rem;
+    letter-spacing: .035em;
+    flex-wrap: wrap;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   #narita-page[lang=id] .packet { animation: coastal-packet-in 380ms var(--coastal-ease) both; }
