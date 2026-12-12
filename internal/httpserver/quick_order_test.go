@@ -273,3 +273,49 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 		t.Fatalf("quick checkout retries queued %d events", len(events))
 	}
 }
+
+func TestQuickPickupInlineReceipt(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	guest, other := browser(), browser()
+	if _, err := store.Exec("UPDATE online_stock SET kg=7 WHERE variant IN ('bulat','panjang')"); err != nil {
+		t.Fatal(err)
+	}
+	form := quickOrderFixture()
+	form.Set("intent", "place")
+	form.Set("key", startQuickOrderFixture(t, guest))
+	form.Set("total", "240000")
+	startQuickOrderFixture(t, other)
+	submit := func(buyer *authBrowser) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", inlinePickupReceipt)
+		req.AddCookie(buyer.cookies[guestCheckoutCookie])
+		result := httptest.NewRecorder()
+		buyer.handler.ServeHTTP(result, req)
+		return result
+	}
+
+	blocked := submit(other)
+	if blocked.Code != http.StatusConflict || strings.Contains(blocked.Body.String(), "quick-receipt-title") {
+		t.Fatalf("foreign client saw receipt: %d", blocked.Code)
+	}
+	for range 2 {
+		receipt := submit(guest)
+		page := receipt.Body.String()
+		if receipt.Code != http.StatusOK || receipt.Header().Get("Cache-Control") != "private, no-store" ||
+			receipt.Header().Get("Location") != "" || !strings.Contains(page, "<dd>3 kg</dd>") ||
+			!strings.Contains(page, "<dd>Rp 240.000</dd>") || !strings.Contains(page, `href="/orders/1"`) ||
+			strings.Contains(page, "Tamu Uji") || strings.Contains(page, "081234567890") || strings.Contains(page, "<form") {
+			t.Fatalf("invalid inline receipt: %d %s", receipt.Code, page)
+		}
+	}
+	accessCode(t, guest.request(http.MethodGet, "/orders/1", nil), http.StatusOK, "Rp 240.000")
+	accessCode(t, other.request(http.MethodGet, "/orders/1", nil), http.StatusNotFound, "")
+	var count, total, bulat, panjang int
+	if err := store.QueryRow(`SELECT COUNT(*),SUM(total),
+		(SELECT kg FROM online_stock WHERE variant='bulat'),
+		(SELECT kg FROM online_stock WHERE variant='panjang') FROM orders`).
+		Scan(&count, &total, &bulat, &panjang); err != nil || count != 1 || total != 240000 || bulat != 5 || panjang != 6 {
+		t.Fatalf("order retry affected stock or total: %d %d %d %d %v", count, total, bulat, panjang, err)
+	}
+}

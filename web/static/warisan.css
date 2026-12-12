@@ -921,3 +921,21 @@ html:has(.warisan-order) { scroll-padding-bottom: 130px; }
     width: 100%;
   }
 }
+
+.quick-receipt-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem 1rem;
+}
+.quick-receipt-links > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+.quick-receipt-links > a:last-child { text-decoration: underline; }
+.warisan .quick-receipt-links .et-cta-primary { background: var(--accent); color: var(--paper); }
+.warisan .quick-receipt-links .et-cta-primary:hover { background: var(--accent-dark); }
+.warisan-order[data-order-received] .kg { display: none; }
+
+#quick-receipt-title { scroll-margin-top: calc(var(--header-height) + 12px); }

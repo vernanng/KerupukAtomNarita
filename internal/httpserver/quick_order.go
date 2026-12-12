@@ -3,6 +3,7 @@ package httpserver
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,8 @@ import (
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
+
+const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
 
 type quickOrderPage struct {
 	checkoutPage
@@ -242,5 +245,29 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		payments.start(w, r, false)
 		return
 	}
+	w.Header().Add("Vary", "Accept")
+	if r.Header.Get("Accept") == inlinePickupReceipt {
+		c.renderQuickPickupReceipt(w, r, b, id)
+		return
+	}
 	redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
+}
+
+func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) {
+	receipt := struct{ ID, Kg, Total int64 }{ID: id}
+	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,total FROM orders
+		WHERE id=? AND payment_method=? AND (account_id=? OR guest_browser_hash=?)`,
+		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Total)
+	if errors.Is(err, sql.ErrNoRows) {
+		pageNotFound(w)
+		return
+	}
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := c.views.ExecuteTemplate(w, "quick-pickup-receipt", receipt); err != nil {
+		log.Printf("quick pickup receipt template: %v", err)
+	}
 }

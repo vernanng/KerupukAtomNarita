@@ -82,6 +82,10 @@ function setupStorePicker() {
   const shippingOutput = form.querySelector('[data-order-shipping]');
   const weightOutput = form.querySelector('[data-order-weight]');
   const subtotalOutput = form.querySelector('[data-order-subtotal]');
+  const submitError = form.querySelector('[data-submit-error]');
+  let submitting = false;
+  let pickupBody;
+  let lockedControls = [];
 
   function update() {
     let kg = 0;
@@ -135,6 +139,7 @@ function setupStorePicker() {
     totalInput.disabled = !checkoutKey.value;
     action.value = checkoutKey.value ? 'place' : 'order';
     action.textContent = checkoutKey.value ? (payment.value === 'online' ? 'Bayar online' : 'Buat pesanan') : 'Tinjau pesanan';
+    form.dataset.inlinePickup = String(Boolean(checkoutKey.value) && payment.value === 'at_pickup');
     if (checkoutKey.value && payment.value === 'online') action.formTarget = '_top';
     else action.removeAttribute('formtarget');
   }
@@ -157,6 +162,79 @@ function setupStorePicker() {
       // The native form retains its review action when preparation is unavailable.
     }
   }
+
+  form.addEventListener('submit', async event => {
+    if (submitting || form.dataset.orderReceived) {
+      event.preventDefault();
+      return;
+    }
+    if (event.defaultPrevented || event.submitter !== action || form.dataset.inlinePickup !== 'true') return;
+
+    event.preventDefault();
+    if (!pickupBody) {
+      pickupBody = new URLSearchParams(new FormData(form, action));
+      lockedControls = Array.from(form.querySelectorAll('input:enabled, button:enabled, select:enabled, textarea:enabled'))
+        .filter(control => control !== action);
+      for (const control of lockedControls) control.disabled = true;
+    }
+    submitting = true;
+    action.disabled = true;
+    submitError.hidden = true;
+    form.setAttribute('aria-busy', 'true');
+    const uncertain = 'Status pesanan belum dapat dipastikan. Pilih Buat pesanan lagi untuk memeriksa.';
+    function explain(message) {
+      submitError.textContent = message;
+      submitError.hidden = false;
+      submitError.focus();
+    }
+
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { Accept: 'text/html; profile="narita-pickup-receipt"' },
+        body: pickupBody,
+        redirect: 'error',
+        signal: window.AbortSignal?.timeout?.(15000)
+      });
+      const result = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const receipt = result.querySelector('.quick-receipt');
+      if (response.ok && receipt) {
+        for (const input of inputs) {
+          input.closest('.kg').hidden = true;
+          input.disabled = true;
+        }
+        form.dataset.orderReceived = 'true';
+        form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
+        form.querySelector('#quick-order').replaceWith(receipt);
+        form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
+        const previousError = form.parentElement.querySelector('#quick-order-error');
+        if (previousError) previousError.hidden = true;
+        receipt.querySelector('h3').focus();
+        return;
+      }
+
+      const rejected = result.querySelector('#quick-order-error');
+      if (response.status >= 400 && response.status < 500 && rejected) {
+        pickupBody = undefined;
+        for (const control of lockedControls) control.disabled = false;
+        if (response.status === 409) {
+          checkoutKey.value = '';
+          update();
+          await prepareOrder();
+        }
+        explain(rejected.textContent);
+      } else {
+        explain(uncertain);
+      }
+    } catch {
+      // Keep the key so an ambiguous request can recover the original receipt.
+      explain(uncertain);
+    } finally {
+      submitting = false;
+      action.disabled = false;
+      form.removeAttribute('aria-busy');
+    }
+  });
 
   for (const button of form.querySelectorAll('[data-by]')) {
     button.hidden = false;
