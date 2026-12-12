@@ -11,11 +11,18 @@
 
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
-<link rel="stylesheet" href="{{staticAsset "static/site.css"}}" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
-<link rel="stylesheet" href="{{staticAsset "static/home.css"}}" data-layout-style="showcase blog-page"{{if and (ne . "showcase") (ne . "blog-page")}} media="not all"{{end}}>
-<link rel="stylesheet" href="{{staticAsset "static/warisan.css"}}" data-layout-style="showcase"{{if ne . "showcase"}} media="not all"{{end}}>
-<link rel="stylesheet" href="{{staticAsset "static/blog.css"}}" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>
-<link rel="stylesheet" href="{{staticAsset "static/buku.css"}}" data-layout-style="buku"{{if ne . "buku"}} media="not all"{{end}}>{{end}}
+{{template "layout-style" (layoutStyle "site.css" "account" .)}}
+{{template "layout-style" (layoutStyle "home.css" "showcase blog-page" .)}}
+{{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
+{{template "layout-style" (layoutStyle "blog.css" "blog-page" .)}}
+{{template "layout-style" (layoutStyle "buku.css" "buku" .)}}
+{{end}}
+
+{{define "layout-style"}}{{if .Active}}
+<link rel="stylesheet" href="{{staticAsset .Path}}" data-layout-style="{{.Layouts}}">
+{{else}}
+<template data-layout-style="{{.Layouts}}"><link rel="stylesheet" href="{{staticAsset .Path}}" media="not all"></template>
+{{end}}{{end}}
 
 {{define "navigation-start"}}<p class="navigation-status" role="status"></p>
 <div id="narita-navigation" hx-boost:inherited="true" hx-target:inherited="#narita-navigation" hx-select:inherited="#narita-page" hx-swap:inherited="innerHTML settle:0 show:none" hx-sync:inherited="drop">{{end}}

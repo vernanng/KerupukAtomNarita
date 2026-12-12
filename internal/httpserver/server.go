@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,11 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 )
+
+type templateLayoutStyle struct {
+	Path, Layouts string
+	Active        bool
+}
 
 func rupiah(amount int64) string {
 	digits := strconv.FormatInt(amount, 10)
@@ -110,6 +116,13 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	}
 	meta := configuredMeta()
 	views := template.Must(template.New("").Funcs(template.FuncMap{
+		"layoutStyle": func(filename, layouts, activeLayout string) templateLayoutStyle {
+			return templateLayoutStyle{
+				Path:    "static/" + filename,
+				Layouts: layouts,
+				Active:  slices.Contains(strings.Fields(layouts), activeLayout),
+			}
+		},
 		"staticAsset": assets.url,
 		"dokuName": func() string {
 			if sandbox != nil && sandbox.client.Production {
