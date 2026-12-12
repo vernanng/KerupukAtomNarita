@@ -151,3 +151,41 @@
   .desk-row svg { display: none; }
   .desk-card header, .desk-stock { padding-inline: 1rem; }
 }
+
+#narita-page[lang=id] .dashboard { container: customer-dashboard / inline-size; }
+#narita-page[lang=id] .dashboard .desk-bar {
+  min-block-size: 9rem;
+  padding: clamp(1rem, 4vw, 2.25rem);
+  border-radius: 1.15rem;
+  gap: 1rem;
+}
+#narita-page[lang=id] .dashboard .desk-bar > * { z-index: 1; }
+#narita-page[lang=id] .dashboard .desk-bar > .desk-coast { z-index: 0; opacity: .3; }
+#narita-page[lang=id] .dashboard .desk-card { box-shadow: none; }
+#narita-page[lang=id] .dashboard .desk-card header { align-items: baseline; padding-block: .9rem; }
+#narita-page[lang=id] .dashboard .desk-tabs {
+  display: flex;
+  margin: 0;
+  gap: .65rem;
+  border-radius: 0;
+  border-block-end: 1px solid var(--border);
+  padding: 0 clamp(.8rem, 2vw, 1.25rem);
+  background: transparent;
+}
+#narita-page[lang=id] .dashboard .desk-tabs a {
+  flex: none;
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+  box-shadow: none;
+}
+#narita-page[lang=id] .dashboard .desk-tabs [aria-current] { border-block-end-color: currentColor; }
+#narita-page[lang=id] .dashboard .desk-empty img { border-radius: .75rem; }
+#narita-page[lang=id] .dashboard .desk-empty { min-block-size: 14rem; align-content: center; }
+#narita-page[lang=id] .dashboard .desk-btn-secondary,
+#narita-page[lang=id] .dashboard form[action="/keluar"] button { min-block-size: 44px; }
+
+@container customer-dashboard (inline-size < 33rem) {
+  #narita-page[lang=id] .dashboard .desk-bar { min-block-size: 0; }
+  #narita-page[lang=id] .dashboard .desk-card header { align-items: start; }
+  #narita-page[lang=id] .dashboard .desk-tabs a { padding-inline: .45rem; }
+}
