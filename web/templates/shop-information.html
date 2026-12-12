@@ -1,23 +1,30 @@
 {{define "storefront-information-links"}}
 <nav class="shop-service-links" aria-label="Informasi belanja">
-<a href="/policies/contact-information">Kontak</a>
-<a href="/policies/shipping-policy">Pengiriman</a>
-<a href="/policies/refund-policy">Pengembalian</a>
-<a href="/policies/privacy-policy">Privasi</a>
+<a href="/policies/contact-information"{{if eq . "/policies/contact-information"}} aria-current="page"{{end}}>Kontak</a>
+<a href="/policies/shipping-policy"{{if eq . "/policies/shipping-policy"}} aria-current="page"{{end}}>Pengiriman</a>
+<a href="/policies/refund-policy"{{if eq . "/policies/refund-policy"}} aria-current="page"{{end}}>Pengembalian</a>
+<a href="/policies/privacy-policy"{{if eq . "/policies/privacy-policy"}} aria-current="page"{{end}}>Privasi</a>
 </nav>
 {{end}}
 
 {{define "shop-information"}}<!doctype html>
-<html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title>
+<html lang="id"><head>{{template "layout-head" "showcase"}}<title>{{.Title}} · Kerupuk Atom Narita</title>
 <meta name="description" content="{{.Description}}"></head>
-<body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id">
+<body class="showcase">{{template "navigation-start"}}<div id="narita-page" data-layout="showcase" lang="id">
 {{template "site-header" (navigation .SignedIn "information" .Path)}}
-<div class="wrap"><main id="konten-utama" tabindex="-1">
-<article class="blog-article">
-<div class="blog-article-heading"><h1>{{.Title}}</h1></div>
+<main id="konten-utama" class="shop-policy" tabindex="-1">
+  <header class="shop-policy__hero">
+    <div>
+      <p>Informasi belanja</p>
+      <h1>{{.Title}}</h1>
+    </div>
+  </header>
+  <div class="shop-policy__layout">
+    <aside class="shop-policy__aside">{{template "storefront-information-links" .Path}}</aside>
+    <article class="shop-policy__content" aria-label="{{.Title}}">
 {{if eq .Path "/policies/contact-information"}}
-{{template "showcase-address" .Shop}}
-<ul>
+<div class="shop-policy__address">{{template "showcase-address" .Shop}}</div>
+<ul class="shop-policy__contact">
 <li>Email dukungan pelanggan <a href="mailto:kerupukatomnarita@gmail.com">kerupukatomnarita@gmail.com</a></li>
 <li>Telepon <a href="tel:+6281268415522">081268415522</a></li>
 <li><a href="https://wa.me/628983703325" hx-boost="false">Chat WhatsApp</a></li>
@@ -52,5 +59,7 @@
 <p>Jika fitur pengukuran tersedia, Anda dapat mengaktifkannya atau mematikannya dari kontrol statistik di beranda dan halaman produk. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Kontrol Meta yang terpisah mengizinkan Meta menerima data kunjungan, produk, dan permulaan checkout, harga produk, jumlah, identitas browser untuk pengukuran, serta pengenal klik iklan jika tersedia. Nama, nomor kontak, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
 <p>Untuk pertanyaan privasi atau permintaan terkait data Anda, <a href="/policies/contact-information">hubungi Narita</a>.</p>
 {{end}}
-</article></main><footer>{{template "storefront-information-links"}}</footer></div>
+    </article>
+  </div>
+</main>
 {{template "page-end"}}</body></html>{{end}}

@@ -139,3 +139,20 @@ form[aria-busy="true"] button { cursor: wait; }
     .masthead .site-menu a { padding-inline: .625rem; }
   }
 }
+
+/* Shop navigation */
+#narita-page[lang=id] .masthead { background:var(--cream); border:0; box-shadow:0 1px #65230021; }
+#narita-page[lang=id] .masthead-inner { max-inline-size: 90rem; padding-inline:clamp(1rem,6vw,6rem); min-block-size:clamp(4rem,6.3vw,5.5rem); }
+#narita-page[lang=id] .wordmark {
+  font: 400 clamp(2.2rem,3.6vw,3.5rem)/1 var(--display);
+  letter-spacing:-.055em;
+  transform:skew(-8deg) rotate(-4deg);
+  color:var(--accent);
+}
+#narita-page[lang=id] .site-menu a { font: 700 clamp(.88rem,1.14vw,1rem)/1.25 system-ui,sans-serif; border-radius:2rem; }
+#narita-page[lang=id] .is-inline .site-menu { gap:clamp(.15rem,1vw,1rem); align-items:center; }
+#narita-page[lang=id] .is-inline .bag { order:5; }
+#narita-page[lang=id] .is-inline .bag a { background:var(--accent); color:white; padding:0 1.4rem; gap:.6rem; }
+.bag a:before { content:""; width:18px; height:20px; background:currentColor; mask:url(/static/shopping-bag.svg) center/contain no-repeat; }
+#narita-page[lang=id] .site-menu-toggle { border:1.5px solid; border-radius:2rem; gap:8px; }
+#narita-page[lang=id] .site-menu-toggle:before { content:""; width:15px; height:5px; border-block:2px solid; }

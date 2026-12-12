@@ -125,7 +125,8 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 				Active:  slices.Contains(strings.Fields(layouts), activeLayout),
 			}
 		},
-		"staticAsset": assets.url,
+		"staticAsset":      assets.url,
+		"storeNumberField": storeNumberField,
 		"dokuName": func() string {
 			if sandbox != nil && sandbox.client.Production {
 				return "DOKU"

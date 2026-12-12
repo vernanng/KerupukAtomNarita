@@ -7,11 +7,11 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
 	"example.com/go-web-app/internal/sqlite"
+	"example.com/go-web-app/web"
 )
 
 func TestBlogArticles(t *testing.T) {
@@ -34,58 +34,41 @@ func TestBlogArticles(t *testing.T) {
 	articles := []struct {
 		slug, title, image, alt, caption, citation string
 	}{
-		{"mi-tarempa-anambas", "Mi Tarempa, dari kering sampai berkuah", "blog-tarempa.webp", "Perahu berjajar di pelabuhan dengan bukit hijau di belakangnya.", "Pelabuhan Tarempa, Juni 2012.", "Mie Tarempa"},
-		{"luti-gendang", "Apa isi luti gendang?", "blog-dermaga.webp", "Perahu di dekat dermaga panjang yang menjorok ke laut.", "Kartu pos dermaga Tanjungpinang sekitar 1915, salah satu persinggahan di Kepulauan Riau.", "Luti Gendang"},
-		{"gonggong-tanjungpinang", "Gonggong di piring dan di kain batik Tanjungpinang", "blog-teluk.webp", "Teluk dengan beberapa kapal, dilihat dari tepi pantai berpohon.", "Teluk Tanjungpinang sebelum 1880.", "Siput Gonggong"},
-		{"lendot-sagu", "Apa yang membuat kuah lendot kental?", "blog-sagu.webp", "Lembar gambar botani dengan sketsa bagian tanaman sagu.", "Gambar botani Metroxylon sagu, tanaman penghasil pati untuk mengentalkan lendot.", "Lendot"},
-		{"mi-lendir-kuah-kacang", "Kacang dan ubi di balik nama mi lendir", "blog-pecinan.webp", "Jalan lebar dengan deretan rumah dan pepohonan di kawasan Pecinan Tanjungpinang.", "Kawasan Pecinan di Tanjungpinang sebelum 1880.", "Mie Lendir"},
-		{"asal-usul-kerupuk-atom", "Dari mana asal kerupuk atom?", "blog-karimun.webp", "Jalan kayu dari dermaga menuju pepohonan dan bangunan di Tanjungbalai Karimun.", "Dermaga Tanjungbalai Karimun pada 1918, bagian dari jalur laut di kepulauan tempat Moro berada.", "Anambas Unggulkan Kerupuk Atom di Bazar MTQ"},
-		{"kenapa-kerupuk-ikan-renyah", "Kenapa kerupuk ikan bisa renyah?", "blog-uji-kerupuk.webp", "Tabel pengujian kerenyahan, daya kembang, dan daya serap minyak pada lima perbandingan ikan dan tapioka.", "Tabel 3 memperlihatkan bagaimana hasil uji berubah ketika takaran tenggiri ditambah.", "Jeffry Al Bukhori"},
-		{"kulit-dan-tulang-tenggiri-malang-rapat", "Ke mana kulit dan tulang tenggiri di Malang Rapat?", "blog-tenggiri.webp", "Gambar tampak samping ikan tenggiri dengan tubuh memanjang dan garis melintang.", "Ikan tenggiri sebagai gambaran bahan baku sebelum kulit dan tulangnya dipisahkan.", "Faisal Susandi"},
-		{"produksi-kerupuk-atom-natuna-2023", "Berapa banyak kerupuk atom yang dibuat di Natuna?", "blog-produksi.webp", "Cuplikan Tabel 21 mencatat kerupuk ikan sebanyak 42.692,8 kg dan kerupuk atom sebanyak 33.361 kg.", "Empat baris pertama Tabel 21 memperlihatkan dua kategori kerupuk dalam catatan produksi 2023.", "Tabel 21"},
-		{"usaha-rumahan-kerupuk-atom-anambas", "Menyusuri usaha kerupuk atom di Piabung dan Piasan", "blog-anambas.webp", "Deretan sketsa profil pulau yang dilihat dari laut.", "Profil Natuna, Anambas, dan pulau sekitarnya sebagaimana terlihat dari laut dalam lembar pemandu pelayaran terbitan 1781.", "Direktori Data Industri Kecil dan Menengah Kabupaten Kepulauan Anambas"},
-		{"di-balik-sebungkus-kerupuk-atom-emy", "Di balik sebungkus Kerupuk Atom Emy", "blog-modal-emy.webp", "Tabel modal tetap usaha Emy mencantumkan mesin giling, freezer, alat penggorengan, mesin pengemasan, dan timbangan.", "Alat yang digunakan usaha Emy tercatat dalam Tabel 1 penelitian di Malang Rapat.", "Suci Nurul Ulfia"},
+		{"ambil-kerupuk-atom-di-moro", "Ambil kerupuk atom langsung di Moro", "varian-bulat.webp", "Kemasan Kerupuk Atom Narita varian Bulat.", "Kerupuk atom ikan tenggiri Narita, dibuat di Moro.", "Jalan Jend. Sudirman"},
+		{"pilih-kerupuk-atom-moro", "Empat pilihan kerupuk atom dari Moro", "varian-warna-warni-bulat.webp", "Kerupuk Atom Narita varian Warna Warni Bulat.", "Varian Warna Warni Bulat buatan Narita di Moro.", "katalog produk Kerupuk Atom Narita di Moro"},
+		{"oleh-oleh-dari-moro-timur", "Membawa pulang oleh-oleh dari Moro Timur", "varian-panjang.webp", "Kerupuk Atom Narita varian Panjang.", "Kerupuk atom Panjang dari Narita di Moro Timur.", "Disdukcapil Kabupaten Karimun"},
 	}
 
+	entries, err := web.Files.ReadDir("posts")
+	if err != nil || len(entries) != len(articles) {
+		t.Fatalf("expected only Moro articles in embedded posts, got %d, err %v", len(entries), err)
+	}
 	index := get("/blog" + legacyLanguage)
-	if index.Code != http.StatusOK {
-		t.Fatalf("GET /blog returned %d", index.Code)
+	body := index.Body.String()
+	firstPage := get("/blog?page=1")
+	if index.Code != http.StatusOK || firstPage.Code != http.StatusOK ||
+		strings.Count(body, `<article class="blog-entry">`) != len(articles) ||
+		strings.Contains(body, `class="blog-pagination"`) ||
+		!strings.Contains(body, "Rasa<br>Moro.") {
+		t.Fatal("expected a single archive page with only the new Moro articles")
 	}
-	const articleCountMarker = `<article class="blog-entry">`
-	var lists []string
-	for n, want := range []int{5, 5, 1} {
-		path := "/blog?page=" + strconv.Itoa(n+1)
-		res := get(path)
-		body := res.Body.String()
-		if res.Code != 200 || strings.Count(body, articleCountMarker) != want {
-			t.Fatalf("wrong article count on %s", path)
-		}
-		if strings.Contains(body, `rel="next"`) != (n < 2) || n < 2 && !strings.Contains(body, `href="/blog?page=`+strconv.Itoa(n+2)+`">Berikutnya</a>`) {
-			t.Fatal("wrong next link on " + path)
-		}
-		previous := []string{"", "/blog", "/blog?page=2"}[n]
-		if strings.Contains(body, `rel="prev"`) != (n > 0) || n > 0 && !strings.Contains(body, `rel="prev" href="`+previous+`">Sebelumnya</a>`) {
-			t.Fatal("wrong previous link on " + path)
-		}
-		lists = append(lists, body)
-	}
-	for _, page := range []string{"0", "4", "bad", "9999999999999999999999"} {
-		if get("/blog?page="+page).Code != 404 {
+	for _, page := range []string{"0", "2", "bad", "9999999999999999999999"} {
+		if get("/blog?page="+page).Code != http.StatusNotFound {
 			t.Fatal("accepted invalid page " + page)
 		}
 	}
-	checkBlogLocalURLs(t, index.Body.String())
+	checkBlogLocalURLs(t, body)
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
 		if strings.Contains(index.Body.String(), promotion) {
 			t.Errorf("Blog index still includes %q", promotion)
 		}
 	}
 
-	for i, article := range articles {
+	for _, article := range articles {
 		t.Run(article.slug, func(t *testing.T) {
 			path := "/blog/" + article.slug
 			link := `href="` + html.EscapeString(path) + `">` + article.title + `</a>`
-			if !strings.Contains(lists[i/blogPageSize], link) {
+			if !strings.Contains(body, link) {
 				t.Errorf("Blog index is missing %s", link)
 			}
 
@@ -120,8 +103,18 @@ func TestBlogArticles(t *testing.T) {
 		})
 	}
 
-	if response := get("/blog/cerita-yang-tidak-ada" + legacyLanguage); response.Code != http.StatusNotFound {
-		t.Errorf("Unknown blog article returned %d, want 404", response.Code)
+	retired := []string{
+		"asal-usul-kerupuk-atom", "di-balik-sebungkus-kerupuk-atom-emy",
+		"gonggong-tanjungpinang", "kenapa-kerupuk-ikan-renyah",
+		"kulit-dan-tulang-tenggiri-malang-rapat", "lendot-sagu", "luti-gendang",
+		"mi-lendir-kuah-kacang", "mi-tarempa-anambas",
+		"produksi-kerupuk-atom-natuna-2023", "usaha-rumahan-kerupuk-atom-anambas",
+	}
+	for _, slug := range retired {
+		path := "/blog/" + slug
+		if response := get(path + legacyLanguage); response.Code != http.StatusNotFound || strings.Contains(body, path) {
+			t.Errorf("Retired article %s returned %d or appeared in the archive", slug, response.Code)
+		}
 	}
 }
 

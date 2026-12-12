@@ -11,47 +11,69 @@
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
 <div class="warisan warisan-home">
-<section class="et-hero-wrap" aria-label="Pengenalan Kerupuk Atom Narita">
-  <div class="et-hero">
-    <div class="et-hero__copy">
-      <p class="et-badge">
-          <svg width="34" height="16" viewBox="0 0 92 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 21Q24 3 54 13L74 19 89 7 84 20 89 33 74 22Q36 39 3 21Z"/>
-            <path d="M25 12Q31 20 24 28M32 11L43 4 48 12M38 29L49 34 53 27"/>
-            <circle cx="17" cy="18" r="2" fill="currentColor"/>
-          </svg>
-        <span>Moro · Kepulauan Riau</span>
-      </p>
-      <h1 class="et-hero__title">
-        Kerupuk Atom <span>Ikan Tenggiri</span>
-      </h1>
-      <p class="et-hero__intro">Renyah dan gurih, dibuat di Moro dengan ikan tenggiri dan resep keluarga Narita.</p>
-        <p class="et-hero__meta">Kemasan 1 kg · Eceran dan grosir</p>
-
-      <div class="et-hero__actions">
-        {{if .Quick}}
-        <a href="#quick-order" class="et-cta-primary">Lihat pesanan</a>
-        {{else}}
-        <a href="/?bulat=1#quick-order" data-quick-buy="bulat" hx-boost="false" class="et-cta-primary">
-          <span>Pesan 1 kg Bulat</span>
-          <span class="et-cta-price">{{rupiah .Price}}</span>
-        </a>
-        {{end}}
-        <a href="#produk" class="et-cta-ghost">Lihat semua varian <span aria-hidden="true">↓</span></a>
-      </div>
+<section class="sun" aria-label="Kerupuk Atom Narita">
+<div class="et-hero">
+  <div class="pitch">
+    <p class="origin"><svg width="45" height="22" viewBox="0 0 60 30" aria-hidden="true"><path d="M3 15Q20 -6 44 13L57 5Q52 15 57 25L44 17Q20 36 3 15ZM18 6Q27 14 18 24M30 11L27 16M36 13L32 19" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="12" cy="14" r="2.2" fill="currentColor"/></svg> Moro · Kepulauan Riau</p>
+    <h1>Kerupuk <span>Atom</span></h1>
+    <p class="flavour">Ikan Tenggiri Asli</p>
+    <p class="intro">Renyah di setiap gigitan. Dibuat di Pulau Moro dengan resep keluarga Narita.</p>
+    <div class="sun-actions">
+    {{if .Quick}}<a href="#quick-order" class="buy-now">Lihat pesanan</a>{{else}}
+    <a href="/?bulat=1#quick-order" data-quick-buy="bulat" hx-boost="false" class="buy-now" data-slot="button"><span>Pesan 1 kg Bulat</span><span>{{rupiah .Price}}</span></a>
+    {{end}}
+    <a class="more" href="#produk">Lihat varian <span aria-hidden="true">↓</span></a>
     </div>
-
-    <figure class="et-hero__stage">
-        <img src="{{staticAsset "static/narita-hero.webp"}}" srcset="{{staticAsset "static/narita-hero-384.webp"}} 384w, {{staticAsset "static/narita-hero.webp"}} 576w" sizes="(max-width: 740px) 85vw, (max-width: 1280px) 43vw, 550px" width="576" height="576" fetchpriority="high" alt="Kemasan dan semangkuk Kerupuk Atom Ikan Tenggiri Cap Narita">
-
-    </figure>
   </div>
+  <figure class="snack">
+    <svg class="sun-art" viewBox="0 0 600 560" fill="none" aria-hidden="true">
+      <g stroke="#fff8dc" stroke-width="6" stroke-linecap="round">
+        <path d="M110 135l-32 -9M121 114L96 85M151 99L142 61M475 385l32 17M459 403l14 27"/>
+        <path d="M53 336Q125 247 123 312C121 345 61 314 100 278Q145 234 214 226M407 150C580 186 531 254 501 217Q481 182 558 157" stroke-width="4"/>
+      </g>
+      <path fill="#ad2015" d="M54 174q0 25 22 28-22 3-22 27-3-24-22-27 19-3 22-28M540 320q0 24 18 25-18 4-18 24-3-21-20-24 17-2 20-25"/>
+      <path fill="#fff8dc" d="M450 40q1 27 22 30-21 2-22 29-1-27-22-29 21-3 22-30M124 454q0 32 26 35-26 3-26 34-3-31-26-34 23-3 26-35"/>
+    </svg>
+    {{with index .Products 0}}<div class="packet"><img src="/static/{{.Image}}" srcset="{{staticAsset "static/etalase-bulat.webp"}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 620px) min(79vw, 345px), (max-width: 1440px) 45vw, 634px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}"></div>{{end}}
+    <div class="seal"><span>Buatan</span><b>Moro</b><span>• Narita •</span></div>
+    <i class="puff puff-a"></i><i class="puff puff-b"></i><i class="puff puff-c"></i>
+  </figure>
+</div>
+</section>
+<div class="ribbon" aria-hidden="true"><div><span>Kerupuk Atom</span> ✳ <span>Ikan Tenggiri Asli</span> ✳ <span>Buatan Moro</span><b class="family">✳</b><span class="family">Resep Keluarga</span></div></div>
+<section class="et-order" id="produk" aria-labelledby="variants">
+<div class="et-order__head"><p class="eyeline">Empat pilihan · Harga per kg</p><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Masukkan jumlah dalam kilogram.</p></div>
+{{with .Quick}}{{if .Error}}<p class="quick-order-error" id="quick-order-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}{{end}}
+{{if and .Quick .Quick.Review}}
+{{template "quick-order-review" .}}
+{{else}}
+<form class="warisan-order" data-price="{{.Price}}" action="/pesan/cepat" method="post" hx-boost="false">
+<input type="hidden" name="key" value="">
+<input type="hidden" name="total" value="" disabled>
+<div class="quick-order-layout">
+<div class="choices">
+{{range $index, $product := .Products}}
+<article class="choice">
+<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
+<div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
+<span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
+<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
+{{template "store-number-field" (storeNumberField $product $index $.Quick)}}
+</article>
+{{end}}
+</div>
+{{template "quick-order-fields" .}}
+</div>
+</form>
+{{end}}
+{{template "product-image-note"}}
+</section>
   <ul class="et-trust" aria-label="Jaminan kualitas Narita">
     <li>
       <img src="{{staticAsset "static/halal-mark.webp"}}" width="26" height="43" loading="lazy" alt="Logo Halal">
       <div>
-        <strong>Halal Resmi</strong>
-        <span>No. 21410025678310823</span>
+        <strong>Label halal</strong>
+        <span>Pada kemasan</span>
       </div>
     </li>
     <li>
@@ -59,8 +81,8 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/></svg>
       </span>
       <div>
-        <strong>Terdaftar P-IRT</strong>
-        <span>2022 102010395-30</span>
+        <strong>Informasi P-IRT</strong>
+        <span>Lihat label produk</span>
       </div>
     </li>
     <li>
@@ -82,124 +104,27 @@
       </div>
     </li>
   </ul>
-</section>
-<section class="et-order" id="produk" aria-labelledby="variants">
-<div class="et-order__head"><h2 id="variants">Pilih varian kerupuk</h2><p>Pilih satu atau beberapa varian. Isi jumlah dalam kilogram.</p></div>
-{{with .Quick}}{{if .Error}}<p class="quick-order-error" id="quick-order-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}{{end}}
-{{if and .Quick .Quick.Review}}
-{{template "quick-order-review" .}}
-{{else}}
-<form class="warisan-order" data-price="{{.Price}}" action="/pesan/cepat" method="post" hx-boost="false">
-<input type="hidden" name="key" value="">
-<input type="hidden" name="total" value="" disabled>
-<div class="quick-order-layout">
-<div class="choices">
-{{range $index, $product := .Products}}
-<article class="choice">
-<a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 28vw, 390px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
-<div class="et-choice__head"><strong>{{.Name}}</strong><a class="et-detail" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}">Detail →</a></div>
-<span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
-<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}Stok online {{.Available}} kg{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
-<div class="kg"><button hidden type="button" data-by="-1" aria-label="Kurangi {{.Name}} 1 kg">−</button><input aria-label="{{.Name}} (kg)" aria-describedby="quick-stock-{{.Key}}{{if and $.Quick (eq $.Quick.ErrorField "products")}} quick-order-error{{end}}"{{if and $.Quick (eq $.Quick.ErrorField "products")}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.Key}}" data-variant="{{.ShopifyVariant}}" value="{{with $.Quick}}{{with index .Cart.Lines $index}}{{.Quantity}}{{end}}{{else}}0{{end}}"><button hidden type="button" data-by="1" aria-label="Tambah {{.Name}} 1 kg">+</button></div>
-</article>
-{{end}}
-</div>
-{{template "quick-order-fields" .}}
-</div>
-</form>
-{{end}}
-{{template "product-image-note"}}
-</section>
-<section class="et-details" aria-label="Tentang Kerupuk Atom Narita dan pertanyaan umum">
-  <div class="et-details__grid">
-    <div class="et-features">
-      <div class="et-details__head">
-        <h2>Kenapa Kerupuk Atom Narita?</h2>
-      </div>
-      <div class="et-feature-list">
-        <article class="et-feature">
-          <span class="et-feature__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM6 7H4m2 4H4m2 4H4m5-7h6m-6 4h5"/></svg>
-          </span>
-          <div>
-            <h3>Resep turun-temurun</h3>
-            <p>Di Moro, Kepulauan Riau, kami membuat Kerupuk Atom Narita dengan resep yang diwariskan dari generasi ke generasi.</p>
-          </div>
-        </article>
-        <article class="et-feature">
-          <span class="et-feature__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6M4 10v10h16V10M8 20v-6h5v6"/></svg>
-          </span>
-          <div>
-            <h3>Melayani grosir dan eceran</h3>
-            <p>Mau beli untuk di rumah atau untuk dijual kembali? Kunjungi toko Narita di Moro untuk pesanan eceran maupun grosir.</p>
-          </div>
-        </article>
-        <article class="et-feature">
-          <span class="et-feature__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18c-1 5-4 8-9 8s-8-3-9-8zM6 12a3 3 0 0 1 3-4 3 3 0 0 1 6 0 3 3 0 0 1 3 4"/></svg>
-          </span>
-          <div>
-            <h3>Teman makan nasi</h3>
-            <p>Taburkan kerupuk di atas nasi hangat atau nikmati di sela suapan. Rasa gurih dan teksturnya yang renyah pas untuk lauk sehari-hari.</p>
-          </div>
-        </article>
-      </div>
-
-        <div class="et-grosir-card">
-          <div>
-            <strong>Butuh pesanan grosir atau tanya ongkir?</strong>
-            <p>Chat tim Narita langsung untuk informasi stok dan pengiriman dari Moro.</p>
-          </div>
-          <a
-            class="et-wa-pill"
-            href="https://wa.me/628983703325?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita."
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>Chat WhatsApp</span>
-            <span aria-hidden="true">&nbsp;→</span>
-            <span class="sr-only"> (buka di tab baru)</span>
-          </a>
-        </div>
-    </div>
-    <div class="et-faq-card">
-      <div class="et-details__head">
-        <h2>Pertanyaan Umum</h2>
-      </div>
-      <div class="et-faq-list">
-        <details name="narita-faq" open>
-          <summary>
-            <span>Apakah kemasan aman dan tidak mudah remuk?</span>
-            <span class="et-faq-chevron" aria-hidden="true">▾</span>
-          </summary>
-          <p>Setiap kemasan 1 kg disegel rapat dan dikemas menggunakan kardus tebal pelindung agar kerupuk tetap utuh saat pengiriman.</p>
-        </details>
-        <details name="narita-faq">
-          <summary>
-            <span>Bagaimana cara menyimpan agar tetap renyah?</span>
-            <span class="et-faq-chevron" aria-hidden="true">▾</span>
-          </summary>
-          <p>Simpan di wadah atau stoples kedap udara pada suhu ruang yang kering. Kerupuk tetap renyah hingga beberapa bulan.</p>
-        </details>
-        <details name="narita-faq">
-          <summary>
-            <span>Apakah bisa pesan campuran beberapa varian?</span>
-            <span class="et-faq-chevron" aria-hidden="true">▾</span>
-          </summary>
-          <p>Bisa. Atur jumlah kilogram untuk tiap varian di bagian Pilih Varian di atas, lalu tambahkan ke keranjang dalam satu kali checkout.</p>
-        </details>
-        <details name="narita-faq">
-          <summary>
-            <span>Bagaimana cara pemesanan untuk grosir?</span>
-            <span class="et-faq-chevron" aria-hidden="true">▾</span>
-          </summary>
-          <p>Untuk pembelian dalam jumlah besar atau reseller, silakan hubungi WhatsApp kami agar kami bantu cek stok dan ekspedisi terbaik.</p>
-        </details>
-      </div>
-    </div>
+<section class="story" id="cerita">
+  <div><p class="eyeline">Dari dapur Narita</p><h2>Resep turun-temurun</h2>
+  <p>Di Moro, Kepulauan Riau, keluarga kami mengolah ikan tenggiri menjadi kerupuk atom. Nikmati langsung dari stoples atau taburkan di atas nasi hangat.</p>
+  <a href="/blog" class="more">Baca cerita Moro <span aria-hidden="true">↗</span></a></div>
+  <div class="story-pair">
+  {{range .Products}}{{if or (eq .Key "panjang") (eq .Key "warna-warni-bulat")}}
+    <img src="{{staticAsset (printf "static/etalase-%s.webp" .Key)}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 750px) 44vw, 24vw" alt="{{.Alt}}" loading="lazy" width="288" height="288">
+  {{end}}{{end}}
   </div>
-</section></div>
+</section>
+<section class="answers" aria-label="Informasi pemesanan">
+<div>
+<p class="eyeline">Sebelum memesan</p><h2>Sering ditanya</h2>
+<a class="more" href="https://wa.me/628983703325?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer">Chat WhatsApp <span aria-hidden="true">↗</span></a>
+</div>
+<div>
+<details name="faq"><summary>Bisa pesan beberapa varian sekaligus?</summary><p>Bisa. Isi jumlah kilogram untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>
+<details name="faq"><summary>Bagaimana pengemasannya?</summary><p>Foto menunjukkan kemasan 500 g. Harga dihitung per kilogram. Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.</p></details>
+<details name="faq"><summary>Bagaimana cara menyimpan kerupuk?</summary><p>Setelah kemasan dibuka, simpan kerupuk dalam stoples kedap udara di tempat kering agar tetap renyah.</p></details>
+<details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.</p></details>
+</div></section></div>
 </main>
 <footer class="warisan-footer">
 <section id="lokasi" aria-label="Lokasi toko">
@@ -223,40 +148,53 @@
 {{template "page-end"}}</body>
 </html>{{end}}
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
-{{define "product-image-note"}}<p>Gambar telah diperjelas. Bentuk dan warnanya sangat mirip dengan kerupuk asli.</p>{{end}}
+{{define "product-image-note"}}<p>Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.</p>{{end}}
 {{define "store-statistics"}}{{if googleEvents}}<div data-store-statistics hidden><label><input type="checkbox"> Izinkan Google mengukur kunjungan, keranjang, dan kinerja iklan Narita</label></div>{{end}}{{end}}
 {{define "variant-page"}}<!doctype html>
-<html lang="id"><head>{{template "layout-head" "showcase"}}<title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
+<html lang="id">
+<head>
+{{template "layout-head" "showcase"}}
+<title>Kerupuk Atom {{.Name}} 1 kg · Narita</title>
 <meta name="description" content="Kerupuk Atom Narita varian {{.Name}} dari Moro. Lihat harga per kilogram dan stok online.">
-{{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}</head>
-<body class="showcase">{{template "navigation-start"}}<div id="narita-page" data-layout="showcase" lang="id">
+{{with .Schema}}<script type="application/ld+json">{{.}}</script>{{end}}
+</head>
+<body class="showcase">
+{{template "navigation-start"}}
+<div id="narita-page" data-layout="showcase" lang="id">
 {{template "site-header" (navigation .SignedIn "variant" (printf "/produk/%s" .Key))}}
-<main id="konten-utama" class="variant-sheet warisan" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}">
-<nav class="variant-sheet__trail" aria-label="Jejak halaman">
-<ol><li><a href="/">Beranda</a></li><li><a href="/#produk">Produk</a></li><li aria-current="page">{{.Name}}</li></ol>
-</nav>
-<div class="variant-sheet__layout">
-<header class="variant-sheet__title">
-<p>Moro · Kepulauan Riau</p>
-<h1><span>Kerupuk Atom Narita</span> {{.Name}}</h1>
-</header>
-<figure class="variant-sheet__photo">
-<img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 700px) calc(100vw - 3rem), (max-width: 1220px) 49vw, 580px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}">
-</figure>
-<div class="variant-sheet__order">
-<p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ kg</span></p>
-<p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
-{{if gt .Available 0}}
-<a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order" hx-boost="false">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
-<a class="variant-sheet__browse" href="/#produk">Lihat semua varian</a>
-{{else}}
-<p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
-<a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
-{{end}}
-<div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+<main id="konten-utama" class="variant-sheet" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}">
+  <nav class="variant-sheet__trail" aria-label="Jejak halaman">
+    <ol><li><a href="/#produk">Semua varian</a></li><li aria-current="page">{{.Name}}</li></ol>
+  </nav>
+  <div class="variant-sheet__layout">
+    <header class="variant-sheet__title">
+      <p>Kerupuk Atom Narita</p>
+      <h1>{{.Name}}</h1>
+    </header>
+    <figure class="variant-sheet__photo">
+      <img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, /static/{{.Image}} 640w" sizes="(max-width: 740px) calc(100vw - 2rem), (max-width: 1296px) 48vw, 616px" width="640" height="640" fetchpriority="high" alt="{{.Alt}}">
+    </figure>
+    <div class="variant-sheet__order">
+      <p class="variant-sheet__description">Kerupuk ikan tenggiri dari Moro, Kepulauan Riau. Foto menampilkan kemasan 500 g. Pemesanan per kilogram.</p>
+      <div class="variant-sheet__offer">
+        <p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ kg</span></p>
+        <p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
+      </div>
+      {{if gt .Available 0}}
+      <a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order" hx-boost="false">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
+      {{else}}
+      <p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
+      <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
+      {{end}}
+      <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
+    </div>
+  </div>
+</main>
+{{if or (googleEvents) (metaEvents)}}<footer class="wrap">{{template "store-statistics"}}{{template "meta-statistics"}}</footer>{{end}}
 </div>
 </div>
-</main>{{if or (googleEvents) (metaEvents)}}<footer class="wrap">{{template "store-statistics"}}{{template "meta-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
+</body>
+</html>{{end}}
 
 {{define "quick-order-fields"}}
 <section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
@@ -327,6 +265,6 @@
 <div class="quick-total"><dt>Bayar saat ambil</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
 <p>Lihat status persiapan sebelum datang ke toko Narita, Moro.</p>
-<div class="quick-receipt-links"><a class="et-cta-primary" href="/orders/{{.ID}}">Lihat status pesanan</a><a href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a></div>
+<div class="quick-receipt-links"><a class="buy-now" href="/orders/{{.ID}}">Lihat status pesanan</a><a href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a></div>
 </section>
 {{end}}

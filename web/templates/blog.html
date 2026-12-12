@@ -2,29 +2,64 @@
 <html lang="id"><head>{{template "layout-head" "blog-page"}}<title>{{.Title}} · Kerupuk Atom Narita</title><meta name="description" content="{{.Description}}"></head>
 <body class="blog-page">{{template "navigation-start"}}<div id="narita-page" data-layout="blog-page" lang="id">
 {{if .Entries}}{{template "site-header" (navigation .SignedIn "blog" .ReturnPath)}}{{else}}{{template "site-header" (navigation .SignedIn "article" .ReturnPath)}}{{end}}
-<div class="wrap"><main id="konten-utama" tabindex="-1">{{end}}
+<main id="konten-utama" class="narita-journal" tabindex="-1">{{end}}
 
 {{define "blog"}}
 {{template "blog-head" .}}
-  <h1 class="blog-index-heading">Blog Narita</h1>
-  {{range .Entries}}
-  <article class="blog-entry">
-    <h2><a href="{{.URL}}">{{.Title}}</a></h2>
-    <p>{{.Summary}}</p>
-  </article>
-  {{end}}
-  {{if or .PreviousPage .NextPage}}<nav class="blog-pagination" aria-label="Halaman blog">
-    {{if .PreviousPage}}<a class="button" rel="prev" href="/blog{{if gt .PreviousPage 1}}?page={{.PreviousPage}}{{end}}">Sebelumnya</a>{{end}}
-    {{if .NextPage}}<a class="button" rel="next" href="/blog?page={{.NextPage}}">Berikutnya</a>{{end}}
-  </nav>{{end}}
-</main></div>{{template "page-end"}}</body></html>{{end}}
+  <header class="journal-masthead">
+    <div class="journal-masthead-inner journal-wrap">
+      <div>
+        <p class="journal-kicker">Blog Narita</p>
+        <h1>Rasa<br>Moro.</h1>
+      </div>
+      <p class="journal-description">Cerita dari Moro tentang kerupuk atom, oleh-oleh, dan toko Narita di Moro Timur.</p>
+    </div>
+  </header>
+  <div class="journal-wrap">
+    <div class="journal-entries">
+      {{range $index, $entry := .Entries}}
+      <article class="blog-entry">
+        <div class="journal-card-photo">
+          <img src="{{staticAsset $entry.Image}}" width="640" height="640" alt="" decoding="async" {{if $index}}loading="lazy"{{end}}>
+        </div>
+        <div class="journal-card-copy">
+          <h2><a href="{{.URL}}">{{.Title}}</a></h2>
+          <p>{{.Summary}}</p>
+          <span class="journal-card-action" aria-hidden="true">Baca cerita <span>↗</span></span>
+        </div>
+      </article>
+      {{end}}
+    </div>
+    {{if or .PreviousPage .NextPage}}<nav class="blog-pagination" aria-label="Halaman blog">
+      {{if .PreviousPage}}<a class="button" rel="prev" href="/blog{{if gt .PreviousPage 1}}?page={{.PreviousPage}}{{end}}">Sebelumnya</a>{{end}}
+      {{if .NextPage}}<a class="button" rel="next" href="/blog?page={{.NextPage}}">Berikutnya</a>{{end}}
+    </nav>{{end}}
+  </div>
+</main>
+{{template "journal-footer"}}
+{{template "page-end"}}</body></html>{{end}}
 
 {{define "blog-article"}}{{template "blog-head" .}}
 <article class="blog-article" itemscope itemtype="https://schema.org/BlogPosting">
-  <div class="blog-article-heading">
-    <a href="/blog">Kembali ke Blog Narita</a>
-    <h1 itemprop="headline">{{.Title}}</h1>
+  <header class="blog-article-heading">
+    <div class="journal-wrap">
+      <a class="journal-back" href="/blog">Kembali ke Blog Narita</a>
+      <h1 itemprop="headline">{{.Title}}</h1>
+    </div>
+  </header>
+  <div class="journal-prose" itemprop="articleBody">
+    {{.Body}}
   </div>
-  {{.Body}}
 </article>
-</main></div>{{template "page-end"}}</body></html>{{end}}
+</main>
+{{template "journal-footer"}}
+{{template "page-end"}}</body></html>{{end}}
+
+{{define "journal-footer"}}
+<footer class="journal-footer">
+  <div class="journal-wrap">
+    <p>Kerupuk Atom Narita <span>Moro, Kepulauan Riau</span></p>
+    <a class="journal-shop" href="/#produk">Lihat produk Narita <span aria-hidden="true">↗</span></a>
+  </div>
+</footer>
+{{end}}
