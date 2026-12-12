@@ -90,7 +90,7 @@
   text-decoration: none;
 }
 .shop-service-links .footer-shortcuts a[href^="https://www.facebook.com/"] { background: #0866ff; }
-.shop-service-links .footer-shortcuts a:hover { color: white; text-decoration: underline; }
+footer .shop-service-links .footer-shortcuts a:hover { color: white; text-decoration: underline; }
 
 @font-face {
   font-family: "Lilita One";
