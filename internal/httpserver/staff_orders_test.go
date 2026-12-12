@@ -64,8 +64,11 @@ func TestStaffPreparationList(t *testing.T) {
 	if _, err := store.Exec("UPDATE orders SET status='paid' WHERE id=41; UPDATE order_alerts SET state='unknown' WHERE order_id=41 AND kind='paid'"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := store.Exec("INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(41,'warna-warna-bulat',1,80000);"); err != nil {
+		t.Fatal(err)
+	}
 	w := staffRequest(h, "GET", "/admin/orders", "a", nil)
-	for _, want := range []string{"Order #41", "Bulat · 2 kg", "Delivery to a Batam address", "1.730.000", "628123456781", "unconfirmed"} {
+	for _, want := range []string{"Order #41", "Bulat · 2 kg", "Warna Warni Bulat · 1 kg", "etalase-warna-warni-bulat.webp", "Delivery to a Batam address", "1.730.000", "628123456781", "unconfirmed"} {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("missing %s: %s", want, w.Body.String())
 		}

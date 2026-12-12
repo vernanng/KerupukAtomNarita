@@ -4,13 +4,13 @@
 <body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "stock")}}<main id="konten-utama" class="sheet" tabindex="-1">
 <header class="admin-header">
   <div class="admin-header-copy">
-    <span class="admin-breadcrumb"><a href="/admin">Admin Console</a> / Online stock</span>
+    <span class="admin-breadcrumb">{{if .IsOwner}}<a href="/admin">Admin Console</a> / {{end}}Online stock</span>
     <h1 id="stock-title">Online stock</h1>
     <p class="admin-subtitle">Enter the stock available for new online orders. Exclude store stock and reserved quantities.</p>
   </div>
   <div class="admin-header-actions">
     <span class="admin-pill">Total: <output data-stock-total>{{.TotalKg}}</output> kg</span>
-    <a class="admin-btn-secondary" href="/admin">Back to Console</a>
+    {{if .IsOwner}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{else}}<a class="admin-btn-secondary" href="/admin/orders">Store orders</a>{{end}}
   </div>
 </header>
 {{if .Saved}}<p role="status">Online stock saved.</p>{{end}}
@@ -43,7 +43,7 @@
       <span class="admin-pill" data-stock-dirty hidden data-status="low-stock">Unsaved changes</span>
     </div>
     <div class="stock-footer-actions">
-      <a class="admin-btn-secondary" href="/admin">Cancel</a>
+      <a class="admin-btn-secondary" href="{{if .IsOwner}}/admin{{else}}/admin/orders{{end}}">Cancel</a>
       <button type="submit">Save</button>
     </div>
   </div>

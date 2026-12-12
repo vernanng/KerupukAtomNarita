@@ -159,6 +159,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			return map[string]string{"Token": token, "Reference": reference, "Kind": kind}
 		},
 		"productName":        productName,
+		"productSlug":        catalog.Slug,
 		"deliveryLabel":      deliveryLabel,
 		"adminDeliveryLabel": adminDeliveryLabel,
 		"adminPaymentTime":   adminPaymentTime,

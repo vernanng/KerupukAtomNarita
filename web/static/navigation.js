@@ -125,17 +125,39 @@
     const dirtyBadge = form.querySelector('[data-stock-dirty]');
     const inputs = Array.from(form.querySelectorAll('.stock-control input[type="number"]'));
 
+    function readWholeKg(input) {
+      const raw = input.value.trim();
+      if (raw === '') return { valid: false, empty: true, kg: 0 };
+      const n = input.valueAsNumber;
+      const min = Number(input.min || '0');
+      const max = Number(input.max || '4294967295');
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) {
+        return { valid: false, empty: false, kg: 0 };
+      }
+      return { valid: true, empty: false, kg: n };
+    }
+
     function syncStockSummary() {
       let total = 0;
+      let hasInvalid = false;
       let dirty = false;
       for (const input of inputs) {
-        const val = Number.parseInt(input.value, 10);
-        const kg = Number.isFinite(val) && val >= 0 ? val : 0;
+        const parsed = readWholeKg(input);
+        const badge = input.closest('.stock-field')?.querySelector('[data-stock-badge]');
+        if (!parsed.valid) {
+          hasInvalid = true;
+          dirty = true;
+          if (badge) {
+            badge.dataset.status = 'sold-out';
+            badge.textContent = 'Invalid';
+          }
+          continue;
+        }
+        const kg = parsed.kg;
         total += kg;
-        if (String(kg) !== (input.dataset.previous || '') || input.value.trim() === '') {
+        if (String(kg) !== (input.dataset.previous || '')) {
           dirty = true;
         }
-        const badge = input.closest('.stock-field')?.querySelector('[data-stock-badge]');
         if (badge) {
           if (kg === 0) {
             badge.dataset.status = 'sold-out';
@@ -149,7 +171,7 @@
           }
         }
       }
-      if (totalOut) totalOut.textContent = String(total);
+      if (totalOut) totalOut.textContent = hasInvalid ? '—' : String(total);
       if (dirtyBadge) dirtyBadge.hidden = !dirty;
     }
 
@@ -158,11 +180,12 @@
       button.addEventListener('click', () => {
         const input = button.closest('.stock-control')?.querySelector('input[type="number"]');
         if (!input) return;
+        const parsed = readWholeKg(input);
+        if (!parsed.valid && !parsed.empty) return;
         const step = Number.parseInt(button.dataset.stockStep || '0', 10);
-        const min = Number.parseInt(input.min || '0', 10);
-        const max = Number.parseInt(input.max || '4294967295', 10);
-        const current = Number.parseInt(input.value, 10);
-        const base = Number.isFinite(current) ? current : 0;
+        const min = Number(input.min || '0');
+        const max = Number(input.max || '4294967295');
+        const base = parsed.valid ? parsed.kg : 0;
         input.value = String(Math.min(max, Math.max(min, base + step)));
         syncStockSummary();
       });

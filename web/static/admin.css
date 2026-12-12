@@ -1338,6 +1338,22 @@
   }
 }
 
+@media (max-width: 30rem) {
+  .stock-control {
+    gap: .3rem;
+  }
+
+  #narita-page[lang="en"] .stock-control input[type="number"] {
+    min-inline-size: 3.5rem;
+    padding-inline: .35rem;
+  }
+
+  #narita-page[lang="en"] .stock-step {
+    min-inline-size: 2.35rem;
+    padding-inline: .35rem;
+  }
+}
+
 @media (forced-colors: active) {
   #narita-page[lang="en"] :is(.desk-card, .admin-kpi, .ticket, .stock-field, .admin-card, .desk-pill, .badge, .admin-pill) {
     border: 1px solid CanvasText;

@@ -3,12 +3,12 @@
 <body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "orders")}}<main id="konten-utama" class="design staff" tabindex="-1">
 <header class="admin-header">
   <div class="admin-header-copy">
-    <span class="admin-breadcrumb"><a href="/admin">Admin Console</a> / Store orders</span>
+    <span class="admin-breadcrumb">{{if .IsOwner}}<a href="/admin">Admin Console</a> / {{end}}Store orders</span>
     <h1>Store orders</h1>
     <p class="admin-subtitle">{{if .Selected}}Inspecting ticket #{{.Selected}} and its fulfillment actions.{{else if .History}}Completed pickups, dispatches, and canceled pickup orders.{{else}}Pack, mark ready for pickup, dispatch deliveries, and record store payments.{{end}}</p>
   </div>
   <div class="admin-header-actions">
-    {{if .Selected}}<a class="admin-btn-secondary" href="/admin/orders">Back to needs action</a>{{else}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{end}}
+    {{if .Selected}}<a class="admin-btn-secondary" href="/admin/orders">Back to needs action</a>{{else if .IsOwner}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{end}}
   </div>
 </header>
 <nav class="order-list-links" aria-label="Order views"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Needs action</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Order history</a></nav>
@@ -37,7 +37,7 @@
       <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
     </div>
   </div>
-  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.Kg}} kg</span></li>{{end}}</ul>
+  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.Kg}} kg</span></li>{{end}}</ul>
   {{if .Payment.Provider}}{{template "admin-payment-details" .Payment}}{{end}}
   {{if eq .Alert "unknown"}}<p class="ticket-warn">The staff notification is unconfirmed. Check WhatsApp before contacting the customer again.</p>{{end}}
   {{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}

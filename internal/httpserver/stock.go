@@ -66,7 +66,7 @@ func parseStockForm(form url.Values) ([]stockLine, []sqlite.StockEdit, string) {
 }
 
 func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Template) {
-	render := func(w http.ResponseWriter, r *http.Request, status int, lines []stockLine, message string, saved bool) {
+	render := func(w http.ResponseWriter, r *http.Request, isOwner bool, status int, lines []stockLine, message string, saved bool) {
 		if lines == nil {
 			available, err := store.OnlineStock(r.Context())
 			if err != nil {
@@ -102,7 +102,8 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			TotalKg int64
 			Error   string
 			Saved   bool
-		}{lines, totalKg, message, saved}); err != nil {
+			IsOwner bool
+		}{lines, totalKg, message, saved, isOwner}); err != nil {
 			log.Printf("stock template: %v", err)
 		}
 	}
@@ -113,30 +114,31 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 			http.Error(w, "Verified owner access is required.", http.StatusForbidden)
 			return
 		}
+		isOwner := role == "owner"
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			query, err := url.ParseQuery(r.URL.RawQuery)
 			saved := query.Has("simpan")
 			if err != nil || !hasOnlyFields(query, "lang", "simpan") ||
 				(saved && (len(query["simpan"]) != 1 || query.Get("simpan") != "1")) {
-				render(w, r, http.StatusBadRequest, nil, invalidVariant, false)
+				render(w, r, isOwner, http.StatusBadRequest, nil, invalidVariant, false)
 				return
 			}
-			render(w, r, http.StatusOK, nil, "", saved)
+			render(w, r, isOwner, http.StatusOK, nil, "", saved)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if err := r.ParseForm(); err != nil || r.URL.RawQuery != "" {
-			render(w, r, http.StatusBadRequest, nil, invalidStockForm, false)
+			render(w, r, isOwner, http.StatusBadRequest, nil, invalidStockForm, false)
 			return
 		}
 		lines, edits, message := parseStockForm(r.PostForm)
 		if message != "" {
-			render(w, r, http.StatusBadRequest, lines, message, false)
+			render(w, r, isOwner, http.StatusBadRequest, lines, message, false)
 			return
 		}
 		if err := store.SaveStock(r.Context(), edits); err != nil {
 			if errors.Is(err, sqlite.ErrStockChanged) {
-				render(w, r, http.StatusConflict, nil, conflictStockForm, false)
+				render(w, r, isOwner, http.StatusConflict, nil, conflictStockForm, false)
 				return
 			}
 			log.Printf("save online stock: %v", err)

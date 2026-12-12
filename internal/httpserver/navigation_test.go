@@ -227,6 +227,7 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`location.pathname !== '/'`,
 				`setupPasswordToggles`,
 				`setupStockControls`,
+				`valueAsNumber`,
 				`.password-toggle[hidden]`,
 				`Sembunyikan kata sandi`,
 				`main.querySelector('p[role="alert"]')`,
