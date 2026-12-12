@@ -273,10 +273,10 @@
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="pickup">Ambil di toko Narita, Moro · gratis</option>
 <option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
-<option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun · Rp 30.000 / 20 kg</option>
+<option value="karimun" data-rate="30000"{{if and .Quick (eq .Quick.Quote.Method "karimun")}} selected{{end}}>Ambil di pelabuhan Karimun lainnya · Rp 30.000 / 20 kg</option>
 <option value="tanjung_batu" data-rate="20000"{{if and .Quick (eq .Quick.Quote.Method "tanjung_batu")}} selected{{end}}>Ambil di pelabuhan Tanjung Batu · Rp 20.000 / 20 kg</option>
 </select></label>
-<p class="quick-order-hint" aria-live="polite" data-ship-note>Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.</p>
+<p class="quick-order-hint" aria-live="polite" data-ship-note>Pengiriman memerlukan kelipatan 20 kg dan pembayaran online. Pelabuhan Karimun lainnya berlaku di luar Moro dan Tanjung Batu.</p>
 <label for="delivery-address" data-address><span data-address-label>Alamat di Batam atau pelabuhan tujuan Karimun</span><textarea id="delivery-address" name="address" rows="2" maxlength="500"{{if and .Quick (eq .Quick.ErrorField "delivery-address")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>{{with .Quick}}{{.Quote.Address}}{{end}}</textarea><small>Untuk pilihan ambil di toko atau Tanjung Batu, kosongkan isian ini.</small></label>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>

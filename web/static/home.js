@@ -118,6 +118,9 @@ function setupStorePicker() {
     const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
     if (shipNote) {
       shipNote.hidden = !shipping;
+      shipNote.textContent = method.value === 'karimun'
+        ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
+        : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
       method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
     }
     const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
