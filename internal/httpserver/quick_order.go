@@ -26,6 +26,22 @@ type quickOrderPage struct {
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
+		_, _, signedIn := currentAccount(c.store, r)
+		basket := readCart(r.URL.Query())
+		if basket.Error != "" {
+			http.Error(w, basket.Error, http.StatusBadRequest)
+			return
+		}
+		if err := c.readStock(r, &basket); err != nil {
+			authUnavailable(w)
+			return
+		}
+		page := checkoutPage{Cart: basket, SignedIn: signedIn}
+		fee := batamShippingFee(basket.Weight)
+		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")

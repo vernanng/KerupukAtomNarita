@@ -156,6 +156,46 @@ func TestQuickOrderNativeReview(t *testing.T) {
 	expectRedirect(t, guest.request(http.MethodPost, "/checkout/quotes/"+key+"/reserve", nil), "/orders/1")
 }
 
+func TestGrosirQuickOrder(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	guest := browser()
+	accessCode(t, guest.request("GET", "/grosir", nil), 200, "Pembayaran online sementara tidak tersedia")
+	handler, err := serverWithDoku(store, nil, "", &dokuPayments{store: store, ready: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest.handler = handler
+	home := guest.request("GET", "/", nil)
+	accessCode(t, home, 200, `href="/grosir">Grosir</a>`)
+	accessCode(t, home, 200, `name="method" value="pickup"`)
+	grosir := guest.request("GET", "/grosir", nil)
+	for _, fragment := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `id="delivery-address"`} {
+		if strings.Contains(home.Body.String(), fragment) {
+			t.Errorf("pickup form still contains %s", fragment)
+		}
+		accessCode(t, grosir, 200, fragment)
+	}
+	form := quickOrderFixture()
+	form.Set("intent", "order")
+	form.Set("method", "batam")
+	form.Set("payment_method", "online")
+	rejected := guest.request("POST", "/pesan/cepat", form)
+	accessCode(t, rejected, 400, batamDeliveryError)
+	accessCode(t, rejected, 400, "Pesanan grosir")
+
+	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	form.Del("panjang")
+	form.Set("bulat", "20")
+	form.Set("method", "tanjung_batu")
+	result := guest.request("POST", "/pesan/cepat", form)
+	accessCode(t, result, 303, "")
+	path, _, _ := strings.Cut(result.Header().Get("Location"), "#")
+	accessCode(t, guest.request("GET", path, nil), 200, "Rp 1.620.000")
+	accessCode(t, guest.request("GET", path+"?ubah=1", nil), 200, `data-rate="20000" selected`)
+}
+
 func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest := browser()

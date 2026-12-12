@@ -87,6 +87,7 @@
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
 <li><a href="/#produk">Produk</a></li>
+<li><a href="/grosir"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a></li>
 <li><a href="/#cerita">Cerita</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
 <li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
