@@ -1276,7 +1276,8 @@
   background: var(--admin-surface-muted);
 }
 
-#needs-attention {
+#needs-attention,
+[data-console-notice] {
   scroll-margin-top: calc(var(--header-height, 4rem) + 1rem);
 }
 

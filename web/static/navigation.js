@@ -20,9 +20,72 @@
   let deferredNavToken = 0;
   let isDeferringNav = false;
   let isDeferringSubmit = false;
+  let orderFailureSeq = 0;
+  let latestOrderFailureKey = '';
+  const CONSOLE_NOTICES_KEY = 'naritaAdminConsoleNotices';
   const consoleNotices = new Map();
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
+
+  function persistConsoleNotices() {
+    try {
+      if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
+        sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+        return;
+      }
+      const items = [];
+      for (const [key, item] of consoleNotices) {
+        if (!key.startsWith('order-')) continue;
+        items.push([key, {
+          message: item.message,
+          actionHref: item.actionHref || '',
+          actionLabel: item.actionLabel || '',
+        }]);
+      }
+      if (items.length) sessionStorage.setItem(CONSOLE_NOTICES_KEY, JSON.stringify(items));
+      else sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+    } catch {
+      // Ignore storage unavailability (private browsing or restricted iframes).
+    }
+  }
+
+  function hydrateConsoleNotices() {
+    if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
+      try {
+        sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+      } catch {}
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(CONSOLE_NOTICES_KEY);
+      if (!raw) return;
+      const items = JSON.parse(raw);
+      if (!Array.isArray(items)) return;
+      for (const entry of items) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !entry[0].startsWith('order-') || !entry[1]?.message) continue;
+        consoleNotices.set(entry[0], {
+          message: String(entry[1].message),
+          actionHref: String(entry[1].actionHref || ''),
+          actionLabel: String(entry[1].actionLabel || ''),
+          staleRefresh: false,
+        });
+      }
+    } catch {
+      // Ignore malformed storage entries.
+    }
+  }
+
+  function clearConsoleNotices() {
+    consoleNotices.clear();
+    try {
+      sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
+    } catch {}
+  }
+
+  function deleteConsoleNotice(key) {
+    if (!consoleNotices.delete(key)) return;
+    persistConsoleNotices();
+  }
 
   const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
   // Old shared links and cached redirects used homepage fragments.
@@ -219,20 +282,24 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
+    syncConsoleNoticesForCurrentRoute();
+  }
+
+  function syncConsoleNoticesForCurrentRoute() {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-      consoleNotices.clear();
-    } else {
-      consoleNotices.delete('refresh');
-      const selected = location.pathname === '/admin/orders'
-        ? (new URLSearchParams(location.search).get('pesanan') || '')
-        : '';
-      const selectedKey = selected ? 'order-' + selected : '';
-      const focusKey = (selectedKey && consoleNotices.has(selectedKey))
-        ? selectedKey
-        : ((!selectedKey && !anchorTarget() && Array.from(consoleNotices.keys()).find(k => k.startsWith('order-'))) || '');
-      renderConsoleNotices({ focusKey, skipInspectFor: selectedKey });
-      if (selectedKey) consoleNotices.delete(selectedKey);
+      clearConsoleNotices();
+      return;
     }
+    deleteConsoleNotice('refresh');
+    const selected = location.pathname === '/admin/orders'
+      ? (new URLSearchParams(location.search).get('pesanan') || '')
+      : '';
+    const selectedKey = selected ? 'order-' + selected : '';
+    const focusKey = (selectedKey && consoleNotices.has(selectedKey))
+      ? selectedKey
+      : ((!selectedKey && !anchorTarget() && Array.from(consoleNotices.keys()).find(k => k.startsWith('order-'))) || '');
+    renderConsoleNotices({ focusKey, skipInspectFor: selectedKey });
+    if (selectedKey) deleteConsoleNotice(selectedKey);
   }
 
   function syncJournal() {
@@ -245,11 +312,13 @@
       : '/masuk';
   }
 
+  hydrateConsoleNotices();
   observeHeader();
   syncJournal();
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
+  syncConsoleNoticesForCurrentRoute();
   window.addEventListener('hashchange', syncJournal);
 
   function isDialogElement(el) {
@@ -387,7 +456,7 @@
     const liveToken = ++activeOrderToken;
     const loaded = await loadOrderTicket(livePopup.body, orderHref, liveToken, { notice: noticeMsg });
     if (loaded && currentOpenOrderPopup(orderId)) {
-      consoleNotices.delete(orderNoticeKey);
+      deleteConsoleNotice(orderNoticeKey);
       renderConsoleNotices();
     }
   }
@@ -414,7 +483,7 @@
 
   function renderConsoleNotices({ focusKey = '', skipInspectFor = '' } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
-      consoleNotices.clear();
+      clearConsoleNotices();
       return;
     }
     const root = document.getElementById('konten-utama');
@@ -436,7 +505,8 @@
       notice.dataset.noticeKey = key;
       if (item.staleRefresh) notice.dataset.refreshStale = 'true';
       notice.textContent = item.message;
-      const omitLink = Boolean(skipInspectFor && key === skipInspectFor && item.actionLabel === 'Inspect order');
+      const isSelectedOrder = Boolean(skipInspectFor && key === skipInspectFor);
+      const omitLink = Boolean(isSelectedOrder && item.actionLabel === 'Inspect order');
       const hasLink = !omitLink && Boolean(item.actionHref && item.actionLabel);
       if (hasLink) {
         const link = document.createElement('a');
@@ -444,7 +514,13 @@
         link.textContent = item.actionLabel;
         notice.append(' ', link);
       }
-      if (insertAfter) {
+      const selectedId = isSelectedOrder && key.startsWith('order-') ? key.slice('order-'.length) : '';
+      const ticketHead = /^\d+$/.test(selectedId)
+        ? root.querySelector(`.ticket[aria-labelledby="pesanan-${selectedId}"] > .ticket-head`)
+        : null;
+      if (ticketHead) {
+        ticketHead.after(notice);
+      } else if (insertAfter) {
         insertAfter.after(notice);
         insertAfter = notice;
       } else {
@@ -464,6 +540,11 @@
   function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
     consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh });
+    persistConsoleNotices();
+    if (key.startsWith('order-')) {
+      orderFailureSeq++;
+      latestOrderFailureKey = key;
+    }
     renderConsoleNotices({ focusKey: key });
   }
 
@@ -688,7 +769,7 @@
             const changedMsg = `Order #${submittedOrderId} changed before completion. Review the current status before trying again.`;
             void refreshAdminConsoleInBackground({ confirmed: false });
             if (livePopup) {
-              consoleNotices.delete(orderNoticeKey);
+              deleteConsoleNotice(orderNoticeKey);
               renderConsoleNotices();
               const liveToken = ++activeOrderToken;
               if (!renderTicketInto(livePopup.body, text, submittedOrderHref, liveToken, changedMsg)) {
@@ -699,7 +780,7 @@
             }
             return;
           }
-          consoleNotices.delete(orderNoticeKey);
+          deleteConsoleNotice(orderNoticeKey);
           renderConsoleNotices();
           void refreshAdminConsoleInBackground();
           if (!livePopup) return;
@@ -772,7 +853,7 @@
         const existingNotice = (!pendingOrderSubmits.has(reopenedId) && consoleNotices.get(noticeKey)?.message) || '';
         void loadOrderTicket(currentBody, link.href, token, { notice: existingNotice }).then(loaded => {
           if (loaded && existingNotice && consoleNotices.get(noticeKey)?.message === existingNotice && currentOpenOrderPopup(reopenedId)) {
-            consoleNotices.delete(noticeKey);
+            deleteConsoleNotice(noticeKey);
             renderConsoleNotices();
           }
         });
@@ -828,6 +909,7 @@
     }
 
     isDeferringNav = true;
+    const failureSeqAtStart = orderFailureSeq;
     (async () => {
       while (pendingOrderWrites.size > 0) {
         await Promise.allSettled(Array.from(pendingOrderWrites.values()));
@@ -836,6 +918,10 @@
       if (navToken !== deferredNavToken || isDeferringSubmit) return;
       isDeferringNav = false;
       if (!request) status.textContent = '';
+      if (orderFailureSeq !== failureSeqAtStart) {
+        renderConsoleNotices({ focusKey: latestOrderFailureKey });
+        return;
+      }
       onReady();
     })();
   }
@@ -891,6 +977,7 @@
     event.preventDefault();
     event.stopPropagation();
     if (isDeferringSubmit) return;
+    if (actionAttr === '/keluar') clearConsoleNotices();
     deferUntilOrderWrites(() => {
       if (form.isConnected) {
         submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
@@ -974,6 +1061,7 @@
       event.preventDefault();
       return;
     }
+    if (ctx.request.form?.getAttribute('action') === '/keluar') clearConsoleNotices();
     const { sourceElement, sourceEvent } = ctx;
     const link = sourceElement instanceof HTMLAnchorElement;
     if (request && sourceEvent.type) {
@@ -1086,6 +1174,7 @@
     const focus = focusAlert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;
     if (focusAlert) {
+      if (ctx.request) ctx.request.anchor = '';
       focus.focus({ preventScroll: true });
       focus.scrollIntoView({ block: 'nearest' });
     } else {
@@ -1104,6 +1193,7 @@
       return;
     }
     if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
+    if (event.target.getAttribute?.('action') === '/keluar') clearConsoleNotices();
     // Leave the native submitter enabled so its name and value reach Go.
     if (nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);
