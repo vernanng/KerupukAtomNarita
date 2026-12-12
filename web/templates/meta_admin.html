@@ -77,15 +77,15 @@
         </li>
         <li class="desk-meta-row">
           <div><strong>AddToCart</strong><small>Cart additions on /pesan/keranjang using positive kg deltas</small></div>
-          <span class="desk-pill" data-status="paid">Server CAPI</span>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
         </li>
         <li class="desk-meta-row">
           <div><strong>InitiateCheckout</strong><small>Direct quick checkout and /pesan/checkout quote review (deduplicated)</small></div>
           <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
         </li>
         <li class="desk-meta-row">
-          <div><strong>AddPaymentInfo</strong><small>DOKU online payment start (POST /orders/{id}/pay)</small></div>
-          <span class="desk-pill" data-status="paid">Server CAPI</span>
+          <div><strong>AddPaymentInfo</strong><small>CAPI at DOKU payment start, Pixel on the next store page within 30 minutes</small></div>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
         </li>
         <li class="desk-meta-row">
           <div><strong>Purchase (paid orders only)</strong><small>Fires once (with transient retry) on DOKU paid, pickup_paid, or late-paid allocation</small></div>
@@ -93,7 +93,7 @@
         </li>
         <li class="desk-meta-row">
           <div><strong>CompleteRegistration</strong><small>New customer email, Google, or Facebook sign-up completion (no PII)</small></div>
-          <span class="desk-pill" data-status="paid">Server CAPI</span>
+          <span class="desk-pill" data-status="paid">Pixel + CAPI</span>
         </li>
       </ul>
     </section>
