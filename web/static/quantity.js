@@ -113,7 +113,6 @@ function syncDeliveryForm(form) {
     kantorPosWrap.hidden = !isKantorPos;
     for (const control of [provinceSelect, cityInput, postalInput]) {
       if (!control) continue;
-      control.disabled = !isKantorPos;
       control.required = isKantorPos;
       if (control === postalInput) {
         if (isKantorPos) control.pattern = '[1-9][0-9]{4}';
@@ -128,7 +127,6 @@ function syncDeliveryForm(form) {
     const label = addressWrap.querySelector('label[for="delivery-address"]');
     addressWrap.hidden = !needsAddress;
     if (field) {
-      field.disabled = !needsAddress;
       field.required = needsAddress;
     }
     if (label) {
