@@ -2,9 +2,9 @@
 
 ## Pack photography and Moro journal
 
-The new storefront uses four owner-supplied photographs and a 10,672-byte local display font. On a 360 px, 1× phone, the first-party resource inventory rose from 86,598 bytes on the earlier navy design to 99,258 bytes. This estimate includes gzip HTML, scripts, active styles, responsive images after scrolling, CSS artwork and fonts. It excludes headers, favicon and maps. Count each URL once. Higher-density screens can select larger images.
+The new storefront uses four owner-supplied photographs and a 10,672-byte local display font. On a 360 px, 1× phone, the first-party resource inventory rose from 86,598 bytes on the earlier navy design to 99,291 bytes. This estimate includes gzip HTML, scripts, active styles, responsive images after scrolling, CSS artwork and fonts. It excludes headers, favicon and maps. Count each URL once. Higher-density screens can select larger images.
 
-For 300 alternating warm loopback HTTP requests per build after 30 warmups, median response time was 76 versus 74 microseconds and p95 was 123 versus 110 microseconds. This is a local comparison. The earlier browser paint results below apply only to the earlier design.
+For 300 alternating warm loopback HTTP requests per build after 30 warmups, median response time was 74 microseconds on both builds and p95 was 99 versus 95 microseconds. This is a local comparison. The earlier browser paint results below apply only to the earlier design.
 
 The search fixture now covers 14 sitemap URLs including three Moro stories. All eleven earlier article paths return 404. At phone width an invalid number retained the recipient name. Correction yielded one unpaid order, one Bulat line at Rp 80.000 and a stock change from 60 to 59 kg. The uploaded bag labels show 500 g. Order quantities remain whole kilograms.
 
