@@ -230,9 +230,15 @@
   let dashboardRefreshToken = 0;
   let activeSubmitToken = 0;
 
+  function isDialogElement(el) {
+    return typeof HTMLDialogElement === 'function' &&
+      'showModal' in HTMLDialogElement.prototype &&
+      el instanceof HTMLDialogElement;
+  }
+
   function setupOrderPopup() {
     const dialog = document.getElementById('order-popup');
-    if (!(dialog instanceof HTMLDialogElement) || dialog.dataset.popupReady === 'true') return;
+    if (!isDialogElement(dialog) || dialog.dataset.popupReady === 'true') return;
     dialog.dataset.popupReady = 'true';
 
     const title = document.getElementById('order-popup-title');
@@ -260,23 +266,49 @@
       dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
     }
 
-    async function loadOrderTicket(url, token) {
+    function renderTicketFromHTML(html, url, token, notice = '') {
+      if (token !== activeOrderToken) return true;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const ticket = doc.querySelector('.ticket');
+      if (!ticket) return false;
+      const imported = document.importNode(ticket, true);
+      for (const f of imported.querySelectorAll('form')) f.setAttribute('hx-boost', 'false');
+      if (notice) {
+        const alert = document.createElement('p');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = notice;
+        body.replaceChildren(alert, imported);
+      } else {
+        body.replaceChildren(imported);
+      }
+      return true;
+    }
+
+    async function loadOrderTicket(url, token, { notice = '' } = {}) {
       try {
         const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
         if (token !== activeOrderToken) return;
+        const finalPath = new URL(res.url || url, location.href).pathname;
+        if (finalPath === '/masuk') {
+          const alert = document.createElement('p');
+          alert.setAttribute('role', 'alert');
+          alert.textContent = notice || 'Your admin session expired. ';
+          const loginLink = document.createElement('a');
+          loginLink.href = '/masuk?next=' + encodeURIComponent(location.pathname + location.search);
+          loginLink.textContent = 'Sign in';
+          alert.append(' ', loginLink);
+          body.replaceChildren(alert);
+          return;
+        }
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        if (token !== activeOrderToken) return;
-        const ticket = doc.querySelector('.ticket');
-        if (!ticket) throw new Error('Missing ticket');
-        const imported = document.importNode(ticket, true);
-        for (const f of imported.querySelectorAll('form')) f.setAttribute('hx-boost', 'false');
-        body.replaceChildren(imported);
+        if (!renderTicketFromHTML(await res.text(), url, token, notice)) {
+          throw new Error('Missing ticket');
+        }
       } catch {
         if (token !== activeOrderToken) return;
         const alert = document.createElement('p');
         alert.setAttribute('role', 'alert');
-        alert.textContent = 'Could not load order details. ';
+        alert.textContent = notice ? notice + ' ' : 'Could not load order details. ';
         const fallback = document.createElement('a');
         fallback.href = url;
         fallback.textContent = 'Open order page';
@@ -285,9 +317,8 @@
       }
     }
 
-    function showConsoleNotice(message, actionHref, actionLabel, { staleRefresh = false } = {}) {
-      const container = document.getElementById('konten-utama');
-      if (!container) return;
+    function showConsoleNotice(container, expectedRoute, message, actionHref, actionLabel, { staleRefresh = false } = {}) {
+      if (!container || !container.isConnected || location.pathname !== '/admin' || (location.pathname + location.search) !== expectedRoute) return;
       let notice = container.querySelector(':scope > .navigation-error');
       if (!notice) {
         notice = document.createElement('p');
@@ -318,25 +349,37 @@
       const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
       try {
         const res = await fetch(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
-        if (!res.ok) {
-          if (isCurrent()) showConsoleNotice('Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        if (!isCurrent()) return;
+        const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
+        if (!res.ok || finalPath !== '/admin') {
+          if (finalPath === '/masuk') {
+            showConsoleNotice(expectedDashboard, expectedRoute, 'Your admin session expired. Sign in again to refresh the dashboard.', '/masuk?next=' + encodeURIComponent(expectedRoute), 'Sign in', { staleRefresh: true });
+          } else {
+            showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+          }
           return;
         }
-        if (!isCurrent()) return;
         const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
         if (!isCurrent()) return;
+        const nextKpis = doc.querySelector('.admin-kpis');
+        const nextQueue = doc.getElementById('needs-attention');
+        const nextSide = doc.querySelector('.admin-side-stack');
+        if (!nextKpis || !nextQueue || !nextSide) {
+          showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+          return;
+        }
         const replaceSection = (cur, next) => {
           if (!cur || !next) return;
           const imported = document.importNode(next, true);
           cur.replaceWith(imported);
           window.htmx?.process(imported);
         };
-        replaceSection(expectedDashboard.querySelector('.admin-kpis'), doc.querySelector('.admin-kpis'));
-        replaceSection(expectedDashboard.querySelector('#needs-attention'), doc.getElementById('needs-attention'));
-        replaceSection(expectedDashboard.querySelector('.admin-side-stack'), doc.querySelector('.admin-side-stack'));
+        replaceSection(expectedDashboard.querySelector('.admin-kpis'), nextKpis);
+        replaceSection(expectedDashboard.querySelector('#needs-attention'), nextQueue);
+        replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
         expectedDashboard.querySelector(':scope > .navigation-error[data-refresh-stale="true"]')?.remove();
       } catch {
-        if (isCurrent()) showConsoleNotice('Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
+        if (isCurrent()) showConsoleNotice(expectedDashboard, expectedRoute, 'Order updated, but the dashboard could not refresh automatically.', expectedRoute, 'Refresh dashboard', { staleRefresh: true });
       }
     }
 
@@ -352,8 +395,11 @@
 
       const token = activeOrderToken;
       if (activeSubmitToken === token) return;
+      const originDashboard = document.getElementById('konten-utama');
+      const originRoute = location.pathname + location.search;
       const submittedOrderId = match[1];
       const submittedOrderHref = fullLink ? fullLink.href : actionURL.href;
+      const unconfirmedMsg = `Could not confirm whether Order #${submittedOrderId} was updated. Check the latest status before trying again.`;
       const params = new URLSearchParams(new FormData(form, event.submitter || undefined));
       activeSubmitToken = token;
 
@@ -369,30 +415,58 @@
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: params.toString(),
         });
-        if (!res.ok) {
-          const text = (await res.text()).trim();
-          throw new Error(text || 'Could not update this order.');
-        }
-        void refreshAdminConsoleInBackground();
-        if (token !== activeOrderToken) return;
-        status.textContent = 'Order updated.';
-        await loadOrderTicket(submittedOrderHref, token);
-      } catch (err) {
-        const message = err?.message || 'Could not update this order.';
-        if (token !== activeOrderToken) {
-          showConsoleNotice(`Order #${submittedOrderId} was not updated: ${message}`, submittedOrderHref, 'Inspect order');
-          void refreshAdminConsoleInBackground();
+        const finalPath = new URL(res.url || actionURL.href, location.href).pathname;
+        if (finalPath === '/masuk') {
+          const msg = 'Your admin session expired. Sign in again to continue.';
+          if (token !== activeOrderToken) {
+            showConsoleNotice(originDashboard, originRoute, msg, '/masuk?next=' + encodeURIComponent(originRoute), 'Sign in');
+            return;
+          }
+          const alert = document.createElement('p');
+          alert.setAttribute('role', 'alert');
+          alert.textContent = msg + ' ';
+          const loginLink = document.createElement('a');
+          loginLink.href = '/masuk?next=' + encodeURIComponent(originRoute);
+          loginLink.textContent = 'Sign in';
+          alert.append(loginLink);
+          body.replaceChildren(alert);
           return;
         }
-        for (const f of allForms) f.removeAttribute('aria-busy');
-        for (const btn of allButtons) btn.disabled = false;
-        let alert = body.querySelector(':scope > [role="alert"]');
-        if (!alert) {
-          alert = document.createElement('p');
-          alert.setAttribute('role', 'alert');
-          body.prepend(alert);
+        if (!res.redirected && res.status >= 400 && res.status < 500) {
+          const text = (await res.text()).trim();
+          const msg = text || 'Could not update this order.';
+          if (token !== activeOrderToken) {
+            showConsoleNotice(originDashboard, originRoute, `Order #${submittedOrderId} was not updated: ${msg}`, submittedOrderHref, 'Inspect order');
+            return;
+          }
+          for (const f of allForms) f.removeAttribute('aria-busy');
+          for (const btn of allButtons) btn.disabled = false;
+          let alert = body.querySelector(':scope > [role="alert"]');
+          if (!alert) {
+            alert = document.createElement('p');
+            alert.setAttribute('role', 'alert');
+            body.prepend(alert);
+          }
+          alert.textContent = msg;
+          return;
         }
-        alert.textContent = message;
+        if (res.ok && finalPath === '/admin/orders') {
+          void refreshAdminConsoleInBackground();
+          if (token !== activeOrderToken) return;
+          status.textContent = 'Order updated.';
+          if (!renderTicketFromHTML(await res.text(), submittedOrderHref, token)) {
+            await loadOrderTicket(submittedOrderHref, token);
+          }
+          return;
+        }
+        throw new Error(unconfirmedMsg);
+      } catch {
+        void refreshAdminConsoleInBackground();
+        if (token !== activeOrderToken) {
+          showConsoleNotice(originDashboard, originRoute, unconfirmedMsg, submittedOrderHref, 'Inspect order');
+          return;
+        }
+        await loadOrderTicket(submittedOrderHref, token, { notice: unconfirmedMsg });
       } finally {
         if (activeSubmitToken === token) activeSubmitToken = 0;
       }
@@ -407,7 +481,7 @@
         const link = event.target.closest('a[data-order-popup]');
         if (!link) return;
         const currentDialog = document.getElementById('order-popup');
-        if (!(currentDialog instanceof HTMLDialogElement)) return;
+        if (!isDialogElement(currentDialog)) return;
         event.preventDefault();
         event.stopPropagation();
 
@@ -541,7 +615,7 @@
     const openMenu = sourceElement.closest('.site-menu[popover]');
     if (openMenu?.matches(':popover-open')) openMenu.hidePopover();
     const openDialog = sourceElement.closest('dialog[open]');
-    if (openDialog instanceof HTMLDialogElement) openDialog.close();
+    if (isDialogElement(openDialog)) openDialog.close();
     ctx.request.form?.setAttribute('aria-busy', 'true');
     delete status.dataset.cartUpdate;
     const loading = ctx.request.method === 'GET';
