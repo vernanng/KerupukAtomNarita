@@ -222,12 +222,15 @@
       consoleNotices.clear();
     } else {
       consoleNotices.delete('refresh');
-      if (location.pathname === '/admin/orders') {
-        const selected = new URLSearchParams(location.search).get('pesanan');
-        if (selected) consoleNotices.delete('order-' + selected);
-      }
-      const focusKey = Array.from(consoleNotices.keys()).find(k => k.startsWith('order-')) || '';
-      renderConsoleNotices({ focusKey });
+      const selected = location.pathname === '/admin/orders'
+        ? (new URLSearchParams(location.search).get('pesanan') || '')
+        : '';
+      const selectedKey = selected ? 'order-' + selected : '';
+      const focusKey = (selectedKey && consoleNotices.has(selectedKey))
+        ? selectedKey
+        : (Array.from(consoleNotices.keys()).find(k => k.startsWith('order-')) || '');
+      renderConsoleNotices({ focusKey, skipInspectFor: selectedKey });
+      if (selectedKey) consoleNotices.delete(selectedKey);
     }
   }
 
@@ -394,7 +397,7 @@
     target.focus({ preventScroll: true });
   }
 
-  function renderConsoleNotices({ focusKey = '' } = {}) {
+  function renderConsoleNotices({ focusKey = '', skipInspectFor = '' } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) {
       consoleNotices.clear();
       return;
@@ -418,7 +421,8 @@
       notice.dataset.noticeKey = key;
       if (item.staleRefresh) notice.dataset.refreshStale = 'true';
       notice.textContent = item.message;
-      const hasLink = Boolean(item.actionHref && item.actionLabel);
+      const omitLink = Boolean(skipInspectFor && key === skipInspectFor && item.actionLabel === 'Inspect order');
+      const hasLink = !omitLink && Boolean(item.actionHref && item.actionLabel);
       if (hasLink) {
         const link = document.createElement('a');
         link.href = item.actionHref;
@@ -995,10 +999,13 @@
       return;
     }
     const anchor = anchorTarget();
-    const focus = alert || anchor || main;
+    const consoleAlert = main.querySelector('[data-console-notice]');
+    const focusAlert = alert || consoleAlert;
+    const focus = focusAlert || anchor || main;
     if (focus.tabIndex < 0 && !focus.hasAttribute('tabindex')) focus.tabIndex = -1;
-    if (alert) {
-      focus.focus();
+    if (focusAlert) {
+      focus.focus({ preventScroll: true });
+      focus.scrollIntoView({ block: 'nearest' });
     } else {
       focus.focus({ preventScroll: true });
       if (anchor) anchor.scrollIntoView();
