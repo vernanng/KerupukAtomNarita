@@ -39,6 +39,14 @@ Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar*
 
 Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
 
+## Tests and benchmarks
+
+Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. Operational checks are in `ops/test-*`. Run the Go suite with `go test ./...`.
+
+[Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery and a 1 kg Bulat pickup. Only Bulat should drop from 60 to 59 kg, with one unpaid order for Rp 80.000.
+
+Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for 30 warmups and 300 measured homepage requests. The p50 and p95 values include client, server, body read and response validation in microseconds. Compare builds under the same conditions. The [earlier storefront measurements](docs/storefront-benchmark.md) also cover browser rendering, which this HTTP benchmark skips.
+
 ## Develop on the MacBook
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
