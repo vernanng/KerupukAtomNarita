@@ -17,26 +17,21 @@
 
 {{define "blog"}}
 <section id="blog" class="narita-journal" tabindex="-1" aria-label="Blog Narita">
-  <header class="journal-masthead">
-    <div class="journal-masthead-inner journal-wrap">
-      <div>
-        <p class="journal-kicker">Blog Narita</p>
-        <h1>Rasa<br>Moro.</h1>
-      </div>
+  <div class="journal-index journal-wrap">
+    <header class="journal-masthead">
+      <h1>Rasa Moro.</h1>
       <p class="journal-description">Cerita dari Moro tentang kerupuk atom, oleh-oleh, dan toko Narita di Moro Timur.</p>
-    </div>
-  </header>
-  <div class="journal-wrap">
+    </header>
     <div class="journal-entries">
-      {{range .}}
+      {{range $index, $entry := .}}
       <article class="blog-entry">
         <div class="journal-card-photo">
-          <img src="{{staticAsset .Image}}" width="640" height="640" alt="" decoding="async" loading="lazy">
+          <img src="{{staticAsset $entry.Image}}" width="640" height="640" alt="" decoding="async"{{if $index}} loading="lazy"{{end}}>
         </div>
         <div class="journal-card-copy">
-          <h2><a href="#blog-{{.Slug}}">{{.Title}}</a></h2>
-          <p>{{.Summary}}</p>
-          <span class="journal-card-action" aria-hidden="true">Baca cerita <span>↗</span></span>
+          <h2><a href="#blog-{{$entry.Slug}}">{{$entry.Title}}</a></h2>
+          <p>{{$entry.Summary}}</p>
+          <span class="journal-card-action" aria-hidden="true">Baca cerita <span>→</span></span>
         </div>
       </article>
       {{end}}
@@ -47,7 +42,7 @@
   <header class="blog-article-heading">
     <div class="journal-wrap">
       <a class="journal-back" href="#blog">Kembali ke Blog Narita</a>
-      <h2 itemprop="headline">{{.Title}}</h2>
+      <h1 itemprop="headline">{{.Title}}</h1>
     </div>
   </header>
   <div class="journal-prose" itemprop="articleBody">

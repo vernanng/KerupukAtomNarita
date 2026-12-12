@@ -63,7 +63,7 @@ func TestBlogArticles(t *testing.T) {
 	if index.Code != http.StatusOK ||
 		strings.Count(body, `<article class="blog-entry">`) != len(articles) ||
 		strings.Contains(body, `class="blog-pagination"`) ||
-		!strings.Contains(body, "Rasa<br>Moro.") {
+		!strings.Contains(body, "<h1>Rasa Moro.</h1>") {
 		t.Fatal("expected a single archive page with only the new Moro articles")
 	}
 	for _, page := range []string{"0", "2", "bad", "9999999999999999999999"} {
@@ -109,7 +109,7 @@ func TestBlogArticles(t *testing.T) {
 				t.Fatal("missing inline story")
 			}
 			for _, want := range []string{
-				`<h2 itemprop="headline">` + article.title + "</h2>", `href="#blog">Kembali ke Blog Narita`,
+				`<h1 itemprop="headline">` + article.title + "</h1>", `href="#blog">Kembali ke Blog Narita`,
 				`loading="lazy" src="` + imagePath + `"`, `alt="` + article.alt,
 				"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
 			} {
