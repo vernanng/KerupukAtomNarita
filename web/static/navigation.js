@@ -21,6 +21,7 @@
   let isDeferringNav = false;
   let isDeferringSubmit = false;
   let orderFailureSeq = 0;
+  let authFailureSeq = 0;
   let latestOrderFailureKey = '';
   const CONSOLE_NOTICES_KEY = 'naritaAdminConsoleNotices';
   const PENDING_FULFILL_KEY = 'naritaAdminPendingFulfill';
@@ -119,9 +120,10 @@
     persistConsoleNotices();
   }
 
-  function reconcileAuthenticatedNotices({ upgradeSignIn = false } = {}) {
+  function reconcileAuthenticatedNotices({ upgradeSignIn = false, maxAuthSeq = Infinity } = {}) {
     let changed = false;
     for (const [key, item] of consoleNotices) {
+      if ((item.authSeq || 0) > maxAuthSeq) continue;
       if (item.authOnly) {
         consoleNotices.delete(key);
         changed = true;
@@ -596,7 +598,8 @@
 
   function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false, authOnly = false, verifyHref = '', verifyMessage = '' } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly, verifyHref, verifyMessage });
+    const authSeq = (authOnly || actionLabel === 'Sign in') ? ++authFailureSeq : 0;
+    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly, authSeq, verifyHref, verifyMessage });
     persistConsoleNotices();
     if (key.startsWith('order-')) {
       orderFailureSeq++;
@@ -610,6 +613,7 @@
     const expectedRoute = location.pathname + location.search;
     if (!expectedDashboard || location.pathname !== '/admin') return;
     const refreshToken = ++dashboardRefreshToken;
+    const refreshAuthSeq = authFailureSeq;
     const isCurrent = () => refreshToken === dashboardRefreshToken && expectedDashboard.isConnected && (location.pathname + location.search) === expectedRoute;
     const failureMsg = confirmed
       ? 'Order updated, but the dashboard could not refresh automatically.'
@@ -656,11 +660,11 @@
       replaceSection(curQueue, nextQueue);
       const nextSideEl = replaceSection(curSide, nextSide);
       consoleNotices.delete('refresh');
-      reconcileAuthenticatedNotices({ upgradeSignIn: true });
+      reconcileAuthenticatedNotices({ upgradeSignIn: true, maxAuthSeq: refreshAuthSeq });
       renderConsoleNotices({ focusKey: focusedNoticeKey });
       const openDialog = document.getElementById('order-popup');
-      if (!focusedNoticeKey && !(isDialogElement(openDialog) && openDialog.open)) {
-        if (focusedInQueue) {
+      if (!(isDialogElement(openDialog) && openDialog.open) && (!focusedNoticeKey || !consoleNotices.has(focusedNoticeKey))) {
+        if (focusedInQueue || focusedNoticeKey) {
           restoreQueueFocus(focusedOrderId, focusedTabHref);
         } else if (focusedKpiHref && nextKpisEl) {
           Array.from(nextKpisEl.querySelectorAll('a[href]')).find(a => a.getAttribute('href') === focusedKpiHref)?.focus({ preventScroll: true });
