@@ -31,7 +31,7 @@ For pickup with payment at the shop, choose **Buat pesanan** to reserve stock. F
 
 ## Sign in or recover your account
 
-Use **Masuk** from a page to return there after authentication. The picker, cart and delivery pages retain the selected quantities. On the storefront, JavaScript also carries the current quantities into the sign-in link. Without JavaScript, use **Buka di keranjang** first. Enter unsaved contact and delivery details after signing in. These details stay out of return URLs. A saved guest review remains tied to its original browser.
+From the Blog index, **Masuk** opens `/masuk` directly. With JavaScript enabled, opening a story first lets you return to it after sign-in. The picker, cart and delivery pages retain the selected quantities. On the storefront, JavaScript also carries the current quantities into the sign-in link. Without JavaScript, use **Buka di keranjang** first. Enter unsaved contact and delivery details after signing in. These details stay out of return URLs. A saved guest review remains tied to its original browser.
 
 In **Keranjang**, choose **Tambahkan ke akun** to combine the saved guest draft with the account cart once, or **Lewati** to keep the account cart. Either action keeps you in the cart.
 
