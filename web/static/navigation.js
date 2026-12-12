@@ -24,6 +24,7 @@
   let latestOrderFailureKey = '';
   const CONSOLE_NOTICES_KEY = 'naritaAdminConsoleNotices';
   const PENDING_FULFILL_KEY = 'naritaAdminPendingFulfill';
+  const PENDING_SIGNOUT_KEY = 'naritaAdminPendingSignOut';
   const consoleNotices = new Map();
   const inFlightOrderNotices = new Map();
   const htmxFulfillMeta = new WeakMap();
@@ -108,6 +109,7 @@
     try {
       sessionStorage.removeItem(CONSOLE_NOTICES_KEY);
       sessionStorage.removeItem(PENDING_FULFILL_KEY);
+      sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
     } catch {}
   }
 
@@ -367,6 +369,14 @@
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
+  try {
+    if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
+      sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
+      if (!/^\/admin(?:\/|$)/.test(location.pathname) && !document.querySelector('.owner-masthead')) {
+        clearConsoleNotices();
+      }
+    }
+  } catch {}
   syncConsoleNoticesForCurrentRoute({ clearAuth: Boolean(document.querySelector('.owner-masthead')) });
   window.addEventListener('hashchange', syncJournal);
 
@@ -1042,7 +1052,6 @@
     event.preventDefault();
     event.stopPropagation();
     if (isDeferringSubmit) return;
-    if (actionAttr === '/keluar') clearConsoleNotices();
     deferUntilOrderWrites(() => {
       if (form.isConnected) {
         submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
@@ -1126,7 +1135,9 @@
       event.preventDefault();
       return;
     }
-    if (ctx.request.form?.getAttribute('action') === '/keluar') clearConsoleNotices();
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
+    }
     if (ctx.request.form instanceof HTMLFormElement) {
       try {
         const formUrl = new URL(ctx.request.form.getAttribute('action') || '', location.href);
@@ -1171,6 +1182,9 @@
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.removeItem(PENDING_SIGNOUT_KEY); } catch {}
+    }
     ctx.request.form?.removeAttribute('aria-busy');
     if (request?.ctx !== ctx) return;
     request = null;
@@ -1219,6 +1233,12 @@
     if (ctx.target !== shell) return;
     const savedY = preservedScrollY;
     preservedScrollY = null;
+    if (ctx.request.form?.getAttribute('action') === '/keluar') {
+      try { sessionStorage.removeItem(PENDING_SIGNOUT_KEY); } catch {}
+      if (ctx.response.status < 400 && !/^\/admin(?:\/|$)/.test(location.pathname)) {
+        clearConsoleNotices();
+      }
+    }
     hydrateConsoleNotices();
     const fulfill = htmxFulfillMeta.get(ctx);
     if (fulfill && ctx.response.status < 400 && location.pathname === '/admin/orders') {
@@ -1277,7 +1297,9 @@
       return;
     }
     if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
-    if (event.target.getAttribute?.('action') === '/keluar') clearConsoleNotices();
+    if (event.target.getAttribute?.('action') === '/keluar') {
+      try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
+    }
     if (event.target instanceof HTMLFormElement) {
       try {
         const formUrl = new URL(event.target.getAttribute('action') || '', location.href);
