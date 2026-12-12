@@ -223,6 +223,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	}
 	if created {
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
+		c.meta.beginCheckout(r, q.ID, basket)
 	}
 	if intent == "order" {
 		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
@@ -247,14 +248,20 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Add("Vary", "Accept")
 	if r.Header.Get("Accept") == inlinePickupReceipt {
-		c.renderQuickPickupReceipt(w, r, b, id)
+		c.renderQuickPickupReceipt(w, r, b, id, q.ID)
 		return
 	}
 	redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
 }
 
-func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) {
-	receipt := struct{ ID, Kg, Total int64 }{ID: id}
+func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64, key string) {
+	receipt := struct {
+		ID, Kg, Total int64
+		MetaCheckout  string
+	}{ID: id}
+	if c.meta != nil && metaConsent(r) {
+		receipt.MetaCheckout = key
+	}
 	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,total FROM orders
 		WHERE id=? AND payment_method=? AND (account_id=? OR guest_browser_hash=?)`,
 		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Total)

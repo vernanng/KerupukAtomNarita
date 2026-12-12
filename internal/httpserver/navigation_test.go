@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,32 @@ func TestSharedNavigation(t *testing.T) {
 		!strings.Contains(buku, `aria-current="page">Cash close</a>`) ||
 		!strings.Contains(buku, `>Tax review</a>`) {
 		t.Error("Buku lost its private layout, native forms, current report marker or role-specific reports")
+	}
+}
+
+func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	guest := browser()
+	for _, tc := range []struct {
+		path   string
+		active []string
+	}{
+		{"/", []string{"showcase", "showcase blog-page"}},
+		{"/blog", []string{"blog-page", "showcase blog-page"}},
+		{"/pesan", []string{"account"}},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			w := guest.request(http.MethodGet, tc.path, nil)
+			if w.Code != http.StatusOK {
+				t.Fatalf("page returned HTTP %d", w.Code)
+			}
+			for _, layout := range []string{"account", "showcase blog-page", "showcase", "blog-page", "buku"} {
+				deferred := strings.Contains(w.Body.String(), `<template data-layout-style="`+layout+`">`)
+				if deferred == slices.Contains(tc.active, layout) {
+					t.Errorf("unexpected stylesheet state for %s, deferred %t", layout, deferred)
+				}
+			}
+		})
 	}
 }
 

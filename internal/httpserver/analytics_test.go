@@ -105,7 +105,8 @@ func TestStoreMeasurementDocument(t *testing.T) {
 	r.AddCookie(&http.Cookie{Name: "narita_statistik", Value: "yes"})
 	w = httptest.NewRecorder()
 	public.ServeHTTP(w, r)
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "fixture-secret") {
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "fixture-secret") ||
+		!strings.Contains(w.Body.String(), `data-ads-view-item="`+adsViewItem+`"`) {
 		t.Fatal("consented tag document unavailable or exposes the private secret")
 	}
 	directives := strings.Split(w.Header().Get("Content-Security-Policy"), "; ")

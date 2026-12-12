@@ -64,6 +64,49 @@ document.addEventListener('htmx:after:swap', () => {
   queueMicrotask(setupStoreStatistics);
 });
 
+function setupMetaMeasurement() {
+  const granted = () => document.cookie.split('; ').includes('narita_meta_consent=yes');
+  const measurement = (parent, params) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.title = 'Statistik Meta';
+    frame.src = '/statistik/meta?' + new URLSearchParams(params);
+    parent.append(frame);
+  };
+  const checkout = document.querySelector('[data-meta-checkout]');
+  if (checkout && granted() && !checkout.dataset.metaMeasured) {
+    checkout.dataset.metaMeasured = 'true';
+    measurement(checkout, { checkout: checkout.dataset.metaCheckout });
+  }
+  const control = document.querySelector('[data-meta-statistics]');
+  if (!control || control.dataset.ready) return;
+  control.dataset.ready = 'true';
+  const input = control.querySelector('input');
+  input.checked = granted();
+  const page = location.pathname;
+  const click = new URLSearchParams(location.search).get('fbclid');
+  function measurePage() {
+    control.querySelector('iframe')?.remove();
+    if (input.checked) measurement(control, click ? {page, click} : {page});
+  }
+  input.addEventListener('change', () => {
+    document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
+      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+    if (!input.checked) {
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc']) {
+        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+      }
+      document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+    }
+    measurePage();
+  });
+  control.hidden = false;
+  measurePage();
+}
+
+setupMetaMeasurement();
+document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMetaMeasurement));
+
 function setupStorePicker() {
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
@@ -87,12 +130,16 @@ function setupStorePicker() {
   let pickupBody;
   let lockedControls = [];
 
+  const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
+  const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
+    const selected = [];
     let kg = 0;
     for (const input of inputs) {
       const amount = Math.max(0, input.valueAsNumber || 0);
       kg += amount;
       const card = input.closest('.choice');
+      if (amount > 0) selected.push(card.querySelector('strong').textContent.trim() + ' × ' + amount + ' kg');
       card.classList.toggle('picked', amount > 0);
       input.previousElementSibling.disabled = amount === 0;
       input.nextElementSibling.disabled = amount >= Number(input.max);
@@ -104,6 +151,8 @@ function setupStorePicker() {
         stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
       }
     }
+    pickedLines.hidden = !selected.length;
+    pickedLines.textContent = selected.join(' · ');
     inputs[0].setCustomValidity(kg > 0 ? '' : 'Pilih minimal 1 kg untuk memesan.');
     const shipping = method.value !== 'pickup';
     if (payment instanceof HTMLSelectElement) {
@@ -131,6 +180,10 @@ function setupStorePicker() {
     const fee = shipping && validBlock ? kg / 20 * rate : 0;
     const subtotal = kg * Number(form.dataset.price);
     const total = subtotal + fee;
+    if (shortcut) {
+      shortcut.firstElementChild.textContent = kg ? 'Lanjutkan pesanan' : 'Pesan 1 kg Bulat';
+      shortcut.lastElementChild.textContent = money(kg ? subtotal : Number(form.dataset.price));
+    }
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
     shippingOutput.textContent = validBlock ? money(fee) : 'Perlu kelipatan 20 kg';
@@ -204,12 +257,15 @@ function setupStorePicker() {
           input.disabled = true;
         }
         form.dataset.orderReceived = 'true';
+        shortcut?.remove();
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
         form.querySelector('#quick-order').replaceWith(receipt);
+        setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
         const previousError = form.parentElement.querySelector('#quick-order-error');
         if (previousError) previousError.hidden = true;
-        receipt.querySelector('h3').focus();
+        receipt.querySelector('h3').focus({preventScroll: true});
+        receipt.scrollIntoView({block: 'start'});
         return;
       }
 
@@ -244,6 +300,18 @@ function setupStorePicker() {
       update();
     });
   }
+  shortcut?.addEventListener('click', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || form.dataset.orderReceived) return;
+    const input = inputs.find(field => field.name === shortcut.dataset.quickBuy);
+    if (!input) return;
+    event.preventDefault();
+    if (submitting || pickupBody) return;
+    if (!input.disabled && !inputs.some(field => field.valueAsNumber > 0)) input.value = '1';
+    update();
+    const panel = form.querySelector('#quick-order');
+    panel.scrollIntoView({block: 'start'});
+    (form.elements.guest_name || form.elements.contact_phone).focus({preventScroll: true});
+  });
   form.addEventListener('input', update);
   form.addEventListener('change', update);
   update();
