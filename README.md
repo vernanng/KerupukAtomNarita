@@ -31,7 +31,7 @@ New Bon credit and approvals have been retired. [Existing record handling](docs/
 
 ## Store dashboards
 
-Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue or **Edit stock** to change availability by variety. Financial reports stay in Buku.
+Open **Admin Console** to work through the five oldest orders needing action. Select an order to open its ticket, **Prepare orders** for the full queue or **Edit stock** to change availability by variety. The admin menu excludes accounting. Verified owners can open Buku directly at `/admin/buku`.
 
 Open **Akun** after signing in to see the three newest orders and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 

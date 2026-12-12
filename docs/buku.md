@@ -1,6 +1,6 @@
 # Buku financial records
 
-As the verified owner, open **Menu → Financial ledger**. Set start and end dates to review that inclusive period in WIB. Open the source and evidence for a row before correcting it.
+As the verified owner, open `/admin/buku` directly. Set start and end dates to review that inclusive period in WIB. Open the source and evidence for a row before correcting it.
 
 ## Cash, receivables, and production
 

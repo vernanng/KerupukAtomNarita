@@ -78,6 +78,11 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 		}
 	}
 	body := page.Body.String()
+	for _, report := range []string{`href="/admin/buku`, "Financial ledger", "Journal and balances", "Tax review"} {
+		if strings.Contains(body, report) {
+			t.Errorf("admin dashboard exposes accounting entry %q", report)
+		}
+	}
 	_, menu, found := strings.Cut(body, `<ul id="site-menu" class="site-menu" popover>`)
 	menu, _, closed := strings.Cut(menu, "</ul>")
 	if !found || !closed || !strings.Contains(body, "owner-masthead") {
@@ -86,10 +91,10 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !strings.Contains(menu, `href="/admin/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/admin/orders">Prepare orders`) {
 		t.Fatal("Moro policy and order queue must have distinct labels and destinations")
 	}
-	if strings.Count(menu, "href=") != 7 || strings.Count(menu, "action=") != 1 {
-		t.Fatal("expected only seven admin links and the sign-out action")
+	if strings.Count(menu, "href=") != 4 || strings.Count(menu, "action=") != 1 {
+		t.Fatal("expected only four admin links and the sign-out action")
 	}
-	for _, target := range []string{"/admin/orders", "/admin/delivery", "/admin/stok", "/admin/buku", "/admin/buku/jurnal", "/admin/buku/pajak", "/admin/akses", "/keluar"} {
+	for _, target := range []string{"/admin/orders", "/admin/delivery", "/admin/stok", "/admin/akses", "/keluar"} {
 		_, menu, found = strings.Cut(menu, `="`+target+`"`)
 		if !found {
 			t.Errorf("missing or out-of-order owner menu destination %s", target)
