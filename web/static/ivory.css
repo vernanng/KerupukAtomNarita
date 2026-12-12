@@ -154,7 +154,7 @@ html:has(#narita-page[lang=id]) {
 }
 
 #narita-page[lang=id] .ribbon span { color: var(--muted); }
-#narita-page[lang=id] .warisan-home h2 { color: var(--ink); line-height: 1; }
+#narita-page[lang=id] .warisan-home :is(h2, .et-order__head h1) { color: var(--ink); line-height: 1; }
 #narita-page[lang=id] .et-order__head { text-align: start; }
 #narita-page[lang=id] .et-order__head .eyeline { justify-content: start; }
 
@@ -203,6 +203,10 @@ html:has(#narita-page[lang=id]) {
   background: var(--soft);
 }
 
+#narita-page[lang=id] :is(.variant-sheet__offer, .shop-policy__address) {
+  background: var(--soft);
+}
+
 #narita-page[lang=id] .shop-policy__hero {
   background: var(--soft);
   color: var(--ink);
@@ -246,9 +250,30 @@ html:has(#narita-page[lang=id]) {
 #narita-page[lang=id] .checkout-heading img { transform: none; }
 #narita-page[lang=id] :is(.checkout-heading, .auth-intro, .history .folio) :focus-visible { outline-color: var(--focus); }
 #narita-page[lang=id]:has(.dashboard) { --border: var(--line); --radius: .85rem; }
+#narita-page[lang=id] .desk-bar {
+  background: linear-gradient(110deg, #30231f, #553a33);
+  color: var(--paper);
+}
+
+#narita-page[lang=id] .desk-bar small,
+#narita-page[lang=id] .desk-coast {
+  color: #e7cfad;
+}
+
 #narita-page[lang=id] .desk-bar h1 { font: 400 clamp(2rem, 5vw, 3.75rem)/1 var(--display); }
 #narita-page[lang=id] .desk-card { background: var(--surface); }
-#narita-page[lang=id] .dashboard :is(.desk-button, button) { background: var(--accent); }
+#narita-page[lang=id] .dashboard .desk-button {
+  background: var(--surface);
+  color: var(--accent);
+}
+
+#narita-page[lang=id] .dashboard .desk-button:hover,
+#narita-page[lang=id] .dashboard .desk-tabs {
+  background: var(--soft);
+}
+
+#narita-page[lang=id] .desk-tabs a { color: var(--muted); }
+#narita-page[lang=id] .desk-tabs a[aria-current] { color: var(--accent); }
 
 @media (max-width: 620px) {
   #narita-page[lang=id] .et-hero { gap: .65rem; }
