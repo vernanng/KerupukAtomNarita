@@ -316,4 +316,8 @@ func TestMigration037KantorPosShipping(t *testing.T) {
 	if err := conn.QueryRow("SELECT shipping_province FROM orders WHERE id=3").Scan(&prov); err != nil || prov != "" {
 		t.Fatalf("legacy insert shipping_province=%q, err=%v", prov, err)
 	}
+	if _, err := conn.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(4,1,'kantor_pos','Jl. Merdeka No. 1, Jakarta 10110',80000,43650,123650,1,3000,3900,'pending','kantor-pos-no-prov','62811111001','online')`); err == nil {
+		t.Fatal("expected CHECK failure when inserting kantor_pos order without shipping_province")
+	}
 }

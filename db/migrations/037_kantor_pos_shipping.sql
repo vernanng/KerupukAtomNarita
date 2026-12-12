@@ -15,6 +15,7 @@ CREATE TABLE kantor_pos_quotes (
     guest_browser_hash BLOB,
     guest_name TEXT,
     payment_method TEXT NOT NULL DEFAULT 'online' CHECK(payment_method='online' OR (payment_method='at_pickup' AND method='pickup')),
+    CHECK (method<>'kantor_pos' OR shipping_province<>''),
     CHECK ((account_id IS NULL) = (guest_browser_hash IS NOT NULL)),
     CHECK (guest_browser_hash IS NULL OR
            (length(guest_browser_hash)=32 AND guest_name IS NOT NULL AND contact_phone IS NOT NULL))
@@ -44,6 +45,7 @@ CREATE TABLE kantor_pos_orders (
     guest_name TEXT,
     payment_method TEXT NOT NULL DEFAULT 'online' CHECK(payment_method='online' OR (payment_method='at_pickup' AND method='pickup')),
     pickup_paid_by INTEGER REFERENCES accounts(id),
+    CHECK (method<>'kantor_pos' OR shipping_province<>''),
     CHECK ((account_id IS NULL) = (guest_browser_hash IS NOT NULL)),
     CHECK (guest_browser_hash IS NULL OR
            (length(guest_browser_hash)=32 AND guest_name IS NOT NULL AND contact_phone IS NOT NULL)),

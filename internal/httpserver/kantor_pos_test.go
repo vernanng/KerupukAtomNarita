@@ -216,6 +216,10 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", missingAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, kantorPosAddressError)
 
+	noPostalAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", "Jl. Asia Afrika No. 10, Bandung", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", noPostalAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, kantorPosAddressError)
+
 	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", strings.Repeat("a", 501), "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, kantorPosAddressError)

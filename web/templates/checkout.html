@@ -136,7 +136,7 @@
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
 <label><input id="delivery-method" type="radio" data-fee="{{.PreviewFee "pickup"}}" name="method" value="pickup" required{{if eq .Quote.Method "pickup"}} checked{{end}}> Ambil di toko Narita, Moro · gratis</label>
 {{if and .Ready .Delivery.KantorPosReady}}
-<label><input type="radio" data-kantor-pos="1" data-weight="{{.Cart.Weight}}" data-fee="{{.PreviewFee "kantor_pos"}}" name="method" value="kantor_pos"{{if eq .Quote.Method "kantor_pos"}} checked{{end}}> Kirim via Kantor Pos (Pos Reguler · 38 provinsi) · {{if .Quote.ShippingProvince}}{{rupiah (.PreviewFee "kantor_pos")}}{{else}}mulai {{rupiah kantorPosMinRate}}/kg{{end}}</label>
+<label><input type="radio" data-kantor-pos="1" data-weight="{{.Cart.Weight}}" data-fee="{{.PreviewFee "kantor_pos"}}" name="method" value="kantor_pos"{{if eq .Quote.Method "kantor_pos"}} checked{{end}}> Kirim via Kantor Pos (Pos Reguler · 38 provinsi) · <span data-kantor-pos-label-fee data-min-rate="{{kantorPosMinRate}}">{{if .Quote.ShippingProvince}}{{rupiah (.PreviewFee "kantor_pos")}}{{else}}mulai {{rupiah kantorPosMinRate}}/kg{{end}}</span></label>
 {{else if and (not .Ready) .Delivery.KantorPosReady}}
 <p>Pengiriman ke seluruh Indonesia via Kantor Pos (Pos Reguler) memerlukan pembayaran online yang sementara belum tersedia.</p>
 {{else if gt .Cart.Weight 50}}

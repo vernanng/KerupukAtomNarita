@@ -143,7 +143,18 @@ function syncDeliveryForm(form) {
   }
   const total = document.querySelector('[data-review-total]');
   const feeOutput = document.querySelector('[data-review-fee]');
+  const labelFee = form.querySelector('[data-kantor-pos-label-fee]');
   const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+  if (labelFee) {
+    const radio = form.querySelector('input[name="method"][value="kantor_pos"]');
+    const weight = Number(radio?.dataset.weight || 0);
+    const option = provinceSelect?.selectedOptions?.[0];
+    const rate = Number(option?.dataset.rate || 0);
+    const minRate = Number(labelFee.dataset.minRate || 0);
+    labelFee.textContent = provinceSelect?.value && rate > 0 && weight > 0
+      ? rupiah(weight * rate)
+      : 'mulai ' + rupiah(minRate) + '/kg';
+  }
   if (selected && total && feeOutput) {
     if (isKantorPos) {
       const weight = Number(selected.dataset.weight || 0);

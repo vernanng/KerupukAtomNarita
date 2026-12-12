@@ -1,6 +1,9 @@
 package httpserver
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 const (
 	kantorPosOriginPostalCode       = "29663"
@@ -8,8 +11,10 @@ const (
 	kantorPosMaxKg            int64 = 50
 	kantorPosWeightError            = "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan."
 	kantorPosProvinceError          = "Pilih provinsi tujuan untuk pengiriman Kantor Pos."
-	kantorPosAddressError           = "Isi alamat lengkap tujuan pengiriman (jalan, kota/kabupaten, dan kode pos), maksimal 500 karakter."
+	kantorPosAddressError           = "Isi alamat lengkap tujuan pengiriman termasuk kode pos 5 digit (contoh: 10110), maksimal 500 karakter."
 )
+
+var kantorPosPostalCodePattern = regexp.MustCompile(`\b[1-9][0-9]{4}\b`)
 
 type kantorPosProvince struct {
 	Code       string `json:"code"`
