@@ -478,24 +478,38 @@
         showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
         return;
       }
+      const curKpis = expectedDashboard.querySelector('.admin-kpis');
       const curQueue = expectedDashboard.querySelector('#needs-attention');
+      const curSide = expectedDashboard.querySelector('.admin-side-stack');
       const activeEl = document.activeElement;
       const focusedNoticeKey = activeEl?.closest?.('[data-console-notice]')?.dataset.noticeKey || '';
       const focusedInQueue = Boolean(curQueue && activeEl && curQueue.contains(activeEl));
       const focusedOrderId = activeEl?.closest?.('a[data-order-popup]')?.dataset.orderPopup || '';
       const focusedTabHref = activeEl?.closest?.('.desk-tabs a')?.getAttribute('href') || '';
+      const focusedKpiHref = (curKpis && activeEl && curKpis.contains(activeEl)) ? (activeEl.closest('a[href]')?.getAttribute('href') || '') : '';
+      const focusedSideHref = (curSide && activeEl && curSide.contains(activeEl)) ? (activeEl.closest('a[href]')?.getAttribute('href') || '') : '';
       const replaceSection = (cur, next) => {
-        if (!cur || !next) return;
+        if (!cur || !next) return null;
         const imported = document.importNode(next, true);
         cur.replaceWith(imported);
         window.htmx?.process(imported);
+        return imported;
       };
-      replaceSection(expectedDashboard.querySelector('.admin-kpis'), nextKpis);
+      const nextKpisEl = replaceSection(curKpis, nextKpis);
       replaceSection(curQueue, nextQueue);
-      replaceSection(expectedDashboard.querySelector('.admin-side-stack'), nextSide);
+      const nextSideEl = replaceSection(curSide, nextSide);
       consoleNotices.delete('refresh');
       renderConsoleNotices({ focusKey: focusedNoticeKey });
-      if (!focusedNoticeKey && focusedInQueue) restoreQueueFocus(focusedOrderId, focusedTabHref);
+      const openDialog = document.getElementById('order-popup');
+      if (!focusedNoticeKey && !(isDialogElement(openDialog) && openDialog.open)) {
+        if (focusedInQueue) {
+          restoreQueueFocus(focusedOrderId, focusedTabHref);
+        } else if (focusedKpiHref && nextKpisEl) {
+          Array.from(nextKpisEl.querySelectorAll('a[href]')).find(a => a.getAttribute('href') === focusedKpiHref)?.focus({ preventScroll: true });
+        } else if (focusedSideHref && nextSideEl) {
+          Array.from(nextSideEl.querySelectorAll('a[href]')).find(a => a.getAttribute('href') === focusedSideHref)?.focus({ preventScroll: true });
+        }
+      }
     } catch {
       if (isCurrent()) showConsoleNotice('refresh', failureMsg, expectedRoute, 'Refresh dashboard', { staleRefresh: true });
     }
@@ -734,6 +748,25 @@
     return style.pending;
   }
 
+  function deferUntilOrderWrites(onReady) {
+    const openDialog = document.getElementById('order-popup');
+    if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
+
+    const navToken = ++deferredNavToken;
+    isDeferringNav = true;
+    status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
+
+    (async () => {
+      while (pendingOrderWrites.size > 0) {
+        await Promise.allSettled(Array.from(pendingOrderWrites.values()));
+        if (navToken !== deferredNavToken) return;
+      }
+      isDeferringNav = false;
+      if (!request) status.textContent = '';
+      onReady();
+    })();
+  }
+
   shell?.addEventListener('click', event => {
     if (!pendingOrderWrites.size) return;
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -751,21 +784,8 @@
 
     event.preventDefault();
     event.stopPropagation();
-    const openDialog = document.getElementById('order-popup');
-    if (isDialogElement(openDialog) && openDialog.open) openDialog.close();
-
-    const navToken = ++deferredNavToken;
-    isDeferringNav = true;
     const targetHref = url.href;
-    status.textContent = page().lang === 'en' ? 'Finishing order update…' : 'Menyelesaikan pembaruan…';
-
-    (async () => {
-      while (pendingOrderWrites.size > 0) {
-        await Promise.allSettled(Array.from(pendingOrderWrites.values()));
-        if (navToken !== deferredNavToken) return;
-      }
-      isDeferringNav = false;
-      if (!request) status.textContent = '';
+    deferUntilOrderWrites(() => {
       if (link.isConnected) {
         link.click();
         return;
@@ -780,7 +800,33 @@
         return;
       }
       location.assign(targetHref);
-    })();
+    });
+  }, true);
+
+  shell?.addEventListener('submit', event => {
+    if (!pendingOrderWrites.size || event.defaultPrevented) return;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || form.method === 'dialog' || form.closest('#order-popup-body')) return;
+
+    const actionAttr = form.getAttribute('action') || '';
+    const submitter = event.submitter || null;
+    event.preventDefault();
+    event.stopPropagation();
+    deferUntilOrderWrites(() => {
+      if (actionAttr === '/keluar') {
+        const unresolvedKey = Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-'));
+        if (unresolvedKey) {
+          renderConsoleNotices({ focusKey: unresolvedKey });
+          return;
+        }
+      }
+      if (form.isConnected) {
+        submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
+        return;
+      }
+      const replacement = Array.from(shell.querySelectorAll('form')).find(f => f.getAttribute('action') === actionAttr);
+      replacement?.requestSubmit();
+    });
   }, true);
 
   async function fetchWithLayoutStyles(action, options) {
@@ -965,6 +1011,7 @@
 
   document.addEventListener('submit', event => {
     if (event.target.closest('#order-popup-body')) return;
+    if (pendingOrderWrites.size > 0 && event.target instanceof HTMLFormElement && event.target.method !== 'dialog' && event.target.closest('#narita-navigation')) return;
     if (!event.target.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
     if (request) {
       event.preventDefault();
