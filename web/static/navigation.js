@@ -773,7 +773,7 @@
     const link = event.target.closest?.('a[href]');
     if (!link || link.matches('[data-order-popup]') || link.hasAttribute('download')) return;
     if (link.target && link.target !== '_self') return;
-    if (link.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]')) return;
+    const unboosted = Boolean(link.closest('[hx-boost="false"], [hx-boost\\:inherited="false"]'));
     let url;
     try {
       url = new URL(link.href, location.href);
@@ -786,6 +786,10 @@
     event.stopPropagation();
     const targetHref = url.href;
     deferUntilOrderWrites(() => {
+      if (unboosted) {
+        location.assign(targetHref);
+        return;
+      }
       if (link.isConnected) {
         link.click();
         return;
