@@ -33,7 +33,7 @@ Use this workflow on Kerupuk Atom Narita when coordinating Antigravity with Open
 5. **Fresh-Context Cross-Model Peer Review:** Before marking the PR ready, run both the diff check and an acceptance-criteria check (`codex exec review` does not allow `--base` together with a custom prompt):
    ```sh
    sh ops/codex-run review --base origin/main
-   sh ops/codex-run review "Review git diff origin/main..HEAD against these acceptance criteria: <criteria>"
+   sh ops/codex-run review "Review git diff origin/main...HEAD against these acceptance criteria: <criteria>"
    ```
    Resolve valid findings, re-run all checks, and record `Codex / GPT-6.3 Astra (medium)` in the PR's `Peer Agent Review` section.
 6. **Zero-Bloat Release & Cleanup:** Switch `Refs #<N>` to `Closes #<N>` for completed scope, merge on green CI, verify `main` push CI, confirm the board card is `Done`, and immediately run `git worktree remove` + stop preview listeners.

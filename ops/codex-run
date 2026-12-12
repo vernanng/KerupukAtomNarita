@@ -150,7 +150,7 @@ if [ "$ephemeral" = 0 ]; then
 		fi
 	fi
 	if branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null); then
-		scope_raw="branch:$branch"
+		scope_raw="branch:$branch|dir:$dir"
 		scope_label=$branch
 	else
 		scope_raw="dir:$dir"
@@ -201,10 +201,10 @@ if [ -n "$saved" ]; then
 	cd "$dir"
 	if [ "$worktree" = 1 ]; then
 		mode=fork
-		set -- exec fork -m "$model" -c "$effort"
+		set -- exec -s "$sandbox" fork -m "$model" -c "$effort"
 	else
 		mode=resume
-		set -- exec resume -m "$model" -c "$effort"
+		set -- exec -s "$sandbox" resume -m "$model" -c "$effort"
 	fi
 else
 	set -- exec -m "$model" -c "$effort" -s "$sandbox" -C "$dir"
