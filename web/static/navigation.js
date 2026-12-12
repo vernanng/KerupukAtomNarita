@@ -813,13 +813,6 @@
     event.preventDefault();
     event.stopPropagation();
     deferUntilOrderWrites(() => {
-      if (actionAttr === '/keluar') {
-        const unresolvedKey = Array.from(consoleNotices.keys()).reverse().find(k => k.startsWith('order-'));
-        if (unresolvedKey) {
-          renderConsoleNotices({ focusKey: unresolvedKey });
-          return;
-        }
-      }
       if (form.isConnected) {
         submitter && form.contains(submitter) ? form.requestSubmit(submitter) : form.requestSubmit();
         return;
