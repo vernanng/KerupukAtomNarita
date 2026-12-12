@@ -29,6 +29,17 @@
     basket.querySelector('[data-subtotal]').textContent = amount(weight);
   });
 
+  document.addEventListener('htmx:before:request', event => {
+    const { request } = event.detail.ctx;
+    if (event.defaultPrevented || request.form?.id !== 'edit-cart') return;
+    for (const field of document.querySelectorAll('.quantity-edit input')) {
+      if (request.submitter?.value === 'update' && field === document.activeElement) {
+        event.detail.ctx.focusField = field.name;
+      }
+      field.readOnly = true;
+    }
+  });
+
   document.addEventListener('submit', event => {
     if (!window.htmx || event.target.id !== 'edit-cart') return;
     const value = event.submitter?.value;
@@ -44,7 +55,14 @@
 
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
-    if (!active || ctx.request.form?.id !== 'edit-cart') return;
+    if (ctx.request.form?.id !== 'edit-cart') return;
+    for (const field of document.querySelectorAll('.quantity-edit input')) field.readOnly = false;
+    const name = ctx.focusField;
+    if (name && ctx.response?.status === 200) {
+      document.getElementById('edit-cart')?.elements.namedItem(name)?.focus();
+      status.textContent = 'Jumlah diperbarui.';
+    }
+    if (!active) return;
     const { value, restoreFocus } = active;
     const key = value.split(':')[0];
     active = null;
