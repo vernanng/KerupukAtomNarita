@@ -1045,7 +1045,7 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 	// Cookie-less DOKU return renders Thank-You confirmation with PII redacted and ?status=SUCCESS spoof ignored.
 	res1 := anon.request(http.MethodGet, return1+"?status=SUCCESS", nil)
 	accessCode(t, res1, http.StatusOK, "Terima kasih! Pesanan #1 telah kami terima.")
-	if res1.Header().Get("Cache-Control") != "no-store" || res1.Header().Get("Referrer-Policy") != "no-referrer" {
+	if res1.Header().Get("Cache-Control") != "no-store" || res1.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Fatalf("unexpected headers on return view: %v", res1.Header())
 	}
 	body1 := res1.Body.String()
@@ -1100,7 +1100,11 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 	}
 
 	// Owning browser visiting return URL redirects to /orders/{id}?terima_kasih=1 with full details.
-	expectRedirect(t, owner.request(http.MethodGet, return1, nil), "/orders/1?terima_kasih=1")
+	ownerRedirect := owner.request(http.MethodGet, return1, nil)
+	expectRedirect(t, ownerRedirect, "/orders/1?terima_kasih=1")
+	if ownerRedirect.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("owner redirect missing no-referrer policy: %v", ownerRedirect.Header())
+	}
 	ownerThankYou := owner.request(http.MethodGet, "/orders/1?terima_kasih=1", nil)
 	accessCode(t, ownerThankYou, http.StatusOK, "Terima kasih! Pesanan #1 telah kami terima.")
 	accessCode(t, ownerThankYou, http.StatusOK, secretAddress)

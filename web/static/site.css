@@ -595,6 +595,7 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .auth .auth-facebook button:active { background: #0e4aa3; }
 .auth-alert { margin: 0 0 1rem; }
 .auth-note { margin: .85rem 0 0; color: var(--commerce-muted); }
+.auth-methods > .auth-note { margin: 0 0 1rem; }
 .auth-account-switch {
   margin-block-start: 1.25rem;
   padding-block-start: .45rem;

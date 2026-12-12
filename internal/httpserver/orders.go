@@ -166,8 +166,11 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 	}
 	err := store.QueryRowContext(r.Context(), query, args...).
 		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return o, err
+	}
+	if err != nil {
+		return o, errors.New("Status belum tersedia.")
 	}
 	if now := time.Now().Unix(); o.Status == "pending" && deadline <= now {
 		err = store.ExpireOrders(r.Context(), now)

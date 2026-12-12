@@ -327,6 +327,8 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 	o.CheckAction = fmt.Sprintf("/orders/%d/terima-kasih/%s/periksa", o.ID, rawToken)
 	o.CanCheckPayment = p.ready && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
 	applyOrderNotices(&o, r.URL.Query())
+	// Allow browsers to send the real Origin header on same-origin status-check POSTs while stripping referrers cross-origin.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.ExecuteTemplate(w, "order-status", o)
 }
