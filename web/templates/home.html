@@ -262,9 +262,9 @@
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 <p>WhatsApp · {{.Quote.ContactPhone}}</p>
 {{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
-<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
+{{if and (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
 <button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
-</form>
+</form>{{end}}
 <div class="quick-submission-links"><a href="/pesan/cepat/{{.Quote.ID}}?ubah=1#quick-order">Ubah pesanan</a></div>
 {{end}}
 </section>

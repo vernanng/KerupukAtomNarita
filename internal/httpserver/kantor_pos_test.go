@@ -480,6 +480,33 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	expectCheckoutPage(t, shopper.request(http.MethodGet, "/checkout/quotes/stale-kantor-pos", nil), http.StatusOK,
 		"Ongkir Kantor Pos pada tinjauan ini sudah tidak berlaku.")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes/stale-kantor-pos/reserve", nil), "/checkout/quotes/stale-kantor-pos")
+
+	staleQuick := shopper.request(http.MethodGet, "/pesan/cepat/stale-kantor-pos", nil)
+	expectCheckoutPage(t, staleQuick, http.StatusOK, "Ongkir Kantor Pos pada tinjauan ini sudah tidak berlaku.", "Ubah pesanan")
+	for _, unexpected := range []string{"/reserve/pay", "Bayar online"} {
+		if strings.Contains(staleQuick.Body.String(), unexpected) {
+			t.Fatalf("stale quick-order review unexpectedly rendered %q", unexpected)
+		}
+	}
+
+	// Signed-in WhatsApp marketing opt-in keeps account customer_name instead of the Kantor Pos parcel recipient.
+	if _, err := store.Exec("UPDATE accounts SET customer_name='Siti Profil' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	giftForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Jl. Sudirman No. 1", "online")
+	giftForm.Set("guest_name", "Penerima Hadiah")
+	giftForm.Set("contact_phone", "081234569999")
+	giftForm.Set("whatsapp_marketing_opt_in", "1")
+	giftQuote := "/checkout/quotes/" + giftForm.Get("key")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", giftForm), giftQuote)
+	expectRedirect(t, shopper.request(http.MethodPost, giftQuote+"/reserve", nil), "/orders/4")
+	var savedRecipient, consentName string
+	if err := store.QueryRow("SELECT guest_name FROM orders WHERE id=4").Scan(&savedRecipient); err != nil || savedRecipient != "Penerima Hadiah" {
+		t.Fatalf("order 4 recipient = %q (%v), want Penerima Hadiah", savedRecipient, err)
+	}
+	if err := store.QueryRow("SELECT customer_name FROM whatsapp_marketing_consents WHERE phone='6281234569999'").Scan(&consentName); err != nil || consentName != "Siti Profil" {
+		t.Fatalf("whatsapp_marketing_consents.customer_name = %q (%v), want Siti Profil", consentName, err)
+	}
 }
 
 func TestKantorPosUnavailableWithoutOnlinePayment(t *testing.T) {

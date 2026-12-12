@@ -726,7 +726,7 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 			var phone, name string
 			var acctID int64
 			if scanErr := c.store.QueryRowContext(ctx, `SELECT COALESCE(o.contact_phone,''), COALESCE(o.account_id,0),
-				COALESCE(NULLIF(o.guest_name,''), a.customer_name, '')
+				CASE WHEN o.account_id IS NOT NULL THEN COALESCE(a.customer_name,'') ELSE COALESCE(o.guest_name,'') END
 				FROM orders o LEFT JOIN accounts a ON a.id=o.account_id WHERE o.id=?`, id).
 				Scan(&phone, &acctID, &name); scanErr == nil && normalizedPhone(phone) != "" {
 				_ = c.store.UpsertWhatsAppConsent(ctx, normalizedPhone(phone), acctID, name, true, "checkout")
