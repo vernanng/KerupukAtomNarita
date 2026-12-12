@@ -43,6 +43,9 @@ case "${1:-} ${2:-}" in
 "pr list")
 	printf '#202 [DRAFT] issue-102-active - Active workflow task\n'
 	printf '  file: ops/work-status\n'
+	if [ "${quiet:-0}" = 0 ]; then
+		printf '#203 [READY] another - Other work\n  file: ops/work-status\n'
+	fi
 	;;
 *)
 	exit 1
@@ -60,6 +63,10 @@ ControlCe   869 vernantjoa   10u  IPv4    0x1      0t0  TCP *:7000 (LISTEN)
 narita     7877 vernantjoa    5u  IPv4    0x2      0t0  TCP 127.0.0.1:18478 (LISTEN)
 preview-w  7878 vernantjoa    5u  IPv6    0x3      0t0  TCP [::1]:18498 (LISTEN)
 OUT
+for port in 18500 18501 18502; do
+	if [ "${quiet:-0}" = 1 ] && [ "$port" = 18502 ]; then break; fi
+	printf 'narita 8000 TCP 127.0.0.1:%s (LISTEN)\n' "$port"
+done
 LSOF_STUB
 chmod 700 "$tmp/bin/lsof"
 
@@ -102,11 +109,24 @@ assert_contains "$out" "== Local Preview Listeners =="
 assert_contains "$out" "narita pid=7877 127.0.0.1:18478"
 assert_contains "$out" "preview-w pid=7878 [::1]:18498"
 assert_not_contains "$out" "ControlCe"
+assert_contains "$out" "== Collision & Hygiene Warnings =="
+assert_contains "$out" "WARNING: overlapping PR file: ops/work-status (PRs: #202, #203)"
+assert_contains "$out" "WARNING: 2 merged stale worktree candidate(s) (run git worktree remove <path>)"
+assert_contains "$out" "NOTE: 5 local preview listener(s) active; stop unused previews to free ports"
 
 # Offline run
 offline_out=$(cd "$tmp/repo" && sh "$script" --offline)
 assert_contains "$offline_out" "(skipped: --offline)"
 assert_contains "$offline_out" "[issue-102-active] dirty (1) +1/-0"
+assert_not_contains "$offline_out" "overlapping PR file"
+
+git -C "$tmp/repo" worktree remove "$tmp/wt-merged"
+git -C "$tmp/repo" worktree remove "$tmp/wt-detached"
+clean_out=$(cd "$tmp/repo" && quiet=1 sh "$script")
+assert_contains "$clean_out" "== Collision & Hygiene Warnings ==
+(none)"
+assert_not_contains "$clean_out" "WARNING:"
+assert_not_contains "$clean_out" "NOTE:"
 
 # Failing gh degrades cleanly with exit 0
 cat > "$tmp/bin/gh" <<'GH_FAIL'

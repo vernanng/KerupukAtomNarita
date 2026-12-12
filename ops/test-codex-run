@@ -1,0 +1,109 @@
+#!/bin/sh
+set -eu
+umask 077
+unset CDPATH NARITA_CODEX_SESSION_DIR
+run=$(cd "$(dirname "$0")" && pwd)/codex-run
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+tmp=$(pwd -P)
+repo="$tmp/test repo"
+git init -q -b feature/test "$repo"
+mkdir "$repo/sub"
+export NARITA_CODEX_BIN="$tmp/codex" log="$tmp/argv"
+cat > "$NARITA_CODEX_BIN" <<'STUB'
+#!/bin/sh
+set -eu
+printf '%s\n' "$(pwd -P)" "$@" > "$log"
+printf 'session id:  %s  \n' "${stub_id:-sess-111}" >&2
+printf 'session id: ignored\n'
+while [ "$#" -gt 0 ]; do
+	if [ "$1" = -o ]; then printf '%s\n' "$2" > "$2"; shift; fi
+	shift
+done
+exit "${stub_rc:-0}"
+STUB
+chmod 700 "$NARITA_CODEX_BIN"
+
+expect() {
+	printf '%s\n' "$@" > "$tmp/expected"
+	diff -u "$tmp/expected" "$log"
+}
+
+status() {
+	expected=$1; shift
+	rc=0
+	"$run" "$@" > "$tmp/out" 2> "$tmp/err" || rc=$?
+	if [ "$rc" != "$expected" ]; then
+		printf 'expected exit %s, got %s for %s\n' "$expected" "$rc" "$*" >&2
+		cat "$tmp/err" >&2
+		exit 1
+	fi
+	if [ "$rc" = 2 ]; then grep -q 'Usage:' "$tmp/err"; fi
+}
+
+cd "$repo/sub"
+sol=gpt-6.2-sol
+astra=gpt-6.3-astra
+effort='model_reasoning_effort="medium"'
+file=$repo/.git/codex-sessions/feature_test.id
+status 0 sol 'first prompt'
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" 'first prompt'
+grep -q sess-111 "$tmp/out"
+[ "$(cat "$file")" = sess-111 ]
+status 0 astra 'follow up'
+expect "$repo" exec resume -m "$astra" -c "$effort" sess-111 'follow up'
+(stub_id=sess-222 status 0 sol --new replace)
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" replace
+[ "$(cat "$file")" = sess-222 ]
+status 0 sol --ephemeral transient
+expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemeral transient
+[ "$(cat "$file")" = sess-222 ]
+
+status 0 astra --write --worktree --json-schema 'schema file' -o 'last message' --session custom -C "$repo" build
+expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema 'schema file' -o 'last message' build
+[ "$(cat 'last message')" = 'last message' ]
+status 0 sol --session custom --worktree --json-schema schema -o result -- '-prompt'
+expect "$repo" exec resume -m "$sol" -c "$effort" --worktree --output-schema schema -o result -- sess-111 -prompt
+[ "$(cat "$repo/result")" = result ]
+
+status 0 review
+expect "$repo" exec review -m "$astra" -c "$effort" --base main
+status 0 review --uncommitted
+expect "$repo" exec review -m "$astra" -c "$effort" --uncommitted
+status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review
+expect "$repo/sub" exec review -m "$astra" -c "$effort" --commit abc --title 'my title' --ephemeral -o review
+status 0 review --base develop 'check this'
+expect "$repo" exec review -m "$astra" -c "$effort" --base develop 'check this'
+[ "$(cat "$file")" = sess-222 ]
+
+status 0 queue --thread t1 --message hi
+expect "$repo/sub" queue --thread t1 --message hi --resume
+status 0 queue --no-resume --thread t1 --message 'hi there' -C "$repo"
+expect "$repo/sub" queue --thread t1 --message 'hi there' -C "$repo"
+
+cd "$tmp"
+[ "$("$run" session show -C "$repo")" = sess-222 ]
+[ "$("$run" session --session custom -C "$repo")" = sess-111 ]
+status 0 session list -C "$repo"
+grep -q '^feature_test[[:space:]]sess-222$' "$tmp/out"
+grep -q '^custom[[:space:]]sess-111$' "$tmp/out"
+status 0 session clear -C "$repo"
+[ ! -f "$file" ]
+[ "$("$run" session -C "$repo" --session custom)" = sess-111 ]
+export NARITA_CODEX_SESSION_DIR="$tmp/sessions"
+(stub_rc=42 status 42 sol retry)
+grep -q sess-111 "$tmp/out"
+[ "$(cat "$tmp/sessions/default.id")" = sess-111 ]
+
+status 0 --help
+grep -q 'Usage:' "$tmp/out"
+status 2 unknown
+status 2 sol --bad prompt
+status 2 sol
+status 2 review --base
+status 2 review --base --ephemeral
+status 2 queue --thread t1
+status 2 session bogus
+NARITA_CODEX_BIN=/nonexistent/codex status 127 astra prompt
+grep -q '/nonexistent/codex' "$tmp/err"
