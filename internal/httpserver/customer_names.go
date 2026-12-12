@@ -13,6 +13,8 @@ import (
 func validateRegistrationProfile(view *loginView, submittedName, submittedPhone string, requirePhone bool) string {
 	if utf8.ValidString(submittedName) {
 		view.CustomerName = submittedName
+	} else {
+		view.CustomerName = ""
 	}
 	if sqlite.CustomerName(submittedName) == "" {
 		view.CustomerNameInvalid = true
@@ -22,6 +24,8 @@ func validateRegistrationProfile(view *loginView, submittedName, submittedPhone 
 	}
 	if utf8.ValidString(submittedPhone) {
 		view.RegistrationPhone = submittedPhone
+	} else {
+		view.RegistrationPhone = ""
 	}
 	contact := normalizedRegistrationPhone(submittedPhone)
 	if contact == "" {

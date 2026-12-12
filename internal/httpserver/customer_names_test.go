@@ -137,6 +137,17 @@ func TestReturningIncompleteSocialCustomerPromptsForProfile(t *testing.T) {
 	accessCode(t, bad, 400, `value="Siti Baru"`)
 	accessCode(t, bad, 400, `value="021555"`)
 
+	// Invalid name returns 400 and preserves entered phone.
+	badName := gb.form("/masuk/profil", url.Values{"customer_name": {"  "}, "registration_phone": {"081234567890"}, "next": {"/orders"}})
+	accessCode(t, badName, 400, `id="customer-name-error"`)
+	accessCode(t, badName, 400, `value="081234567890"`)
+
+	// Unauthenticated GET/POST /masuk/profil are rejected.
+	anon := browser()
+	anon.loginPage("/orders")
+	expectNotice(t, anon.request(http.MethodGet, "/masuk/profil?next=%2Forders", nil), "session")
+	accessCode(t, anon.form("/masuk/profil", url.Values{"customer_name": {"Tamu"}, "registration_phone": {"081234567890"}}), 403, "pelanggan")
+
 	// Valid submission saves both, keeps accounts.phone NULL, and redirects to next.
 	expectRedirect(t, gb.form("/masuk/profil", url.Values{"customer_name": {"Siti Baru"}, "registration_phone": {"081234567890"}, "next": {"/orders"}}), "/orders")
 	var gName string
