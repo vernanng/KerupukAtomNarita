@@ -180,6 +180,10 @@ func registerCheckout(mux *http.ServeMux, store *sqlite.Store, views *template.T
 }
 
 func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPage) {
+	c.renderView(w, status, p, "checkout-page")
+}
+
+func (c shopperCheckout) renderView(w http.ResponseWriter, status int, p checkoutPage, view string) {
 	p.Ready = c.ready
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -187,7 +191,7 @@ func (c shopperCheckout) render(w http.ResponseWriter, status int, p checkoutPag
 		w.Header().Set("HX-Push-Url", "false")
 	}
 	w.WriteHeader(status)
-	if err := c.views.ExecuteTemplate(w, "checkout-page", p); err != nil {
+	if err := c.views.ExecuteTemplate(w, view, p); err != nil {
 		log.Printf("checkout template: %v", err)
 	}
 }
@@ -273,6 +277,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Step == "delivery" && !p.SignedIn && p.Error == "" {
 		c.renderDelivery(w, r, status, p)
+	} else if status == http.StatusOK && (p.Step == "cart" || p.Step == "shop") && wantsFragment(r, p.Step, p.Account) {
+		fragmentTarget(w, "konten-utama")
+		c.renderView(w, status, p, "cart-panel")
 	} else {
 		c.render(w, status, p)
 	}

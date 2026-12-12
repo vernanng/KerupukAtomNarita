@@ -1076,7 +1076,7 @@
 
   async function fetchWithLayoutStyles(action, options) {
     const response = await fetch(action, options);
-    if (!response.headers.get('Content-Type')?.startsWith('text/html') ||
+    if (response.headers.has('HX-Retarget') || !response.headers.get('Content-Type')?.startsWith('text/html') ||
         !styles.some(style => style.placeholder)) return response;
     // Find the fixed page wrapper in the cloned response. Leave the original
     // response body and URL intact for HTMX selection and browser history.
@@ -1184,6 +1184,22 @@
     }
     deferredNavToken++;
     isDeferringNav = false;
+    // Only request a fragment when the current screen can accept it. A normal
+    // page response still uses the inherited shell target after a redirect.
+    const { form, submitter, headers } = ctx.request;
+    const orders = link && sourceElement.closest('.desk-tabs, .customer-filter')?.closest('[data-account]');
+    if (orders) {
+      headers['Narita-Fragment'] = orders.id;
+      headers['Narita-Account'] = orders.dataset.account;
+      ctx.fragmentTarget = orders;
+    } else if (form?.matches('.stock-form')) {
+      headers['Narita-Fragment'] = 'stock';
+      ctx.fragmentTarget = form.closest('main');
+    } else if (form?.id === 'edit-cart' && (submitter?.value === 'update' || submitter?.value.includes(':'))) {
+      headers['Narita-Fragment'] = form.elements.namedItem('step').value;
+      headers['Narita-Account'] = form.elements.namedItem('account').value;
+      ctx.fragmentTarget = form.closest('main');
+    }
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
@@ -1202,7 +1218,7 @@
   // htmx dispatches the final event on document after removing its source.
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
-    if (ctx.target !== shell) return;
+    if (ctx.target !== shell && request?.ctx !== ctx) return;
     if (pendingHtmxFulfill?.postCtx === ctx) {
       pendingHtmxFulfill = null;
       if (!ctx.hx?.redirect) {
@@ -1220,11 +1236,14 @@
 
   document.addEventListener('htmx:before:swap', event => {
     const { ctx, tasks } = event.detail;
-    if (ctx.target !== shell) return;
+    if (ctx.target !== shell && request?.ctx !== ctx) return;
     const type = ctx.response.headers.get('Content-Type') || '';
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
-    if (hasPage) {
+    const target = ctx.fragmentTarget;
+    const hasFragment = target?.isConnected && ctx.hx?.retarget === '#' + target.id &&
+      tasks.some(task => task.target === target && task.fragment.firstElementChild?.id === target.id);
+    if (hasPage || hasFragment) {
       if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
         shell.style.minBlockSize = shell.offsetHeight + 'px';
@@ -1257,7 +1276,7 @@
 
   document.addEventListener('htmx:after:swap', event => {
     const { ctx } = event.detail;
-    if (ctx.target !== shell) return;
+    if (ctx.target !== shell && request?.ctx !== ctx) return;
     const savedY = preservedScrollY;
     preservedScrollY = null;
     if (ctx.request.form?.getAttribute('action') === '/keluar') {
@@ -1278,10 +1297,17 @@
         }
       }
     }
-    syncPage({ clearAuth: ctx.response.status < 400 });
     shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
     if (!main) return;
+    if (!ctx.hx?.retarget) {
+      syncPage({ clearAuth: ctx.response.status < 400 });
+    } else if (main.dataset.shopHref) {
+      shell.querySelector('.bag a').href = main.dataset.shopHref;
+      shell.querySelector('.profile a').href = main.dataset.accountHref;
+    } else if (main.querySelector('.stock-form')) {
+      setupStockControls();
+    }
     const isError = ctx.response.status >= 400;
     const alert = isError && (
       main.querySelector('p[role="alert"]:not([data-console-notice])') ||
