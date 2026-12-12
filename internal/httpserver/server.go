@@ -198,7 +198,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	registerBon(mux, store, views, sandbox)
 	registerResolution(mux, store, views, sandbox)
 	if sandbox != nil {
-		sandbox.register(mux)
+		sandbox.register(mux, views)
 	}
 
 	includePending := sandbox != nil

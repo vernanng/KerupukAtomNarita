@@ -595,6 +595,7 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .auth .auth-facebook button:active { background: #0e4aa3; }
 .auth-alert { margin: 0 0 1rem; }
 .auth-note { margin: .85rem 0 0; color: var(--commerce-muted); }
+.auth-methods > .auth-note { margin: 0 0 1rem; }
 .auth-account-switch {
   margin-block-start: 1.25rem;
   padding-block-start: .45rem;
@@ -634,6 +635,30 @@ form:has(.checkout-products :focus-visible) > .basket-bar { position: static; }
 .orders-empty, .history .ledger li.orders-empty { display: grid; gap: .75rem; justify-items: start; }
 .order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block-start: 1.25rem; }
 .order-actions a:not(.button) { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 700; }
+.order-thank-you {
+  margin-block: 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius);
+  background: var(--commerce-card);
+}
+.order-thank-you h2 { margin: 0 0 .35rem; font-size: clamp(1.2rem, 2.2vw, 1.55rem); color: var(--commerce-foreground); }
+.order-thank-you p { margin: 0; color: var(--commerce-muted); line-height: 1.5; }
+.order-thank-you[data-status="paid"] { border-color: #9dd8be; background: #ebfaf2; }
+.order-thank-you[data-status="paid"] h2 { color: #116344; }
+.order-thank-you[data-status="pending"] { border-color: #eed196; background: #fff9ea; }
+.order-thank-you[data-status="pending"] h2 { color: #854505; }
+.order-status-note, .order-return-note {
+  margin-block-start: .85rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--commerce-border);
+  border-radius: calc(var(--commerce-radius) - .25rem);
+  background: var(--commerce-background);
+  color: var(--commerce-foreground);
+  line-height: 1.5;
+}
+.order-payment-actions { display: grid; gap: .75rem; margin-block-start: 1rem; }
+.order-payment-actions .button { inline-size: 100%; }
 .checkout-empty-note { margin: .75rem 0 0; font-size: .9rem; font-weight: 600; color: var(--commerce-primary-hover); }
 :is(.history, .checkout.detail) .badge {
   inline-size: fit-content;

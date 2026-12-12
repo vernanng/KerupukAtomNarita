@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"example.com/go-web-app/internal/sqlite"
@@ -44,6 +45,7 @@ type loginView struct {
 	CustomerNameInvalid, NeedsName          bool
 	EmailInvalid, PasswordInvalid           bool
 	SignedIn, Staff                         bool
+	OrderSignInNote                         bool
 	GoogleReady, GoogleLinked, EmailLinked  bool
 	FacebookReady, FacebookLinked           bool
 	AccessAdmin, Managed, Exclusive         bool
@@ -173,6 +175,7 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 		return
 	}
 	data.SignedIn = ok
+	data.OrderSignInNote = !ok && data.Mode == "" && data.Message == "" && strings.HasPrefix(data.Next, "/orders/")
 	data.Exclusive = a.store.AdminEmail() != ""
 	data.PasswordMinimum = emailPasswordMinimum(data.Mode)
 	data.AccountID = account

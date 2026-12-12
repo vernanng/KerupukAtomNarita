@@ -102,6 +102,19 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	var doubleClick func()
 	var wrongStatusInvoice bool
 	p := &dokuPayments{store: s, origin: "https://fixture.example.test", ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
+	orderAttempt := func(orderID int64) attempt {
+		t.Helper()
+		var ref, reqID string
+		if err := s.QueryRow("SELECT reference,request_id FROM doku_attempts WHERE order_id=?", orderID).Scan(&ref, &reqID); err != nil {
+			t.Fatal(err)
+		}
+		key := fmt.Sprintf("%s/orders/%d/terima-kasih/%s", p.origin, orderID, dokuReturnToken(secret, orderID, ref, reqID))
+		a, ok := attempts[key]
+		if !ok {
+			t.Fatalf("missing DOKU attempt for order %d return URL %s", orderID, key)
+		}
+		return a
+	}
 	p.client.Production = production
 	p.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != apiHost || r.URL.Scheme != "https" {
@@ -164,7 +177,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 				t.Fatal(r.URL.Path)
 			}
 			if wrongStatusInvoice {
-				receipt = attempts[p.origin+"/orders/2"]
+				receipt = orderAttempt(2)
 			}
 			raw = dokuTestEvent(receipt.Reference, receipt.id, "SUCCESS", "", int64(receipt.Amount), "", "VIRTUAL_ACCOUNT_DOKU", example)
 		default:
@@ -225,7 +238,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	if creations != 3 {
 		t.Fatalf("created %d links", creations)
 	}
-	order, bon, late := attempts[p.origin+"/orders/1"], attempts[p.origin+"/bon/1"], attempts[p.origin+"/orders/2"]
+	order, bon, late := orderAttempt(1), attempts[p.origin+"/bon/1"], orderAttempt(2)
 	if order.Amount != 80000 || bon.Amount != 100000 || late.Amount != 80000 || order.Currency != "IDR" {
 		t.Fatal("incorrect immutable checkout amounts")
 	}
@@ -335,7 +348,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		VALUES(3,1,'pickup','',80000,0,80000,1,?,?,'refund-payout-offset')`, unix, unix+600)
 	exec("INSERT INTO order_lines VALUES(3,'bulat',1,80000); UPDATE online_stock SET kg=kg-1 WHERE variant='bulat'")
 	check(customer, "POST", "/orders/3/pay", nil, 303, "")
-	offset := attempts[p.origin+"/orders/3"]
+	offset := orderAttempt(3)
 	notify(offset, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	notify(offset, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
 	status(2, "late_paid")
@@ -459,7 +472,7 @@ func TestPrivateSandboxStatusOnly(t *testing.T) {
 		t.Fatal("private HTTPS status-only checkout unavailable", err)
 	}
 	mux := http.NewServeMux()
-	p.register(mux)
+	p.register(mux, nil)
 	r := httptest.NewRecorder()
 	mux.ServeHTTP(r, httptest.NewRequest("POST", "/webhooks/doku", nil))
 	if r.Code != http.StatusNotFound {
@@ -659,4 +672,261 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 		t.Fatal(err)
 	}
 	accessCode(t, customer.request(http.MethodPost, "/bon/1/bayar", bonForm), http.StatusBadGateway, dokuBonLinkFailure)
+}
+
+func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
+	s, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-return.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	unix := time.Now().Unix()
+	guestToken, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secretAddress = "Jalan Rahasia Pelanggan No. 88 Batam"
+	const secretPhone = "6281199887766"
+	for _, stmt := range []struct {
+		q    string
+		args []any
+	}{
+		{`INSERT INTO accounts(id,phone,role,customer_name) VALUES(1,'62811111111','customer','Budi'),(2,'62822222222','customer','Siti')`, nil},
+		{`INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+			(1,1,NULL,NULL,?,'batam',?,1600000,40000,1640000,20,?,?,'acct-order','pending','online'),
+			(2,NULL,?,'Tamu Rahasia',?,'pickup','',80000,0,80000,1,?,?,'guest-order','pending','online')`,
+			[]any{secretPhone, secretAddress, unix, unix + 900, hash(guestToken), secretPhone, unix, unix + 900}},
+		{`INSERT INTO order_lines VALUES(1,'bulat',20,80000),(2,'bulat',1,80000)`, nil},
+	} {
+		if _, err := s.Exec(stmt.q, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const merchant, secret = "fixture-merchant", "fixture-return-secret"
+	const payURL = "https://sandbox.doku.com/checkout-link-v2/return-fixture"
+	var statusCalls int
+	var statusMode string
+	dokuStatusClock := time.Now().UTC()
+	p := &dokuPayments{
+		store:  s,
+		origin: testOrigin,
+		ready:  true,
+		client: doku.Client{
+			Merchant: merchant,
+			Secret:   secret,
+			Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				id, stamp := r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp")
+				var raw, signed []byte
+				switch r.Method {
+				case http.MethodPost:
+					var req struct {
+						Order struct {
+							doku.Order
+							Return string `json:"callback_url"`
+							Result string `json:"callback_url_result"`
+						} `json:"order"`
+					}
+					input, _ := io.ReadAll(r.Body)
+					if err := json.Unmarshal(input, &req); err != nil {
+						t.Fatal(err)
+					}
+					raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": req.Order.Order, "payment": map[string]string{"url": payURL}}})
+					signed = raw
+				case http.MethodGet:
+					statusCalls++
+					if statusMode == "error" {
+						return &http.Response{StatusCode: http.StatusBadGateway, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("bad gateway"))}, nil
+					}
+					ref := strings.TrimPrefix(r.URL.Path, "/orders/v1/status/")
+					var reqID string
+					var amt int64
+					if err := s.QueryRow("SELECT request_id, amount FROM doku_attempts WHERE reference=?", ref).Scan(&reqID, &amt); err != nil {
+						t.Fatal(err)
+					}
+					txState := "PENDING"
+					if statusMode == "success" {
+						txState = "SUCCESS"
+					}
+					raw = dokuTestEvent(ref, reqID, txState, "", amt, "IDR", "VIRTUAL_ACCOUNT_DOKU", dokuStatusClock)
+				default:
+					t.Fatal(r.Method)
+				}
+				h := make(http.Header)
+				h.Set("Client-Id", merchant)
+				h.Set("Request-Id", id)
+				h.Set("Response-Timestamp", stamp)
+				h.Set("Signature", fixtureDokuSign(secret, merchant, id, stamp, r.URL.Path, signed, true))
+				return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+			}),
+		},
+	}
+	handler, err := serverWithDoku(s, nil, "", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeBrowser := func(accountID int64, guest string) *authBrowser {
+		b := &authBrowser{t: t, handler: handler, cookies: map[string]*http.Cookie{}}
+		if accountID > 0 {
+			cookie, err := token()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(cookie), accountID, unix+3600); err != nil {
+				t.Fatal(err)
+			}
+			b.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: cookie}
+		}
+		if guest != "" {
+			b.cookies[guestCheckoutCookie] = &http.Cookie{Name: guestCheckoutCookie, Value: guest}
+		}
+		return b
+	}
+	anon := makeBrowser(0, "")
+	owner := makeBrowser(1, "")
+	other := makeBrowser(2, "")
+	guest := makeBrowser(0, guestToken)
+
+	expectRedirect(t, owner.request(http.MethodPost, "/orders/1/pay", nil), payURL)
+	expectRedirect(t, guest.request(http.MethodPost, "/orders/2/pay", nil), payURL)
+
+	var ref1, req1, ref2, req2 string
+	if err := s.QueryRow("SELECT reference, request_id FROM doku_attempts WHERE order_id=1").Scan(&ref1, &req1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueryRow("SELECT reference, request_id FROM doku_attempts WHERE order_id=2").Scan(&ref2, &req2); err != nil {
+		t.Fatal(err)
+	}
+	tok1 := dokuReturnToken(secret, 1, ref1, req1)
+	tok2 := dokuReturnToken(secret, 2, ref2, req2)
+	return1 := fmt.Sprintf("/orders/1/terima-kasih/%s", tok1)
+	return2 := fmt.Sprintf("/orders/2/terima-kasih/%s", tok2)
+
+	// Invalid, tampered, and mismatched tokens return 404 (never /masuk redirect).
+	for _, badPath := range []string{
+		fmt.Sprintf("/orders/1/terima-kasih/%s", tok2),
+		fmt.Sprintf("/orders/1/terima-kasih/%s", strings.Repeat("a", 32)),
+		"/orders/1/terima-kasih/short",
+		fmt.Sprintf("/orders/99/terima-kasih/%s", tok1),
+	} {
+		accessCode(t, anon.request(http.MethodGet, badPath, nil), http.StatusNotFound, "")
+		accessCode(t, anon.request(http.MethodPost, badPath+"/periksa", nil), http.StatusNotFound, "")
+	}
+
+	// Direct unauthenticated /orders/{id} still redirects to /masuk and renders calm guidance note.
+	expectRedirect(t, anon.request(http.MethodGet, "/orders/1", nil), "/masuk?next=%2Forders%2F1")
+	loginPage := anon.request(http.MethodGet, "/masuk?next=%2Forders%2F1", nil)
+	accessCode(t, loginPage, http.StatusOK, "Masuk untuk melihat rincian pesanan Anda.")
+
+	// Cookie-less DOKU return renders Thank-You confirmation with PII redacted and ?status=SUCCESS spoof ignored.
+	res1 := anon.request(http.MethodGet, return1+"?status=SUCCESS", nil)
+	accessCode(t, res1, http.StatusOK, "Terima kasih! Pesanan #1 telah kami terima.")
+	if res1.Header().Get("Cache-Control") != "no-store" || res1.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Fatalf("unexpected headers on return view: %v", res1.Header())
+	}
+	body1 := res1.Body.String()
+	for _, want := range []string{
+		`<meta name="robots" content="noindex, nofollow">`,
+		ref1,
+		"Rp 1.640.000",
+		fmt.Sprintf(`action="%s/periksa"`, return1),
+		"Periksa status pembayaran</button>",
+		`href="/masuk?next=%2Forders%2F1">Masuk ke akun</a>`,
+	} {
+		if !strings.Contains(body1, want) {
+			t.Errorf("cookie-less account return missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{secretAddress, secretPhone, "Budi", `action="/orders/1/pay"`} {
+		if strings.Contains(body1, forbidden) {
+			t.Errorf("cookie-less account return leaked %q", forbidden)
+		}
+	}
+	var st1 string
+	if err := s.QueryRow("SELECT status FROM orders WHERE id=1").Scan(&st1); err != nil || st1 != "pending" {
+		t.Fatalf("spoofed query modified order 1 status: %q %v", st1, err)
+	}
+
+	// Cookie-less guest DOKU return does not prompt for login/password.
+	res2 := anon.request(http.MethodGet, return2, nil)
+	accessCode(t, res2, http.StatusOK, "Terima kasih! Pesanan #2 telah kami terima.")
+	body2 := res2.Body.String()
+	for _, want := range []string{
+		ref2,
+		"Rp 80.000",
+		"buka kembali dari peramban yang Anda gunakan saat memesan",
+		fmt.Sprintf(`action="%s/periksa"`, return2),
+	} {
+		if !strings.Contains(body2, want) {
+			t.Errorf("cookie-less guest return missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{"Tamu Rahasia", secretPhone, `Masuk ke akun`, `type="password"`} {
+		if strings.Contains(body2, forbidden) {
+			t.Errorf("cookie-less guest return unexpectedly contained %q", forbidden)
+		}
+	}
+
+	// Different signed-in user sees redacted return view without owner's address, while direct GET /orders/1 stays 404.
+	accessCode(t, other.request(http.MethodGet, "/orders/1", nil), http.StatusNotFound, "")
+	otherReturn := other.request(http.MethodGet, return1, nil)
+	accessCode(t, otherReturn, http.StatusOK, "Terima kasih! Pesanan #1 telah kami terima.")
+	if strings.Contains(otherReturn.Body.String(), secretAddress) {
+		t.Fatal("different signed-in user saw owner's address on return URL")
+	}
+
+	// Owning browser visiting return URL redirects to /orders/{id}?terima_kasih=1 with full details.
+	ownerRedirect := owner.request(http.MethodGet, return1, nil)
+	expectRedirect(t, ownerRedirect, "/orders/1?terima_kasih=1")
+	if ownerRedirect.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("owner redirect missing no-referrer policy: %v", ownerRedirect.Header())
+	}
+	ownerThankYou := owner.request(http.MethodGet, "/orders/1?terima_kasih=1", nil)
+	accessCode(t, ownerThankYou, http.StatusOK, "Terima kasih! Pesanan #1 telah kami terima.")
+	accessCode(t, ownerThankYou, http.StatusOK, secretAddress)
+	accessCode(t, ownerThankYou, http.StatusOK, `action="/orders/1/pay"`)
+	accessCode(t, ownerThankYou, http.StatusOK, `action="/orders/1/periksa"`)
+
+	expectRedirect(t, guest.request(http.MethodGet, return2, nil), "/orders/2?terima_kasih=1")
+
+	// Status check: error -> cooldown -> pending -> success (via cookie-less return and owning browser).
+	statusMode = "error"
+	expectRedirect(t, anon.request(http.MethodPost, return1+"/periksa", nil), return1+"?periksa=gagal")
+	accessCode(t, anon.request(http.MethodGet, return1+"?periksa=gagal", nil), http.StatusOK, "Status pembayaran belum dapat diperiksa dari DOKU.")
+	// Within 15s cooldown: returns periksa=tunggu without hitting DOKU again.
+	beforeCalls := statusCalls
+	expectRedirect(t, anon.request(http.MethodPost, return1+"/periksa", nil), return1+"?periksa=tunggu")
+	if statusCalls != beforeCalls {
+		t.Fatalf("cooldown check queried DOKU %d -> %d", beforeCalls, statusCalls)
+	}
+	accessCode(t, anon.request(http.MethodGet, return1+"?periksa=tunggu", nil), http.StatusOK, "Tunggu sebentar sebelum memeriksa status pembayaran lagi.")
+
+	// Clear cooldown, test pending response, then success.
+	if _, err := s.Exec("UPDATE doku_attempts SET checked_at=? WHERE order_id=1", unix-20); err != nil {
+		t.Fatal(err)
+	}
+	statusMode = "pending"
+	expectRedirect(t, owner.request(http.MethodPost, "/orders/1/periksa", url.Values{"terima_kasih": {"1"}}), "/orders/1?periksa=menunggu&terima_kasih=1")
+	accessCode(t, owner.request(http.MethodGet, "/orders/1?terima_kasih=1&periksa=menunggu", nil), http.StatusOK, "Pembayaran masih menunggu konfirmasi dari DOKU.")
+
+	if _, err := s.Exec("UPDATE doku_attempts SET checked_at=? WHERE order_id=1", unix-20); err != nil {
+		t.Fatal(err)
+	}
+	statusMode = "success"
+	expectRedirect(t, anon.request(http.MethodPost, return1+"/periksa", nil), return1)
+	paidReturn := anon.request(http.MethodGet, return1, nil)
+	accessCode(t, paidReturn, http.StatusOK, "Terima kasih atas pesanan Anda!")
+	accessCode(t, paidReturn, http.StatusOK, "Lunas")
+	if strings.Contains(paidReturn.Body.String(), "Periksa status pembayaran") {
+		t.Fatal("paid order still renders status check button")
+	}
+
+	var orderState, attemptState string
+	var activityCount int
+	if err := s.QueryRow(`SELECT o.status, a.state, (SELECT COUNT(*) FROM doku_activity WHERE reference=a.reference AND kind='payment')
+		FROM orders o JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=1`).Scan(&orderState, &attemptState, &activityCount); err != nil {
+		t.Fatal(err)
+	}
+	if orderState != "paid" || attemptState != "paid" || activityCount != 1 {
+		t.Fatalf("unexpected persisted state after verified status check: order=%s attempt=%s activity=%d", orderState, attemptState, activityCount)
+	}
 }
