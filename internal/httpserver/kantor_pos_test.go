@@ -34,7 +34,19 @@ func TestKantorPosProvincesAndFees(t *testing.T) {
 				t.Fatalf("duplicate province code %q", prov.Code)
 			}
 			seen[prov.Code] = true
+			for _, other := range kantorPosProvinces {
+				if other.Code != prov.Code && other.matchesPostalCode(prov.PostalCode) {
+					t.Errorf("province %s postal code %s unexpectedly matches %s", prov.Code, prov.PostalCode, other.Code)
+				}
+			}
 		}
+	}
+	// Non-capital cities on shared regional digits route to their exact province.
+	if sulsel, ok := lookupKantorPosProvince("sulawesi_selatan"); !ok || !sulsel.matchesPostalCode("91111") {
+		t.Fatalf("Parepare 91111 did not match sulawesi_selatan")
+	}
+	if sulbar, ok := lookupKantorPosProvince("sulawesi_barat"); !ok || sulbar.matchesPostalCode("91111") {
+		t.Fatalf("Parepare 91111 unexpectedly matched sulawesi_barat")
 	}
 	if grouped != 38 {
 		t.Fatalf("grouped province count = %d, want 38", grouped)
@@ -227,6 +239,13 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	mismatchedPostalAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "kepulauan_riau", "Jl. Basuki Rahmat Km 8, Kota Sorong 98411", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", mismatchedPostalAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, "Kode pos 98411 tidak sesuai dengan provinsi Kepulauan Riau.")
+
+	papuaSorongAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "papua", "Jl. Basuki Rahmat Km 8, Kota Sorong 98411", "online")
+	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", papuaSorongAddr), http.StatusBadRequest,
+		`href="#delivery-address"`, "Kode pos 98411 tidak sesuai dengan provinsi Papua.")
+
+	parepareForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "sulawesi_selatan", "Jl. Bau Massepe No. 12, Kota Parepare 91111", "online")
+	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", parepareForm), "/checkout/quotes/"+parepareForm.Get("key"))
 
 	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", strings.Repeat("a", 501), "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,

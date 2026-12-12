@@ -71,7 +71,7 @@ var kantorPosProvinces = []kantorPosProvince{
 	{Code: "aceh", Name: "Aceh", Region: "Sumatera", Reference: "Banda Aceh", PostalCode: "23111", PostalPrefixes: []string{"23", "24"}, RatePerKg: 52_200, ETADays: 6},
 	{Code: "sumatera_utara", Name: "Sumatera Utara", Region: "Sumatera", Reference: "Medan", PostalCode: "20111", PostalPrefixes: []string{"20", "21", "22"}, RatePerKg: 30_600, ETADays: 6},
 	{Code: "sumatera_barat", Name: "Sumatera Barat", Region: "Sumatera", Reference: "Padang", PostalCode: "25111", PostalPrefixes: []string{"25", "26", "27"}, RatePerKg: 29_700, ETADays: 4},
-	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", PostalPrefixes: []string{"28", "29"}, RatePerKg: 27_000, ETADays: 5},
+	{Code: "riau", Name: "Riau", Region: "Sumatera", Reference: "Pekanbaru", PostalCode: "28111", PostalPrefixes: []string{"28"}, RatePerKg: 27_000, ETADays: 5},
 	{Code: "kepulauan_riau", Name: "Kepulauan Riau", Region: "Sumatera", Reference: "Tanjungpinang", PostalCode: "29111", PostalPrefixes: []string{"29"}, RatePerKg: 19_800, ETADays: 4},
 	{Code: "jambi", Name: "Jambi", Region: "Sumatera", Reference: "Jambi", PostalCode: "36111", PostalPrefixes: []string{"36", "37"}, RatePerKg: 40_500, ETADays: 6},
 	{Code: "sumatera_selatan", Name: "Sumatera Selatan", Region: "Sumatera", Reference: "Palembang", PostalCode: "30111", PostalPrefixes: []string{"30", "31", "32"}, RatePerKg: 34_200, ETADays: 6},
@@ -96,26 +96,26 @@ var kantorPosProvinces = []kantorPosProvince{
 	{Code: "kalimantan_barat", Name: "Kalimantan Barat", Region: "Kalimantan", Reference: "Pontianak", PostalCode: "78111", PostalPrefixes: []string{"78", "79"}, RatePerKg: 53_100, ETADays: 8},
 	{Code: "kalimantan_tengah", Name: "Kalimantan Tengah", Region: "Kalimantan", Reference: "Palangka Raya", PostalCode: "73111", PostalPrefixes: []string{"73", "74"}, RatePerKg: 75_600, ETADays: 9},
 	{Code: "kalimantan_selatan", Name: "Kalimantan Selatan", Region: "Kalimantan", Reference: "Banjarbaru", PostalCode: "70712", PostalPrefixes: []string{"70", "71", "72"}, RatePerKg: 67_500, ETADays: 8},
-	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", PostalPrefixes: []string{"75", "76", "77"}, RatePerKg: 72_900, ETADays: 9},
+	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", PostalPrefixes: []string{"75", "76"}, RatePerKg: 72_900, ETADays: 9},
 	{Code: "kalimantan_utara", Name: "Kalimantan Utara", Region: "Kalimantan", Reference: "Tanjung Selor", PostalCode: "77211", PostalPrefixes: []string{"77"}, RatePerKg: 103_950, ETADays: 10},
 
 	// Sulawesi (6)
 	{Code: "sulawesi_utara", Name: "Sulawesi Utara", Region: "Sulawesi", Reference: "Manado", PostalCode: "95111", PostalPrefixes: []string{"95"}, RatePerKg: 90_900, ETADays: 9},
 	{Code: "gorontalo", Name: "Gorontalo", Region: "Sulawesi", Reference: "Gorontalo", PostalCode: "96111", PostalPrefixes: []string{"96"}, RatePerKg: 109_350, ETADays: 9},
 	{Code: "sulawesi_tengah", Name: "Sulawesi Tengah", Region: "Sulawesi", Reference: "Palu", PostalCode: "94111", PostalPrefixes: []string{"94"}, RatePerKg: 78_300, ETADays: 9},
-	{Code: "sulawesi_barat", Name: "Sulawesi Barat", Region: "Sulawesi", Reference: "Mamuju", PostalCode: "91511", PostalPrefixes: []string{"91"}, RatePerKg: 88_200, ETADays: 9},
-	{Code: "sulawesi_selatan", Name: "Sulawesi Selatan", Region: "Sulawesi", Reference: "Makassar", PostalCode: "90111", PostalPrefixes: []string{"90", "92"}, RatePerKg: 72_900, ETADays: 8},
+	{Code: "sulawesi_barat", Name: "Sulawesi Barat", Region: "Sulawesi", Reference: "Mamuju", PostalCode: "91511", PostalPrefixes: []string{"913", "914", "915"}, RatePerKg: 88_200, ETADays: 9},
+	{Code: "sulawesi_selatan", Name: "Sulawesi Selatan", Region: "Sulawesi", Reference: "Makassar", PostalCode: "90111", PostalPrefixes: []string{"90", "910", "911", "912", "916", "917", "918", "919", "92"}, RatePerKg: 72_900, ETADays: 8},
 	{Code: "sulawesi_tenggara", Name: "Sulawesi Tenggara", Region: "Sulawesi", Reference: "Kendari", PostalCode: "93111", PostalPrefixes: []string{"93"}, RatePerKg: 92_250, ETADays: 8},
 
 	// Maluku & Papua (8)
 	{Code: "maluku", Name: "Maluku", Region: "Maluku & Papua", Reference: "Ambon", PostalCode: "97111", PostalPrefixes: []string{"970", "971", "972", "973", "974", "975", "976"}, RatePerKg: 94_950, ETADays: 9},
 	{Code: "maluku_utara", Name: "Maluku Utara", Region: "Maluku & Papua", Reference: "Sofifi", PostalCode: "97827", PostalPrefixes: []string{"977", "978", "979"}, RatePerKg: 105_750, ETADays: 14},
-	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", PostalPrefixes: []string{"98", "99"}, RatePerKg: 131_850, ETADays: 9},
-	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"98"}, RatePerKg: 177_300, ETADays: 9},
-	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", PostalPrefixes: []string{"98"}, RatePerKg: 192_600, ETADays: 9},
-	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"98", "99"}, RatePerKg: 189_900, ETADays: 12},
-	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"99"}, RatePerKg: 188_550, ETADays: 13},
-	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"99"}, RatePerKg: 133_200, ETADays: 9},
+	{Code: "papua", Name: "Papua", Region: "Maluku & Papua", Reference: "Jayapura", PostalCode: "99111", PostalPrefixes: []string{"981", "982", "985", "990", "991", "992", "993", "994"}, RatePerKg: 131_850, ETADays: 9},
+	{Code: "papua_barat", Name: "Papua Barat", Region: "Maluku & Papua", Reference: "Manokwari", PostalCode: "98311", PostalPrefixes: []string{"980", "983", "986", "987"}, RatePerKg: 177_300, ETADays: 9},
+	{Code: "papua_barat_daya", Name: "Papua Barat Daya", Region: "Maluku & Papua", Reference: "Sorong", PostalCode: "98411", PostalPrefixes: []string{"984"}, RatePerKg: 192_600, ETADays: 9},
+	{Code: "papua_tengah", Name: "Papua Tengah", Region: "Maluku & Papua", Reference: "Nabire", PostalCode: "98811", PostalPrefixes: []string{"988", "989", "999"}, RatePerKg: 189_900, ETADays: 12},
+	{Code: "papua_pegunungan", Name: "Papua Pegunungan", Region: "Maluku & Papua", Reference: "Wamena", PostalCode: "99511", PostalPrefixes: []string{"995", "998"}, RatePerKg: 188_550, ETADays: 13},
+	{Code: "papua_selatan", Name: "Papua Selatan", Region: "Maluku & Papua", Reference: "Merauke", PostalCode: "99611", PostalPrefixes: []string{"996", "997"}, RatePerKg: 133_200, ETADays: 9},
 }
 
 var kantorPosProvinceByCode = func() map[string]kantorPosProvince {
