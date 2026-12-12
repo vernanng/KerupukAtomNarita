@@ -109,7 +109,7 @@ func TestBlogArticles(t *testing.T) {
 				t.Fatal("missing inline story")
 			}
 			for _, want := range []string{
-				`<h2 itemprop="headline">` + article.title + "</h2>", `href="#blog">Kembali ke Blog Narita`,
+				`<h1 itemprop="headline">` + article.title + "</h1>", `href="#blog">Kembali ke Blog Narita`,
 				`loading="lazy" src="` + imagePath + `"`, `alt="` + article.alt,
 				"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
 			} {

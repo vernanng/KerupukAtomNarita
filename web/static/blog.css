@@ -196,7 +196,7 @@ body { margin: 0; background: #fff9ec; }
   color: var(--journal-paper);
 }
 
-.blog-article-heading h2 {
+.blog-article-heading h1 {
   max-width: 16ch;
   margin: clamp(1.3rem, 3.5vw, 3.5rem) 0 0;
   font: 400 clamp(2rem, 5vw, 4rem)/1.06 var(--journal-display);
