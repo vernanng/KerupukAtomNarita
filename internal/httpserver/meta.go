@@ -629,6 +629,22 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		// Older orders predate the signed withdrawal cookie. Require both
+		// the original measurement ID and the buyer session for those.
+		r.Body = http.MaxBytesReader(w, r.Body, 256)
+		if fbp := r.PostFormValue("fbp"); metaBrowserID.MatchString(fbp) {
+			buyer, _ := requestBuyer(store, r)
+			if buyer.valid() {
+				_, err := store.ExecContext(r.Context(), `DELETE FROM meta_order_attribution
+					WHERE purchase_sent_at=0 AND fbp=? AND order_id IN
+					(SELECT id FROM orders WHERE account_id=? OR guest_browser_hash=?)`, fbp, buyer.accountValue(), buyer.guest)
+				if err != nil {
+					log.Printf("meta opt-out: %v", err)
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+			}
+		}
 		for _, cookie := range r.Cookies() {
 			raw, ok := strings.CutPrefix(cookie.Name, metaRevokePrefix)
 			if !ok || m.token == "" || !hmac.Equal([]byte(cookie.Value), []byte(m.revokeProof(cookie.Name))) {

@@ -654,6 +654,20 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || ok {
 		t.Fatal("opt-out left attribution")
 	}
+	// Older orders can still be withdrawn by the original buyer and browser.
+	m.recordOrderAttribution(httptest.NewRecorder(), reqNoConsent, id3)
+	for _, sameBuyer := range []bool{false, true} {
+		legacy := httptest.NewRequest("POST", metaRevokePath, strings.NewReader("fbp="+fbp.Value))
+		legacy.Header.Set("Sec-Fetch-Site", "same-origin")
+		legacy.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if sameBuyer {
+			legacy.AddCookie(guestNoConsent.cookies[guestCheckoutCookie])
+		}
+		mux.ServeHTTP(httptest.NewRecorder(), legacy)
+		if ok, err := store.HasMetaOrderAttribution(t.Context(), id3); err != nil || ok == sameBuyer {
+			t.Fatal("legacy withdrawal ignored ownership")
+		}
+	}
 	if err := finishPickup(t.Context(), store, id3, staffID, "pickup_paid"); err != nil {
 		t.Fatal(err)
 	}
