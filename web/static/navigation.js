@@ -1206,7 +1206,7 @@
     // Only request a fragment when the current screen can accept it. A normal
     // page response still uses the inherited shell target after a redirect.
     const { form, submitter, headers } = ctx.request;
-    const orders = link && sourceElement.closest('.desk-tabs, .customer-filter')?.closest('[data-account]');
+    const orders = link && sourceElement.pathname === location.pathname && sourceElement.closest('[data-account]');
     if (orders && !document.getElementById('auth-alert')) {
       headers['Narita-Fragment'] = orders.id;
       headers['Narita-Account'] = orders.dataset.account;

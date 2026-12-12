@@ -468,7 +468,7 @@ function setupStorePicker() {
     if (event.defaultPrevented || event.submitter?.formTarget || !window.htmx) return;
     if (event.submitter !== action || form.dataset.inlinePickup !== 'true') {
       event.preventDefault();
-      window.htmx.ajax('POST', form.action, { source: form, event, push: true });
+      window.htmx.ajax('POST', form.action, { source: form, event, push: 'true' });
       return;
     }
 
