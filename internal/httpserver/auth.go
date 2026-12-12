@@ -139,6 +139,7 @@ func registerLogout(mux *http.ServeMux, s *sqlite.Store) {
 		writeCookie(w, r, sessionCookie, "", -1)
 		writeAuthCookie(w, r, googleFlowCookie, "", -1)
 		writeAuthCookie(w, r, googleCartCookie, "", -1)
+		writeAuthCookie(w, r, googleRegistrationCookie, "", -1)
 		writeCookie(w, r, checkoutGoogleCookie, "", -1)
 		writeAuthCookie(w, r, facebookFlowCookie, "", -1)
 		writeAuthCookie(w, r, facebookCartCookie, "", -1)

@@ -32,7 +32,7 @@ New Bon credit and approvals have been retired. [Existing record handling](docs/
 
 Open **Admin Console** to work through the oldest orders needing action and review live queue and stock summaries. Select an order to open its ticket, **Prepare orders** for the full queue, **Online stock** to change availability by variety, **Moro delivery policy** for channel rules, **WhatsApp API** (`/admin/whatsapp`) for Cloud API & Marketing Messages API routing, campaigns, opt-ins, and webhook logs, **Meta CAPI** (`/admin/meta`) for Conversions API readiness, test events, and delivery logs, **Google Products** (`/admin/google`) for Search Console, Merchant Center, GA4, Google Ads, OAuth, and Business Profile readiness and diagnostics, or **Owner access** to manage credentials.
 
-Open **Akun** after signing in to see the three newest orders, manage sign-in methods, and opt in or out of **Promo WhatsApp** (also offered as an explicit opt-in checkbox during checkout). [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
+Open **Akun** after signing in to see the three newest orders, manage sign-in methods, view or complete your customer name and WhatsApp contact, and opt in or out of **Promo WhatsApp** (also offered as an explicit opt-in checkbox during checkout). [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
 Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar** in Akun. SQLite filters before selecting the first five or three matching orders. Each row includes the saved varieties and weights. HTMX enhances the same filter URLs used for native navigation.
 

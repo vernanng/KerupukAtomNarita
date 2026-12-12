@@ -5,9 +5,30 @@ import (
 	"errors"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"example.com/go-web-app/internal/sqlite"
 )
+
+func validateRegistrationProfile(view *loginView, submittedName, submittedPhone string, requirePhone bool) string {
+	if utf8.ValidString(submittedName) {
+		view.CustomerName = submittedName
+	}
+	if sqlite.CustomerName(submittedName) == "" {
+		view.CustomerNameInvalid = true
+	}
+	if !requirePhone {
+		return ""
+	}
+	if utf8.ValidString(submittedPhone) {
+		view.RegistrationPhone = submittedPhone
+	}
+	contact := normalizedRegistrationPhone(submittedPhone)
+	if contact == "" {
+		view.RegistrationPhoneError = registrationPhoneError
+	}
+	return contact
+}
 
 func (a *authHTTP) completeCustomerName(w http.ResponseWriter, r *http.Request) {
 	if !a.readForm(w, r) {
@@ -60,16 +81,25 @@ func (a *authHTTP) googleRegistration(w http.ResponseWriter, r *http.Request) {
 	if !a.readForm(w, r) {
 		return
 	}
+	submittedName := r.PostForm.Get("customer_name")
+	contact := validateRegistrationProfile(&view, submittedName, r.PostForm.Get("registration_phone"), true)
+	if view.CustomerNameInvalid || view.RegistrationPhoneError != "" {
+		a.render(w, r, http.StatusBadRequest, view)
+		return
+	}
 	session, err := token()
 	if err != nil {
 		authUnavailable(w)
 		return
 	}
-	next, err = a.store.CompleteGoogleRegistration(ctx, hash(ticket), hash(session), r.PostForm.Get("customer_name"),
+	next, err = a.store.CompleteGoogleRegistration(ctx, hash(ticket), hash(session), submittedName, contact,
 		now.Unix(), now.Add(sessionLifetime).Unix())
 	switch {
 	case errors.Is(err, sqlite.ErrCustomerNameRequired):
 		view.CustomerNameInvalid = true
+		a.render(w, r, http.StatusBadRequest, view)
+	case errors.Is(err, sqlite.ErrRegistrationPhoneRequired):
+		view.RegistrationPhoneError = registrationPhoneError
 		a.render(w, r, http.StatusBadRequest, view)
 	case errors.Is(err, sql.ErrNoRows):
 		loginRedirect(w, r, view.Next, "expired")
@@ -116,18 +146,25 @@ func (a *authHTTP) facebookRegistration(w http.ResponseWriter, r *http.Request) 
 	if !a.readForm(w, r) {
 		return
 	}
+	submittedName := r.PostForm.Get("customer_name")
+	contact := validateRegistrationProfile(&view, submittedName, r.PostForm.Get("registration_phone"), true)
+	if view.CustomerNameInvalid || view.RegistrationPhoneError != "" {
+		a.render(w, r, http.StatusBadRequest, view)
+		return
+	}
 	session, err := token()
 	if err != nil {
 		authUnavailable(w)
 		return
 	}
-	submittedName := r.PostForm.Get("customer_name")
-	view.CustomerName = submittedName
-	next, err = a.store.CompleteFacebookRegistration(ctx, hash(ticket), hash(session), submittedName,
+	next, err = a.store.CompleteFacebookRegistration(ctx, hash(ticket), hash(session), submittedName, contact,
 		now.Unix(), now.Add(sessionLifetime).Unix())
 	switch {
 	case errors.Is(err, sqlite.ErrCustomerNameRequired):
 		view.CustomerNameInvalid = true
+		a.render(w, r, http.StatusBadRequest, view)
+	case errors.Is(err, sqlite.ErrRegistrationPhoneRequired):
+		view.RegistrationPhoneError = registrationPhoneError
 		a.render(w, r, http.StatusBadRequest, view)
 	case errors.Is(err, sql.ErrNoRows):
 		loginRedirect(w, r, view.Next, "expired")
@@ -143,5 +180,74 @@ func (a *authHTTP) facebookRegistration(w http.ResponseWriter, r *http.Request) 
 		writeCookie(w, r, sessionCookie, session, int(sessionLifetime.Seconds()))
 		a.meta.completeRegistration(r)
 		redirectPage(w, r, localNext(next))
+	}
+}
+
+func (a *authHTTP) customerProfile(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if r.Method == http.MethodGet {
+		next := localNext(r.URL.Query().Get("next"))
+		_, role, signedIn := currentAccount(a.store, r)
+		if !signedIn {
+			loginRedirect(w, r, next, "session")
+			return
+		}
+		if role != "customer" {
+			redirectPage(w, r, next)
+			return
+		}
+		needsName, needsPhone, err := a.store.SessionCustomerProfileStatus(ctx, hash(readCookieToken(r, sessionCookie)), time.Now().Unix())
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
+		if !needsName && !needsPhone {
+			redirectPage(w, r, next)
+			return
+		}
+		a.render(w, r, http.StatusOK, loginView{Next: next, Mode: "complete-profile"})
+		return
+	}
+	if !a.readForm(w, r) {
+		return
+	}
+	next := localNext(r.PostForm.Get("next"))
+	_, role, signedIn := currentAccount(a.store, r)
+	if !signedIn || role != "customer" {
+		http.Error(w, "Masuk dengan akun pelanggan untuk melengkapi profil.", http.StatusForbidden)
+		return
+	}
+	sessionHash := hash(readCookieToken(r, sessionCookie))
+	now := time.Now().Unix()
+	needsName, needsPhone, err := a.store.SessionCustomerProfileStatus(ctx, sessionHash, now)
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	if !needsName && !needsPhone {
+		loginRedirect(w, r, next, "session")
+		return
+	}
+	view := loginView{Next: next, Mode: "complete-profile"}
+	submittedName := r.PostForm.Get("customer_name")
+	contact := validateRegistrationProfile(&view, submittedName, r.PostForm.Get("registration_phone"), needsPhone)
+	if view.CustomerNameInvalid || view.RegistrationPhoneError != "" {
+		a.render(w, r, http.StatusBadRequest, view)
+		return
+	}
+	err = a.store.CompleteCustomerProfile(ctx, sessionHash, now, submittedName, contact)
+	switch {
+	case errors.Is(err, sqlite.ErrCustomerNameRequired):
+		view.CustomerNameInvalid = true
+		a.render(w, r, http.StatusBadRequest, view)
+	case errors.Is(err, sqlite.ErrRegistrationPhoneRequired):
+		view.RegistrationPhoneError = registrationPhoneError
+		a.render(w, r, http.StatusBadRequest, view)
+	case errors.Is(err, sqlite.ErrLinkSession):
+		loginRedirect(w, r, next, "session")
+	case err != nil:
+		authUnavailable(w)
+	default:
+		redirectPage(w, r, next)
 	}
 }

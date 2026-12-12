@@ -1,24 +1,27 @@
 {{define "login"}}<!doctype html>
 <html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
-<title>{{if .AccessAdmin}}Admin Console{{else if .SignedIn}}Akun{{else if or (eq .Mode "register") (eq .Mode "google-name") (eq .Mode "facebook-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
+<title>{{if .AccessAdmin}}Admin Console{{else if and .SignedIn (ne .Mode "complete-profile")}}Akun{{else if eq .Mode "complete-profile"}}Lengkapi profil{{else if or (eq .Mode "register") (eq .Mode "google-name") (eq .Mode "facebook-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
 <body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console" "overview")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
-{{if .AccessAdmin}}{{template "owner-dashboard" .}}{{else if .SignedIn}}
+{{if .AccessAdmin}}{{template "owner-dashboard" .}}{{else if and .SignedIn (ne .Mode "complete-profile")}}
 {{template "customer-dashboard" .}}
 {{else}}
 <main id="konten-utama" class="auth" tabindex="-1">
 <div class="auth-intro">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
-<h1>{{if eq .Mode "google-name"}}Lengkapi pendaftaran Google{{else if eq .Mode "facebook-name"}}Lengkapi pendaftaran Facebook{{else if eq .Mode "register"}}Daftar akun Narita{{else if eq .Mode "recover"}}Pulihkan akun lama{{else}}Masuk ke Narita{{end}}</h1>
-{{if or (eq .Mode "google-name") (eq .Mode "facebook-name")}}<p>Masukkan nama yang akan digunakan pada akun dan pesanan Anda.</p>
+<h1>{{if eq .Mode "google-name"}}Lengkapi pendaftaran Google{{else if eq .Mode "facebook-name"}}Lengkapi pendaftaran Facebook{{else if eq .Mode "complete-profile"}}Lengkapi profil Anda{{else if eq .Mode "register"}}Daftar akun Narita{{else if eq .Mode "recover"}}Pulihkan akun lama{{else}}Masuk ke Narita{{end}}</h1>
+{{if or (eq .Mode "google-name") (eq .Mode "facebook-name")}}<p>Masukkan nama dan nomor HP / WhatsApp yang akan digunakan pada akun dan pesanan Anda.</p>
+{{else if eq .Mode "complete-profile"}}<p>{{if .NeedsPhone}}Masukkan nama dan nomor HP / WhatsApp yang akan digunakan pada akun dan pesanan Anda.{{else}}Masukkan nama yang akan digunakan pada akun dan pesanan Anda.{{end}}</p>
 {{else if eq .Mode "recover"}}<p>Pilih metode masuk yang akan dihubungkan setelah Narita memverifikasi akun lama Anda.</p>{{end}}
 <img src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="288" height="288">
 </div>
 <div class="auth-body">
 <div class="auth-methods">
 {{if eq .Mode "google-name"}}
-<form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+<form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
 {{else if eq .Mode "facebook-name"}}
-<form class="auth-email" method="post" action="/masuk/facebook/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+<form class="auth-email" method="post" action="/masuk/facebook/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+{{else if eq .Mode "complete-profile"}}
+<form class="auth-email" method="post" action="/masuk/profil" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{if .NeedsPhone}}{{template "registration-phone-field" .}}{{end}}<button class="button" type="submit">Simpan dan lanjutkan</button></form>
 {{else}}
 {{if .Message}}<p id="auth-alert" class="auth-alert" role="alert" tabindex="-1">{{.Message}}</p>{{end}}
 {{if .OrderSignInNote}}<p class="auth-note" role="status">Masuk untuk melihat rincian pesanan Anda. Jika Anda memesan sebagai tamu, buka kembali tautan pesanan dari peramban yang Anda gunakan saat memesan.</p>{{end}}
@@ -39,7 +42,9 @@
 
 {{define "auth-account-switch"}}
 <div class="auth-account-switch">
-{{if or (eq .Mode "recover") (eq .Mode "google-name") (eq .Mode "facebook-name")}}
+{{if eq .Mode "complete-profile"}}
+<p><a href="/masuk?next={{urlquery .Next}}">Buka halaman akun</a></p>
+{{else if or (eq .Mode "recover") (eq .Mode "google-name") (eq .Mode "facebook-name")}}
 <p><a href="/masuk?next={{urlquery .Next}}">Kembali ke halaman masuk</a></p>
 {{else}}
 {{if eq .Mode "register"}}
@@ -59,8 +64,14 @@
 
 {{define "customer-name-field"}}
 <label for="customer-name">Nama pelanggan (wajib)</label>
-<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100" enterkeyhint="next"{{if eq .Mode "register"}} placeholder="Toko Nina"{{end}}{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
+<input type="text" id="customer-name" name="customer_name" value="{{.CustomerName}}" autocomplete="name" required maxlength="100" enterkeyhint="{{if and (eq .Mode "complete-profile") (not .NeedsPhone)}}done{{else}}next{{end}}"{{if or (eq .Mode "register") (eq .Mode "google-name") (eq .Mode "facebook-name") (eq .Mode "complete-profile")}} placeholder="Toko Nina"{{end}}{{if .CustomerNameInvalid}} aria-invalid="true" aria-describedby="customer-name-error"{{end}}>
 {{if .CustomerNameInvalid}}<small id="customer-name-error" class="auth-field-error" role="alert">Masukkan nama yang valid dengan maksimal 100 karakter.</small>{{end}}
+{{end}}
+
+{{define "registration-phone-field"}}
+<label for="registration-phone">Nomor HP / WhatsApp (wajib)</label>
+<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" placeholder="08123456789" inputmode="tel" maxlength="30" enterkeyhint="{{if eq .Mode "register"}}next{{else}}done{{end}}" autocomplete="tel" required{{if .RegistrationPhoneError}} aria-describedby="registration-phone-error" aria-invalid="true"{{end}}>
+{{if .RegistrationPhoneError}}<small id="registration-phone-error" class="auth-field-error" role="alert">{{.RegistrationPhoneError}}</small>{{end}}
 {{end}}
 
 {{define "email-auth-form"}}
@@ -70,9 +81,7 @@
 <input type="email" id="email" name="email" value="{{.Email}}" {{if eq .Mode "register"}}placeholder="nama@email.com" {{end}}autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254"{{if .EmailInvalid}} aria-invalid="true" aria-describedby="auth-alert"{{end}}>
 {{if eq .Mode "register"}}
 {{template "customer-name-field" .}}
-<label for="registration-phone">Nomor WhatsApp (wajib)</label>
-<input type="tel" id="registration-phone" name="registration_phone" value="{{.RegistrationPhone}}" placeholder="08123456789" inputmode="tel" maxlength="30" enterkeyhint="next" autocomplete="tel" required{{if .RegistrationPhoneError}} aria-describedby="registration-phone-error" aria-invalid="true"{{end}}>
-{{if .RegistrationPhoneError}}<small id="registration-phone-error" class="auth-field-error" role="alert">{{.RegistrationPhoneError}}</small>{{end}}
+{{template "registration-phone-field" .}}
 {{end}}
 <label for="password">Kata sandi{{if eq .Mode "register"}} (minimal {{.PasswordMinimum}} karakter){{end}}</label>
 <div class="password-field">
