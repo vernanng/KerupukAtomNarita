@@ -101,6 +101,7 @@
 {{if .Quote.Address}}<p>{{.Quote.Address}}</p>{{end}}
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 {{if .Quote.ContactPhone}}<p>WhatsApp untuk pesanan ini · {{.Quote.ContactPhone}}</p>{{end}}
+{{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
 {{if and (not .Error) (eq .Quote.PaymentMethod "at_pickup")}}<h2>Pembayaran</h2><p>Bayar saat ambil di toko Narita, Moro.</p>{{else}}{{if and .Ready (not .Error)}}<h2>Pembayaran</h2><p>Pilih Bayar online untuk melanjutkan ke DOKU. Stok disisihkan selama 15 menit.</p>{{end}}{{end}}
 <a href="{{.DeliveryURL}}">Ubah pilihan pengiriman</a>
 {{end}}
@@ -126,6 +127,7 @@
 <p id="contact-phone-hint">Untuk keperluan pesanan ini. Contoh 081234567890.</p>
 {{template "delivery-field-error" (and (eq .ErrorField "contact-phone") .)}}
 <input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="{{.Quote.ContactPhone}}" inputmode="tel" enterkeyhint="done" aria-describedby="contact-phone-hint{{if eq .ErrorField "contact-phone"}} contact-phone-error{{end}}"{{if eq .ErrorField "contact-phone"}} aria-invalid="true"{{end}}>
+<label class="checkout-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if .Quote.MarketingOptIn}} checked{{end}}> Kirim info promo dan stok baru Narita via WhatsApp</label>
 </fieldset>
 <fieldset class="delivery-methods"{{if eq .ErrorField "delivery-method"}} aria-describedby="delivery-method-error"{{end}}><legend>Cara menerima pesanan</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-method") .)}}
@@ -164,7 +166,7 @@
 <input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
 <input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
 <input type="hidden" name="guest_name" value="{{.Quote.GuestName}}"><input type="hidden" name="contact_phone" value="{{.Quote.ContactPhone}}">
-<input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}"></form>{{end}}
+<input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}">{{if .Quote.MarketingOptIn}}<input type="hidden" name="whatsapp_marketing_opt_in" value="1">{{end}}</form>{{end}}
 {{template "checkout-cost-breakdown" .}}
 {{if eq .Step "delivery"}}<a class="button checkout-secondary" href="{{.CartURL}}">Kembali ke keranjang</a>{{end}}
 {{if and (eq .Step "quote") (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}{{if eq .Quote.PaymentMethod "online"}}<form method="post" target="_top" hx-boost="false" action="/checkout/quotes/{{.Quote.ID}}/reserve/pay"><button class="button checkout-continue" type="submit">Bayar online</button></form>{{else}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve"><button class="button checkout-continue" type="submit">Buat pesanan</button></form>{{end}}{{end}}

@@ -92,6 +92,7 @@
           <li><a href="/admin/orders?riwayat=1"><span>Order history<small>Completed pickups, dispatches, and cancellations</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/stok"><span>Online stock<small>Update available kg across all four varieties</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/delivery"><span>Moro delivery policy<small>Pickup rules and port shipping reference</small></span>{{template "desk-arrow"}}</a></li>
+          <li><a href="/admin/whatsapp"><span>WhatsApp API<small>Cloud API, Marketing Messages API, opt-ins, and webhooks</small></span>{{template "desk-arrow"}}</a></li>
           <li><a href="/admin/akses"><span>Owner access<small>Manage staff Google access and owner password</small></span>{{template "desk-arrow"}}</a></li>
         </ul>
       </section>
@@ -166,6 +167,20 @@
     {{if and .FacebookReady (not .Staff) (not .Managed) (not .FacebookLinked)}}
       <form class="auth-facebook" target="_top" method="post" action="/masuk/facebook" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Facebook</button></form>
     {{end}}
+    <form class="desk-whatsapp-pref" method="post" action="/masuk/whatsapp">
+      {{template "auth-fields" .}}
+      <div class="desk-whatsapp-head">
+        <strong>Promo WhatsApp</strong>
+        <span class="desk-pill" data-status="{{if .WhatsAppOptIn}}opted_in{{else}}inactive{{end}}">{{if .WhatsAppOptIn}}Aktif{{else}}Nonaktif{{end}}</span>
+      </div>
+      <label for="akun-whatsapp">Nomor WhatsApp</label>
+      <input id="akun-whatsapp" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required placeholder="081234567890" value="{{.WhatsAppPhone}}">
+      {{if .WhatsAppOptIn}}
+        <button type="submit" name="action" value="opt_out">Berhenti dari promo WhatsApp</button>
+      {{else}}
+        <button type="submit" name="action" value="opt_in">Aktifkan promo WhatsApp</button>
+      {{end}}
+    </form>
     <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
   </div>
 </section>

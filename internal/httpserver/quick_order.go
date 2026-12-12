@@ -134,7 +134,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method"}
+	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
@@ -155,6 +155,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
 	q, err := quoteWithContact(basket, method, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
+	optIn, optErr := parseMarketingOptIn(r.PostForm)
+	if err == nil && optErr != nil {
+		err = optErr
+	}
+	q.MarketingOptIn = optIn
 	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
 	renderError := func(status int, message, field string) {
 		p.Error, p.ErrorField = message, field
@@ -229,6 +234,13 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	if !accepted {
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
+	}
+	if q.MarketingOptIn {
+		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
+			log.Printf("quick order whatsapp opt-in: %v", err)
+			authUnavailable(w)
+			return
+		}
 	}
 	if created {
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")

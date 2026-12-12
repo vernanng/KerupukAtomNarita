@@ -15,12 +15,49 @@ import (
 	"example.com/go-web-app/internal/whatsapp"
 )
 
-type destination struct{ phone, template, language string }
+type destination struct{ phone, template, language, kind string }
 type sender func(context.Context, destination, int64) error
 
-func sendWhatsApp(ctx context.Context, d destination, id int64) error {
-	params := []map[string]string{{"type": "text", "text": strconv.FormatInt(id, 10)}}
-	return whatsapp.SendTemplate(ctx, d.phone, d.template, d.language, []map[string]any{{"type": "body", "parameters": params}})
+func sendOrderWhatsApp(store *sqlite.Store) sender {
+	return func(ctx context.Context, d destination, id int64) error {
+		catStr, err := store.TemplateCategory(ctx, d.template, string(whatsapp.CategoryUtility))
+		if err != nil {
+			catStr = string(whatsapp.CategoryUtility)
+		}
+		cat, ok := whatsapp.NormalizeCategory(catStr)
+		if !ok {
+			cat = whatsapp.CategoryUtility
+		}
+		endpoint := whatsapp.RouteEndpoint(cat)
+		msgID, logErr := store.CreateWhatsAppMessage(ctx, sqlite.WhatsAppMessage{
+			OrderID:          id,
+			OrderAlertKind:   d.kind,
+			Phone:            d.phone,
+			TemplateName:     d.template,
+			TemplateLanguage: d.language,
+			TemplateCategory: string(cat),
+			APIEndpoint:      string(endpoint),
+			Status:           "queued",
+		})
+
+		params := []map[string]string{{"type": "text", "text": strconv.FormatInt(id, 10)}}
+		client := whatsapp.NewClient(whatsapp.ConfigFromEnv())
+		res, sendErr := client.SendTemplate(ctx, whatsapp.TemplateRequest{
+			To:         d.phone,
+			Template:   d.template,
+			Language:   d.language,
+			Category:   cat,
+			Components: []map[string]any{{"type": "body", "parameters": params}},
+		})
+		if logErr == nil && msgID > 0 {
+			if sendErr != nil {
+				_ = store.UpdateWhatsAppMessageOutcome(ctx, msgID, "", "unknown", sendErr.Error())
+			} else {
+				_ = store.UpdateWhatsAppMessageOutcome(ctx, msgID, res.MessageID, "accepted", "")
+			}
+		}
+		return sendErr
+	}
 }
 
 func target(kind, customer string) destination {
@@ -29,13 +66,13 @@ func target(kind, customer string) destination {
 		lang = "id"
 	}
 	if kind == "paid" {
-		return destination{os.Getenv("NARITA_STAFF_WHATSAPP"), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang}
+		return destination{os.Getenv("NARITA_STAFF_WHATSAPP"), os.Getenv("WHATSAPP_PAID_TEMPLATE"), lang, kind}
 	}
 	if kind == "pickup_ready" {
-		return destination{customer, os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang}
+		return destination{customer, os.Getenv("WHATSAPP_PICKUP_TEMPLATE"), lang, kind}
 	}
 	if kind == "dispatched" {
-		return destination{customer, os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang}
+		return destination{customer, os.Getenv("WHATSAPP_DISPATCH_TEMPLATE"), lang, kind}
 	}
 	return destination{}
 }
@@ -101,8 +138,9 @@ func Run(ctx context.Context, store *sqlite.Store) {
 		if err != nil {
 			log.Printf("order alerts: %v", err)
 		} else if os.Getenv("WHATSAPP_ACCESS_TOKEN") != "" && os.Getenv("WHATSAPP_PHONE_NUMBER_ID") != "" {
+			send := sendOrderWhatsApp(store)
 			for i := 0; i < 16; i++ {
-				worked, err := deliver(ctx, store, sendWhatsApp)
+				worked, err := deliver(ctx, store, send)
 				if err != nil {
 					log.Printf("order alerts: %v", err)
 				}

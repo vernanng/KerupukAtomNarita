@@ -80,7 +80,7 @@ func Migrate(db *sql.DB) (err error) {
 			if err := importPaymentHolds(tx); err != nil {
 				return fmt.Errorf("importing historical payment holds: %w", err)
 			}
-		case "012_account_sign_in.sql", "020_panjang_product_key.sql", "022_doku_sandbox.sql", "025_guest_checkout.sql", "029_regional_checkout.sql", "034_facebook_sign_in.sql":
+		case "012_account_sign_in.sql", "020_panjang_product_key.sql", "022_doku_sandbox.sql", "025_guest_checkout.sql", "029_regional_checkout.sql", "034_facebook_sign_in.sql", "035_whatsapp_api.sql":
 			var table string
 			err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
 			switch {
