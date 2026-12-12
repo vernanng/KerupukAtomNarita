@@ -32,6 +32,7 @@ type orderSummary struct {
 	CheckAction                      string
 	Payment                          paymentDetails
 	PaymentMethod                    string
+	MetaPurchase                     int64
 	GoogleAdsPurchase                *googleAdsPurchaseView
 }
 
@@ -45,7 +46,7 @@ var indonesianMonths = [...]string{
 	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
 }
 
-func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool, analytics *storeAnalytics) {
+func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *template.Template, paymentReady bool, analytics *storeAnalytics, meta *metaEvents) {
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		b, _ := requestBuyer(store, r)
@@ -71,6 +72,11 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 		o.CanCheckPayment = paymentReady && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
 		o.CheckAction = fmt.Sprintf("/orders/%d/periksa", o.ID)
 		applyOrderNotices(&o, r.URL.Query())
+		if o.Status == "paid" && meta != nil && metaConsent(r) {
+			if attributed, attrErr := store.HasMetaOrderAttribution(r.Context(), o.ID); attrErr == nil && attributed {
+				o.MetaPurchase = o.ID
+			}
+		}
 		if o.Status == "paid" && analytics != nil && analytics.config.AdsPurchaseTarget() != "" && analyticsConsent(r) {
 			if claimed, err := store.ClaimOrderGoogleAdsPurchase(r.Context(), o.ID); err == nil && claimed {
 				o.GoogleAdsPurchase = &googleAdsPurchaseView{

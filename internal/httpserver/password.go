@@ -260,5 +260,8 @@ func (a *authHTTP) passwordSession(w http.ResponseWriter, r *http.Request, view 
 		a.passwordUnavailable(w, r, view)
 		return
 	}
+	if view.Mode == "register" {
+		a.meta.completeRegistration(r)
+	}
 	a.finishSignIn(w, r, session, view.Next)
 }

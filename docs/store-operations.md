@@ -30,6 +30,10 @@ Cancel old unapproved requests. For a previously reserved pickup, record an actu
 
 A paid order that has insufficient stock appears in the owner’s queue. Open the order to offer a date. The buyer uses **Lihat pilihan penyelesaian** to accept waiting or request the full refund, including delivery. After the buyer accepts a date, choose **Allocate replacement stock** when every variant can be filled. An insufficient allocation keeps the customer’s choice and leaves all stock quantities as they were. A refund becomes final after provider verification.
 
+## Meta Conversions API diagnostics
+
+Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access token, Graph API version, and public-origin readiness, send a test event with a required Meta Test Event Code, and inspect recent Conversions API dispatches (`events_received`, `fbtrace_id`, and any error detail). Paid-only `Purchase` events fire once when DOKU verifies payment or when staff choose **Record payment and pickup** on a pay-at-pickup order, provided the shopper granted Meta consent. [Meta measurement setup](../ops/README.md#meta-measurement)
+
 ## Manage owner access and Google Products
 
 **Google Products** (`/admin/google`) in the navigation bar summarizes configuration readiness across Search Console verification, Merchant Center feeds (including optional local inventory), GA4 Measurement Protocol `purchase` deliveries, Google Ads conversion targets, Google Sign-In OAuth callback URLs, and Business Profile / Maps coordinates. It also provides a `/debug/mp/collect` validation tool for testing GA4 Measurement Protocol payloads.
