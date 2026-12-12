@@ -149,42 +149,49 @@ if [ "$ephemeral" = 0 ]; then
 			session_dir=${TMPDIR:-/tmp}/narita-codex-sessions
 		fi
 	fi
-	if [ -n "$key" ]; then
-		raw="custom:$key"
-		label=$key
-	elif branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null); then
-		raw="branch:$branch"
-		label=$branch
+	if branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null); then
+		scope_raw="branch:$branch"
+		scope_label=$branch
 	else
-		raw="dir:$dir"
-		label=$(basename "$dir")
-		[ -n "$label" ] || label=detached
+		scope_raw="dir:$dir"
+		scope_label=$(basename "$dir")
+		[ -n "$scope_label" ] || scope_label=detached
+	fi
+	if [ -n "$key" ]; then
+		raw="${scope_raw}|custom:${key}"
+		label="${scope_label}_${key}"
+	else
+		raw=$scope_raw
+		label=$scope_label
 	fi
 	safe=$(printf '%s' "$label" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
 	hash=$(printf '%s' "$raw" | cksum | awk '{print $1 "-" $2}')
 	file_key=${safe}_${hash}
 	file=$session_dir/$file_key.id
-	mode_file=$session_dir/$file_key.sandbox
 	if [ "$cmd" = session ]; then
 		case $action in
-		show) if [ -f "$file" ]; then cat "$file"; fi ;;
-		clear) rm -f "$file" "$mode_file" ;;
+		show)
+			if [ -f "$file" ]; then
+				awk -F '	' '{ print (NF >= 2 ? $2 : $1); exit }' "$file"
+			fi ;;
+		clear) rm -f "$file" ;;
 		list)
 			for item in "$session_dir"/*.id "$session_dir"/.*.id; do
 				[ -f "$item" ] || continue
 				name=${item##*/}
-				printf '%s\t%s\n' "${name%.id}" "$(cat "$item")"
+				item_id=$(awk -F '	' '{ print (NF >= 2 ? $2 : $1); exit }' "$item")
+				printf '%s\t%s\n' "${name%.id}" "$item_id"
 			done ;;
 		esac
 		exit 0
 	fi
 	if [ "$fresh" = 0 ] && [ -f "$file" ]; then
-		saved_sandbox=
-		if [ -f "$mode_file" ]; then saved_sandbox=$(cat "$mode_file"); fi
-		if [ -z "$saved_sandbox" ] || [ "$saved_sandbox" = "$sandbox" ]; then
-			saved=$(cat "$file")
+		saved_sandbox=$(awk -F '	' 'NF >= 2 { print $1; exit }' "$file")
+		saved_id=$(awk -F '	' 'NF >= 2 { print $2; exit }' "$file")
+		if [ -n "$saved_sandbox" ] && [ -n "$saved_id" ] && [ "$saved_sandbox" = "$sandbox" ]; then
+			saved=$saved_id
 		else
-			printf 'codex-run: starting fresh %s session (saved session is %s)\n' "$sandbox" "$saved_sandbox" >&2
+			printf 'codex-run: starting fresh %s session (saved session is %s)\n' "$sandbox" "${saved_sandbox:-missing}" >&2
 		fi
 	fi
 fi
@@ -231,9 +238,15 @@ id=$(awk '/^[[:space:]]*session id:/ {
 	exit
 }' "$tmp/err" "$tmp/out")
 if [ -n "$id" ]; then
-	mkdir -p "$session_dir" &&
-		printf '%s\n' "$id" > "$file" &&
-		printf '%s\n' "$sandbox" > "$mode_file" ||
+	if mkdir -p "$session_dir" && rec=$(mktemp "$session_dir/.tmp.XXXXXX"); then
+		if printf '%s\t%s\n' "$sandbox" "$id" > "$rec" && mv -f "$rec" "$file"; then
+			:
+		else
+			rm -f "$rec"
+			printf 'codex-run: could not save %s\n' "$file" >&2
+		fi
+	else
 		printf 'codex-run: could not save %s\n' "$file" >&2
+	fi
 fi
 exit "$rc"

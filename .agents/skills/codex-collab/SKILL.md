@@ -30,9 +30,10 @@ Use this workflow on Kerupuk Atom Narita when coordinating Antigravity with Open
    - Build Antigravity's slice simultaneously in the coordinator's worktree.
    - Reuse the branch's warm Codex session automatically via `sh ops/codex-run sol|astra` (which persists the session ID and sandbox mode per branch/worktree under `.git/codex-sessions/`, falling back to `codex exec resume`), avoiding cold-start token overhead. Use `--session <key>` to separate concurrent read-only and write sessions, `--new` to reset, or `--ephemeral` for one-off queries.
 4. **Integrate & Reality-Check:** Merge Codex's branch into the integration worktree, link completed sub-issues in the integration PR, remove finished helper worktrees immediately, and run `go vet ./...`, `go test ./...`, `sh ops/test-codex-run`, `sh ops/test-work-status`, SQLite checks, and live Browser QA.
-5. **Fresh-Context Cross-Model Peer Review:** Before marking the PR ready, run:
+5. **Fresh-Context Cross-Model Peer Review:** Before marking the PR ready, run both the diff check and an acceptance-criteria check (`codex exec review` does not allow `--base` together with a custom prompt):
    ```sh
    sh ops/codex-run review --base origin/main
+   sh ops/codex-run review "Review git diff origin/main..HEAD against these acceptance criteria: <criteria>"
    ```
    Resolve valid findings, re-run all checks, and record `Codex / GPT-6.3 Astra (medium)` in the PR's `Peer Agent Review` section.
 6. **Zero-Bloat Release & Cleanup:** Switch `Refs #<N>` to `Closes #<N>` for completed scope, merge on green CI, verify `main` push CI, confirm the board card is `Done`, and immediately run `git worktree remove` + stop preview listeners.
