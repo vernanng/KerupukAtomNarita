@@ -1,0 +1,77 @@
+{{define "customer-dashboard"}}
+<main id="konten-utama" class="dashboard" tabindex="-1">
+  <header class="dash-line">
+    <div>
+      <h1>Akun Narita</h1>
+      <p>Nomor akun Narita: {{.AccountID}}</p>
+    </div>
+    <a class="dash-action" href="{{.Next}}">{{if eq .Next "/"}}Belanja{{else}}Lanjutkan{{end}} {{template "dash-arrow"}}</a>
+  </header>
+  {{if .Message}}<p class="dash-card" role="{{if .Invalid}}alert{{else}}status{{end}}">{{.Message}}</p>{{end}}
+  {{if .NeedsName}}
+  <form class="dash-card auth-email" method="post" action="/masuk/nama">
+    {{template "auth-fields" .}}{{template "customer-name-field" .}}
+    <button type="submit">Simpan nama</button>
+  </form>
+  {{end}}
+  <div class="dash-grid">
+    <div>
+      {{template "dash-orders" .}}
+      <a class="dash-card dash-line" href="/bon">
+        <span><strong>Bon saya</strong><span>Periksa status permintaan bon</span></span>
+        {{template "dash-arrow"}}
+      </a>
+    </div>
+    {{template "dash-profile" .}}
+  </div>
+</main>
+{{end}}
+
+{{define "dash-orders"}}
+<section class="dash-card">
+  <div class="dash-line">
+    <h2>Pesanan saya</h2>
+    <a href="/orders">Lihat semua</a>
+  </div>
+  {{if .OrdersUnavailable}}
+    <p role="status">Pesanan belum bisa dimuat. <a href="/orders">Coba lagi</a></p>
+  {{else if .RecentOrders}}
+    <ul>
+      {{range .RecentOrders}}
+      <li><a class="dash-line" href="/orders/{{.ID}}">
+        <span><strong>Pesanan #{{.ID}}</strong><span>{{rupiah .Total}}</span></span>
+        <span class="dash-status" data-status="{{.Status}}">{{template "payment-status" .Status}}</span>
+        {{template "dash-arrow"}}
+      </a></li>
+      {{end}}
+    </ul>
+  {{else}}
+    <div class="dash-empty">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+      <strong>Belum ada pesanan.</strong>
+      <p>Pesanan pertama Anda akan muncul di sini.</p>
+      <a href="/#produk">Pilih produk</a>
+    </div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "dash-profile"}}
+<section class="dash-card">
+  <h2>Profil dan akses</h2>
+  {{if .CustomerName}}<p>Nama pelanggan: {{.CustomerName}}</p>{{end}}
+  {{if .EmailLinked}}<p class="dash-linked">Email terhubung</p>{{end}}
+  {{if .GoogleLinked}}<p class="dash-linked">Google terhubung</p>{{end}}
+  {{if and (not .Managed) (not .EmailLinked)}}
+  {{if eq .Mode "link"}}<h2>Tambahkan email dan kata sandi</h2>
+  {{template "email-auth-form" .}}
+  {{else}}<p><a href="/masuk?mode=link&amp;next={{urlquery .Next}}">Tambahkan email dan kata sandi</a></p>{{end}}
+  {{end}}
+  {{if and .GoogleReady (not .Managed) (not .GoogleLinked)}}
+  <form class="auth-google" target="_top" method="post" action="/masuk/google" hx-boost="false">{{template "auth-fields" .}}<button name="intent" value="link">Hubungkan akun Google</button></form>
+  {{end}}
+  <form action="/keluar" method="post"><button type="submit">Keluar</button></form>
+</section>
+{{end}}
+
+{{define "dash-arrow"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>{{end}}

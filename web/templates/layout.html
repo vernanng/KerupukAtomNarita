@@ -12,6 +12,7 @@
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
 <link rel="stylesheet" href="{{staticAsset "static/site.css"}}" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
+<link rel="stylesheet" href="{{staticAsset "static/dashboard.css"}}" data-layout-style="account"{{if ne . "account"}} media="not all"{{end}}>
 <link rel="stylesheet" href="{{staticAsset "static/home.css"}}" data-layout-style="showcase blog-page"{{if and (ne . "showcase") (ne . "blog-page")}} media="not all"{{end}}>
 <link rel="stylesheet" href="{{staticAsset "static/warisan.css"}}" data-layout-style="showcase"{{if ne . "showcase"}} media="not all"{{end}}>
 <link rel="stylesheet" href="{{staticAsset "static/blog.css"}}" data-layout-style="blog-page"{{if ne . "blog-page"}} media="not all"{{end}}>
