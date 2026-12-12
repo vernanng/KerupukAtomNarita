@@ -1,0 +1,54 @@
+package posdir
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestDirectoryCoverage(t *testing.T) {
+	rows := directory()
+	if len(rows) != 83_712 {
+		t.Fatalf("directory has %d rows, want 83,712", len(rows))
+	}
+	provinces := make(map[string]bool)
+	cities := make(map[string]bool)
+	codes := make(map[string]bool)
+	codePattern := regexp.MustCompile("^[1-9][0-9]{4}$")
+	for _, row := range rows {
+		d := row.destination
+		if !codePattern.MatchString(d.PostalCode) || d.Province == "" || d.City == "" || d.District == "" || d.Village == "" {
+			t.Fatalf("incomplete destination: %+v", d)
+		}
+		provinces[d.Province] = true
+		cities[d.Province+"/"+d.City] = true
+		codes[d.PostalCode] = true
+	}
+	if len(provinces) != 38 || len(cities) != 514 || len(codes) != 10_668 {
+		t.Fatalf("coverage = %d provinces, %d cities, %d postcodes", len(provinces), len(cities), len(codes))
+	}
+}
+
+func TestSearch(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		want  Destination
+	}{
+		{"10110", Destination{"DKI Jakarta", "Kota Jakarta Pusat", "Gambir", "Gambir", "10110"}},
+		{"29663 KARIMUN moro timur", Destination{"Kepulauan Riau", "Kabupaten Karimun", "Moro", "Moro Timur", "29663"}},
+		{"papua barat daya, kasi baru 98383", Destination{"Papua Barat Daya", "Kabupaten Tambrauw", "Kasi", "Kasi Baru", "98383"}},
+	} {
+		if !slices.Contains(Search(tc.query), tc.want) {
+			t.Errorf("Search(%q) did not find %+v", tc.query, tc.want)
+		}
+	}
+	if n := len(Search("kabupaten")); n != 20 {
+		t.Errorf("broad query returned %d entries, want limit of 20", n)
+	}
+	for _, query := range []string{"", "mo", "   ", "$@#", "00000", strings.Repeat("a", 201)} {
+		if got := Search(query); len(got) != 0 {
+			t.Errorf("Search(%q) = %v, want no results", query, got)
+		}
+	}
+}
