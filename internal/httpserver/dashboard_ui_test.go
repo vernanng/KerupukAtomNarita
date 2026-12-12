@@ -41,6 +41,7 @@ func TestCustomerDashboardOrderScopeAndFailure(t *testing.T) {
 	page := b.loginPage("/")
 	accessCode(t, page, 200, "Waktu pembayaran habis")
 	accessCode(t, page, 200, "Rp 160.000")
+	accessCode(t, page, 200, "Ambil di toko Narita, Moro")
 	body := page.Body.String()
 	if page.Header().Get("Cache-Control") != "no-store" || strings.Count(body, `href="/orders/`) != 3 ||
 		!strings.Contains(body, "Pesanan #12") || strings.Contains(body, "Pesanan #15") ||
