@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita
 
-Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock and Bon, and keep financial records in Buku.
+Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and keep financial records in Buku.
 
 The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
 
@@ -8,7 +8,7 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 | --- | --- |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
-| [Owner console guide](docs/store-operations.md) | Fulfillment, stock, Bon, payment exceptions, and customer access |
+| [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
 | [Buku guide](docs/buku.md) | Cash and production records, evidence, journals, DOKU reconciliation, and tax review |
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
@@ -27,9 +27,11 @@ Choose the kilograms for each variety under **Produk**. Enter your order contact
 
 **Masuk** brings shoppers back to their article, product, policy, order or current checkout step. The enhanced storefront carries selected kilograms through sign-in and **Pesan**. **Produk** scrolls to the existing picker. Cart checkout goes straight to delivery. Choosing **Ubah pesanan** on a quick review reopens the storefront form. See [shopping and account access](docs/shopping.md#sign-in-or-recover-your-account).
 
+New Bon credit and approvals have been retired. [Existing record handling](docs/store-operations.md#settle-existing-records) covers old balances and reserved stock.
+
 ## Customer dashboard
 
-Open **Akun** after signing in to see the three newest orders, check the Bon balance and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
+Open **Akun** after signing in to see the three newest orders and manage sign-in methods. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
 Go generates the dashboard from the signed-in view. Edit the order and profile sections in [dashboard.html](web/templates/dashboard.html) and the local color and radius variables in [dashboard.css](web/static/dashboard.css). Keep payment labels in the shared `payment-status` template. The layout works with ordinary links and forms and needs no additional JavaScript or model service.
 

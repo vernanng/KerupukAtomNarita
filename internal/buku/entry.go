@@ -44,16 +44,16 @@ func forms() map[string]EntryForm {
 	source := entryText("source", "Source evidence (document or statement)", 240)
 	ref := func(label string) Field { return entryText("reference", label, 128) }
 	bankKind := Field{Name: "kind", Label: "Bank credit type", Type: "select", Options: []Option{
-		{"bon", "Bon transfer"}, {"cash", "Cash deposits"},
+		{"bon", "Legacy receivable transfer"}, {"cash", "Cash deposits"},
 	}}
 	return map[string]EntryForm{
 		"count": {"count", "Record physical count",
 			"Record one closing count per day. Enter opening cash and the actual amount counted, including 0 when the count is zero.",
 			[]Field{entryDate("Close date (WIB)"), entryAmount("opening", "Opening cash", 0), entryAmount("counted", "Cash counted", 0), source}},
-		"cash": {"cash", "Record cash movement outside Bon",
-			"Use actual cash evidence and a unique reference. Bon cash receipts are included automatically.",
+		"cash": {"cash", "Record a cash movement",
+			"Use actual cash evidence and a unique reference. Legacy installment receipts are included automatically.",
 			[]Field{entryDate("Movement date (WIB)"), ref("Cash evidence reference"), {Name: "kind", Label: "Movement type", Type: "select", Options: []Option{
-				{"sale", "Cash sales outside Bon"}, {"in", "Other cash inflow"}, {"out", "Cash expenses"}, {"deposit", "Cash deposit to bank"},
+				{"sale", "Cash sales"}, {"in", "Other cash inflow"}, {"out", "Cash expenses"}, {"deposit", "Cash deposit to bank"},
 			}}, entryAmount("amount", "Amount", 1), source}},
 		"bank": {"bank", "Record credit from bank statement",
 			"Copy the verified IDR credit. Use a unique statement reference. Enter a match only if the evidence links both records.",

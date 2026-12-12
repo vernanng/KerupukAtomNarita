@@ -1,14 +1,15 @@
 package httpserver
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"example.com/go-web-app/internal/bon"
 )
 
-func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
+func TestRetiredBonBlocksIssuanceAndPreservesExistingRecords(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	customer, staff, owner, stranger := browser(), browser(), browser(), browser()
 	legacySession(t, store, customer, 1, "customer")
@@ -19,71 +20,65 @@ func TestEveryNewBonWaitsForOwnerApproval(t *testing.T) {
 	accessExec(t, store, `UPDATE accounts SET customer_name='Dewi Pelanggan' WHERE id=1;
 		UPDATE online_stock SET kg=10 WHERE variant='bulat';
 		INSERT INTO bon_limits(account_id,limit_kg,once_kg,approved_by) VALUES(1,8,4,3)`)
-	const cart = "/pesan/keranjang?bulat=2"
-	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "")
-	for _, page := range []string{customer.request("GET", cart, nil).Body.String(), customer.request("GET", "/bon", nil).Body.String(), staff.request("GET", "/admin/bon?pelanggan=1", nil).Body.String()} {
-		if strings.Contains(page, `formaction="/bon"`) || strings.Contains(page, "Catat permintaan pengambilan") {
-			t.Fatal("closed Bon form is still visible")
-		}
-	}
-	accessCode(t, customer.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"closed-online"}}), 403, "Pengajuan bon baru ditutup")
-	accessCode(t, owner.request("POST", "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"2"}, "key": {"closed-counter"}}), 403, "New Bon requests are closed")
 	t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
-	accessCode(t, customer.request("GET", cart, nil), 200, `formaction="/bon"`)
-	accessCode(t, customer.request("GET", "/bon?bulat=2", nil), 200, `name="bulat" value="2"`)
-	accessCode(t, stranger.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"ineligible"}}), 403, "")
-	accessCode(t, customer.request("POST", "/bon", url.Values{"bulat": {"2"}, "key": {"forged"}, "customer": {"4"}}), 400, "")
-	checkBon := func(id int, state string, kg, due, stock, approvals int) {
-		t.Helper()
-		var gotState string
-		var account, total, gotDue, gotStock, gotApprovals int
-		err := store.QueryRow(`SELECT state,account_id,total,due,(SELECT kg FROM online_stock WHERE variant='bulat'),
-			(SELECT count(*) FROM bon_pickup_approvals WHERE pickup_id=? AND owner_id=3) FROM bon_balances WHERE id=?`, id, id).
-			Scan(&gotState, &account, &total, &gotDue, &gotStock, &gotApprovals)
-		if err != nil || gotState != state || account != 1 || total != kg*80_000 || gotDue != due || gotStock != stock || gotApprovals != approvals {
-			t.Fatalf("Bon %d: state=%s account=%d total=%d due=%d stock=%d approvals=%d error=%v", id, gotState, account, total, gotDue, gotStock, gotApprovals, err)
-		}
+	for _, path := range []string{"/bon", "/admin/bon"} {
+		accessCode(t, owner.request("GET", path, nil), 404, "")
+	}
+	ledger := bon.Store{DB: store.DB}
+	id, err := ledger.Create(t.Context(), 1, 1, "online", "pre-retirement", []bon.Line{{Variant: "bulat", Kg: 2, UnitPrice: 80000}})
+	if err != nil || id != 1 {
+		t.Fatalf("historic pickup %d: %v", id, err)
 	}
 	for _, tc := range []struct {
-		actor  *authBrowser
-		path   string
-		form   url.Values
-		id, kg int
+		visitor *authBrowser
+		path    string
 	}{
-		{customer, "/bon", url.Values{"bulat": {"2"}, "key": {"online"}}, 1, 2},
-		{owner, "/admin/bon", url.Values{"customer": {"1"}, "bulat": {"3"}, "key": {"counter"}}, 2, 3},
+		{customer, "/masuk"}, {customer, "/pesan/keranjang?bulat=2"}, {owner, "/admin"}, {owner, "/admin/orders"},
 	} {
-		id := tc.id
-		path := fmt.Sprintf("/bon/%d", id)
-		manage := "/admin" + path
-		t.Setenv("NARITA_BON_REQUESTS_ENABLED", "true")
-		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
-		expectRedirect(t, tc.actor.request("POST", tc.path, tc.form), path)
-		stock := 10
-		t.Setenv("NARITA_BON_REQUESTS_ENABLED", "")
-		if id == 2 {
-			stock -= 2
+		page := tc.visitor.request("GET", tc.path, nil)
+		accessCode(t, page, 200, "</main>")
+		if strings.Contains(page.Body.String(), "/bon") || strings.Contains(page.Body.String(), "Bon") {
+			t.Errorf("retired feature visible on %s", tc.path)
 		}
-		checkBon(id, "requested", tc.kg, 0, stock, 0)
-		accessCode(t, customer.request("GET", path, nil), 200, "Menunggu izin pemilik")
-		accessCode(t, stranger.request("GET", path, nil), 404, "")
-		accessCode(t, owner.request("GET", path, nil), 200, "Narita account #1 · Dewi Pelanggan")
-		staffPage := staff.request("GET", path, nil).Body.String()
-		for _, hidden := range []string{"Dewi Pelanggan", "/setujui", "/serahkan"} {
-			if strings.Contains(staffPage, hidden) {
-				t.Fatalf("pending page exposed %q to staff", hidden)
+	}
+	for _, path := range []string{"/bon", "/admin/bon", "/admin/bon/izin", "/admin/bon/1/setujui"} {
+		for _, visitor := range []*authBrowser{owner, customer, staff} {
+			res := visitor.request("POST", path, url.Values{"mode": {"once"}, "customer": {"1"}, "key": {"new"}, "bulat": {"1"}})
+			if visitor != owner && strings.HasPrefix(path, "/admin/") && res.Code == http.StatusForbidden {
+				continue
+			}
+			if res.Code != http.StatusNotFound && res.Code != http.StatusMethodNotAllowed {
+				t.Errorf("POST %s returned %d", path, res.Code)
 			}
 		}
-		approve := url.Values{"mode": {"once"}}
-		handover := url.Values{"paid": {"50000"}, "channel": {"cash"}}
-		accessCode(t, staff.request("POST", manage+"/setujui", approve), http.StatusForbidden, "")
-		accessCode(t, customer.request("POST", manage+"/setujui", approve), http.StatusForbidden, "")
-		accessCode(t, owner.request("POST", manage+"/serahkan", handover), http.StatusConflict, "")
-		expectRedirect(t, owner.request("POST", manage+"/setujui", approve), path)
-		expectRedirect(t, owner.request("POST", manage+"/setujui", approve), path)
-		checkBon(id, "reserved", tc.kg, 0, 8, 1)
-		expectRedirect(t, owner.request("POST", manage+"/serahkan", handover), path)
-		checkBon(id, "collected", tc.kg, tc.kg*80_000-50_000, 8, 1)
 	}
-	accessCode(t, owner.request("GET", "/admin/bon", nil), 200, "Narita account #1 · Dewi Pelanggan")
+	accessCode(t, stranger.request("GET", "/bon/1", nil), 404, "")
+	for _, path := range []string{"/bon/1", "/admin/bon?pelanggan=1"} {
+		page := owner.request("GET", path, nil)
+		accessCode(t, page, 200, "Dewi Pelanggan")
+		for _, retired := range []string{"/setujui", "/izin", `action="/admin/bon"`} {
+			if strings.Contains(page.Body.String(), retired) {
+				t.Errorf("%s exposes %s", path, retired)
+			}
+		}
+	}
+	check := func(state string, kg int) {
+		t.Helper()
+		var n, stock int
+		var got string
+		err := store.QueryRow("SELECT count(*),state,(SELECT kg FROM online_stock WHERE variant='bulat') FROM bon_pickups").Scan(&n, &got, &stock)
+		if err != nil || n != 1 || got != state || stock != kg {
+			t.Fatalf("count=%d state=%s stock=%d err=%v", n, got, stock, err)
+		}
+	}
+	check("requested", 10)
+	// Reconstruct a reservation made by the previous version.
+	if err := ledger.Approve(t.Context(), 3, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	check("reserved", 8)
+	expectRedirect(t, owner.request("POST", "/admin/bon/1/batal", nil), "/bon/1")
+	check("cancelled", 10)
+	owner.request("POST", "/admin/bon/1/batal", nil)
+	check("cancelled", 10)
 }

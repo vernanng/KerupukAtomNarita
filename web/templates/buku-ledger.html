@@ -23,9 +23,9 @@
 <option value="document"{{if eq (.Values.Get "origin") "document"}} selected{{end}}>Archived document</option>
 <option value="cash"{{if eq (.Values.Get "origin") "cash"}} selected{{end}}>Cash movement</option>
 <option value="batch"{{if eq (.Values.Get "origin") "batch"}} selected{{end}}>Batch sale</option>
-<option value="bon"{{if eq (.Values.Get "origin") "bon"}} selected{{end}}>Bon handover</option>
+<option value="bon"{{if eq (.Values.Get "origin") "bon"}} selected{{end}}>Legacy credit handover</option>
 </select></label>
-<label>Ledger reference (Bon number or source ID)<input name="origin_reference" value="{{.Values.Get "origin_reference"}}" maxlength="128"></label>
+<label>Ledger reference (Legacy pickup number or source ID)<input name="origin_reference" value="{{.Values.Get "origin_reference"}}" maxlength="128"></label>
 <label>Returned evidence number (for a replacement)<input type="number" name="replaces" min="1" step="1" value="{{.Values.Get "replaces"}}"></label>
 <button>Submit evidence</button>
 </form>

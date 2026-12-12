@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -98,7 +97,6 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		}{
 			{"/checkout/quotes", "Buka kembali pilihan pengiriman sebelum melanjutkan.", http.StatusBadRequest},
 			{"/checkout/quotes/stale/reserve", invalidVariant, http.StatusBadRequest},
-			{"/bon", "data bon tidak valid", http.StatusBadRequest},
 		} {
 			req := httptest.NewRequest(http.MethodPost, testOrigin+tc.path, strings.NewReader("bulat=2&method=pickup&key=old-bon"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -137,73 +135,12 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Bayar online</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
 		{customer, "/orders/1", "Pembayaran online belum tersedia.", `action="/orders/1/pay"`},
-		{customer, "/bon?bulat=2", `action="/bon"`, `action="/admin/bon"`},
-		{customer, "/bon/1", "Menunggu izin pemilik", `action="/bon"`},
-		{owner, "/admin/bon?pelanggan=1", `action="/admin/bon"`, `action="/bon"`},
+		{customer, "/bon/1", "Pengajuan ditutup", `action="/bon"`},
 	} {
 		w := tc.visitor.request("GET", tc.path, nil)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), tc.want) || strings.Contains(w.Body.String(), tc.gone) {
 			t.Errorf("%s: %d %s", tc.path, w.Code, w.Body.String())
 		}
-	}
-	const staffBon = "/admin/bon"
-	form := owner.request("GET", staffBon+"?pelanggan=1&bulat=2&panjang=1&warna-warni-panjang=", nil)
-	for _, field := range []string{`name="bulat" value="2"`, `name="panjang" value="1"`, `name="warna-warni-panjang" value="0"`, `name="warna-warni-bulat" value="0"`, `Warna Warni Bulat (kg)`} {
-		if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), field) {
-			t.Fatalf("counter form status %d, expected %s", form.Code, field)
-		}
-	}
-	for _, retired := range []string{"lonjong", "longjong"} {
-		if w := owner.request("GET", staffBon+"?pelanggan=1&panjang=2&"+retired+"=1", nil); w.Code != http.StatusBadRequest {
-			t.Fatalf("retired quantity in prefilled form returned %d", w.Code)
-		}
-		w := owner.request("POST", staffBon, url.Values{"customer": {"1"}, "bulat": {"2"}, retired: {"1"}, "key": {"retired-variant"}})
-		if w.Code != http.StatusBadRequest {
-			t.Fatalf("counter pickup with %s returned %d", retired, w.Code)
-		}
-	}
-	for _, invalid := range [][]string{{"2", "1"}, {"0"}, {"4294967296"}} {
-		w := owner.request("POST", staffBon, url.Values{
-			"customer": {"1"}, "bulat": invalid, "key": {"invalid-counter-pickup"},
-		})
-		if w.Code != http.StatusBadRequest {
-			t.Fatalf("counter pickup with bulat=%q returned %d", invalid, w.Code)
-		}
-	}
-	request := url.Values{"customer": {"1"}, "bulat": {"2"}, "panjang": {"1"}, "key": {"counter-pickup"}}
-	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
-	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/2")
-	if w := customer.request("GET", "/bon/2", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Panjang · 1 kg × Rp 80.000") {
-		t.Fatalf("Panjang Bon receipt returned %d: %s", w.Code, w.Body)
-	}
-	var kg, counterLines int
-	err = store.QueryRow(`SELECT total, kg, (SELECT kg FROM online_stock WHERE variant='bulat'),
-		(SELECT COUNT(*) FROM bon_pickups WHERE source='counter'),
-		(SELECT COUNT(*) FROM bon_lines WHERE pickup_id=2 AND variant IN ('bulat','panjang'))
-		FROM bon_pickups WHERE id=2 AND source='counter'`).Scan(&total, &kg, &stock, &pickups, &counterLines)
-	if err != nil || total != 2*80000+1*80000 || kg != 3 || stock != 10 || pickups != 1 || counterLines != 2 {
-		t.Fatalf("counter pickup total=%d kg=%d online stock=%d pickups=%d lines=%d err=%v", total, kg, stock, pickups, counterLines, err)
-	}
-	request = url.Values{"customer": {"1"}, "warna-warni-bulat": {"2"}, "key": {"new-variant-counter-pickup"}}
-	const legacy = "warna-warna-bulat"
-	request.Set(legacy, "2")
-	if w := owner.request("POST", staffBon, request); w.Code != http.StatusBadRequest {
-		t.Fatalf("counter pickup with both spellings returned %d", w.Code)
-	}
-	request.Del(legacy)
-	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/3")
-	request.Del("warna-warni-bulat")
-	request.Set(legacy, "2")
-	expectRedirect(t, owner.request("POST", staffBon, request), "/bon/3")
-	if w := customer.request("GET", "/bon/3", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Warna Warni Bulat · 2 kg × Rp 80.000") {
-		t.Fatalf("counter Bon receipt returned %d: %s", w.Code, w.Body)
-	}
-	var unitPrice int
-	err = store.QueryRow(`SELECT p.total,l.kg,l.unit_price,s.kg FROM bon_pickups p
-		JOIN bon_lines l ON l.pickup_id=p.id JOIN online_stock s ON s.variant=l.variant
-		WHERE p.id=3 AND p.source='counter' AND l.variant='warna-warna-bulat'`).Scan(&total, &kg, &unitPrice, &stock)
-	if err != nil || total != 2*80000 || kg != 2 || unitPrice != 80000 || stock != 0 {
-		t.Fatalf("new variant counter Bon: total=%d kg=%d unit price=%d online stock=%d err=%v", total, kg, unitPrice, stock, err)
 	}
 }
 

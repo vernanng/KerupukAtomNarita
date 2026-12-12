@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"example.com/go-web-app/internal/bon"
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -107,7 +106,6 @@ type checkoutPage struct {
 	Step, Title, Error string
 	ErrorField         string
 	Ready, SignedIn    bool
-	BonAvailable       bool
 	Google             loginView
 }
 
@@ -250,12 +248,6 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		if p.Error == "" && p.Cart.Weight > 0 && query.Get("lanjut") == "1" {
 			redirectPage(w, r, p.DeliveryURL())
 			return
-		}
-		if bonRequestsOpen() && signedIn && p.Error == "" && p.Cart.Weight > 0 {
-			limit, err := (bon.Store{DB: c.store.DB}).Limit(r.Context(), account)
-			if err == nil {
-				p.BonAvailable = limit.LimitKg > 0 || limit.OnceKg > 0
-			}
 		}
 	default:
 		// The installed GTA health check expects 200 from /checkout without a cart.

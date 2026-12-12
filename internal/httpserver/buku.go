@@ -61,7 +61,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 		w.Header().Set("Cache-Control", "no-store")
 		id := r.PathValue("report")
 		if id == "" {
-			id = "bon"
+			id = "kas"
 		}
 		title, ledger := buku.Title(id), ledgerTitle(id)
 		if title == "" && ledger == "" {
@@ -144,7 +144,7 @@ func registerBuku(mux *http.ServeMux, store *sqlite.Store, views *template.Templ
 
 func bukuLinks(current string, p buku.Period, admin bool) []bukuLink {
 	var links []bukuLink
-	for _, id := range []string{"bon", "kas", "hpp", "bukti", "jurnal", "pajak"} {
+	for _, id := range []string{"kas", "hpp", "bukti", "jurnal", "pajak"} {
 		if (id == "jurnal" || id == "pajak") && !admin {
 			continue
 		}
