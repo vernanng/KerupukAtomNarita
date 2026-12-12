@@ -3,6 +3,7 @@ package httpserver
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"time"
@@ -13,6 +14,7 @@ import (
 type orderSummary struct {
 	ID, Total                        int64
 	Status, Method, Address          string
+	Items                            string
 	Deadline, Fulfillment            string
 	Subtotal, ShippingFee            int64
 	Lines                            []orderItem
@@ -123,6 +125,47 @@ func customerOrders(r *http.Request, store *sqlite.Store, account int64, limit i
 			return nil, err
 		}
 		orders = append(orders, o)
+	}
+	return orders, rows.Err()
+}
+
+func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64, filter string) ([]orderSummary, error) {
+	now := time.Now().Unix()
+	// Limit the account's orders before joining their lines so multi-item
+	// orders never displace other orders from the dashboard.
+	rows, err := store.QueryContext(r.Context(), `WITH recent AS (
+		SELECT id,total,method,
+			CASE WHEN status='pending' AND expires_at<=? THEN 'expired' ELSE status END AS display_status
+		FROM orders
+		WHERE account_id=? AND (NOT ? OR status='pickup_unpaid' OR (status='pending' AND expires_at>?))
+		ORDER BY id DESC LIMIT 3
+	)
+	SELECT r.id,r.total,r.method,r.display_status,l.variant,COALESCE(l.kg,0)
+	FROM recent r LEFT JOIN order_lines l ON l.order_id=r.id
+	ORDER BY r.id DESC,l.variant`, now, account, filter == "unpaid", now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orders []orderSummary
+	for rows.Next() {
+		var o orderSummary
+		var variant sql.NullString
+		var kg int64
+		if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Status, &variant, &kg); err != nil {
+			return nil, err
+		}
+		if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
+			orders = append(orders, o)
+		}
+		if variant.Valid {
+			order := &orders[len(orders)-1]
+			if order.Items != "" {
+				order.Items += " · "
+			}
+			order.Items += fmt.Sprintf("%s %d kg", productName(variant.String), kg)
+		}
 	}
 	return orders, rows.Err()
 }
