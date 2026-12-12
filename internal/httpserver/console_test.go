@@ -91,10 +91,10 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 	if !strings.Contains(menu, `href="/admin/delivery">Moro delivery policy</a>`) || !strings.Contains(body, `href="/admin/orders">Prepare orders`) {
 		t.Fatal("Moro policy and order queue must have distinct labels and destinations")
 	}
-	if strings.Count(menu, "href=") != 5 || strings.Count(menu, "action=") != 1 {
-		t.Fatal("expected only five admin links and the sign-out action")
+	if strings.Count(menu, "href=") != 6 || strings.Count(menu, "action=") != 1 {
+		t.Fatal("expected only six admin links and the sign-out action")
 	}
-	for _, target := range []string{"/admin/orders", "/admin/delivery", "/admin/stok", "/admin/whatsapp", "/admin/akses", "/keluar"} {
+	for _, target := range []string{"/admin/orders", "/admin/delivery", "/admin/stok", "/admin/whatsapp", "/admin/meta", "/admin/akses", "/keluar"} {
 		_, menu, found = strings.Cut(menu, `="`+target+`"`)
 		if !found {
 			t.Errorf("missing or out-of-order owner menu destination %s", target)

@@ -133,7 +133,10 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	if err != nil {
 		return nil, err
 	}
-	meta := configuredMeta()
+	meta := configuredMeta(store)
+	if sandbox != nil {
+		sandbox.meta = meta
+	}
 	views := template.Must(template.New("").Funcs(template.FuncMap{
 		"layoutStyle": func(filename, layouts, activeLayout string) templateLayoutStyle {
 			return templateLayoutStyle{
@@ -202,10 +205,11 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	}
 
 	includePending := sandbox != nil
-	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending)
+	auth := registerAuth(mux, store, views, provider, facebook, ownerEmail, includePending, meta)
 	registerStock(mux, store, views)
 	registerWhatsApp(mux, store, views)
-	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready)
+	registerMetaAdmin(mux, store, views, meta)
+	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready, meta)
 	registerLoyalty(mux, views)
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assets.serve(w, r, strings.TrimPrefix(r.URL.Path, "/"))
@@ -219,7 +223,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 		return nil, err
 	}
 	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta, publicOrigin)
-	registerStaffOrders(mux, store, views, includePending)
+	registerStaffOrders(mux, store, views, includePending, meta)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if path == "/staff" || path == "/staf" || strings.HasPrefix(path, "/staff/") || strings.HasPrefix(path, "/staf/") {

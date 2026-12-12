@@ -79,6 +79,7 @@
 <li><a {{if eq .ActiveAdmin "delivery"}}aria-current="page" {{end}}href="/admin/delivery">Moro delivery policy</a></li>
 <li><a {{if eq .ActiveAdmin "stock"}}aria-current="page" {{end}}href="/admin/stok">Online stock</a></li>
 <li><a {{if eq .ActiveAdmin "whatsapp"}}aria-current="page" {{end}}href="/admin/whatsapp">WhatsApp API</a></li>
+<li><a {{if eq .ActiveAdmin "meta"}}aria-current="page" {{end}}href="/admin/meta">Meta CAPI</a></li>
 <li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}

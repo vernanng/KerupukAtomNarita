@@ -58,7 +58,7 @@ func staffOrderAccess(w http.ResponseWriter, r *http.Request, store *sqlite.Stor
 	return actor, role
 }
 
-func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool) {
+func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox bool, meta *metaEvents) {
 	mux.HandleFunc("POST /admin/orders/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
 		actor, role := staffOrderAccess(w, r, store)
 		if role == "" {
@@ -110,6 +110,9 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		if err != nil {
 			http.Error(w, "Could not save the status.", 500)
 			return
+		}
+		if action == "pickup_paid" {
+			meta.recordPaidOrder(r.Context(), id)
 		}
 		redirectPage(w, r, staffOrderURL(id))
 	})

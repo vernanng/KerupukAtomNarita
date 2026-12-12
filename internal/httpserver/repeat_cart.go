@@ -194,6 +194,10 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	beforeKg := make(map[string]int64, len(basket.Lines))
+	for _, line := range basket.Lines {
+		beforeKg[line.Key] = line.Kg
+	}
 	switch action {
 	case "repeat", "merge", "replace", "pay":
 		id, e := strconv.ParseInt(r.PostForm.Get("order"), 10, 64)
@@ -333,6 +337,15 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	if err != nil || tx.Commit() != nil {
 		authUnavailable(w)
 		return
+	}
+	addedValues := url.Values{}
+	for _, line := range basket.Lines {
+		if delta := line.Kg - beforeKg[line.Key]; delta > 0 {
+			addedValues.Set(line.Key, strconv.FormatInt(delta, 10))
+		}
+	}
+	if len(addedValues) > 0 {
+		c.meta.addToCart(r, readCart(addedValues))
 	}
 	if r.Header.Get("HX-Request") == "true" {
 		dest, _, _ = strings.Cut(dest, "#")

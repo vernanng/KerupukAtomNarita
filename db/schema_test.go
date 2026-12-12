@@ -210,6 +210,57 @@ func TestMigration034PreservesRecoverySequenceFloor(t *testing.T) {
 	}
 }
 
+func TestMetaCAPIMigrationPreservesForeignKeys(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre_meta.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "036_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role,customer_name) VALUES(51,'62811111051','customer','Siti');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
+			VALUES(101,51,'pickup','',80000,0,80000,1,1000,2000,'pre-meta-order');
+		INSERT INTO order_lines VALUES(101,'bulat',1,80000);`)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	var fkTable string
+	err = conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&fkTable)
+	if err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s: %v", fkTable, err)
+	}
+	exec(`INSERT INTO meta_order_attribution(order_id,fbp,fbc,client_user_agent,client_ip_address)
+		VALUES(101,'fb.1.1768000000000.999','','UA','203.0.113.10')`)
+	exec(`INSERT INTO meta_capi_events(event_name,event_id,order_id,status,http_status,events_received,fbtrace_id)
+		VALUES('Purchase','evt-101',101,'sent',200,1,'trace-101')`)
+	if _, err := conn.Exec(`INSERT INTO meta_order_attribution(order_id,fbp) VALUES(9999,'fb.1.1768000000000.1')`); err == nil {
+		t.Fatal("expected foreign key failure for missing order_id in meta_order_attribution")
+	}
+}
+
 func TestImportPaymentHolds(t *testing.T) {
 	conn, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {

@@ -30,7 +30,7 @@ New Bon credit and approvals have been retired. [Existing record handling](docs/
 
 ## Store dashboards
 
-Open **Admin Console** to work through the oldest orders needing action and review live queue and stock summaries. Select an order to open its ticket, **Prepare orders** for the full queue, **Online stock** to change availability by variety, **Moro delivery policy** for channel rules, **WhatsApp API** (`/admin/whatsapp`) for Cloud API & Marketing Messages API routing, campaigns, opt-ins, and webhook logs, or **Owner access** to manage credentials.
+Open **Admin Console** to work through the oldest orders needing action and review live queue and stock summaries. Select an order to open its ticket, **Prepare orders** for the full queue, **Online stock** to change availability by variety, **Moro delivery policy** for channel rules, **WhatsApp API** (`/admin/whatsapp`) for Cloud API & Marketing Messages API routing, campaigns, opt-ins, and webhook logs, **Meta CAPI** (`/admin/meta`) for Conversions API readiness, test events, and delivery logs, or **Owner access** to manage credentials.
 
 Open **Akun** after signing in to see the three newest orders, manage sign-in methods, and opt in or out of **Promo WhatsApp** (also offered as an explicit opt-in checkbox during checkout). [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
@@ -68,4 +68,4 @@ When `NARITA_SEARCH_INDEXING=true` on a public HTTPS Go origin, Narita publishes
 
 Google Ads uses separate actions for landing and product views. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. With consent and an analytics client ID, the server sends `view_cart` for a nonempty cart and `begin_checkout` when a new direct checkout quote is accepted. These events use server-calculated quantities, currency, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).
 
-Narita can use the Shopify store’s existing Meta Pixel and Conversions API with its own opt-in control. See the [Meta measurement runbook](ops/README.md#meta-measurement).
+Narita can use the Shopify store’s existing Meta Pixel and Conversions API (`v27.0`, configurable via `NARITA_META_GRAPH_VERSION`) with its own opt-in control (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, paid-only `Purchase`, and `CompleteRegistration`) plus owner diagnostics at `/admin/meta`. See the [Meta measurement runbook](ops/README.md#meta-measurement).

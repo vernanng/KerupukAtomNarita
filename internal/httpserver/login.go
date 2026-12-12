@@ -25,6 +25,7 @@ type authHTTP struct {
 	views          *template.Template
 	google         *googleProvider
 	facebook       *facebookProvider
+	meta           *metaEvents
 	ownerEmail     string
 	includePending bool
 	passwordWork   chan struct{}
@@ -91,8 +92,8 @@ var ownerLoginMessages = map[string]string{
 	"recovery-conflict":     "Account recovery is unavailable. Contact Narita or sign in if your account is already linked.",
 }
 
-func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, facebook *facebookProvider, ownerEmail string, includePending bool) *authHTTP {
-	a := &authHTTP{includePending: includePending, store: store, views: views, google: google, facebook: facebook, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
+func registerAuth(mux *http.ServeMux, store *sqlite.Store, views *template.Template, google *googleProvider, facebook *facebookProvider, ownerEmail string, includePending bool, meta *metaEvents) *authHTTP {
+	a := &authHTTP{includePending: includePending, store: store, views: views, google: google, facebook: facebook, meta: meta, ownerEmail: ownerEmail, passwordWork: make(chan struct{}, 4)}
 	mux.HandleFunc("GET "+adminPath, authHeaders(a.loginPage))
 	mux.HandleFunc("GET /masuk", authHeaders(a.loginPage))
 	mux.HandleFunc("POST /masuk/email", authHeaders(a.email))

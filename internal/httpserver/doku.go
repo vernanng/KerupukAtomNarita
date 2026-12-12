@@ -27,6 +27,7 @@ import (
 
 type dokuPayments struct {
 	store          *sqlite.Store
+	meta           *metaEvents
 	client         doku.Client
 	origin         string
 	ready          bool
@@ -238,6 +239,7 @@ func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Confirmation unavailable", 503)
 		return
 	}
+	p.meta.recordPaidDokuReference(r.Context(), event.Order.Reference)
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -270,7 +272,11 @@ func (p *dokuPayments) recheckWithCooldown(ctx context.Context, ref string, minA
 	if err != nil {
 		return err
 	}
-	return p.store.RecordDokuEvent(ctx, event, "status", request, "status")
+	if err := p.store.RecordDokuEvent(ctx, event, "status", request, "status"); err != nil {
+		return err
+	}
+	p.meta.recordPaidDokuReference(ctx, event.Order.Reference)
+	return nil
 }
 
 func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views *template.Template) {
