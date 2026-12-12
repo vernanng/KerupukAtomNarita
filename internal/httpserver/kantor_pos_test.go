@@ -583,10 +583,14 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	stranger.handler = handler
 
 	homePage := guest.request(http.MethodGet, "/", nil)
-	expectCheckoutPage(t, homePage, http.StatusOK, `href="/grosir">Grosir</a>`, `name="method" value="pickup"`)
-	if strings.Contains(homePage.Body.String(), `value="kantor_pos"`) {
-		t.Fatal("pickup homepage quick-order still contains kantor_pos")
+	expectCheckoutPage(t, homePage, http.StatusOK, `href="/grosir">Grosir</a>`, `name="method" value="pickup"`, `name="intent" value="grosir"`, `name="intent" value="cart"`)
+	if strings.Contains(homePage.Body.String(), `value="kantor_pos"`) || strings.Contains(homePage.Body.String(), `<a href="/pesan">keranjang</a>`) {
+		t.Fatal("pickup homepage quick-order leaked kantor_pos or quantity-dropping cart link")
 	}
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir?bulat=3")
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"0"}, "intent": {"grosir"}}), "/grosir")
+	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir?bulat=3", nil), http.StatusOK,
+		`value="3"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir", nil), http.StatusOK,
 		`value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 

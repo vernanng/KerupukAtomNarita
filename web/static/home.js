@@ -166,6 +166,7 @@ function setupStorePicker() {
   const accountLink = document.querySelector('#site-menu a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#site-menu a[href="/pesan"]');
+  const grosirLink = document.querySelector('#site-menu a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
     const selected = [];
@@ -212,6 +213,7 @@ function setupStorePicker() {
       }
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
+    if (grosirLink) grosirLink.href = quantities.size ? '/grosir?' + quantities : '/grosir';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
       const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
         : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';

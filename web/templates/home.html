@@ -237,7 +237,7 @@
 <input type="hidden" name="payment_method" value="online">
 {{else if .OnlineReady}}
 <input type="hidden" name="method" value="pickup">
-<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), buka <a href="/grosir">Grosir</a> atau <a href="/pesan">keranjang</a>.</p>
+<p class="quick-order-hint">Ambil di toko Narita, Moro · gratis. Untuk pengiriman Kantor Pos (1–50 kg ke 38 provinsi) atau Batam/Karimun (kelipatan 20 kg), buka <button class="quick-inline-link" type="submit" name="intent" value="grosir" formnovalidate>Grosir</button> atau <button class="quick-inline-link" type="submit" name="intent" value="cart" formnovalidate>keranjang</button>.</p>
 <label for="payment-method">Pembayaran<select id="payment-method" name="payment_method"{{if and .Quick (eq .Quick.ErrorField "payment-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="at_pickup">Bayar saat ambil di toko</option>
 <option value="online"{{if and .Quick (eq .Quick.Quote.PaymentMethod "online")}} selected{{end}}>Bayar online</option>

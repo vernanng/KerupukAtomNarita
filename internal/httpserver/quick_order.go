@@ -164,6 +164,10 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		redirectPage(w, r, basket.link("/pesan/keranjang"))
 		return
 	}
+	if intent == "grosir" && basket.Error == "" {
+		redirectPage(w, r, basket.link("/grosir"))
+		return
+	}
 	b, _ := requestBuyer(c.store, r)
 	signedIn := b.account > 0
 	if signedIn {
