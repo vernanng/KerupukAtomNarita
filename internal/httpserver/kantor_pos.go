@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -13,10 +14,12 @@ const (
 	kantorPosMaxKg            int64 = 50
 	kantorPosWeightError            = "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan."
 	kantorPosProvinceError          = "Pilih provinsi tujuan untuk pengiriman Kantor Pos."
-	kantorPosAddressError           = "Isi alamat lengkap tujuan pengiriman (nama jalan/kelurahan, kota/kabupaten, dan kode pos 5 digit), maksimal 500 karakter."
+	kantorPosCityError              = "Isi kota atau kabupaten tujuan untuk pengiriman Kantor Pos (maksimal 100 karakter, tanpa koma)."
+	kantorPosPostalCodeError        = "Isi kode pos 5 digit tujuan untuk pengiriman Kantor Pos (contoh: 10110)."
+	kantorPosAddressError           = "Isi alamat jalan, nomor rumah, atau kelurahan/kecamatan tujuan pengiriman (minimal 5 karakter, maksimal 350 karakter)."
 )
 
-var kantorPosPostalCodePattern = regexp.MustCompile(`\b[1-9][0-9]{4}\b`)
+var kantorPosPostalCodePattern = regexp.MustCompile(`^[1-9][0-9]{4}$`)
 
 type kantorPosProvince struct {
 	Code           string   `json:"code"`
@@ -38,29 +41,50 @@ func (p kantorPosProvince) matchesPostalCode(code string) bool {
 	return false
 }
 
-func validateKantorPosAddress(address string, prov kantorPosProvince) string {
-	codes := kantorPosPostalCodePattern.FindAllString(address, -1)
-	if len(codes) == 0 {
-		return kantorPosAddressError
-	}
-	if len(codes) > 1 {
-		return "Cantumkan tepat satu kode pos 5 digit tujuan pada alamat Kantor Pos."
-	}
-	postalCode := codes[0]
-	withoutCodes := kantorPosPostalCodePattern.ReplaceAllString(address, " ")
-	letterCount := 0
-	for _, r := range withoutCodes {
+func letterCount(s string) int {
+	n := 0
+	for _, r := range s {
 		if unicode.IsLetter(r) {
-			letterCount++
+			n++
 		}
 	}
-	if letterCount < 6 || len(strings.Fields(withoutCodes)) < 2 {
-		return kantorPosAddressError
+	return n
+}
+
+func validateKantorPosDestination(prov kantorPosProvince, city, postalCode, street string) (formatted, field, errMsg string) {
+	city = strings.TrimSpace(city)
+	if !utf8.ValidString(city) || len([]rune(city)) < 3 || len([]rune(city)) > 100 || strings.Contains(city, ",") || letterCount(city) < 3 {
+		return "", "shipping-city", kantorPosCityError
+	}
+	postalCode = strings.TrimSpace(postalCode)
+	if !kantorPosPostalCodePattern.MatchString(postalCode) {
+		return "", "shipping-postal-code", kantorPosPostalCodeError
 	}
 	if !prov.matchesPostalCode(postalCode) {
-		return fmt.Sprintf("Kode pos %s tidak sesuai dengan provinsi %s. Periksa kembali provinsi atau kode pos tujuan.", postalCode, prov.Name)
+		return "", "shipping-postal-code", fmt.Sprintf("Kode pos %s tidak sesuai dengan provinsi %s. Periksa kembali provinsi atau kode pos tujuan.", postalCode, prov.Name)
 	}
-	return ""
+	street = strings.TrimSpace(street)
+	if !utf8.ValidString(street) || len([]rune(street)) < 5 || len([]rune(street)) > 350 || letterCount(street) < 5 || strings.EqualFold(street, city) {
+		return "", "delivery-address", kantorPosAddressError
+	}
+	return fmt.Sprintf("%s, %s %s", street, city, postalCode), "", ""
+}
+
+func splitKantorPosAddress(formatted string) (street, city, postalCode string) {
+	idx := strings.LastIndex(formatted, ", ")
+	if idx < 0 {
+		return formatted, "", ""
+	}
+	left, right := formatted[:idx], strings.TrimSpace(formatted[idx+2:])
+	sp := strings.LastIndex(right, " ")
+	if sp < 0 {
+		return formatted, "", ""
+	}
+	c, pc := strings.TrimSpace(right[:sp]), strings.TrimSpace(right[sp+1:])
+	if !kantorPosPostalCodePattern.MatchString(pc) || c == "" {
+		return formatted, "", ""
+	}
+	return left, c, pc
 }
 
 type kantorPosRegionGroup struct {
@@ -99,8 +123,8 @@ var kantorPosProvinces = []kantorPosProvince{
 	{Code: "kalimantan_barat", Name: "Kalimantan Barat", Region: "Kalimantan", Reference: "Pontianak", PostalCode: "78111", PostalPrefixes: []string{"78", "79"}, RatePerKg: 53_100, ETADays: 8},
 	{Code: "kalimantan_tengah", Name: "Kalimantan Tengah", Region: "Kalimantan", Reference: "Palangka Raya", PostalCode: "73111", PostalPrefixes: []string{"73", "74"}, RatePerKg: 75_600, ETADays: 9},
 	{Code: "kalimantan_selatan", Name: "Kalimantan Selatan", Region: "Kalimantan", Reference: "Banjarbaru", PostalCode: "70712", PostalPrefixes: []string{"70", "71", "72"}, RatePerKg: 67_500, ETADays: 8},
-	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", PostalPrefixes: []string{"75", "76"}, RatePerKg: 72_900, ETADays: 9},
-	{Code: "kalimantan_utara", Name: "Kalimantan Utara", Region: "Kalimantan", Reference: "Tanjung Selor", PostalCode: "77211", PostalPrefixes: []string{"77"}, RatePerKg: 103_950, ETADays: 10},
+	{Code: "kalimantan_timur", Name: "Kalimantan Timur", Region: "Kalimantan", Reference: "Samarinda", PostalCode: "75111", PostalPrefixes: []string{"75", "76", "773"}, RatePerKg: 72_900, ETADays: 9},
+	{Code: "kalimantan_utara", Name: "Kalimantan Utara", Region: "Kalimantan", Reference: "Tanjung Selor", PostalCode: "77211", PostalPrefixes: []string{"771", "772", "774", "775", "776", "777"}, RatePerKg: 103_950, ETADays: 10},
 
 	// Sulawesi (6)
 	{Code: "sulawesi_utara", Name: "Sulawesi Utara", Region: "Sulawesi", Reference: "Manado", PostalCode: "95111", PostalPrefixes: []string{"95"}, RatePerKg: 90_900, ETADays: 9},

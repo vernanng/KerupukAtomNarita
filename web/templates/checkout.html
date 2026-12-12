@@ -153,7 +153,7 @@
 {{end}}
 {{template "batam-delivery-rule"}}
 </fieldset>
-{{if and .Ready .Delivery.KantorPosReady}}<div data-shipping-province><label for="shipping-province">Provinsi tujuan (Kantor Pos · asal Moro 29663)</label>
+{{if and .Ready .Delivery.KantorPosReady}}<div data-kantor-pos-fields><div data-shipping-province><label for="shipping-province">Provinsi tujuan (Kantor Pos · asal Moro 29663)</label>
 {{template "delivery-field-error" (and (eq .ErrorField "shipping-province") .)}}
 <select id="shipping-province" name="province" autocomplete="address-level1"{{if eq .ErrorField "shipping-province"}} aria-invalid="true" aria-describedby="shipping-province-error"{{end}}>
 <option value="">Pilih provinsi tujuan...</option>
@@ -162,10 +162,17 @@
 </optgroup>{{end}}
 </select>
 <p class="checkout-province-note" data-kantor-pos-note></p>
+</div>
+<label for="shipping-city">Kota atau kabupaten tujuan</label>
+{{template "delivery-field-error" (and (eq .ErrorField "shipping-city") .)}}
+<input id="shipping-city" name="city" autocomplete="address-level2" maxlength="100" value="{{.Quote.ShippingCity}}"{{if eq .ErrorField "shipping-city"}} aria-invalid="true" aria-describedby="shipping-city-error"{{end}}>
+<label for="shipping-postal-code">Kode pos (5 digit)</label>
+{{template "delivery-field-error" (and (eq .ErrorField "shipping-postal-code") .)}}
+<input id="shipping-postal-code" name="postal_code" autocomplete="postal-code" inputmode="numeric" pattern="[1-9][0-9]{4}" maxlength="5" value="{{.Quote.ShippingPostalCode}}"{{if eq .ErrorField "shipping-postal-code"}} aria-invalid="true" aria-describedby="shipping-postal-code-error"{{end}}>
 </div>{{end}}
-{{if and .Ready (or .Delivery.KantorPosReady .Delivery.BatamFee)}}<div data-delivery-address><label for="delivery-address">Alamat lengkap tujuan pengiriman, atau nama pelabuhan tujuan di Karimun</label>
+{{if and .Ready (or .Delivery.KantorPosReady .Delivery.BatamFee)}}<div data-delivery-address><label for="delivery-address">Alamat jalan / rumah tujuan pengiriman, atau nama pelabuhan tujuan di Karimun</label>
 {{template "delivery-field-error" (and (eq .ErrorField "delivery-address") .)}}
-<textarea id="delivery-address" name="address" autocomplete="street-address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.Address}}</textarea></div>{{end}}
+<textarea id="delivery-address" name="address" autocomplete="street-address" maxlength="500"{{if eq .ErrorField "delivery-address"}} aria-invalid="true" aria-describedby="delivery-address-error"{{end}}>{{.Quote.FormAddress}}</textarea></div>{{end}}
 <fieldset{{if eq .ErrorField "payment-method"}} aria-describedby="payment-method-error"{{end}}><legend>Cara pembayaran</legend>
 {{template "delivery-field-error" (and (eq .ErrorField "payment-method") .)}}
 {{if .Ready}}<label><input id="payment-method" type="radio" name="payment_method" value="online" required{{if ne .Quote.PaymentMethod "at_pickup"}} checked{{end}}> Bayar online</label>{{end}}
@@ -184,7 +191,7 @@
 {{if eq .Step "quote"}}<form method="post" action="/checkout/quotes" id="delivery-form">
 {{range .Cart.Lines}}<input type="hidden" name="{{.Key}}" value="{{.Kg}}">{{end}}
 <input type="hidden" name="key" value="{{.Quote.ID}}"><input type="hidden" name="review" value="1">
-<input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="province" value="{{.Quote.ShippingProvince}}"><input type="hidden" name="address" value="{{.Quote.Address}}">
+<input type="hidden" name="method" value="{{.Quote.Method}}"><input type="hidden" name="province" value="{{.Quote.ShippingProvince}}"><input type="hidden" name="city" value="{{.Quote.ShippingCity}}"><input type="hidden" name="postal_code" value="{{.Quote.ShippingPostalCode}}"><input type="hidden" name="address" value="{{.Quote.FormAddress}}">
 <input type="hidden" name="guest_name" value="{{.Quote.GuestName}}"><input type="hidden" name="contact_phone" value="{{.Quote.ContactPhone}}">
 <input type="hidden" name="payment_method" value="{{.Quote.PaymentMethod}}">{{if .Quote.MarketingOptIn}}<input type="hidden" name="whatsapp_marketing_opt_in" value="1">{{end}}</form>{{end}}
 {{template "checkout-cost-breakdown" .}}

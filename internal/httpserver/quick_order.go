@@ -134,7 +134,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "province", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
@@ -153,8 +153,9 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		b.guest = nil
 	}
 	method, province, address := r.PostForm.Get("method"), strings.TrimSpace(r.PostForm.Get("province")), r.PostForm.Get("address")
+	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
-	q, err := quoteWithContact(basket, method, province, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
+	q, err := quoteWithContact(basket, method, province, city, postalCode, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
 	optIn, optErr := parseMarketingOptIn(r.PostForm)
 	if err == nil && optErr != nil {
 		err = optErr
@@ -167,6 +168,9 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			p.Quote.ContactPhone, p.Quote.Address = phone, address
 			if method == "kantor_pos" {
 				p.Quote.ShippingProvince = province
+				p.Quote.ShippingCity = city
+				p.Quote.ShippingPostalCode = postalCode
+				p.Quote.ShippingStreet = address
 			}
 		}
 		if err := c.readStock(r, &p.Cart); err != nil {

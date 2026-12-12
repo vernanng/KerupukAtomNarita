@@ -129,7 +129,7 @@ function setupStorePicker() {
   const money = amount => 'Rp ' + currency.format(amount);
   const action = form.querySelector('[data-quick-action]');
   const method = form.elements.method;
-  const provinceWrap = form.querySelector('[data-province]');
+  const kantorPosWraps = Array.from(form.querySelectorAll('[data-kantor-pos-field]'));
   const provinceSelect = form.elements.province;
   const payment = form.elements.payment_method;
   const address = form.querySelector('[data-address]');
@@ -216,11 +216,13 @@ function setupStorePicker() {
       payment.options[0].disabled = shipping;
       if (shipping) payment.value = 'online';
     }
-    if (provinceWrap && provinceSelect) {
-      provinceWrap.hidden = !isKantorPos;
-      provinceSelect.disabled = !isKantorPos;
-      provinceSelect.required = isKantorPos;
-      if (!isKantorPos) provinceSelect.setCustomValidity('');
+    for (const wrap of kantorPosWraps) {
+      wrap.hidden = !isKantorPos;
+      for (const control of wrap.querySelectorAll('select, input')) {
+        control.disabled = !isKantorPos;
+        control.required = isKantorPos;
+        if (!isKantorPos) control.setCustomValidity('');
+      }
     }
     if (address) {
       const wording = address.querySelector('[data-address-label]');
@@ -231,7 +233,7 @@ function setupStorePicker() {
       if (method.value === 'karimun') {
         wording.textContent = 'Nama pelabuhan tujuan';
       } else if (isKantorPos) {
-        wording.textContent = 'Alamat lengkap tujuan pengiriman (jalan, kota/kabupaten, kode pos)';
+        wording.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
       } else {
         wording.textContent = 'Alamat pengiriman di Batam';
       }

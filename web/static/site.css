@@ -395,7 +395,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   background: var(--commerce-secondary);
 }
 .checkout-delivery input[type=radio] { flex: none; inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--commerce-primary); }
-.checkout-delivery :is(select, textarea, #guest-name, #contact-phone) {
+.checkout-delivery :is(select, textarea, #guest-name, #contact-phone, #shipping-city, #shipping-postal-code) {
   display: block;
   inline-size: 100%;
   margin-block: .25rem .9rem;

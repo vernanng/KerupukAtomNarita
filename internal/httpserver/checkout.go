@@ -339,7 +339,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		r.PostForm.Set(key, strconv.FormatInt(kg, 10))
 	}
-	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "province", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
+	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
 	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
@@ -351,13 +351,14 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method, province, address := r.PostForm.Get("method"), strings.TrimSpace(r.PostForm.Get("province")), r.PostForm.Get("address")
+	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	rawPhone := strings.TrimSpace(r.PostForm.Get("contact_phone"))
 	payment := r.PostForm.Get("payment_method")
 	// Forms opened before the upgrade use online payment.
 	if !r.PostForm.Has("payment_method") {
 		payment = payOnline
 	}
-	q, err := quoteWithContact(basket, method, province, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
+	q, err := quoteWithContact(basket, method, province, city, postalCode, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
 	optIn, optErr := parseMarketingOptIn(r.PostForm)
 	if err == nil && optErr != nil {
 		err = optErr
@@ -388,6 +389,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 			p.Quote.ContactPhone, p.Quote.Address = rawPhone, address
 			if method == "kantor_pos" {
 				p.Quote.ShippingProvince = province
+				p.Quote.ShippingCity = city
+				p.Quote.ShippingPostalCode = postalCode
+				p.Quote.ShippingStreet = address
 			}
 			if basket.Error != "" {
 				p.Error = basket.Error
@@ -421,6 +425,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		}
 		if method == "kantor_pos" {
 			p.Quote.ShippingProvince = province
+			p.Quote.ShippingCity = city
+			p.Quote.ShippingPostalCode = postalCode
+			p.Quote.ShippingStreet = address
 		}
 		p.Error = err.Error()
 		var fieldErr *deliveryError
@@ -460,8 +467,8 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	redirectPage(w, r, "/checkout/quotes/"+q.ID)
 }
 
-func quoteWithContact(basket cart, method, province, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
-	q, err := newQuote(basket, method, province, address, payment, ready)
+func quoteWithContact(basket cart, method, province, city, postalCode, address, payment, guestName, phone string, signedIn, ready bool) (deliveryQuote, error) {
+	q, err := newQuote(basket, method, province, city, postalCode, address, payment, ready)
 	if !signedIn {
 		q.GuestName = strings.TrimSpace(guestName)
 		if err == nil && (q.GuestName == "" || !utf8.ValidString(q.GuestName) || utf8.RuneCountInString(q.GuestName) > 100) {
@@ -546,6 +553,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	q.Total = subtotal + q.ShippingFee
+	if q.Method == "kantor_pos" {
+		q.ShippingStreet, q.ShippingCity, q.ShippingPostalCode = splitKantorPosAddress(q.Address)
+	}
 	q.ContactPhone = normalizedPhone(q.ContactPhone)
 	q.MarketingOptIn, _ = c.store.QuoteWhatsAppOptIn(r.Context(), q.ID)
 	deliveryIssue := savedDeliveryIssue(q.Method, q.ShippingProvince, basket.Weight, q.ShippingFee)
@@ -594,6 +604,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		case q.Method == "kantor_pos" && !p.Delivery.KantorPosReady:
 			p.Quote.Method = "pickup"
 			p.Quote.ShippingProvince = ""
+			p.Quote.ShippingCity = ""
+			p.Quote.ShippingPostalCode = ""
+			p.Quote.ShippingStreet = ""
 		case (q.Method == "batam" || q.Method == "karimun" || q.Method == "tanjung_batu") && p.Delivery.BatamFee == 0:
 			p.Quote.Method = "pickup"
 		}

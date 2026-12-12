@@ -104,13 +104,18 @@ function syncDeliveryForm(form) {
   const selected = form.querySelector('input[name="method"]:checked');
   const method = selected?.value || '';
   const isKantorPos = method === 'kantor_pos';
-  const provinceWrap = form.querySelector('[data-shipping-province]');
+  const kantorPosWrap = form.querySelector('[data-kantor-pos-fields]');
   const provinceSelect = form.querySelector('#shipping-province');
+  const cityInput = form.querySelector('#shipping-city');
+  const postalInput = form.querySelector('#shipping-postal-code');
   const provinceNote = form.querySelector('[data-kantor-pos-note]');
-  if (provinceWrap && provinceSelect) {
-    provinceWrap.hidden = !isKantorPos;
-    provinceSelect.disabled = !isKantorPos;
-    provinceSelect.required = isKantorPos;
+  if (kantorPosWrap) {
+    kantorPosWrap.hidden = !isKantorPos;
+    for (const control of [provinceSelect, cityInput, postalInput]) {
+      if (!control) continue;
+      control.disabled = !isKantorPos;
+      control.required = isKantorPos;
+    }
   }
   const addressWrap = form.querySelector('[data-delivery-address]');
   if (addressWrap) {
@@ -126,7 +131,7 @@ function syncDeliveryForm(form) {
       if (method === 'karimun') {
         label.textContent = 'Nama pelabuhan tujuan di Kabupaten Karimun';
       } else if (isKantorPos) {
-        label.textContent = 'Alamat lengkap tujuan pengiriman (jalan, kota/kabupaten, kode pos)';
+        label.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
       } else {
         label.textContent = 'Alamat lengkap pengantaran di Batam';
       }

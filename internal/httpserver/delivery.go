@@ -49,9 +49,17 @@ func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int6
 
 type deliveryQuote struct {
 	ID, Method, ShippingProvince, Address, ContactPhone string
+	ShippingCity, ShippingPostalCode, ShippingStreet    string
 	GuestName, PaymentMethod                            string
 	ShippingFee, Total                                  int64
 	MarketingOptIn                                      bool
+}
+
+func (q deliveryQuote) FormAddress() string {
+	if q.Method == "kantor_pos" && q.ShippingStreet != "" {
+		return q.ShippingStreet
+	}
+	return q.Address
 }
 
 func parseMarketingOptIn(values url.Values) (bool, error) {
@@ -103,7 +111,7 @@ func portShippingRate(method string) int64 {
 	return 0
 }
 
-func newQuote(b cart, method, province, address, payment string, onlineReady bool) (deliveryQuote, error) {
+func newQuote(b cart, method, province, city, postalCode, address, payment string, onlineReady bool) (deliveryQuote, error) {
 	q := deliveryQuote{Method: method, PaymentMethod: payment, Total: b.Total}
 	if b.Error != "" || b.Total <= 0 {
 		return q, errors.New("Periksa kembali jumlah pesanan.")
@@ -146,6 +154,16 @@ func newQuote(b cart, method, province, address, payment string, onlineReady boo
 		}
 		q.ShippingProvince = prov.Code
 		q.ShippingFee = b.Weight * prov.RatePerKg
+		q.Total += q.ShippingFee
+		formatted, field, errMsg := validateKantorPosDestination(prov, city, postalCode, address)
+		if errMsg != "" {
+			return q, &deliveryError{field, errMsg}
+		}
+		q.ShippingCity = strings.TrimSpace(city)
+		q.ShippingPostalCode = strings.TrimSpace(postalCode)
+		q.ShippingStreet = strings.TrimSpace(address)
+		q.Address = formatted
+		return q, nil
 	default:
 		return q, &deliveryError{"delivery-method", "Pilih cara menerima pesanan yang tersedia."}
 	}
@@ -153,20 +171,10 @@ func newQuote(b cart, method, province, address, payment string, onlineReady boo
 	if method != "tanjung_batu" {
 		q.Address = strings.TrimSpace(address)
 		if !utf8.ValidString(q.Address) || len([]rune(q.Address)) > 500 || q.Address == "" {
-			switch method {
-			case "karimun":
+			if method == "karimun" {
 				return q, &deliveryError{"delivery-address", "Isi nama pelabuhan tujuan, maksimal 500 karakter."}
-			case "kantor_pos":
-				return q, &deliveryError{"delivery-address", kantorPosAddressError}
-			default:
-				return q, &deliveryError{"delivery-address", "Isi alamat pengiriman, maksimal 500 karakter."}
 			}
-		}
-		if method == "kantor_pos" {
-			prov, _ := lookupKantorPosProvince(q.ShippingProvince)
-			if addrErr := validateKantorPosAddress(q.Address, prov); addrErr != "" {
-				return q, &deliveryError{"delivery-address", addrErr}
-			}
+			return q, &deliveryError{"delivery-address", "Isi alamat pengiriman, maksimal 500 karakter."}
 		}
 	}
 	return q, nil
