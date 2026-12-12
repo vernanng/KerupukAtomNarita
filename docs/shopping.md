@@ -35,6 +35,6 @@ Use **Akun** to add a supported sign-in method, complete a missing name or sign 
 
 ## Get help
 
-Use **Hubungi kami** at `/pages/contact` to open **Informasi Kontak** at `/policies/contact-information` for Narita’s address, support email and telephone. Read **Kebijakan Pengiriman** at `/policies/shipping-policy` for current ordering and delivery information. **Kebijakan Pengembalian** at `/policies/refund-policy` explains how to report a problem with an order. **Kebijakan Privasi** at `/policies/privacy-policy` explains how the Go store uses order information and how to turn off optional statistics. Use the WhatsApp button on the homepage for wholesale and stock enquiries.
+Use **Kontak** for Narita’s address, support email and telephone. The original Shopify contact link at `/pages/contact` redirects to `/policies/contact-information`. **Pengiriman** lists the pickup and delivery terms. **Pengembalian** explains how to report a problem with an order. **Privasi** explains how Narita uses order information and how to turn off optional statistics. Use the WhatsApp button on the homepage for wholesale and stock enquiries.
 
 **Blog** contains Narita’s Indonesian articles and their sources. Use **Buka Google Maps** to find the shop or select the location code to copy it. On a narrow screen, open **Menu** to see the site links. From a keyboard, Tab to **Lewati ke konten utama** before the main navigation.
