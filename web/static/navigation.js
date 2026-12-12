@@ -28,6 +28,7 @@
   const consoleNotices = new Map();
   const inFlightOrderNotices = new Map();
   const htmxFulfillMeta = new WeakMap();
+  let pendingHtmxFulfill = null;
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
 
@@ -1138,13 +1139,22 @@
     if (ctx.request.form?.getAttribute('action') === '/keluar') {
       try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
     }
-    if (ctx.request.form instanceof HTMLFormElement) {
+    if (!ctx.request.form && !(ctx.sourceElement instanceof HTMLAnchorElement) && pendingHtmxFulfill?.postCtx?.hx?.location) {
+      htmxFulfillMeta.set(ctx, {
+        orderId: pendingHtmxFulfill.orderId,
+        action: pendingHtmxFulfill.action,
+      });
+      pendingHtmxFulfill = null;
+    } else if (ctx.request.form instanceof HTMLFormElement) {
       try {
         const formUrl = new URL(ctx.request.form.getAttribute('action') || '', location.href);
         const fulfillMatch = /^\/admin\/orders\/(\d+)\/fulfill$/.exec(formUrl.pathname);
         if (fulfillMatch) {
           const actionVal = ctx.request.submitter?.value || (new FormData(ctx.request.form).get('action') || '');
-          htmxFulfillMeta.set(ctx, { orderId: fulfillMatch[1], action: String(actionVal) });
+          const fulfillMeta = { orderId: fulfillMatch[1], action: String(actionVal) };
+          htmxFulfillMeta.set(ctx, fulfillMeta);
+          pendingHtmxFulfill = { ...fulfillMeta, postCtx: ctx };
+          try { sessionStorage.setItem(PENDING_FULFILL_KEY, JSON.stringify(fulfillMeta)); } catch {}
         }
       } catch {}
     }
@@ -1182,6 +1192,12 @@
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
+    if (pendingHtmxFulfill?.postCtx === ctx) {
+      pendingHtmxFulfill = null;
+      if (!ctx.hx?.redirect) {
+        try { sessionStorage.removeItem(PENDING_FULFILL_KEY); } catch {}
+      }
+    }
     if (ctx.request.form?.getAttribute('action') === '/keluar') {
       try { sessionStorage.removeItem(PENDING_SIGNOUT_KEY); } catch {}
     }
@@ -1241,11 +1257,14 @@
     }
     hydrateConsoleNotices();
     const fulfill = htmxFulfillMeta.get(ctx);
-    if (fulfill && ctx.response.status < 400 && location.pathname === '/admin/orders') {
-      const ticket = document.getElementById('konten-utama')?.querySelector(`.ticket[aria-labelledby="pesanan-${fulfill.orderId}"]`);
-      const expectedSelector = expectedSelectorForAction(fulfill.action);
-      if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
-        deleteConsoleNotice('order-' + fulfill.orderId);
+    if (fulfill) {
+      try { sessionStorage.removeItem(PENDING_FULFILL_KEY); } catch {}
+      if (ctx.response.status < 400 && location.pathname === '/admin/orders') {
+        const ticket = document.getElementById('konten-utama')?.querySelector(`.ticket[aria-labelledby="pesanan-${fulfill.orderId}"]`);
+        const expectedSelector = expectedSelectorForAction(fulfill.action);
+        if (ticket && (!expectedSelector || ticket.querySelector(expectedSelector))) {
+          deleteConsoleNotice('order-' + fulfill.orderId);
+        }
       }
     }
     syncPage({ clearAuth: ctx.response.status < 400 });
