@@ -108,6 +108,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if err != nil {
 		return nil, err
 	}
+	meta := configuredMeta()
 	views := template.Must(template.New("").Funcs(template.FuncMap{
 		"staticAsset": assets.url,
 		"dokuName": func() string {
@@ -116,6 +117,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 			}
 			return "DOKU Sandbox"
 		},
+		"metaEvents":     func() bool { return meta != nil },
 		"googleEvents":   googleEventsEnabled,
 		"rupiah":         rupiah,
 		"wibPaymentTime": wibPaymentTime,
@@ -147,6 +149,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 		},
 	}).ParseFS(web.Files, "templates/*.html"))
 	mux := http.NewServeMux()
+	meta.register(mux, store)
 	searchHeaders, err := registerSearch(mux, sandbox != nil && !sandbox.client.Production)
 	if err != nil {
 		return nil, err
@@ -187,7 +190,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if err := registerStorefront(mux, store, views, ready); err != nil {
 		return nil, err
 	}
-	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox)
+	registerCheckout(mux, store, views, ready, auth, registerAnalytics(mux), sandbox, meta)
 	registerStaffOrders(mux, store, views, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path

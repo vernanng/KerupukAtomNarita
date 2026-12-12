@@ -32,6 +32,8 @@ Describe the buyer or owner action and the result you expect. Add **plan only**,
 
 Describe the screen, behavior, and what you need to compare. Open design questions use disposable previews before implementation. The [Narita Design workflow](.agents/skills/narita-design/SKILL.md) explains when a preview becomes a delivery task.
 
-## Public search and Google measurement
+## Public search and measurement
 
 Public search requires a public HTTPS Go origin and explicit enablement. The optional statistics control on the homepage and variant pages enables consented browser page views for the existing Shopify destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list` on the homepage and `view_item` on product pages. With consent and an analytics client ID, the server sends `view_cart` for a nonempty cart and `begin_checkout` when a new direct checkout quote is accepted. These events use server-calculated quantities, currency, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping and Search Console](ops/README.md#google-shopping-and-search-console).
+
+Narita can use the Shopify store’s existing Meta Pixel and Conversions API with its own opt-in control. See the [Meta measurement runbook](ops/README.md#meta-measurement).

@@ -64,6 +64,49 @@ document.addEventListener('htmx:after:swap', () => {
   queueMicrotask(setupStoreStatistics);
 });
 
+function setupMetaMeasurement() {
+  const granted = () => document.cookie.split('; ').includes('narita_meta_consent=yes');
+  const measurement = (parent, params) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.title = 'Statistik Meta';
+    frame.src = '/statistik/meta?' + new URLSearchParams(params);
+    parent.append(frame);
+  };
+  const checkout = document.querySelector('[data-meta-checkout]');
+  if (checkout && granted() && !checkout.dataset.metaMeasured) {
+    checkout.dataset.metaMeasured = 'true';
+    measurement(checkout, { checkout: checkout.dataset.metaCheckout });
+  }
+  const control = document.querySelector('[data-meta-statistics]');
+  if (!control || control.dataset.ready) return;
+  control.dataset.ready = 'true';
+  const input = control.querySelector('input');
+  input.checked = granted();
+  const page = location.pathname;
+  const click = new URLSearchParams(location.search).get('fbclid');
+  function measurePage() {
+    control.querySelector('iframe')?.remove();
+    if (input.checked) measurement(control, click ? {page, click} : {page});
+  }
+  input.addEventListener('change', () => {
+    document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
+      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+    if (!input.checked) {
+      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc']) {
+        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+      }
+      document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+    }
+    measurePage();
+  });
+  control.hidden = false;
+  measurePage();
+}
+
+setupMetaMeasurement();
+document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMetaMeasurement));
+
 function setupStorePicker() {
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
@@ -211,6 +254,7 @@ function setupStorePicker() {
         form.dataset.orderReceived = 'true';
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
         form.querySelector('#quick-order').replaceWith(receipt);
+        setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
         const previousError = form.parentElement.querySelector('#quick-order-error');
         if (previousError) previousError.hidden = true;

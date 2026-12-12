@@ -194,6 +194,14 @@ Open **Admin Console → Financial ledger** with a verified owner session. Read 
 go test ./internal/httpserver -run 'Test(BukuReportsFromPersistedEvidence|BukuPeriodWIB|BukuUMKMMonthFromReviewedEvidence|BukuTaxProfileHistoryAndAccess|AdminToolsRequireVerifiedOwner)$'
 ```
 
+## Meta measurement
+
+The Shopify storefront exposes Narita’s Pixel ID `1131900442997359`. For an approved public Go storefront, set `NARITA_META_PIXEL_ID` to this ID, configure the canonical public HTTPS `NARITA_PUBLIC_URL`, set `NARITA_SEARCH_INDEXING=true`, and enable `NARITA_META_EVENTS=true`. Set `NARITA_META_ACCESS_TOKEN` from that same dataset’s Events Manager to enable Conversions API. The browser Pixel uses the public ID. Keep the access token in the ignored `.env` with mode `0600`. Loopback previews keep measurement off.
+
+After a visitor enables Meta from the home or product footer, a first-party measurement frame makes the Pixel image requests. Its companion server events share the Pixel’s event name and ID. The homepage emits `PageView`, and detail pages also emit `ViewContent`. Accepted direct checkout quotes emit Conversions API `InitiateCheckout` once. The native quote review and inline pickup receipt can also emit the corresponding browser event. The online handoff from the enhanced checkout records its event server-side. Events contain the public page URL and product or settlement-independent checkout data, browser measurement identifiers, and the user agent. Checkout names, addresses, contact information and payment credentials do not enter the measurement payload. [Meta event deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events)
+
+Use Events Manager Test Events to verify the public domain and same dataset. Set `NARITA_META_TEST_EVENT_CODE` for the server side of a test and remove it afterward. Enable Meta consent, open a product, and start a direct checkout with an authorized test order. Verify the browser and server event names and matching IDs, and check the deduplication status. Revoke consent and repeat the navigation to verify no requests are emitted. [Meta setup verification](https://developers.facebook.com/documentation/ads-commerce/conversions-api/verifying-setup)
+
 ## Google measurement
 
 On an approved public Go host, configure the canonical `NARITA_PUBLIC_URL`, `NARITA_SEARCH_INDEXING=true` and `NARITA_GOOGLE_EVENTS=true` in its environment. The existing Shopify web stream is `G-WFMQGQ7MTS`. Server-side cart and direct checkout measurement uses that stream's `NARITA_GA4_API_SECRET`. Keep the MacBook copy in the Git-ignored project `.env` with mode `0600`. Local previews keep public indexing and Google measurement disabled.

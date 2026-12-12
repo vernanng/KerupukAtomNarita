@@ -213,7 +213,7 @@
 </div>
 </section>
 {{template "storefront-information-links"}}
-{{if not .Quick}}{{template "store-statistics"}}{{end}}
+{{if not .Quick}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}
 </footer>
 </div>
 {{template "page-end"}}</body>
@@ -252,7 +252,7 @@
 <div class="variant-sheet__policies">{{template "storefront-information-links"}}</div>
 </div>
 </div>
-</main>{{if googleEvents}}<footer class="wrap">{{template "store-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
+</main>{{if or (googleEvents) (metaEvents)}}<footer class="wrap">{{template "store-statistics"}}{{template "meta-statistics"}}</footer>{{end}}{{template "page-end"}}</body></html>{{end}}
 
 {{define "quick-order-fields"}}
 <section id="quick-order" class="quick-order-panel" aria-labelledby="quick-order-title">
@@ -294,7 +294,7 @@
 {{end}}
 
 {{define "quick-order-review"}}
-<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
+<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title"{{if metaEvents}} data-meta-checkout="{{.Quick.Quote.ID}}"{{end}}>
 <h3 id="quick-review-title">Tinjau pesanan</h3>
 {{with .Quick}}
 <dl class="quick-totals">
@@ -315,7 +315,7 @@
 {{end}}
 
 {{define "quick-pickup-receipt"}}
-<section id="quick-order" class="quick-order-panel quick-receipt" aria-labelledby="quick-receipt-title">
+<section id="quick-order" class="quick-order-panel quick-receipt" aria-labelledby="quick-receipt-title"{{with .MetaCheckout}} data-meta-checkout="{{.}}"{{end}}>
 <h3 id="quick-receipt-title" tabindex="-1">Pesanan diterima</h3>
 <dl class="quick-totals">
 <div><dt>Nomor pesanan</dt><dd>#{{.ID}}</dd></div>
