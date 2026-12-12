@@ -1,7 +1,7 @@
 Toko Kerupuk Atom Narita berada di Jalan Jend. Sudirman, RT 004/RW 002, Kelurahan Moro Timur, Kecamatan Moro. Cari **QP35+5VX Moro** di peta atau buka halaman [Kontak](/policies/contact-information) untuk melihat rincian alamat.
 
 <figure>
-  <img src="/static/varian-bulat.webp" width="640" height="640" alt="Kemasan Kerupuk Atom Narita varian Bulat.">
+  <img loading="lazy" src="/static/varian-bulat.webp" width="640" height="640" alt="Kemasan Kerupuk Atom Narita varian Bulat.">
   <figcaption>Kerupuk atom ikan tenggiri Narita, dibuat di Moro.</figcaption>
 </figure>
 

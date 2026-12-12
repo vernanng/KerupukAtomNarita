@@ -13,15 +13,19 @@
   let request;
   let nativeSubmissions = new WeakSet();
 
-  // Share blog URLs and only the bare console path with the loopback toolbar.
+  // Share public journal anchors and the bare console path with the loopback toolbar.
   if (parent !== window && location.hostname === '127.0.0.1') {
     let toolbarOrigin;
+    const journalAnchor = /^#blog(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
     function reportPreviewLocation() {
       if (!toolbarOrigin) return;
       if (location.pathname === '/admin') {
         parent.postMessage('narita-admin-console', toolbarOrigin);
-      } else if (/^\/blog(?:\/[a-z0-9-]+)?$/.test(location.pathname)) {
-        parent.postMessage({ naritaBlogURL: location.href }, toolbarOrigin);
+      } else {
+        const anchor = location.pathname === '/' && journalAnchor.test(location.hash)
+          ? location.hash
+          : '';
+        parent.postMessage({ naritaBlogAnchor: anchor }, toolbarOrigin);
       }
     }
     window.addEventListener('message', event => {
@@ -89,14 +93,33 @@
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
     document.body.classList.toggle('showcase', layout === 'showcase');
-    document.body.classList.toggle('blog-page', layout === 'blog-page');
     for (const style of styles) {
       style.link.media = style.layouts.includes(layout) ? 'all' : 'not all';
     }
     observeHeader();
+    syncJournal();
+  }
+
+  function syncJournal() {
+    const journal = document.getElementById('blog');
+    if (!journal) return;
+    const target = anchorTarget();
+    const active = target === journal || target?.matches('#blog .blog-article');
+    const link = document.querySelector('#site-menu a[href="/#blog"]');
+    if (active) link?.setAttribute('aria-current', 'location');
+    else link?.removeAttribute('aria-current');
+
+    // Preserve checkout and receipt destinations when an order is in progress.
+    const login = document.querySelector('#site-menu a[href^="/masuk"]');
+    if (!login) return;
+    const next = new URL(login.href).searchParams.get('next');
+    if (next && !next.startsWith('/#blog')) return;
+    login.href = active ? '/masuk?' + new URLSearchParams({ next: '/#' + target.id }) : '/masuk';
   }
 
   observeHeader();
+  syncJournal();
+  window.addEventListener('hashchange', syncJournal);
 
   function loadStyle(style) {
     if (style.pending || !style.placeholder) return style.pending;
@@ -172,17 +195,18 @@
   // when a shortcut or sign-in added a query string to the URL.
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest('a[href^="/#"]');
-    if (!link || !document.querySelector('.warisan-order:not([data-order-received])')) return;
+    const link = event.target.closest('a[href^="/#"], a[href^="#blog"]');
+    if (!link || !document.getElementById('blog')) return;
+    if (!link.hash.startsWith('#blog') && document.querySelector('[data-order-received]')) return;
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
     link.closest('.site-menu[popover]')?.hidePopover();
+    if (location.hash !== link.hash) location.hash = link.hash;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
     target.scrollIntoView();
-    history.replaceState(history.state, '', link.hash);
   }, true);
 
   document.addEventListener('htmx:before:request', event => {

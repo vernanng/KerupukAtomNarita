@@ -31,7 +31,7 @@ func TestPublicSearch(t *testing.T) {
 				t.Fatal("missing sitemap")
 			}
 			urls := strings.Fields(sitemap.Body.String())
-			if len(urls) != 3+len(products)+len(blogArticles)+len(shopInformationPages) {
+			if len(urls) != 2+len(products)+len(shopInformationPages) {
 				t.Fatalf("got %d sitemap entries", len(urls))
 			}
 			seen := map[string]bool{}
@@ -46,13 +46,13 @@ func TestPublicSearch(t *testing.T) {
 					t.Errorf("public page %s has status %d or missing metadata", path, w.Code)
 				}
 			}
-			for _, path := range []string{"/masuk", "/pesan/keranjang", "/pesan/checkout", "/pesan/cepat/start", "/pesan/cepat/fixture", "/statistik/toko", "/buku", "/orders/1", "/missing"} {
+			for _, path := range []string{"/masuk", "/pesan/keranjang", "/pesan/checkout", "/pesan/cepat/start", "/pesan/cepat/fixture", "/statistik/toko", "/buku", "/orders/1", "/missing", "/blog", "/blog/ambil-kerupuk-atom-di-moro"} {
 				w := get(path)
 				if seen[path] || w.Header().Get("Link") != "" || w.Header().Get("X-Robots-Tag") != "noindex" {
 					t.Errorf("unexpected discovery of %s", path)
 				}
 			}
-			if get("/blog?lang=id").Header().Get("Link") != "<"+origin+"/blog>; rel=\"canonical\"" {
+			if get("/?lang=id").Header().Get("Link") != "<"+origin+"/>; rel=\"canonical\"" {
 				t.Error("query leaked into canonical URL")
 			}
 		})

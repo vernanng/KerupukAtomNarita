@@ -116,8 +116,13 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if err != nil {
 		return nil, err
 	}
+	journal, err := loadJournal()
+	if err != nil {
+		return nil, err
+	}
 	meta := configuredMeta()
 	views := template.Must(template.New("").Funcs(template.FuncMap{
+		"journal": func() []journalEntry { return journal },
 		"layoutStyle": func(filename, layouts, activeLayout string) templateLayoutStyle {
 			return templateLayoutStyle{
 				Path:    "static/" + filename,
@@ -174,9 +179,7 @@ func serverWithDoku(store *sqlite.Store, provider *googleProvider, ownerEmail st
 	if err != nil {
 		return nil, err
 	}
-	if err := registerBlog(mux, store, views); err != nil {
-		return nil, err
-	}
+	registerBlogRedirects(mux)
 	registerBon(mux, store, views, sandbox)
 	registerBuku(mux, store, views, sandbox != nil)
 	registerResolution(mux, store, views, sandbox)

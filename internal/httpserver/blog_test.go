@@ -4,7 +4,6 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -43,10 +42,18 @@ func TestBlogArticles(t *testing.T) {
 	if err != nil || len(entries) != len(articles) {
 		t.Fatalf("expected only Moro articles in embedded posts, got %d, err %v", len(entries), err)
 	}
-	index := get("/blog" + legacyLanguage)
-	body := index.Body.String()
-	firstPage := get("/blog?page=1")
-	if index.Code != http.StatusOK || firstPage.Code != http.StatusOK ||
+	index := get("/")
+	_, journal, ok := strings.Cut(index.Body.String(), `<section id="blog"`)
+	body, _, closed := strings.Cut(journal, "</section>")
+	if !ok || !closed || strings.Contains(index.Body.String(), `href="/blog`) {
+		t.Fatal("expected inline blog and no separate blog links")
+	}
+	for _, path := range []string{"/blog", "/blog?page=1", "/blog" + legacyLanguage} {
+		if res := get(path); res.Code != 301 || res.Header().Get("Location") != "/#blog" {
+			t.Errorf("legacy link %s: %d %s", path, res.Code, res.Header().Get("Location"))
+		}
+	}
+	if index.Code != http.StatusOK ||
 		strings.Count(body, `<article class="blog-entry">`) != len(articles) ||
 		strings.Contains(body, `class="blog-pagination"`) ||
 		!strings.Contains(body, "Rasa<br>Moro.") {
@@ -59,7 +66,7 @@ func TestBlogArticles(t *testing.T) {
 	}
 	checkBlogLocalURLs(t, body)
 	for _, promotion := range []string{`class="stories"`, `class="story-icon"`, "Resep turun-temurun", "Melayani grosir dan eceran", "Teman makan nasi"} {
-		if strings.Contains(index.Body.String(), promotion) {
+		if strings.Contains(body, promotion) {
 			t.Errorf("Blog index still includes %q", promotion)
 		}
 	}
@@ -67,7 +74,7 @@ func TestBlogArticles(t *testing.T) {
 	for _, article := range articles {
 		t.Run(article.slug, func(t *testing.T) {
 			path := "/blog/" + article.slug
-			link := `href="` + html.EscapeString(path) + `">` + article.title + `</a>`
+			link := `href="#blog-` + article.slug + `">` + article.title + `</a>`
 			if !strings.Contains(body, link) {
 				t.Errorf("Blog index is missing %s", link)
 			}
@@ -75,27 +82,24 @@ func TestBlogArticles(t *testing.T) {
 			imagePath := "/static/" + article.image
 			for _, query := range []string{"", legacyLanguage} {
 				response := get(path + query)
-				if response.Code != http.StatusOK {
-					t.Fatalf("GET %s returned %d", path+query, response.Code)
-				}
-				if response.Header().Get("Cache-Control") != "private, no-store" {
-					t.Error("Blog articles should not cache account state")
-				}
-				body := response.Body.String()
-				checkBlogLocalURLs(t, body)
-				for _, want := range []string{
-					`<html lang="id">`, `<h1 itemprop="headline">` + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
-					`href="/blog">Kembali ke Blog Narita`,
-					`href="/#produk">Produk`, `href="/masuk?next=` + url.QueryEscape(path) + `">Masuk`,
-					`src="` + imagePath + `"`, `alt="` + article.alt,
-					"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
-				} {
-					if !strings.Contains(body, want) {
-						t.Errorf("GET %s is missing %q", path+query, want)
-					}
+				if response.Code != 301 || response.Header().Get("Location") != "/#blog-"+article.slug {
+					t.Errorf("legacy story link %s: %d %s", path, response.Code, response.Header().Get("Location"))
 				}
 			}
-
+			_, story, ok := strings.Cut(body, `id="blog-`+article.slug+`"`)
+			story, _, closed := strings.Cut(story, "</article>")
+			if !ok || !closed {
+				t.Fatal("missing inline story")
+			}
+			for _, want := range []string{
+				`<h2 itemprop="headline">` + article.title + "</h2>", `href="#blog">Kembali ke Blog Narita`,
+				`loading="lazy" src="` + imagePath + `"`, `alt="` + article.alt,
+				"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
+			} {
+				if !strings.Contains(story, want) {
+					t.Errorf("missing %q", want)
+				}
+			}
 			photo := get(imagePath)
 			if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/webp" {
 				t.Fatalf("GET %s returned %d (%s)", imagePath, photo.Code, photo.Header().Get("Content-Type"))

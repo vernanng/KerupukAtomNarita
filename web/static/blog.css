@@ -1,4 +1,6 @@
-.blog-page {
+.blog-article:not(:target) { display: none; }
+
+.narita-journal {
   --journal-paper: #fff9ec;
   --journal-ink: #411c13;
   --journal-red: #ac2015;
@@ -34,7 +36,7 @@
   text-transform: uppercase;
 }
 
-.journal-masthead h1 {
+.journal-masthead h2 {
   margin: 0;
   color: var(--journal-red);
   font: 400 clamp(3rem, 10vw, 10.5rem)/.82 var(--journal-display);
@@ -60,6 +62,7 @@
   position: relative;
   overflow: clip;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   border: 1px solid var(--journal-ink);
   border-radius: 1rem;
@@ -84,6 +87,9 @@
 .journal-card-photo {
   display: grid;
   overflow: clip;
+  width: 100%;
+  min-width: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   aspect-ratio: 16 / 9;
   background: #f5ecde;
 }
@@ -110,29 +116,29 @@
   justify-content: center;
 }
 
-.journal-card-copy h2 {
+.journal-card-copy h3 {
   margin: 0;
   font: 400 clamp(1.5rem, 2.9vw, 2.85rem)/1.02 var(--journal-display);
   overflow-wrap: anywhere;
 }
 
-.blog-entry:first-child h2 {
+.blog-entry:first-child h3 {
   font-size: clamp(1.9rem, 4.6vw, 4.65rem);
 }
 
-.journal-card-copy h2 a {
+.journal-card-copy h3 a {
   color: inherit;
   text-decoration: none;
 }
 
-.journal-card-copy h2 a::after {
+.journal-card-copy h3 a::after {
   content: "";
   position: absolute;
   z-index: 1;
   inset: 0;
 }
 
-.blog-entry:is(:hover, :focus-within) h2 a {
+.blog-entry:is(:hover, :focus-within) h3 a {
   text-decoration: underline;
   text-underline-offset: .13em;
   text-decoration-thickness: .065em;
@@ -165,14 +171,6 @@
   font-size: 1rem;
 }
 
-.blog-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-  margin-bottom: clamp(1.75rem, 4vw, 4rem);
-}
-
-.blog-pagination a,
 .journal-shop,
 .journal-back {
   display: inline-flex;
@@ -186,38 +184,13 @@
   text-decoration: none;
 }
 
-.blog-pagination a:hover,
 .journal-shop:hover,
 .journal-back:hover {
   background: var(--journal-gold);
   color: var(--journal-ink);
 }
 
-.journal-footer {
-  padding-block: clamp(1.25rem, 3vw, 2.75rem);
-  background: var(--journal-ink);
-  color: var(--journal-paper);
-}
-
-.journal-footer .journal-wrap {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.journal-footer p {
-  margin: 0;
-  font-weight: 800;
-}
-
-.journal-footer p span {
-  display: block;
-  margin-top: .25rem;
-  font-size: .85rem;
-  font-weight: 500;
-}
+.journal-return { padding-bottom: 2rem; }
 
 .blog-article-heading {
   padding-block: clamp(1.25rem, 4vw, 4rem) clamp(2rem, 6vw, 6rem);
@@ -225,7 +198,7 @@
   color: var(--journal-paper);
 }
 
-.blog-article-heading h1 {
+.blog-article-heading h2 {
   max-width: 16ch;
   margin: clamp(1.3rem, 3.5vw, 3.5rem) 0 0;
   font: 400 clamp(2.2rem, 7.3vw, 7.5rem)/.95 var(--journal-display);
@@ -300,7 +273,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .journal-masthead h1 {
+  .journal-masthead h2 {
     font-size: clamp(2.65rem, 12vw, 5.4rem);
   }
 

@@ -1,7 +1,7 @@
 Di Moro, Narita membuat kerupuk atom dari ikan tenggiri. Ada empat varian yang bisa dipesan per kilogram. Perbedaan yang bisa dilihat langsung ada pada bentuk dan warna.
 
 <figure>
-  <img src="/static/varian-warna-warni-bulat.webp" width="640" height="640" alt="Kerupuk Atom Narita varian Warna Warni Bulat.">
+  <img loading="lazy" src="/static/varian-warna-warni-bulat.webp" width="640" height="640" alt="Kerupuk Atom Narita varian Warna Warni Bulat.">
   <figcaption>Varian Warna Warni Bulat buatan Narita di Moro.</figcaption>
 </figure>
 

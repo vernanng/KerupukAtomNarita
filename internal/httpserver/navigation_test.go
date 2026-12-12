@@ -40,7 +40,7 @@ func TestSharedNavigation(t *testing.T) {
 		return w
 	}
 
-	legacy := "/masuk?lang=en&next=" + url.QueryEscape("/blog?lang=en#konten-utama")
+	legacy := "/masuk?lang=en&next=" + url.QueryEscape("/?lang=en#blog")
 	for _, tc := range []struct {
 		path, account, content, current string
 		signedIn, private               bool
@@ -49,9 +49,6 @@ func TestSharedNavigation(t *testing.T) {
 		{"/?bulat=-1&panjang=1", "Masuk", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
 		{"/?lang=en", "Masuk", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, false, false},
 		{"/?lang=en", "Akun", "Pilih varian kerupuk", `aria-current="page">Narita.</a>`, true, false},
-		{"/blog", "Masuk", "Blog Narita", `aria-current="page">Blog</a>`, false, false},
-		{"/blog?lang=en", "Akun", "Blog Narita", `aria-current="page">Blog</a>`, true, false},
-		{"/blog/ambil-kerupuk-atom-di-moro", "Masuk", "Kembali ke Blog Narita", `aria-current="location">Blog</a>`, false, false},
 		{legacy, "Masuk", "Masuk dengan email", `aria-current="page">Masuk</a>`, false, true},
 		{"/orders", "Akun", "Pesanan saya", `aria-current="location">Akun</a>`, true, true},
 	} {
@@ -72,14 +69,12 @@ func TestSharedNavigation(t *testing.T) {
 				t.Fatal("private page can be cached in history")
 			}
 			accountLink := "/masuk"
-			if strings.HasPrefix(tc.path, "/blog") {
-				accountLink += "?next=" + url.QueryEscape(strings.Split(tc.path, "?")[0])
-			} else if tc.path == legacy {
-				accountLink += "?next=" + url.QueryEscape("/blog#konten-utama")
+			if tc.path == legacy {
+				accountLink += "?next=" + url.QueryEscape("/#blog")
 			}
 			for _, link := range []string{
 				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`, `href="/pesan"`,
-				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/blog"`, `>Blog</a>`,
+				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/#blog"`, `>Blog</a>`,
 				`href="` + accountLink + `"`, ">" + tc.account + "</a>",
 			} {
 				if !strings.Contains(nav, link) {
@@ -90,10 +85,6 @@ func TestSharedNavigation(t *testing.T) {
 				t.Error("legacy language preference propagated into the page")
 			}
 		})
-	}
-	blog := get("/blog", false)
-	if blog.Code != http.StatusOK || !strings.Contains(blog.Header().Get("Cache-Control"), "no-store") {
-		t.Errorf("expected a non-cacheable blog page, got HTTP %d with %q", blog.Code, blog.Header().Get("Cache-Control"))
 	}
 	if w := get("/orders", false); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/masuk?next=%2Forders" {
 		t.Errorf("guest orders request returned HTTP %d, location %q", w.Code, w.Header().Get("Location"))
@@ -117,8 +108,7 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 		path   string
 		active []string
 	}{
-		{"/", []string{"showcase", "showcase blog-page"}},
-		{"/blog", []string{"blog-page", "showcase blog-page"}},
+		{"/", []string{"showcase"}},
 		{"/pesan", []string{"account"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
@@ -126,7 +116,7 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("page returned HTTP %d", w.Code)
 			}
-			for _, layout := range []string{"account", "showcase blog-page", "showcase", "blog-page", "buku"} {
+			for _, layout := range []string{"account", "showcase", "buku"} {
 				deferred := strings.Contains(w.Body.String(), `<template data-layout-style="`+layout+`">`)
 				if deferred == slices.Contains(tc.active, layout) {
 					t.Errorf("unexpected stylesheet state for %s, deferred %t", layout, deferred)

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -24,15 +23,12 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 	default:
 		return nil, errors.New("NARITA_SEARCH_INDEXING must be true or false")
 	}
-	paths := []string{"/", "/blog", "/pesan"}
+	paths := []string{"/", "/pesan"}
 	for _, info := range shopInformationPages {
 		paths = append(paths, info.Path)
 	}
 	for _, item := range products {
 		paths = append(paths, "/produk/"+item.Key)
-	}
-	for _, a := range blogArticles {
-		paths = append(paths, "/blog/"+a.slug)
 	}
 	robots := "User-agent: *\nDisallow: /\n"
 	if origin != "" {
@@ -54,16 +50,6 @@ func registerSearch(mux *http.ServeMux, sandbox bool) (func(http.ResponseWriter,
 		if origin != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			if slices.Contains(paths, r.URL.Path) {
 				path := r.URL.Path
-				if path == "/blog" {
-					page, valid := blogPage(r)
-					if !valid {
-						w.Header().Set("X-Robots-Tag", "noindex")
-						return
-					}
-					if page > 1 {
-						path += "?page=" + strconv.Itoa(page)
-					}
-				}
 				w.Header().Set("Link", "<"+origin+path+">; rel=\"canonical\"")
 				return
 			}

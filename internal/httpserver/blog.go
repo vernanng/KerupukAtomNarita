@@ -6,9 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
-	"strconv"
 
-	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -40,82 +38,42 @@ var blogArticles = []blogArticle{
 	},
 }
 
-const blogPageSize = 5
-
-func blogPage(r *http.Request) (int, bool) {
-	value := r.URL.Query().Get("page")
-	if value == "" {
-		return 1, true
-	}
-	n, err := strconv.Atoi(value)
-	return n, err == nil && n >= 1 && n <= (len(blogArticles)+blogPageSize-1)/blogPageSize
+type journalEntry struct {
+	Slug, Title, Summary, Image string
+	Body                        template.HTML
 }
 
-func registerBlog(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
-	type entry struct {
-		URL, Title, Summary, Image string
-	}
-	type page struct {
-		ReturnPath             string
-		SignedIn               bool
-		Title, Description     string
-		PreviousPage, NextPage int
-		Body                   template.HTML
-		Entries                []entry
-	}
-	render := func(w http.ResponseWriter, r *http.Request, name, title, description string, entries []entry, body template.HTML, previousPage, nextPage int) {
-		_, _, signedIn := currentAccount(store, r)
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		path := r.URL.Path
-		if previousPage > 0 {
-			path += "?page=" + strconv.Itoa(previousPage+1)
-		}
-		views.ExecuteTemplate(w, name, page{
-			ReturnPath: path,
-			SignedIn:   signedIn,
-			Title:      title, Description: description,
-			Entries: entries, Body: body, PreviousPage: previousPage, NextPage: nextPage,
-		})
-	}
-	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
-		number, valid := blogPage(r)
-		if !valid {
-			http.NotFound(w, r)
-			return
-		}
-		start := (number - 1) * blogPageSize
-		end := min(start+blogPageSize, len(blogArticles))
-		nextPage := 0
-		if end < len(blogArticles) {
-			nextPage = number + 1
-		}
-		entries := make([]entry, 0, end-start)
-		for _, article := range blogArticles[start:end] {
-			entries = append(entries, entry{
-				URL:     "/blog/" + article.slug,
-				Title:   article.title,
-				Summary: article.summary,
-				Image:   article.image,
-			})
-		}
-		render(w, r, "blog", "Blog", "Cerita dari Moro tentang kerupuk atom Narita, pilihan oleh-oleh, dan cara mengambil pesanan di Moro Timur.", entries, "", number-1, nextPage)
-	})
+func loadJournal() ([]journalEntry, error) {
+	entries := make([]journalEntry, 0, len(blogArticles))
 	renderMarkdown := blogMarkdownRenderer()
 	for _, article := range blogArticles {
 		source, err := web.Files.ReadFile("posts/" + article.slug + ".md")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		body, err := renderMarkdown(source)
 		if err != nil {
-			return fmt.Errorf("blog %s: %w", article.slug, err)
+			return nil, fmt.Errorf("blog %s: %w", article.slug, err)
 		}
+
+		entries = append(entries, journalEntry{Slug: article.slug, Title: article.title, Summary: article.summary, Image: article.image, Body: body})
+	}
+	return entries, nil
+}
+
+func registerBlogRedirects(mux *http.ServeMux) {
+	mux.HandleFunc("GET /blog", func(w http.ResponseWriter, r *http.Request) {
+		if page := r.URL.Query().Get("page"); page != "" && page != "1" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/#blog", http.StatusMovedPermanently)
+	})
+	for _, article := range blogArticles {
 		mux.HandleFunc("GET /blog/"+article.slug, func(w http.ResponseWriter, r *http.Request) {
-			render(w, r, "blog-article", article.title, article.summary, nil, body, 0, 0)
+			http.Redirect(w, r, "/#blog-"+article.slug, http.StatusMovedPermanently)
 		})
 	}
-	return nil
 }
 
 // Markdown can include semantic figures and citations. Only this editorial
@@ -129,6 +87,7 @@ func blogMarkdownRenderer() func([]byte) (template.HTML, error) {
 	policy.AllowAttrs("href").Matching(local).OnElements("a")
 	policy.AllowAttrs("src").Matching(regexp.MustCompile("^/static/[A-Za-z0-9_-]+[.]webp$")).OnElements("img")
 	policy.AllowAttrs("width", "height").Matching(regexp.MustCompile("^[0-9]+$")).OnElements("img")
+	policy.AllowAttrs("loading").Matching(regexp.MustCompile("^lazy$")).OnElements("img")
 	policy.AllowAttrs("alt").OnElements("img")
 	policy.AllowAttrs("aria-label").OnElements("a")
 	policy.AllowAttrs("hx-boost").Matching(regexp.MustCompile("^false$")).OnElements("a")
