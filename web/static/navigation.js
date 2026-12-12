@@ -168,6 +168,23 @@
     return 'Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi.';
   }
 
+  // Keep the live storefront form when following section links, even
+  // when a shortcut or sign-in added a query string to the URL.
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href^="/#"]');
+    if (!link || !document.querySelector('.warisan-order:not([data-order-received])')) return;
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    link.closest('.site-menu[popover]')?.hidePopover();
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView();
+    history.replaceState(history.state, '', link.hash);
+  }, true);
+
   document.addEventListener('htmx:before:request', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell) return;
@@ -226,7 +243,13 @@
 
   document.addEventListener('htmx:before:history:update', event => {
     const update = event.detail.history;
-    if (new URL(update.path, location.href).href === location.href) update.type = 'replace';
+    const destination = new URL(update.path, location.href);
+    const source = event.detail.sourceElement;
+    // Sign-in, registration and recovery share one temporary history entry.
+    const authStep = location.pathname === '/masuk' &&
+      (destination.pathname === '/masuk' || source?.matches('form[action="/masuk/email"]'));
+    const quantityEdit = source?.matches('#edit-cart') && destination.pathname === location.pathname;
+    if (authStep || quantityEdit || destination.href === location.href) update.type = 'replace';
   });
 
   document.addEventListener('htmx:after:swap', event => {

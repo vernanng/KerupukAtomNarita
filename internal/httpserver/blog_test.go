@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -85,7 +86,7 @@ func TestBlogArticles(t *testing.T) {
 				for _, want := range []string{
 					`<html lang="id">`, `<h1 itemprop="headline">` + article.title + "</h1>", "<title>" + article.title + " · Kerupuk Atom Narita</title>",
 					`href="/blog">Kembali ke Blog Narita`,
-					`href="/#produk">Produk`, `href="/masuk">Masuk`,
+					`href="/#produk">Produk`, `href="/masuk?next=` + url.QueryEscape(path) + `">Masuk`,
 					`src="` + imagePath + `"`, `alt="` + article.alt,
 					"<figcaption>" + article.caption, `class="blog-source"`, article.citation,
 				} {

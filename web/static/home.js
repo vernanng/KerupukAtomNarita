@@ -131,6 +131,9 @@ function setupStorePicker() {
   let lockedControls = [];
 
   const shortcut = form.closest('#narita-page').querySelector('[data-quick-buy]');
+  const accountLink = document.querySelector('#site-menu a[href^="/masuk"]');
+  const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
+  const shopLink = document.querySelector('#site-menu a[href="/pesan"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   function update() {
     const selected = [];
@@ -150,6 +153,19 @@ function setupStorePicker() {
         stock.classList.toggle('quick-stock-warning', short);
         stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
       }
+    }
+    // Only quantities travel in navigation URLs. Contact details stay in the form.
+    const quantities = new URLSearchParams();
+    for (const input of inputs) {
+      const amount = input.valueAsNumber;
+      if (Number.isInteger(amount) && amount > 0 && amount <= Number(input.max)) {
+        quantities.set(input.name, String(amount));
+      }
+    }
+    if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
+    if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
+      const next = '/?lanjut=1&' + quantities + '#quick-order';
+      accountLink.href = quantities.size ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
     pickedLines.hidden = !selected.length;
     pickedLines.textContent = selected.join(' · ');
@@ -258,6 +274,9 @@ function setupStorePicker() {
         }
         form.dataset.orderReceived = 'true';
         shortcut?.remove();
+        if (shopLink) shopLink.href = '/pesan';
+        const order = receipt.querySelector('a[href^="/orders/"]');
+        if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
         form.querySelector('#quick-order').replaceWith(receipt);
         setupMetaMeasurement();

@@ -7,7 +7,7 @@
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
-{{template "site-header" (navigation .SignedIn "home")}}
+{{template "site-header" (navigation .SignedIn "home" .ReturnPath)}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
 <div class="warisan warisan-home">
@@ -161,7 +161,7 @@
 <body class="showcase">
 {{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id">
-{{template "site-header" (navigation .SignedIn "variant")}}
+{{template "site-header" (navigation .SignedIn "variant" (printf "/produk/%s" .Key))}}
 <main id="konten-utama" class="variant-sheet" tabindex="-1" data-store-variant="{{.ShopifyVariant}}" data-variant-name="{{.Name}}" data-price="{{.Price}}">
   <nav class="variant-sheet__trail" aria-label="Jejak halaman">
     <ol><li><a href="/#produk">Semua varian</a></li><li aria-current="page">{{.Name}}</li></ol>
@@ -251,7 +251,7 @@
 <form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
 <button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
 </form>
-<div class="quick-submission-links"><a href="/checkout/quotes/{{.Quote.ID}}?ubah=1">Ubah pesanan</a></div>
+<div class="quick-submission-links"><a href="/pesan/cepat/{{.Quote.ID}}?ubah=1#quick-order">Ubah pesanan</a></div>
 {{end}}
 </section>
 {{end}}

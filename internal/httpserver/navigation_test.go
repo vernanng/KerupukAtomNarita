@@ -71,10 +71,16 @@ func TestSharedNavigation(t *testing.T) {
 			if tc.private && (!strings.Contains(body, `data-private-navigation`) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store")) {
 				t.Fatal("private page can be cached in history")
 			}
+			accountLink := "/masuk"
+			if strings.HasPrefix(tc.path, "/blog") {
+				accountLink += "?next=" + url.QueryEscape(strings.Split(tc.path, "?")[0])
+			} else if tc.path == legacy {
+				accountLink += "?next=" + url.QueryEscape("/blog#konten-utama")
+			}
 			for _, link := range []string{
 				`aria-label="Navigasi utama"`, `href="/#produk">Produk</a>`, `href="/pesan"`,
 				`popovertarget="site-menu"`, `id="site-menu" class="site-menu" popover`, `href="/blog"`, `>Blog</a>`,
-				`href="/masuk"`, ">" + tc.account + "</a>",
+				`href="` + accountLink + `"`, ">" + tc.account + "</a>",
 			} {
 				if !strings.Contains(nav, link) {
 					t.Errorf("navigation missing %s", link)
@@ -154,4 +160,49 @@ func TestBrowserErrorsInIndonesian(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShopperReturnPaths(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	b := browser()
+	for _, tc := range []struct{ path, next string }{
+		{"/produk/bulat?utm_source=test", "/produk/bulat"},
+		{"/policies/shipping-policy?phone=private", "/policies/shipping-policy"},
+		{"/pesan", "/pesan"},
+		{"/pesan?panjang=1&bulat=2", "/pesan?bulat=2&panjang=1"},
+		{"/pesan/keranjang?bulat=2", "/pesan/keranjang?bulat=2"},
+		{"/pesan/checkout?bulat=2", "/pesan/checkout?bulat=2"},
+		{"/?lanjut=1&bulat=2&panjang=1", "/?lanjut=1&bulat=2&panjang=1#quick-order"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			page := b.request("GET", tc.path, nil)
+			accessCode(t, page, 200, `href="/masuk?next=`+url.QueryEscape(tc.next)+`"`)
+			if strings.HasPrefix(tc.path, "/pesan/keranjang") {
+				accessCode(t, page, 200, `method="get" action="/pesan/checkout"`)
+				accessCode(t, page, 200, `href="/pesan?bulat=2" aria-current="location">Pesan</a>`)
+			}
+			login := b.loginPage(tc.next)
+			accessCode(t, login, 200, `mode=register&amp;next=`+url.QueryEscape(tc.next))
+		})
+	}
+	for _, query := range []string{"lanjut=1&bulat=1&contact_phone=private", "lanjut=1&bulat=1&bulat=2", "lanjut=1&bulat=-1"} {
+		if strings.Contains(b.request("GET", "/?"+query, nil).Body.String(), "data-private-navigation") {
+			t.Errorf("invalid resume accepted: %s", query)
+		}
+	}
+}
+
+func TestCartImportAfterSignIn(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	b := browser()
+	expectRedirect(t, b.request("POST", "/pesan/keranjang", url.Values{"account": {"0"}, "action": {"bulat:5"}, "step": {"cart"}}), "/pesan/keranjang#product-bulat")
+	legacySession(t, store, b, 77, "customer")
+	accessExec(t, store, "INSERT INTO saved_carts(owner,cart) VALUES('a77','panjang=2')")
+	accessCode(t, b.request("GET", "/pesan/keranjang?bulat=5", nil), 200, "Tambahkan ke akun")
+	for range 2 {
+		expectRedirect(t, b.request("POST", "/pesan/keranjang", url.Values{"account": {"77"}, "action": {"import"}, "step": {"cart"}, "base": {"bulat=5"}}), "/pesan/keranjang")
+	}
+	page := b.request("GET", "/pesan/keranjang", nil)
+	accessCode(t, page, 200, "7 kg")
+	accessCode(t, page, 200, "Rp 560.000")
 }

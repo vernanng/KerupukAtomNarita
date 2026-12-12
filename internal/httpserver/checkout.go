@@ -98,6 +98,7 @@ type checkoutPage struct {
 	Last, Choice       repeatOrder
 	GuestDraft         cart
 	Base, Notice       string
+	EditPath           string
 	ResumeGuest, Short bool
 
 	Cart               cart
@@ -126,18 +127,24 @@ func (p checkoutPage) DeliveryURL() string {
 	}
 	return p.Cart.link("/pesan/checkout")
 }
-func (p checkoutPage) LoginURL() string {
-	if p.Cart.Weight == 0 || p.Cart.Error != "" {
-		return "/masuk"
+func (p checkoutPage) ReturnPath() string {
+	if p.EditPath != "" {
+		return p.EditPath
 	}
-	next := p.Cart.link("/pesan/checkout")
-	if p.Step == "quote" && p.Quote.ID != "" {
-		next = "/checkout/quotes/" + url.PathEscape(p.Quote.ID)
+	if p.Cart.Error != "" {
+		return "/pesan"
 	}
-	return "/masuk?" + url.Values{"next": {next}}.Encode()
-}
-func (p checkoutPage) RegisterURL() string {
-	return "/masuk?" + url.Values{"mode": {"register"}, "next": {p.Cart.link("/pesan/checkout")}}.Encode()
+	switch p.Step {
+	case "cart":
+		return p.CartURL()
+	case "quote":
+		return "/checkout/quotes/" + url.PathEscape(p.Quote.ID)
+	case "delivery":
+		if p.Cart.Weight > 0 {
+			return p.DeliveryURL()
+		}
+	}
+	return p.PickerURL()
 }
 
 func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
@@ -523,6 +530,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	missingContact := q.ContactPhone == ""
 	if edit || ((c.ready || q.PaymentMethod == payAtPickup) && missingContact) {
+		p.EditPath = p.DeliveryURL()
 		p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
 		if err == nil {
 			p.Quote.ID, err = checkoutKey()
@@ -556,7 +564,12 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 			p.Quote.Method = "pickup"
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
-		c.renderDelivery(w, r, http.StatusOK, p)
+		if quick {
+			p.EditPath = "/pesan/cepat/" + q.ID + "?ubah=1#quick-order"
+			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p})
+		} else {
+			c.renderDelivery(w, r, http.StatusOK, p)
+		}
 		return
 	}
 	p.Error = deliveryIssue

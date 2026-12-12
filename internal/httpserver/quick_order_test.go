@@ -117,7 +117,13 @@ func TestQuickOrderNativeReview(t *testing.T) {
 	if review.Code != 200 || review.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("private quote unavailable: %d", review.Code)
 	}
+	accessCode(t, review, 200, `href="`+path+`?ubah=1#quick-order"`)
+	edit := guest.request("GET", path+"?ubah=1", nil)
+	for _, want := range []string{`class="warisan-order"`, `value="Tamu Uji"`, `data-order-weight>3 kg`, `value="6281234567890"`} {
+		accessCode(t, edit, 200, want)
+	}
 	startQuickOrderFixture(t, other)
+	accessCode(t, other.request("GET", path+"?ubah=1", nil), 404, "")
 	accessCode(t, other.request(http.MethodGet, path, nil), 404, "")
 	var orders int
 	if err := store.QueryRow("SELECT count(*) FROM orders").Scan(&orders); err != nil || orders != 0 {
