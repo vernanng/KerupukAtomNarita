@@ -2,12 +2,15 @@ package httpserver
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"html/template"
 	"net/http"
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
@@ -77,15 +80,39 @@ type storefrontPage struct {
 
 func (storefrontPage) Price() int64 { return pricePerKg }
 
+// The identity representation remains available to clients that decline gzip.
+func acceptsStoreGzip(header string) bool {
+	for _, coding := range strings.Split(header, ",") {
+		name, weight, weighted := strings.Cut(strings.TrimSpace(coding), ";")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
+		}
+		if !weighted {
+			return true
+		}
+		param, value, ok := strings.Cut(strings.TrimSpace(weight), "=")
+		q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return ok && strings.EqualFold(strings.TrimSpace(param), "q") && err == nil && q > 0 && q <= 1
+	}
+	return false
+}
+
 func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template.Template) error {
 	// The shop address and catalog are release data. Only the navigation differs by session.
 	shop, err := store.Shop(context.Background())
 	if err != nil {
 		return err
 	}
-	var pages [2]bytes.Buffer
+	var pages [2]struct{ html, compressed bytes.Buffer }
 	for i := range pages {
-		if err := views.ExecuteTemplate(&pages[i], "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products}); err != nil {
+		if err := views.ExecuteTemplate(&pages[i].html, "home-page", storefrontPage{Shop: shop, SignedIn: i == 1, Products: products}); err != nil {
+			return err
+		}
+		writer := gzip.NewWriter(&pages[i].compressed)
+		if _, err := writer.Write(pages[i].html.Bytes()); err != nil {
+			return err
+		}
+		if err := writer.Close(); err != nil {
 			return err
 		}
 	}
@@ -97,7 +124,13 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(page.Bytes())
+		w.Header().Add("Vary", "Accept-Encoding")
+		if acceptsStoreGzip(r.Header.Get("Accept-Encoding")) {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Write(page.compressed.Bytes())
+			return
+		}
+		w.Write(page.html.Bytes())
 	})
 	// Retain the landing URLs published by Shopify's Google channel.
 	mux.HandleFunc("GET /products/kerupuk-atom-narita-1-kg", func(w http.ResponseWriter, r *http.Request) {

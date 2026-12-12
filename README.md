@@ -40,7 +40,7 @@ If you submit the same order review again from the same account or guest browser
 
 The homepage uses the Narita Shopify storefront’s hero, four product cards, shop information, FAQ and wholesale contact. Choose kilograms directly on the homepage and select **Lihat keranjang**. The server calculates prices and checks SQLite stock in the existing checkout. With JavaScript enabled, the plus and minus controls update the subtotal immediately. With JavaScript disabled, enter whole kilograms in the same form. **Keranjang tersimpan** opens the existing cart.
 
-Each variant has a crawlable Indonesian product page under `/produk/` with current online stock and the price of 1 kg. The four Shopify variant landing URLs redirect to their matching pages. Public indexing adds their canonical URLs to the sitemap and embeds Product and Offer JSON-LD. The shop address and the two home navigation variants are rendered at server startup. Restart after editing the shop address in SQLite. Stock and prices at checkout are checked by the existing checkout handlers.
+Each variant has a crawlable Indonesian product page under `/produk/` with current online stock and the price of 1 kg. The four Shopify variant landing URLs redirect to their matching pages. Public indexing adds their canonical URLs to the sitemap and embeds Product and Offer JSON-LD. The shop address and the two home navigation variants are rendered and gzip-compressed at server startup. Restart after editing the shop address in SQLite. Stock and prices at checkout are checked by the existing checkout handlers.
 
 ### Google measurement
 
@@ -64,7 +64,7 @@ The app embeds htmx 4.0.2 and its license. Narita enhances ordinary links and fo
 
 Open the storefront directly in a regular browser tab. Narita blocks third-party framing and sends at most its origin as the referrer on navigation. The local width toolbar can frame the storefront from `127.0.0.1` using the same HTTP or HTTPS scheme. Static assets declare their media types so browsers load scripts and styles without MIME sniffing.
 
-Go 1.27.4 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
+Go 1.27.5 is pinned in `go.mod`. The server uses SQLite 3.54.1 through the ncruces driver with CGO disabled. The startup log reports the result of `SELECT sqlite_version()` on the app connection. Run `go test ./internal/sqlite -run TestEmbeddedEngineVersion -v` to verify it on a disposable in-memory database. [Go downloads](https://go.dev/dl/) · [SQLite release history](https://sqlite.org/changes.html) · [Go SQLite driver](https://github.com/ncruces/go-sqlite3/releases/tag/v0.38.2)
 
 ## Read Blog Narita
 
@@ -393,4 +393,4 @@ When rolling back after posting to these inventory accounts, keep an up-to-date 
 
 ## Public search indexing
 
-Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.
+Private previews default to a disallow-all `/robots.txt` and send `X-Robots-Tag: noindex`. For an approved public launch, set `NARITA_SEARCH_INDEXING=true` and `NARITA_PUBLIC_URL` to the public HTTPS origin with DOKU Sandbox disabled. Restart the server and open `/robots.txt` to find the text sitemap. It lists Beranda, each product variant, Pesan, Blog and every published article. Each has an absolute canonical HTTP Link header pointing to its clean URL. Cart, checkout, account and staff pages send noindex. Search engines determine when to crawl and index the site.

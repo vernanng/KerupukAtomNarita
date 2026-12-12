@@ -1,6 +1,8 @@
 package httpserver
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -202,5 +204,31 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		WHERE p.id=3 AND p.source='counter' AND l.variant='warna-warna-bulat'`).Scan(&total, &kg, &unitPrice, &stock)
 	if err != nil || total != 2*80000 || kg != 2 || unitPrice != 80000 || stock != 0 {
 		t.Fatalf("new variant counter Bon: total=%d kg=%d unit price=%d online stock=%d err=%v", total, kg, unitPrice, stock, err)
+	}
+}
+
+func TestStoreCompression(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	handler := browser().handler
+	check := func(encoding string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Header.Set("Accept-Encoding", encoding)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w
+	}
+	plain := check("br, gzip;q=0")
+	compressed := check("br, gzip")
+	if plain.Header().Get("Content-Encoding") != "" || compressed.Header().Get("Content-Encoding") != "gzip" || compressed.Body.Len() >= plain.Body.Len() {
+		t.Fatal("incorrect encoding negotiation")
+	}
+	reader, err := gzip.NewReader(compressed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(reader)
+	if err != nil || string(data) != plain.Body.String() {
+		t.Fatal("compressed homepage changed")
 	}
 }
