@@ -229,8 +229,10 @@ document.addEventListener('keydown', event => {
 let postalTimer;
 let postalRequest;
 document.addEventListener('input', event => {
-  const input = event.target;
-  if (input.id !== 'postal-query') return;
+  if (!event.target.matches('#postal-query, #shipping-province, #shipping-city, #shipping-postal-code')) return;
+  const input = event.target.form.querySelector('#postal-query');
+  if (!input) return;
+  if (event.target !== input) input.value = '';
   clearTimeout(postalTimer);
   postalRequest?.abort();
   const box = input.closest('.postal-search');
@@ -244,6 +246,7 @@ document.addEventListener('input', event => {
   }
   status.textContent = 'Mencari daerah…';
   postalTimer = setTimeout(async () => {
+    if (!input.isConnected) return;
     postalRequest = new AbortController();
     const {signal} = postalRequest;
     try {
