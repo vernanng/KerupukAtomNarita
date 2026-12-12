@@ -39,6 +39,8 @@
           message: item.message,
           actionHref: item.actionHref || '',
           actionLabel: item.actionLabel || '',
+          verifyHref: item.verifyHref || '',
+          verifyMessage: item.verifyMessage || '',
         });
       }
       for (const item of inFlightOrderNotices.values()) {
@@ -47,6 +49,8 @@
           message: item.message,
           actionHref: item.actionHref || '',
           actionLabel: item.actionLabel || '',
+          verifyHref: item.verifyHref || '',
+          verifyMessage: item.verifyMessage || '',
         });
       }
       const items = Array.from(merged.entries());
@@ -66,12 +70,16 @@
         if (Array.isArray(items)) {
           for (const entry of items) {
             if (!Array.isArray(entry) || typeof entry[0] !== 'string' || !entry[0].startsWith('order-') || !entry[1]?.message) continue;
-            consoleNotices.set(entry[0], {
-              message: String(entry[1].message),
-              actionHref: String(entry[1].actionHref || ''),
-              actionLabel: String(entry[1].actionLabel || ''),
-              staleRefresh: false,
-            });
+            if (!consoleNotices.has(entry[0])) {
+              consoleNotices.set(entry[0], {
+                message: String(entry[1].message),
+                actionHref: String(entry[1].actionHref || ''),
+                actionLabel: String(entry[1].actionLabel || ''),
+                verifyHref: String(entry[1].verifyHref || ''),
+                verifyMessage: String(entry[1].verifyMessage || ''),
+                staleRefresh: false,
+              });
+            }
           }
         }
       }
@@ -108,11 +116,18 @@
     persistConsoleNotices();
   }
 
-  function clearAuthConsoleNotices() {
+  function reconcileAuthenticatedNotices({ upgradeSignIn = false } = {}) {
     let changed = false;
     for (const [key, item] of consoleNotices) {
       if (item.authOnly) {
         consoleNotices.delete(key);
+        changed = true;
+        continue;
+      }
+      if (upgradeSignIn && item.verifyHref && item.actionLabel === 'Sign in') {
+        item.actionHref = item.verifyHref;
+        item.actionLabel = 'Inspect order';
+        if (item.verifyMessage) item.message = item.verifyMessage;
         changed = true;
       }
     }
@@ -319,11 +334,12 @@
 
   function syncConsoleNoticesForCurrentRoute({ clearAuth = false } = {}) {
     if (location.pathname === '/masuk') {
-      clearAuthConsoleNotices();
+      reconcileAuthenticatedNotices({ upgradeSignIn: false });
       return;
     }
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    if (clearAuth) clearAuthConsoleNotices();
+    hydrateConsoleNotices();
+    if (clearAuth) reconcileAuthenticatedNotices({ upgradeSignIn: Boolean(document.querySelector('.owner-masthead')) });
     deleteConsoleNotice('refresh');
     const selected = location.pathname === '/admin/orders'
       ? (new URLSearchParams(location.search).get('pesanan') || '')
@@ -346,13 +362,12 @@
       : '/masuk';
   }
 
-  hydrateConsoleNotices();
   observeHeader();
   syncJournal();
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
-  syncConsoleNoticesForCurrentRoute();
+  syncConsoleNoticesForCurrentRoute({ clearAuth: Boolean(document.querySelector('.owner-masthead')) });
   window.addEventListener('hashchange', syncJournal);
 
   function isDialogElement(el) {
@@ -568,9 +583,9 @@
     }
   }
 
-  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false, authOnly = false } = {}) {
+  function showConsoleNotice(key, message, actionHref, actionLabel, { staleRefresh = false, authOnly = false, verifyHref = '', verifyMessage = '' } = {}) {
     if (!/^\/admin(?:\/|$)/.test(location.pathname)) return;
-    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly });
+    consoleNotices.set(key, { message, actionHref, actionLabel, staleRefresh, authOnly, verifyHref, verifyMessage });
     persistConsoleNotices();
     if (key.startsWith('order-')) {
       orderFailureSeq++;
@@ -630,7 +645,7 @@
       replaceSection(curQueue, nextQueue);
       const nextSideEl = replaceSection(curSide, nextSide);
       consoleNotices.delete('refresh');
-      clearAuthConsoleNotices();
+      reconcileAuthenticatedNotices({ upgradeSignIn: true });
       renderConsoleNotices({ focusKey: focusedNoticeKey });
       const openDialog = document.getElementById('order-popup');
       if (!focusedNoticeKey && !(isDialogElement(openDialog) && openDialog.open)) {
@@ -766,7 +781,13 @@
             ? `Your admin session expired, and Order #${submittedOrderId} may already have been updated. Sign in and verify its status before trying again.`
             : 'Your admin access is unavailable or your session expired. Sign in again to continue.';
           if (!livePopup || res.redirected) {
-            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in', { authOnly: !res.redirected });
+            showConsoleNotice(orderNoticeKey, msg, '/masuk?next=' + encodeURIComponent(nextRoute), 'Sign in', {
+              authOnly: !res.redirected,
+              verifyHref: res.redirected ? verifyNext : '',
+              verifyMessage: res.redirected
+                ? `Order #${submittedOrderId} may already have been updated before your session expired. Verify its status before trying again.`
+                : '',
+            });
           }
           if (livePopup) {
             ++activeOrderToken;
@@ -1198,6 +1219,7 @@
     if (ctx.target !== shell) return;
     const savedY = preservedScrollY;
     preservedScrollY = null;
+    hydrateConsoleNotices();
     const fulfill = htmxFulfillMeta.get(ctx);
     if (fulfill && ctx.response.status < 400 && location.pathname === '/admin/orders') {
       const ticket = document.getElementById('konten-utama')?.querySelector(`.ticket[aria-labelledby="pesanan-${fulfill.orderId}"]`);
