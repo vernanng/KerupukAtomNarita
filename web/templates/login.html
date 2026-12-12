@@ -21,25 +21,29 @@
 <section><h2>Today’s summary</h2>{{if .Console.Ready}}<dl class="metrics"><div><dt>Orders received</dt><dd>{{.Console.Today}}</dd></div><div><dt>Product sales on paid orders</dt><dd>{{rupiah .Console.Sales}}</dd></div><div><dt>Current online stock</dt><dd>{{.Console.Stock}} kg</dd></div></dl>{{else}}<p>The summary is unavailable.</p>{{end}}</section>
 <footer><h2>Narita account</h2><p>Account number: {{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}</p></footer></main>{{else if .SignedIn}}
 {{template "customer-dashboard" .}}
-{{else if eq .Mode "google-name"}}
-<main id="konten-utama" class="auth" tabindex="-1">
-<div class="auth-intro"><h1>Lengkapi pendaftaran Google</h1><p>Masukkan nama yang akan digunakan pada akun dan pesanan Anda.</p></div>
-<div class="auth-methods"><form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form></div>
-</main>
 {{else}}
 <main id="konten-utama" class="auth" tabindex="-1">
 <div class="auth-intro">
-<h1>{{if eq .Mode "register"}}Daftar akun Narita{{else if eq .Mode "recover"}}Pulihkan akun lama{{else}}Masuk ke Narita{{end}}</h1>
-{{if eq .Mode "recover"}}<p>Pilih metode masuk yang akan dihubungkan setelah Narita memverifikasi akun lama Anda.</p>{{end}}
+<a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
+<h1>{{if eq .Mode "google-name"}}Lengkapi pendaftaran Google{{else if eq .Mode "register"}}Daftar akun Narita{{else if eq .Mode "recover"}}Pulihkan akun lama{{else}}Masuk ke Narita{{end}}</h1>
+{{if eq .Mode "google-name"}}<p>Masukkan nama yang akan digunakan pada akun dan pesanan Anda.</p>
+{{else if eq .Mode "recover"}}<p>Pilih metode masuk yang akan dihubungkan setelah Narita memverifikasi akun lama Anda.</p>{{end}}
+<img src="{{staticAsset "static/home-pack-labelled-560.webp"}}" alt="" width="560" height="700">
 </div>
+<div class="auth-body">
 <div class="auth-methods">
+{{if eq .Mode "google-name"}}
+<form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+{{else}}
 {{if .Message}}<p class="auth-alert" role="alert">{{.Message}}</p>{{end}}
 {{if .Recovery}}<p role="status">Hubungi Narita untuk verifikasi akun lama Anda. Tunjukkan referensi ini dari halaman Anda: <strong id="recovery-reference">{{.Recovery}}</strong>.</p>{{end}}
 {{template "email-auth-form" .}}
 {{if .GoogleReady}}<div class="auth-divider">atau</div>{{end}}
 {{template "customer-google-entry" .}}
+{{end}}
 </div>
-{{template "auth-account-switch" .}}
+{{if ne .Mode "google-name"}}{{template "auth-account-switch" .}}{{end}}
+</div>
 </main>
 {{end}}
 {{template "page-end"}}</body></html>{{end}}
