@@ -633,12 +633,12 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 
 	// Signed-in order list empty vs populated states.
 	emptyList := emptyCustomer.request(http.MethodGet, "/orders", nil)
-	accessCode(t, emptyList, http.StatusOK, `<li class="orders-empty"><p>Belum ada pesanan.</p><a class="button" href="/#produk">Pilih produk</a></li>`)
-	accessCode(t, emptyList, http.StatusOK, `<footer class="design">`)
+	accessCode(t, emptyList, http.StatusOK, `<strong>Belum ada pesanan.</strong>`)
+	accessCode(t, emptyList, http.StatusOK, `<footer class="dashboard-footer">`)
 	populatedList := customer.request(http.MethodGet, "/orders", nil)
-	accessCode(t, populatedList, http.StatusOK, `<span class="badge" data-status="pending">`)
-	accessCode(t, populatedList, http.StatusOK, `<footer class="design">`)
-	if strings.Contains(populatedList.Body.String(), "orders-empty") || strings.Contains(populatedList.Body.String(), "Pesan produk") {
+	accessCode(t, populatedList, http.StatusOK, `<span class="desk-pill du-badge" data-status="pending">`)
+	accessCode(t, populatedList, http.StatusOK, `<footer class="dashboard-footer">`)
+	if strings.Contains(populatedList.Body.String(), "Belum ada pesanan.") || strings.Contains(populatedList.Body.String(), "Pesan produk") {
 		t.Fatalf("populated /orders rendered empty state or retired copy")
 	}
 

@@ -24,7 +24,7 @@ func TestEmailCustomerNameAndLegacyCompletion(t *testing.T) {
 	}
 	form.Set("customer_name", "  Dian O’Neil  ")
 	expectRedirect(t, registrant.form("/masuk/email", form), testNext)
-	accessCode(t, registrant.loginPage(testNext), 200, "Nama pelanggan: Dian O’Neil")
+	accessCode(t, registrant.loginPage(testNext), 200, `<dt>Nama pelanggan</dt><dd>Dian O’Neil</dd>`)
 
 	legacy := browser()
 	legacySession(t, store, legacy, 91, "customer")
@@ -32,7 +32,7 @@ func TestEmailCustomerNameAndLegacyCompletion(t *testing.T) {
 	name := url.Values{"customer_name": {"Rina Lama"}, "next": {"/orders"}, "account_id": {"1"}}
 	accessCode(t, legacy.request(http.MethodPost, "/masuk/nama", name), 403, "Buka kembali")
 	expectRedirect(t, legacy.form("/masuk/nama", name), "/masuk?next=%2Forders")
-	accessCode(t, legacy.loginPage("/orders"), 200, "Nama pelanggan: Rina Lama")
+	accessCode(t, legacy.loginPage("/orders"), 200, `<dt>Nama pelanggan</dt><dd>Rina Lama</dd>`)
 	if id, role := legacy.account(store); id != 91 || role != "customer" {
 		t.Fatalf("legacy name changed the account to %d (%s)", id, role)
 	}
@@ -91,8 +91,8 @@ func TestGoogleCustomerNameRequiredBeforeAccountExists(t *testing.T) {
 		t.Fatalf("Google registration stored phone=%v regPhone=%q err=%v", legacyPhone, regPhone, err)
 	}
 	dash := first.loginPage(testNext)
-	accessCode(t, dash, 200, "Nama pelanggan: M. Dwi")
-	accessCode(t, dash, 200, "Nomor HP / WhatsApp: &#43;628123456789")
+	accessCode(t, dash, 200, `<dt>Nama pelanggan</dt><dd>M. Dwi</dd>`)
+	accessCode(t, dash, 200, `<dt>Nomor HP / WhatsApp</dt><dd>&#43;628123456789</dd>`)
 	other.cookies[googleRegistrationCookie] = ticket
 	expectNotice(t, other.request(http.MethodGet, path, nil), "expired")
 	other.loginPage(testNext)
