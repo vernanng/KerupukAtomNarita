@@ -2,6 +2,20 @@
 
 Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../README.md#develop-on-the-macbook)
 
+## Agent workflow helpers
+
+POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops with a one-line reason before changing anything when GitHub or origin is unreachable. Each has an `ops/test-<name>` with stubbed `gh`/`lsof`. Set `NARITA_AGENT='<tool> / <model-name>'` for attribution.
+
+| Command | Does |
+| --- | --- |
+| `sh ops/work-status [--offline] [--verbose]` | Preflight. Runs GitHub queries in parallel and prints each open issue with its board status, PRs (files only when they overlap or are on the current branch), active worktrees, listeners and collision warnings. Merged stale worktrees are folded into a count. `--verbose` prints full detail and the board list. |
+| `sh ops/claim <N> <slug> [--here] [--port P] [--files "a, b"]` | Creates or reuses `issue-<N>-<slug>` in `${NARITA_WORKTREE_ROOT:-<primary-parent>/KerupukAtomNarita-worktrees}` (or the current clean worktree with `--here`). Adds an empty start commit, pushes, opens a Draft PR from the template, moves the card to In Progress and fills `Live State`. Safe to re-run. |
+| `sh ops/live-state <N> key=value...` | Edits `Live State` lines in place. Keys: `status owner branch pr files port checkpoint next`. |
+| `sh ops/board-status <N> <Backlog\|Backlog Review\|In Progress\|Done>` | Adds the issue to the board if needed and sets Status. Uses `NARITA_WORK_STATUS_OWNER` and `NARITA_WORK_STATUS_PROJECT`. |
+| `sh ops/check [--affected] [--base REF] [--all]` | Selects checks from changed paths (gofmt, `go vet`, `go test`, `ops/test-*`, node tests, iOS, Android) and prints `PASS/FAIL/SKIP <step> (<s>s)`, adding the output tail only on failure. Linux-only `ops/test-activate` and missing Xcode, Java or SDK give SKIP. |
+| `sh ops/finish <N> [--merge]` | With `--merge`, marks the PR ready, waits for required checks and merges with a merge commit. Then waits for the `go-ci.yml` push run on the merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree, and for the current worktree it prints the removal command. |
+| `sh ops/worktree-prune [--dry-run]` | Removes clean worktrees with no commits outside `origin/main`, never the primary or current one. Stops their loopback `narita`/`preview` listeners and deletes merged local branches that have no worktree. |
+
 ## Verify a merged release
 
 1. Record the merged revision and the **Go CI** push run for that revision. If a later push cancels the run, confirm the later successful revision contains the merge.
