@@ -30,6 +30,18 @@ type quickOrderPage struct {
 	HasLookup bool
 }
 
+func (c shopperCheckout) initialQuickQuote(basket cart, grosir bool) deliveryQuote {
+	// Empty forms can start on Pos before the shopper chooses a quantity.
+	if c.ready && basket.Weight <= kantorPosMaxKg {
+		return deliveryQuote{Method: "kantor_pos", PaymentMethod: payOnline, Total: basket.Total}
+	}
+	if grosir {
+		fee := batamShippingFee(basket.Weight)
+		return deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
+	}
+	return deliveryQuote{Method: "pickup", PaymentMethod: payAtPickup, Total: basket.Total}
+}
+
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
 	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
 	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +56,7 @@ func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPa
 			return
 		}
 		page := checkoutPage{Cart: basket, SignedIn: signedIn}
-		fee := batamShippingFee(basket.Weight)
-		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
+		page.Quote = c.initialQuickQuote(basket, true)
 		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page, Grosir: true})
 	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)

@@ -243,6 +243,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 			p.Quote.Method, p.Quote.PaymentMethod = "pickup", payAtPickup
 			if c.ready {
 				p.Quote.PaymentMethod = payOnline
+				if p.Delivery.KantorPosReady {
+					p.Quote.Method = "kantor_pos"
+				}
 			}
 			p.Quote.ContactPhone = p.Delivery.AccountPhone
 			if signedIn {
