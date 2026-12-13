@@ -53,6 +53,7 @@ import com.narita.kerupukatom.ui.state.OwnerUiState
 import com.narita.kerupukatom.ui.state.StorefrontUiState
 import com.narita.kerupukatom.ui.theme.NaritaAdminTheme
 import com.narita.kerupukatom.ui.theme.NaritaStorefrontTheme
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
@@ -491,16 +492,7 @@ class NaritaViewModel(
         overviewJob = viewModelScope.launch {
             apiClient.fetchAdminOverview(tok, filter)
                 .onSuccess { liveOverview ->
-                    _ownerState.update { state ->
-                        val hasUnsavedEdits = state.adminOverview.stock.any { line ->
-                            (state.stockDraft[line.key] ?: line.kg) != line.kg
-                        }
-                        state.copy(
-                            adminOverview = liveOverview,
-                            stockDraft = if (hasUnsavedEdits) state.stockDraft
-                            else liveOverview.stock.associate { it.key to it.kg }.toImmutableMap(),
-                        )
-                    }
+                    _ownerState.update { it.copy(adminOverview = liveOverview) }
                 }
                 .onFailure { err ->
                     _ownerState.update { state ->
@@ -554,55 +546,32 @@ class NaritaViewModel(
     }
 
     fun stepAdminStock(variantKey: String, delta: Long) {
-        _ownerState.update { state ->
-            val current = state.stockDraft[variantKey] ?: 0L
-            val next = CartCalculator.stepCount(current, delta)
-            state.copy(
-                stockDraft = (state.stockDraft + (variantKey to next)).toImmutableMap(),
-                stockBannerMessage = null,
-            )
-        }
+        _ownerState.update { it.withStockStep(variantKey, delta) }
     }
 
     fun resetAdminStockDraft() {
-        _ownerState.update { state ->
-            state.copy(
-                stockDraft = state.adminOverview.stock.associate { it.key to it.kg }.toImmutableMap(),
-                stockBannerMessage = null,
-                stockBannerIsError = false,
-            )
-        }
+        _ownerState.update { it.resetStockDraft() }
     }
 
     fun saveAdminStock() {
         val state = _ownerState.value
-        val edits = state.adminOverview.stock.mapNotNull { line ->
-            val desired = state.stockDraft[line.key] ?: line.kg
-            if (desired != line.kg) {
-                com.narita.kerupukatom.model.StockEditPayload(
-                    variant = line.key,
-                    previousKg = line.kg,
-                    desiredKg = desired,
-                )
-            } else {
-                null
-            }
-        }
-        if (edits.isEmpty()) return
+        if (!state.canSaveStockDraft) return
+        val edits = state.stockDraft.values.toList()
 
         if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
             val updatedLines = state.adminOverview.stock.map { line ->
-                val nextKg = state.stockDraft[line.key] ?: line.kg
+                val nextGrams = state.stockDraft[line.key]?.desiredGrams ?: line.grams
                 val level = when {
-                    nextKg <= 0L -> "sold_out"
-                    nextKg <= 5L -> "low"
+                    nextGrams <= 0L -> "sold_out"
+                    nextGrams <= 5000L -> "low"
                     else -> "ok"
                 }
-                line.copy(kg = nextKg, level = level)
+                line.copy(kg = nextGrams / 1000L, grams = nextGrams, level = level)
             }
             _ownerState.update {
                 it.copy(
                     adminOverview = withUpdatedStock(it.adminOverview, updatedLines),
+                    stockDraft = persistentMapOf(),
                     stockBannerMessage = "Online stock saved (local preview).",
                     stockBannerIsError = false,
                 )
@@ -618,7 +587,7 @@ class NaritaViewModel(
                         current.copy(
                             stockSaving = false,
                             adminOverview = withUpdatedStock(current.adminOverview, res.stock),
-                            stockDraft = res.stock.associate { it.key to it.kg }.toImmutableMap(),
+                            stockDraft = persistentMapOf(),
                             stockBannerMessage = "Online stock saved.",
                             stockBannerIsError = false,
                         )
@@ -630,7 +599,7 @@ class NaritaViewModel(
                         current.copy(
                             stockSaving = false,
                             adminOverview = withUpdatedStock(current.adminOverview, refreshed),
-                            stockDraft = refreshed.associate { it.key to it.kg }.toImmutableMap(),
+                            stockDraft = persistentMapOf(),
                             stockBannerMessage = res.message,
                             stockBannerIsError = true,
                         )
@@ -682,9 +651,10 @@ class NaritaViewModel(
     ): AdminOverviewResponse =
         overview.copy(
             stock = stock,
-            totalStockKg = stock.sumOf { it.kg },
-            lowStockCount = stock.count { it.kg in 1L..5L },
-            soldOutCount = stock.count { it.kg <= 0L },
+            totalStockKg = stock.sumOf { it.grams } / 1000L,
+            totalStockGrams = stock.sumOf { it.grams },
+            lowStockCount = stock.count { it.grams in 1L..5000L },
+            soldOutCount = stock.count { it.grams == 0L },
         )
 
     private fun buildLocalOverview(
@@ -706,9 +676,10 @@ class NaritaViewModel(
             pickupCount = pickupCount,
             shippingCount = shippingCount,
             filteredTotal = filtered.size,
-            totalStockKg = stock.sumOf { it.kg },
-            lowStockCount = stock.count { it.kg in 1L..5L },
-            soldOutCount = stock.count { it.kg <= 0L },
+            totalStockKg = stock.sumOf { it.grams } / 1000L,
+            totalStockGrams = stock.sumOf { it.grams },
+            lowStockCount = stock.count { it.grams in 1L..5000L },
+            soldOutCount = stock.count { it.grams == 0L },
             orders = filtered,
             stock = stock,
         )

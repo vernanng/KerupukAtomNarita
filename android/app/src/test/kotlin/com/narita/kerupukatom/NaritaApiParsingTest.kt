@@ -140,6 +140,30 @@ class NaritaApiParsingTest {
     }
 
     @Test
+    fun parsesExactAdminOverviewStock() {
+        val overview = parseAdminOverviewJson(
+            """
+            {
+              "ordersReady": true,
+              "filter": "all",
+              "totalActionable": 0,
+              "pickupCount": 0,
+              "shippingCount": 0,
+              "filteredTotal": 0,
+              "totalStockKg": 12,
+              "totalStockGrams": 12500,
+              "lowStockCount": 0,
+              "soldOutCount": 0,
+              "orders": [],
+              "stock": [{"key": "bulat", "name": "Bulat", "kg": 12, "grams": 12500, "level": "ok"}]
+            }
+            """.trimIndent(),
+        )
+        assertEquals(12_500L, overview.totalStockGrams)
+        assertEquals(12_500L, overview.stock.single().grams)
+    }
+
+    @Test
     fun handlesAdminStockConflict() = runTest {
         val server = MockWebServer()
         server.enqueue(
@@ -150,7 +174,7 @@ class NaritaApiParsingTest {
                     {
                       "error": "Stock changed while this form was open.",
                       "stock": [
-                        {"key": "bulat", "name": "Bulat", "kg": 15, "level": "ok"}
+                        {"key": "bulat", "name": "Bulat", "kg": 15, "grams": 15500, "level": "ok"}
                       ]
                     }
                     """.trimIndent(),
@@ -161,11 +185,13 @@ class NaritaApiParsingTest {
             val client = NaritaApiClient(baseUrl = server.url("/").toString())
             val res = client.saveOnlineStock(
                 ownerToken = "a".repeat(64),
-                edits = listOf(StockEditPayload("bulat", 10L, 12L)),
+                edits = listOf(StockEditPayload("bulat", 10_500L, 12_500L)),
             )
             assertTrue(res is StockSaveResult.Conflict)
             val conflict = res as StockSaveResult.Conflict
-            assertEquals(15L, conflict.latestStock[0].kg)
+            assertEquals(15_500L, conflict.latestStock[0].grams)
+            assertEquals("""{"edits":[{"variant":"bulat","previousGrams":10500,"desiredGrams":12500}]}""",
+                server.takeRequest().body.readUtf8())
         } finally {
             server.shutdown()
         }

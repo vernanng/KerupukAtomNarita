@@ -116,14 +116,8 @@ fun OwnerConsoleOverviewPreview() {
 fun OwnerOnlineStockPreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.STOCK),
-        ownerState = OwnerUiState(
-            stockDraft = mapOf(
-                "bulat" to 30L,
-                "warna-warni-bulat" to 4L,
-                "panjang" to 14L,
-                "warna-warni-panjang" to 5L,
-            ).toImmutableMap(),
-        ),
+        ownerState = OwnerUiState().withStockStep("bulat", 5L)
+            .withStockStep("warna-warni-panjang", 10L),
         darkThemeOverride = false,
     )
 }

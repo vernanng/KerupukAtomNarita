@@ -99,6 +99,7 @@ data class AdminStockLine(
     val name: String,
     val kg: Long,
     val level: String,
+    val grams: Long = kg * 1000L,
 )
 
 @Immutable
@@ -111,6 +112,7 @@ data class AdminOverviewResponse(
     val shippingCount: Int,
     val filteredTotal: Int,
     val totalStockKg: Long,
+    val totalStockGrams: Long = totalStockKg * 1000L,
     val lowStockCount: Int,
     val soldOutCount: Int,
     val orders: List<AdminOrderTicket>,
@@ -121,8 +123,8 @@ data class AdminOverviewResponse(
 @Serializable
 data class StockEditPayload(
     val variant: String,
-    val previousKg: Long,
-    val desiredKg: Long,
+    val previousGrams: Long,
+    val desiredGrams: Long,
 )
 
 @Immutable

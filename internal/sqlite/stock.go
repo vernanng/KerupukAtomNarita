@@ -12,11 +12,6 @@ const (
 
 var ErrStockChanged = errors.New("online stock changed")
 
-type StockEdit struct {
-	Variant           string
-	Previous, Desired int64
-}
-
 type StockGramsEdit struct {
 	Variant                     string
 	PreviousGrams, DesiredGrams int64
@@ -58,34 +53,6 @@ func (s *Store) OnlineStockGrams(ctx context.Context) (map[string]int64, error) 
 		available[variant] = grams
 	}
 	return available, rows.Err()
-}
-
-// SaveStock applies only edited rows. The first conditional UPDATE acquires
-// SQLite's write lock, and a later mismatch rolls back any earlier updates.
-func (s *Store) SaveStock(ctx context.Context, edits []StockEdit) error {
-	if len(edits) == 0 {
-		return nil
-	}
-	tx, err := s.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	for _, edit := range edits {
-		result, err := tx.ExecContext(ctx, "UPDATE online_stock SET kg=?, grams=?*1000 WHERE variant=? AND kg=?", edit.Desired, edit.Desired, edit.Variant, edit.Previous)
-		if err != nil {
-			return err
-		}
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if affected != 1 {
-			return ErrStockChanged
-		}
-	}
-	return tx.Commit()
 }
 
 // SaveStockGrams applies exact gram-level edits (0.5 kg steps) inside one transaction.

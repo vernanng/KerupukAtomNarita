@@ -5,6 +5,7 @@ import com.narita.kerupukatom.data.NaritaApiClient
 import com.narita.kerupukatom.data.PreviewFixtures
 import com.narita.kerupukatom.model.AdminOverviewResponse
 import com.narita.kerupukatom.model.AppMode
+import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.CustomerOrderCard
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
@@ -12,13 +13,14 @@ import com.narita.kerupukatom.model.OwnerTab
 import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.PostalDestination
 import com.narita.kerupukatom.model.ShippingQuote
+import com.narita.kerupukatom.model.StockEditPayload
 import com.narita.kerupukatom.model.StorefrontResponse
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.collections.immutable.toImmutableMap
 
 @Immutable
 data class NavigationUiState(
@@ -65,8 +67,29 @@ data class OwnerUiState(
     val adminOverview: AdminOverviewResponse = PreviewFixtures.adminOverview,
     val adminFilter: String = "all",
     val ownerFeedback: String? = null,
-    val stockDraft: ImmutableMap<String, Long> = PreviewFixtures.adminStock.associate { it.key to it.kg }.toImmutableMap(),
+    val stockDraft: PersistentMap<String, StockEditPayload> = persistentMapOf(),
     val stockSaving: Boolean = false,
     val stockBannerMessage: String? = null,
     val stockBannerIsError: Boolean = false,
-)
+) {
+    val canSaveStockDraft: Boolean
+        get() = stockDraft.isNotEmpty() && stockDraft.keys.all { variant ->
+            adminOverview.stock.any { it.key == variant }
+        }
+
+    fun withStockStep(variant: String, delta: Long): OwnerUiState {
+        val saved = adminOverview.stock.firstOrNull { it.key == variant }?.grams ?: return this
+        val edit = stockDraft[variant]
+        val previous = edit?.previousGrams ?: saved
+        val desired = CartCalculator.stepCount(edit?.desiredGrams ?: previous, delta * 500L)
+        val draft = if (desired == previous && desired == saved) stockDraft.remove(variant)
+        else stockDraft.put(variant, StockEditPayload(variant, previous, desired))
+        return copy(stockDraft = draft, stockBannerMessage = null)
+    }
+
+    fun resetStockDraft(): OwnerUiState = copy(
+        stockDraft = persistentMapOf(),
+        stockBannerMessage = null,
+        stockBannerIsError = false,
+    )
+}
