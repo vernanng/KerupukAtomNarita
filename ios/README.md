@@ -12,9 +12,22 @@ go build -o .preview-ios/narita ./cmd/server
 .preview-ios/narita -addr 127.0.0.1:28638 -db .preview-ios/preview.db
 ```
 
-Choose an iPhone simulator, then Run or Test in Xcode. The UI smoke test expects a signed-out simulator and the running server. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts and return links. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
+Choose an iPhone simulator, then Run or Test in Xcode (or via `xcodebuild test`). The UI smoke test expects a signed-out simulator and the running server, and passes `--uitest-reset-cart` for deterministic cart runs. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
+  -project ios/NaritaApp/Narita.xcodeproj \
+  -scheme Narita \
+  -destination 'platform=iOS Simulator,name=iPhone Air'
+```
 
 A new store starts with no stock. Use disposable stock data to try checkout. With DOKU disabled, choose pickup in Moro and pay at the store. One 1 kg and one 500 g pack of Bulat total Rp 180.000 and consume 1,500 grams from shared stock. Retrying the same reservation returns the same order. Changing the payment method after reservation fails.
+
+## Design System & HIG
+
+- **Brand Assets & Semantic Colors:** `Assets.xcassets` provides the crimson-and-gold Narita `AppIcon` and Light + warm espresso Dark Mode color tokens (`NaritaPaper`, `NaritaSurface`, `NaritaSoft`, `NaritaLine`, `NaritaInk`, `NaritaMuted`, `NaritaRed`, `NaritaSun`, `NaritaGoldSoft`, `NaritaWhatsApp`, `NaritaFocus`).
+- **Shared Components (`DesignSystem.swift`):** `NaritaFormat` (cached `id_ID` locale and ISO8601/Indonesian date formatters), `BundleImageCache` (`NSCache`-backed WebP asset cache), `ProductImage` (matted rounded studio framing), `NaritaMarkBadge`, `NaritaPressStyle` (reduce-motion-aware tactile press feedback), `NaritaStatusBadge`, `GrosirSheet`, and keyboard `"Selesai"` toolbars on numeric/contact inputs.
+- **Accessibility & Dynamic Type:** Variant grids collapse from 2 columns to 1 column under Accessibility text sizes, quantity controls fall back to native `Stepper` via `ViewThatFits`, and all interactive targets preserve `>= 44 pt` hit areas.
 
 ## Shopping
 

@@ -3,8 +3,9 @@ import SwiftUI
 struct Bootstrap: Decodable {
     let apple, google, facebook, email, dokuReady: Bool
     let whatsapp: String
+    let delivery: String?
     enum CodingKeys: String, CodingKey {
-        case apple, google, facebook, email, whatsapp
+        case apple, google, facebook, email, whatsapp, delivery
         case dokuReady = "doku_ready"
     }
 }
@@ -14,14 +15,52 @@ struct Product: Identifiable, Decodable {
     let pricePerKg, pricePerPack, packGrams: Int
     let id, packLabel: String
     let inStock: Bool
+    let color, shape: String?
     enum CodingKeys: String, CodingKey {
-        case slug, name, image, description
+        case slug, name, image, description, color, shape
         case pricePerKg = "price_per_kg"
         case id = "cart_key"
         case packGrams = "pack_grams"
         case packLabel = "pack_label"
         case pricePerPack = "price_per_pack"
         case inStock = "in_stock"
+    }
+}
+
+struct ProductVariety: Identifiable {
+    let slug, name, image, description: String
+    let color, shape: String?
+    let packs: [Product]
+
+    var id: String { slug }
+    var inStock: Bool { packs.contains(where: \.inStock) }
+
+    func pack(grams: Int) -> Product? {
+        packs.first { $0.packGrams == grams } ?? packs.first
+    }
+
+    static func grouped(from products: [Product]) -> [ProductVariety] {
+        var order: [String] = []
+        var grouped: [String: [Product]] = [:]
+        for product in products {
+            if grouped[product.slug] == nil {
+                order.append(product.slug)
+            }
+            grouped[product.slug, default: []].append(product)
+        }
+        return order.compactMap { slug in
+            guard let items = grouped[slug], let first = items.first else { return nil }
+            let sorted = items.sorted { $0.packGrams > $1.packGrams }
+            return ProductVariety(
+                slug: slug,
+                name: first.name,
+                image: first.image,
+                description: first.description,
+                color: first.color,
+                shape: first.shape,
+                packs: sorted
+            )
+        }
     }
 }
 
@@ -77,10 +116,37 @@ enum API {
     var receiptReturnID = UUID()
     var receiptID: Int?
     var receiptToken: String?
-    var cart = UserDefaults.standard.dictionary(forKey: "cart") as? [String: Int] ?? [:] {
+    var cart: [String: Int] {
         didSet { UserDefaults.standard.set(cart, forKey: "cart") }
     }
     var loadError: String?
+
+    init() {
+        #if DEBUG
+        if CommandLine.arguments.contains("--uitest-reset-cart") {
+            UserDefaults.standard.removeObject(forKey: "cart")
+        }
+        #endif
+        self.cart = UserDefaults.standard.dictionary(forKey: "cart") as? [String: Int] ?? [:]
+    }
+
+    private static let decoder = JSONDecoder()
+
+    var totalCartPacks: Int {
+        cart.values.reduce(0, +)
+    }
+
+    var totalCartGrams: Int {
+        CheckoutLine.cart(cart).reduce(0) { $0 + $1.weight }
+    }
+
+    var estimatedCartSubtotal: Int {
+        products.reduce(0) { $0 + (cart[$1.id] ?? 0) * $1.pricePerPack }
+    }
+
+    var varieties: [ProductVariety] {
+        ProductVariety.grouped(from: products)
+    }
 
     func request<T: Decodable>(_ path: String, method: String = "GET",
                                body: [String: Any]? = nil, headers: [String: String] = [:]) async throws -> T {
@@ -118,7 +184,7 @@ enum API {
             throw APIError(status: status, message: detail?["message"] as? String ?? "Permintaan gagal. Coba lagi.")
         }
         do {
-            return try JSONDecoder().decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
+            return try Self.decoder.decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
         } catch {
             throw APIError(status: status, message: "Jawaban toko tidak dapat dibaca. Coba lagi.")
         }

@@ -39,4 +39,38 @@ import Testing
         #expect(!product.inStock)
         #expect(rupiah(product.pricePerPack) == "Rp 60.000")
     }
+
+    @Test func varietiesGroupingAndSubtotal() throws {
+        let payload = #"""
+        [
+          {"name":"Bulat","slug":"bulat","image":"/static/varian-bulat.webp","description":"Bulat","color":"Keemasan","shape":"Bulat","price_per_kg":120000,"price_per_pack":60000,"pack_label":"500 g","cart_key":"bulat-500g","pack_grams":500,"in_stock":true},
+          {"name":"Bulat","slug":"bulat","image":"/static/varian-bulat.webp","description":"Bulat","color":"Keemasan","shape":"Bulat","price_per_kg":120000,"price_per_pack":120000,"pack_label":"1 kg","cart_key":"bulat","pack_grams":1000,"in_stock":true},
+          {"name":"Panjang","slug":"panjang","image":"/static/varian-panjang.webp","description":"Panjang","color":"Putih","shape":"Panjang","price_per_kg":120000,"price_per_pack":120000,"pack_label":"1 kg","cart_key":"panjang","pack_grams":1000,"in_stock":false}
+        ]
+        """#
+        let products = try JSONDecoder().decode([Product].self, from: Data(payload.utf8))
+        let varieties = ProductVariety.grouped(from: products)
+        #expect(varieties.count == 2)
+        #expect(varieties[0].packs.map(\.packGrams) == [1000, 500])
+        #expect(varieties[0].inStock)
+        #expect(!varieties[1].inStock)
+
+        let shop = Shop()
+        let saved = shop.cart
+        defer { shop.cart = saved }
+        shop.products = products
+        shop.cart = ["bulat": 1, "bulat-500g": 2]
+        #expect(shop.totalCartPacks == 3)
+        #expect(shop.totalCartGrams == 2000)
+        #expect(shop.estimatedCartSubtotal == 240000)
+    }
+
+    @Test func bundleImageCacheCachesDecodedAssets() {
+        BundleImageCache.clear()
+        let first = BundleImageCache.image(named: "varian-bulat")
+        let second = BundleImageCache.image(named: "varian-bulat")
+        #expect(first != nil)
+        #expect(first === second)
+        #expect(BundleImageCache.image(named: "varian-does-not-exist") == nil)
+    }
 }

@@ -49,4 +49,21 @@ import Testing
         #expect(conflict.postalCode == "98051")
         #expect(conflict.provinceCode.isEmpty)
     }
+
+    @Test func createdAndExpiresTimestampsFormatConsistently() throws {
+        let payload = #"""
+        {
+          "id":99,"status":"pending","fulfillment_status":"","payment_method":"doku","delivery_method":"kantor_pos",
+          "subtotal":180000,"shipping_fee":32000,"total":212000,
+          "created_at":"2026-12-13T10:00:00Z","expires_at":"2026-12-13T10:30:00Z",
+          "items":[{"variant":"bulat","quantity":1,"pack_grams":1000,"unit_price":120000}],
+          "can_pay":true,"can_check_payment":true
+        }
+        """#
+        let order = try JSONDecoder().decode(CheckoutOrder.self, from: Data(payload.utf8))
+        #expect(order.createdDate != nil)
+        #expect(order.deadline != nil)
+        #expect(order.formattedCreatedAt?.isEmpty == false)
+        #expect(order.effectiveStatusCode == "pending")
+    }
 }

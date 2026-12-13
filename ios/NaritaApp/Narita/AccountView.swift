@@ -28,6 +28,7 @@ struct AccountView: View {
     @Environment(Shop.self) private var shop
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @FocusState private var fieldFocused: Bool
     @State private var profile: CustomerProfile?
     @State private var registration: AccountRegistration?
     @State private var email = ""
@@ -38,6 +39,7 @@ struct AccountView: View {
     @State private var busy = false
     @State private var emailRegistration = false
     @State private var confirmDeletion = false
+    @State private var wholesale = false
     @State private var errorMessage: String?
     @State private var notice: String?
 
@@ -70,8 +72,14 @@ struct AccountView: View {
             }
             information
         }
+        .scrollContentBackground(.hidden)
+        .background(Brand.cream)
         .navigationTitle(shop.token == nil ? "Masuk" : "Akun")
         .tint(Brand.red)
+        .naritaKeyboardDone(focused: $fieldFocused)
+        .sheet(isPresented: $wholesale) {
+            GrosirSheet(whatsappNumber: shop.config?.whatsapp)
+        }
         .task(id: shop.token) {
             guard shop.token != nil else {
                 profile = nil
@@ -101,24 +109,52 @@ struct AccountView: View {
 
     @ViewBuilder private var signIn: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Kerupuk Atom Narita").font(.title2.bold())
-                Text("Masuk untuk melihat pesanan dan menyimpan informasi kontak.")
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 14) {
+                NaritaMarkBadge(size: 48)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kerupuk Atom Narita")
+                        .font(.title3.bold())
+                        .foregroundStyle(Brand.ink)
+                    Text("Masuk untuk melihat pesanan dan menyimpan informasi kontak.")
+                        .font(.subheadline)
+                        .foregroundStyle(Brand.muted)
+                }
             }
-            Button("Lanjut berbelanja sebagai tamu") { shop.tab = 1 }
+            .padding(.vertical, 4)
+
+            Button {
+                shop.tab = 1
+            } label: {
+                Label("Lanjut berbelanja sebagai tamu", systemImage: "bag")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.bordered)
+            .tint(Brand.red)
         }
         if let config = shop.config {
             if config.apple || config.google || config.facebook {
                 Section {
                     if config.apple { appleButton(linking: false) }
                     if config.google {
-                        Button("Lanjutkan dengan Google") { openOAuth("google") }
-                            .frame(minHeight: 44)
+                        Button {
+                            openOAuth("google")
+                        } label: {
+                            Label("Lanjutkan dengan Google", systemImage: "globe")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
                     }
                     if config.facebook {
-                        Button("Lanjutkan dengan Facebook") { openOAuth("facebook") }
-                            .frame(minHeight: 44)
+                        Button {
+                            openOAuth("facebook")
+                        } label: {
+                            Label("Lanjutkan dengan Facebook", systemImage: "person.2.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
                 .disabled(busy)
@@ -130,11 +166,22 @@ struct AccountView: View {
                         .textContentType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($fieldFocused)
                     SecureField("Kata sandi", text: $password)
                         .textContentType(emailRegistration ? .newPassword : .password)
+                        .focused($fieldFocused)
                     if emailRegistration { contactFields }
-                    Button(emailRegistration ? "Daftar" : "Masuk") { signInWithEmail() }
-                        .disabled(email.isEmpty || password.isEmpty || (emailRegistration && !contactComplete))
+                    Button {
+                        fieldFocused = false
+                        signInWithEmail()
+                    } label: {
+                        Text(emailRegistration ? "Daftar" : "Masuk")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(email.isEmpty || password.isEmpty || (emailRegistration && !contactComplete))
                     Button(emailRegistration ? "Sudah punya akun? Masuk" : "Daftar akun baru") {
                         emailRegistration.toggle()
                         password = ""
@@ -159,9 +206,28 @@ struct AccountView: View {
 
     private func signedIn(_ customer: CustomerProfile) -> some View {
         Group {
+            Section {
+                HStack(spacing: 14) {
+                    let initial = String(customer.customer_name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased()
+                    Text(initial.isEmpty ? "N" : initial)
+                        .font(.title2.bold())
+                        .foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Brand.red, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(customer.customer_name)
+                            .font(.headline)
+                        Text(customer.whatsapp)
+                            .font(.subheadline)
+                            .foregroundStyle(Brand.muted)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
             Section("Profil") {
                 contactFields
-                Button("Simpan profil") {
+                Button {
+                    fieldFocused = false
                     run {
                         let updated: CustomerProfile = try await shop.request(
                             "/api/v1/account", method: "PATCH",
@@ -170,7 +236,12 @@ struct AccountView: View {
                         apply(updated)
                         notice = "Profil telah disimpan."
                     }
+                } label: {
+                    Text("Simpan profil")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 28)
                 }
+                .buttonStyle(.borderedProminent)
                 .disabled(!contactComplete || (name == customer.customer_name && whatsapp == customer.whatsapp))
             }
             Section("Metode masuk") {
@@ -219,9 +290,11 @@ struct AccountView: View {
         Group {
             TextField("Nama lengkap", text: $name)
                 .textContentType(.name)
+                .focused($fieldFocused)
             TextField("Nomor WhatsApp", text: $whatsapp)
                 .keyboardType(.phonePad)
                 .textContentType(.telephoneNumber)
+                .focused($fieldFocused)
         }
     }
 
@@ -234,15 +307,26 @@ struct AccountView: View {
         Section("Informasi toko") {
             if let number = shop.config?.whatsapp, !number.isEmpty,
                let url = URL(string: "https://wa.me/\(number)") {
-                Link("Hubungi kami di WhatsApp", destination: url)
+                Link(destination: url) {
+                    Label("Hubungi kami di WhatsApp", systemImage: "message.fill")
+                        .foregroundStyle(Brand.whatsapp)
+                }
+            }
+            Button {
+                wholesale = true
+            } label: {
+                Label("Grosir", systemImage: "shippingbox")
+                    .foregroundStyle(Brand.ink)
             }
             ForEach([
-                ("Grosir", "/grosir"),
-                ("Kebijakan pengiriman", "/policies/shipping-policy"),
-                ("Kebijakan privasi", "/policies/privacy-policy")
-            ], id: \.1) { label, path in
+                ("Kebijakan pengiriman", "/policies/shipping-policy", "truck.box"),
+                ("Kebijakan privasi", "/policies/privacy-policy", "hand.raised")
+            ], id: \.1) { label, path, icon in
                 if let url = URL(string: path, relativeTo: API.base)?.absoluteURL {
-                    Link(label, destination: url)
+                    Link(destination: url) {
+                        Label(label, systemImage: icon)
+                            .foregroundStyle(Brand.ink)
+                    }
                 }
             }
         }
