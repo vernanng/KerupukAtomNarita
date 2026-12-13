@@ -74,7 +74,9 @@ struct OrdersView: View {
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
         .navigationTitle("Pesanan")
-        .navigationDestination(item: $selected) { CheckoutReceiptView(receipt: $0, checkOnArrival: true) }
+        .navigationDestination(item: $selected) { receipt in
+            CheckoutReceiptView(receipt: receipt, checkOnArrival: true).id(receipt)
+        }
         .refreshable { await load() }
         .task(id: scope) { await load() }
         .onChange(of: shop.tab, initial: true) { openReturnedReceiptIfNeeded() }
@@ -94,7 +96,7 @@ struct OrdersView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Pesanan #\(order.id)")
                 .font(.headline).monospacedDigit()
-            Text(order.statusLabel)
+            Text(order.fulfillmentLabel ?? order.statusLabel)
             Text(order.items.map { item in
                 let name = shop.products.first { $0.id == item.id }?.name ?? item.variant
                 return "\(name) \(checkoutWeight(item.weight))"
@@ -190,8 +192,14 @@ struct CheckoutReceiptView: View {
             }
             if let details, owner == shop.token || receipt.accessToken != nil {
                 Section {
-                    Text(details.statusLabel)
-                        .font(.headline)
+                    if let fulfillmentLabel = details.fulfillmentLabel {
+                        Text(fulfillmentLabel)
+                            .font(.headline)
+                        Text(details.statusLabel)
+                    } else {
+                        Text(details.statusLabel)
+                            .font(.headline)
+                    }
                     if let deadline = details.deadline, details.status == "pending" {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             if deadline > context.date {

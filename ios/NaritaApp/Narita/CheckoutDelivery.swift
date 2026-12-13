@@ -64,6 +64,11 @@ struct CheckoutDeliveryView: View {
                 }
                 if delivery == .kantorPos {
                     postalSearch
+                    if !weight.isMultiple(of: 1000) {
+                        Text("Kantor Pos membulatkan berat ke kilogram berikutnya untuk menghitung ongkir.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if let label = delivery.addressLabel {
                     TextField(label, text: Binding(
