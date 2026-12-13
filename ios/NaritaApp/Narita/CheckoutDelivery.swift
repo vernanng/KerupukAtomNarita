@@ -12,6 +12,7 @@ private struct CheckoutReview: Hashable {
 
 struct CheckoutDeliveryView: View {
     @Environment(Shop.self) private var shop
+    @FocusState private var fieldFocused: Bool
     @State private var name = ""
     @State private var whatsapp = ""
     @State private var delivery = CheckoutDelivery.pickup
@@ -41,33 +42,53 @@ struct CheckoutDeliveryView: View {
 
     var body: some View {
         Form {
-            Section("Kontak") {
+            Section("Kontak penerima") {
                 TextField("Nama penerima", text: $name)
                     .textContentType(.name)
+                    .focused($fieldFocused)
                 TextField("Nomor WhatsApp", text: $whatsapp)
                     .textContentType(.telephoneNumber)
                     .keyboardType(.phonePad)
+                    .focused($fieldFocused)
             }
+
             Section("Cara pengiriman") {
-                Picker("Pengiriman", selection: Binding(
-                    get: { delivery },
-                    set: {
-                        delivery = $0
+                ForEach(options) { option in
+                    Button {
+                        delivery = option
                         selectedDelivery = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: option.systemImage)
+                                .font(.title3)
+                                .foregroundStyle(delivery == option ? Brand.red : Brand.muted)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Brand.ink)
+                                Text(option.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(Brand.muted)
+                            }
+                            Spacer()
+                            Image(systemName: delivery == option ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(delivery == option ? Brand.red : Brand.line)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                )) {
-                    ForEach(options) { Text($0.title).tag($0) }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(delivery == option ? [.isSelected] : [])
                 }
-                if delivery == .pickup {
-                    Text("Gratis ongkir")
-                        .foregroundStyle(.secondary)
-                }
+
                 if delivery == .kantorPos {
                     postalSearch
                     if !weight.isMultiple(of: 1000) {
                         Text("Kantor Pos membulatkan berat ke kilogram berikutnya untuk menghitung ongkir.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Brand.muted)
                     }
                 }
                 if let label = delivery.addressLabel {
@@ -76,24 +97,49 @@ struct CheckoutDeliveryView: View {
                         set: { addresses[delivery] = $0 }
                     ), axis: .vertical)
                     .textContentType(.streetAddressLine1)
+                    .focused($fieldFocused)
                 }
             }
-            Section {
-                LabeledContent("Berat pesanan", value: checkoutWeight(weight))
-                    .monospacedDigit()
-                Button("Tinjau Pesanan") { Task { await loadQuote() } }
-                    .disabled(lines.isEmpty || loading)
-                if loading { ProgressView("Menghitung total …") }
-                if let error {
+
+            if let error {
+                Section {
                     Label(error, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Brand.red)
                 }
             }
         }
         .disabled(loading)
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                LabeledContent("Berat pesanan", value: checkoutWeight(weight))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                Button {
+                    fieldFocused = false
+                    Task { await loadQuote() }
+                } label: {
+                    if loading {
+                        ProgressView("Menghitung total…")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    } else {
+                        Text("Tinjau Pesanan")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(lines.isEmpty || loading)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(.ultraThinMaterial)
+            .overlay(alignment: .top) { Divider() }
+        }
         .navigationTitle("Pengiriman")
+        .naritaKeyboardDone(focused: $fieldFocused)
         .navigationDestination(item: $review) { CheckoutReviewView(review: $0) }
         .task(id: search) { await loadPostalDestinations() }
         .task(id: shop.token) { await prefillContact() }
@@ -110,40 +156,61 @@ struct CheckoutDeliveryView: View {
 
     @ViewBuilder private var postalSearch: some View {
         if let destination {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(destination.label)
                     .font(.headline)
                 Text("\(destination.province) • \(destination.postalCode)")
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(Brand.muted)
                 Button("Ganti daerah") {
                     self.destination = nil
                     search = ""
                 }
+                .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
             }
         } else {
-            TextField("Cari daerah atau kode pos", text: $search)
-                .autocorrectionDisabled()
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Brand.muted)
+                TextField("Cari daerah atau kode pos", text: $search)
+                    .autocorrectionDisabled()
+                    .focused($fieldFocused)
+                if !search.isEmpty {
+                    Button {
+                        search = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Brand.muted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Bersihkan pencarian kode pos")
+                }
+            }
             if searching {
-                ProgressView("Mencari daerah …")
+                ProgressView("Mencari daerah…")
             } else if let searchError {
                 Text(searchError)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Brand.muted)
             } else {
                 ForEach(destinations) { result in
                     Button {
                         destination = result
+                        fieldFocused = false
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(result.label)
+                                .foregroundStyle(result.provinceCode.isEmpty ? Brand.muted : Brand.ink)
                             Text("\(result.province) • \(result.postalCode)")
-                                .foregroundStyle(.secondary)
+                                .font(.caption)
+                                .foregroundStyle(Brand.muted)
                             if result.provinceCode.isEmpty {
                                 Text("Kode pos ini belum dapat digunakan.")
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption)
+                                    .foregroundStyle(Brand.red)
                             }
                         }
-                        .frame(minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .disabled(result.provinceCode.isEmpty)
                 }
@@ -259,9 +326,12 @@ private struct CheckoutReviewView: View {
         } else {
             Form {
                 Section("Penerima & pengiriman") {
-                    Text(review.recipient)
-                    Text(review.delivery)
-                    if !review.address.isEmpty { Text(review.address) }
+                    LabeledContent("Penerima", value: review.recipient)
+                    LabeledContent("Pengiriman", value: review.delivery)
+                    if !review.address.isEmpty {
+                        Text(review.address)
+                            .foregroundStyle(Brand.muted)
+                    }
                 }
                 Section("Rincian pesanan") {
                     ForEach(review.lines) { item in
@@ -269,20 +339,27 @@ private struct CheckoutReviewView: View {
                             shop.products.first { $0.id == item.id }?.name ?? item.variant,
                             value: "\(item.quantity) × \(checkoutWeight(item.packGrams))"
                         )
+                        .monospacedDigit()
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
                 Section("Pembayaran") {
                     ForEach(review.quote.paymentMethods.compactMap(CheckoutPaymentMethod.init(rawValue:))) { method in
-                        Button(method == .atStore ? "Buat pesanan • \(method.label)" : method.label) {
+                        Button {
                             Task { await reserve(method) }
+                        } label: {
+                            Text(method == .atStore ? "Buat pesanan • \(method.label)" : method.label)
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 30)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                         .disabled(saving || (pendingMethod != nil && pendingMethod != method))
                     }
-                    if saving { ProgressView("Membuat pesanan …") }
+                    if saving { ProgressView("Membuat pesanan…") }
                     if let error {
                         Label(error, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Brand.red)
                     }
                 }
             }
@@ -348,6 +425,7 @@ struct CheckoutTotals: View {
             LabeledContent("Ongkir", value: shipping == 0 ? "Gratis" : rupiah(shipping))
             LabeledContent("Total", value: rupiah(total))
                 .font(.headline)
+                .foregroundStyle(Brand.ink)
         }
         .monospacedDigit()
     }

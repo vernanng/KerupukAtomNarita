@@ -1,5 +1,6 @@
 import SafariServices
 import SwiftUI
+import UIKit
 
 private struct CheckoutOrderFilter: Equatable {
     let owner: String?
@@ -29,13 +30,39 @@ struct OrdersView: View {
     var body: some View {
         List {
             if shop.token == nil {
-                Section {
-                    if let receipt = lastGuestReceipt {
-                        NavigationLink("Buka pesanan #\(receipt.id)") {
+                if let receipt = lastGuestReceipt {
+                    Section("Pesanan tamu terakhir") {
+                        NavigationLink {
                             CheckoutReceiptView(receipt: receipt)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "receipt")
+                                    .font(.title3)
+                                    .foregroundStyle(Brand.red)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Buka pesanan #\(receipt.id)")
+                                        .font(.headline)
+                                        .monospacedDigit()
+                                    Text("Disimpan di perangkat ini")
+                                        .font(.caption)
+                                        .foregroundStyle(Brand.muted)
+                                }
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
-                    Button("Masuk untuk melihat riwayat pesanan") { shop.tab = 3 }
+                }
+                Section {
+                    ContentUnavailableView {
+                        Label("Riwayat pesanan", systemImage: "list.bullet.clipboard")
+                    } description: {
+                        Text("Masuk ke akun Anda untuk melihat semua pesanan dan status pembayaran.")
+                    } actions: {
+                        Button("Masuk untuk melihat riwayat pesanan") { shop.tab = 3 }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    }
+                    .listRowBackground(Color.clear)
                 }
             } else {
                 Picker("Tampilkan", selection: $unpaid) {
@@ -43,12 +70,31 @@ struct OrdersView: View {
                     Text("Belum dibayar").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
                 if pageScope != scope || (activeLoad != nil && orders.isEmpty) {
-                    ProgressView("Memuat pesanan …")
+                    ProgressView("Memuat pesanan…")
+                        .frame(maxWidth: .infinity, alignment: .center)
                 } else if orders.isEmpty, error == nil {
-                    Text(unpaid ? "Tidak ada pesanan yang belum dibayar." : "Belum ada pesanan.")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView {
+                        Label(
+                            unpaid ? "Tidak ada tagihan menunggu" : "Belum ada pesanan",
+                            systemImage: "bag"
+                        )
+                    } description: {
+                        Text(unpaid
+                             ? "Semua pesanan Anda telah dibayar atau selesai."
+                             : "Pesanan yang Anda buat akan tampil di sini.")
+                    } actions: {
+                        if !unpaid {
+                            Button("Mulai Pesan") { shop.tab = 1 }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
                 }
+
                 if pageScope == scope {
                     ForEach(orders) { order in
                         NavigationLink {
@@ -62,11 +108,15 @@ struct OrdersView: View {
                             guard let nextOffset else { return }
                             Task { await load(offset: nextOffset) }
                         }
+                        .frame(maxWidth: .infinity)
                         .disabled(activeLoad != nil)
                     }
                     if let error {
-                        Text(error).foregroundStyle(.red)
-                        Button("Coba lagi") { Task { await load() } }
+                        Section {
+                            Label(error, systemImage: "exclamationmark.circle")
+                                .foregroundStyle(Brand.red)
+                            Button("Coba lagi") { Task { await load() } }
+                        }
                     }
                 }
             }
@@ -100,19 +150,36 @@ struct OrdersView: View {
     }
 
     private func orderRow(_ order: CheckoutOrder) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Pesanan #\(order.id)")
-                .font(.headline).monospacedDigit()
-            Text(order.fulfillmentLabel ?? order.statusLabel)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("Pesanan #\(order.id)")
+                    .font(.headline)
+                    .monospacedDigit()
+                Spacer()
+                NaritaStatusBadge(
+                    statusCode: order.effectiveStatusCode,
+                    label: order.fulfillmentLabel ?? order.statusLabel
+                )
+            }
+            if let created = order.formattedCreatedAt {
+                Text(created)
+                    .font(.caption)
+                    .foregroundStyle(Brand.muted)
+            }
             Text(order.items.map { item in
                 let name = shop.products.first { $0.id == item.id }?.name ?? item.variant
                 return "\(name) \(checkoutWeight(item.weight))"
             }.joined(separator: ", "))
-            .foregroundStyle(.secondary)
+            .font(.subheadline)
+            .foregroundStyle(Brand.muted)
+            .lineLimit(2)
+
             Text(rupiah(order.total))
+                .font(.subheadline.weight(.bold))
                 .monospacedDigit()
+                .foregroundStyle(Brand.ink)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
     }
 
     private func openReturnedReceiptIfNeeded() {
@@ -179,6 +246,7 @@ struct CheckoutReceiptView: View {
     @State private var hasAppeared = false
     @State private var owner: String?
     @State private var repeatNotice: String?
+    @State private var copiedOrderID = false
 
     init(
         receipt: CheckoutReceipt, initial: CheckoutOrder? = nil, autoPay: Bool = false,
@@ -195,25 +263,50 @@ struct CheckoutReceiptView: View {
         List {
             if let notice {
                 Label(notice, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Brand.muted)
             }
             if let details, owner == shop.token || receipt.accessToken != nil {
                 Section {
-                    if let fulfillmentLabel = details.fulfillmentLabel {
-                        Text(fulfillmentLabel)
-                            .font(.headline)
+                    HStack(alignment: .center) {
+                        NaritaStatusBadge(
+                            statusCode: details.effectiveStatusCode,
+                            label: details.fulfillmentLabel ?? details.statusLabel
+                        )
+                        Spacer()
+                        Button {
+                            UIPasteboard.general.string = "#\(receipt.id)"
+                            copiedOrderID = true
+                        } label: {
+                            Label(copiedOrderID ? "Disalin" : "#\(receipt.id)", systemImage: copiedOrderID ? "checkmark" : "doc.on.doc")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if details.fulfillmentLabel != nil {
                         Text(details.statusLabel)
-                    } else {
-                        Text(details.statusLabel)
-                            .font(.headline)
+                            .font(.subheadline)
+                            .foregroundStyle(Brand.muted)
+                    }
+                    if let created = details.formattedCreatedAt {
+                        LabeledContent("Dibuat", value: created)
+                            .font(.subheadline)
                     }
                     if let deadline = details.deadline, details.status == "pending" {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             if deadline > context.date {
-                                Text("Batas pembayaran \(deadline, style: .timer)")
-                                    .monospacedDigit()
+                                Label {
+                                    Text("Batas pembayaran \(deadline, style: .timer)")
+                                        .monospacedDigit()
+                                } icon: {
+                                    Image(systemName: "timer")
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Brand.amber)
                             } else {
                                 Text("Batas pembayaran telah lewat. Periksa status pesanan.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Brand.red)
                             }
                         }
                     }
@@ -222,9 +315,13 @@ struct CheckoutReceiptView: View {
                     ForEach(details.items) { line in
                         let name = shop.products.first { $0.id == line.id }?.name ?? line.variant
                         LabeledContent {
-                            VStack(alignment: .trailing) {
+                            VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(line.quantity) × \(checkoutWeight(line.packGrams))")
-                                if let price = line.unitPrice { Text(rupiah(price * line.quantity)) }
+                                if let price = line.unitPrice {
+                                    Text(rupiah(price * line.quantity))
+                                        .font(.caption)
+                                        .foregroundStyle(Brand.muted)
+                                }
                             }
                             .monospacedDigit()
                         } label: {
@@ -234,15 +331,31 @@ struct CheckoutReceiptView: View {
                     CheckoutTotals(subtotal: details.subtotal, shipping: details.shippingFee, total: details.total)
                 }
                 Section("Pengiriman") {
-                    Text(CheckoutDelivery(rawValue: details.deliveryMethod)?.title ?? details.deliveryMethod)
-                    if let name = details.recipientName, !name.isEmpty { Text(name) }
-                    if let address = details.address, !address.isEmpty { Text(address) }
+                    LabeledContent(
+                        "Metode",
+                        value: CheckoutDelivery(rawValue: details.deliveryMethod)?.title ?? details.deliveryMethod
+                    )
+                    if let name = details.recipientName, !name.isEmpty {
+                        LabeledContent("Penerima", value: name)
+                    }
+                    if let address = details.address, !address.isEmpty {
+                        Text(address)
+                            .foregroundStyle(Brand.muted)
+                    }
                 }
                 if details.canPay || details.canCheckPayment {
                     Section("Pembayaran") {
                         if details.canPay {
-                            Button("Bayar sekarang") { Task { await beginPayment() } }
-                                .disabled(busy)
+                            Button {
+                                Task { await beginPayment() }
+                            } label: {
+                                Text("Bayar sekarang")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 30)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(busy)
                         }
                         if details.canCheckPayment {
                             Button("Periksa status pembayaran") { Task { await refresh(checkPayment: true) } }
@@ -251,16 +364,24 @@ struct CheckoutReceiptView: View {
                     }
                 }
                 Section {
-                    Button("Pesan lagi") { repeatOrder(details) }
+                    Button {
+                        repeatOrder(details)
+                    } label: {
+                        Label("Pesan lagi", systemImage: "arrow.clockwise")
+                    }
                     if let url = supportLink {
-                        Link("Bantuan via WhatsApp", destination: url)
+                        Link(destination: url) {
+                            Label("Bantuan via WhatsApp", systemImage: "message.fill")
+                                .foregroundStyle(Brand.whatsapp)
+                        }
                     }
                 }
             }
-            if busy { ProgressView("Memuat pesanan …") }
+            if busy { ProgressView("Memuat pesanan…") }
             if let error {
                 Section {
-                    Text(error).foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Brand.red)
                     Button("Muat ulang pesanan") { Task { await refresh() } }
                         .disabled(busy)
                 }
@@ -309,6 +430,7 @@ struct CheckoutReceiptView: View {
         .sensoryFeedback(.success, trigger: details?.status) { _, status in
             status == "paid"
         }
+        .sensoryFeedback(.selection, trigger: copiedOrderID)
     }
 
     private var supportLink: URL? {

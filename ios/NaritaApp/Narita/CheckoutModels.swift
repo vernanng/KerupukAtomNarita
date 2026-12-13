@@ -33,11 +33,6 @@ struct CheckoutLine: Codable, Hashable, Identifiable {
     }
 }
 
-func checkoutWeight(_ grams: Int) -> String {
-    let kilograms = Double(grams) / 1000
-    return kilograms.formatted(.number.locale(Locale(identifier: "id_ID"))) + " kg"
-}
-
 struct CheckoutSavedCart: Decodable {
     let items: [CheckoutLine]
 }
@@ -89,6 +84,24 @@ enum CheckoutDelivery: String, CaseIterable, Identifiable {
         case .pickup, .tanjungBatu: nil
         }
     }
+
+    var subtitle: String {
+        switch self {
+        case .kantorPos: "38 provinsi · 0,5–50 kg"
+        case .pickup: "Gratis ongkir · Toko Moro"
+        case .batam: "Pengiriman regional · kelipatan 20 kg"
+        case .karimun: "Kirim ke pelabuhan · kelipatan 20 kg"
+        case .tanjungBatu: "Kirim regional · kelipatan 20 kg"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .kantorPos: "shippingbox.fill"
+        case .pickup: "storefront.fill"
+        case .batam, .karimun, .tanjungBatu: "ferry.fill"
+        }
+    }
 }
 
 struct CheckoutQuote: Decodable, Hashable {
@@ -125,12 +138,23 @@ struct CheckoutOrder: Decodable, Identifiable {
     let recipientName: String?
     let subtotal, shippingFee, total: Int
     let items: [CheckoutLine]
-    let expiresAt, accessToken: String?
+    let expiresAt, createdAt, accessToken: String?
     let canPay, canCheckPayment: Bool
 
     var deadline: Date? {
-        guard let expiresAt else { return nil }
-        return ISO8601DateFormatter().date(from: expiresAt)
+        NaritaFormat.parseISO8601(expiresAt)
+    }
+
+    var createdDate: Date? {
+        NaritaFormat.parseISO8601(createdAt)
+    }
+
+    var formattedCreatedAt: String? {
+        createdDate.map(NaritaFormat.orderDate)
+    }
+
+    var effectiveStatusCode: String {
+        fulfillmentStatus.flatMap { $0.isEmpty ? nil : $0 } ?? status
     }
 
     var statusLabel: String {
@@ -163,7 +187,7 @@ struct CheckoutOrder: Decodable, Identifiable {
         case fulfillmentStatus = "fulfillment_status"
         case paymentMethod = "payment_method", deliveryMethod = "delivery_method"
         case recipientName = "recipient_name"
-        case shippingFee = "shipping_fee", expiresAt = "expires_at"
+        case shippingFee = "shipping_fee", expiresAt = "expires_at", createdAt = "created_at"
         case accessToken = "order_access_token", canPay = "can_pay"
         case canCheckPayment = "can_check_payment"
     }

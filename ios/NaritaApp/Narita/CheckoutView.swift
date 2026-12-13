@@ -2,18 +2,19 @@ import SwiftUI
 
 struct CheckoutView: View {
     @Environment(Shop.self) private var shop
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var quantityFocused: Bool
     @State private var savedCart: [CheckoutLine] = []
     @State private var savedCartOwner: String?
     @State private var lastSavedCart: [CheckoutLine]?
     @State private var pendingCart: (owner: String, items: [CheckoutLine])?
     @State private var saving = false
     @State private var cartError: String?
+    @State private var confirmClear = false
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
     private var weight: Int { lines.reduce(0) { $0 + $1.weight } }
-    private var estimate: Int {
-        shop.products.reduce(0) { $0 + (shop.cart[$1.id] ?? 0) * $1.pricePerPack }
-    }
+    private var estimate: Int { shop.estimatedCartSubtotal }
     private var unavailable: [CheckoutLine] {
         lines.filter { line in
             !shop.products.contains { $0.id == line.id && $0.inStock }
@@ -21,83 +22,212 @@ struct CheckoutView: View {
     }
 
     var body: some View {
-        Form {
-            Section("Pilih varian") {
-                ForEach(shop.products) { product in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 16) {
-                            ProductImage(product: product)
-                                .frame(width: 58, height: 66)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading) {
-                                Text(product.name)
-                                    .font(.headline)
-                                Text("\(rupiah(product.pricePerPack)) / \(product.packLabel)")
-                                    .monospacedDigit()
-                                Text(product.inStock ? "Tersedia" : "Stok habis")
-                                    .foregroundStyle(.secondary)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.counterclockwise.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Brand.focus)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Keranjang tersimpan berbeda")
+                                .font(.subheadline.weight(.semibold))
+                            Button("Pulihkan keranjang tersimpan") {
+                                withAnimation(reduceMotion ? nil : Brand.Motion.standard) {
+                                    shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
+                                }
                             }
+                            .font(.subheadline.weight(.bold))
                         }
-                        quantityControls(for: product)
+                        Spacer()
                     }
-                    .padding(.vertical, 4)
+                    .padding(14)
+                    .naritaCard(cornerRadius: 16)
                 }
-                if shop.products.isEmpty {
-                    Text("Katalog belum tersedia. Muat ulang dari Beranda.")
-                        .foregroundStyle(.secondary)
+
+                if let cartError, shop.token != nil {
+                    HStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Brand.red)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(cartError)
+                                .font(.footnote)
+                            Button("Coba simpan lagi") { queueCartSave(lines) }
+                                .font(.footnote.weight(.bold))
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .naritaCard(cornerRadius: 16)
                 }
+
+                if shop.varieties.isEmpty {
+                    ContentUnavailableView {
+                        Label("Katalog belum tersedia", systemImage: "bag")
+                    } description: {
+                        Text("Muat ulang untuk mengambil daftar varian terbaru dari toko.")
+                    } actions: {
+                        Button("Muat ulang") { Task { await shop.refresh() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding(.top, 48)
+                } else {
+                    ForEach(shop.varieties) { variety in
+                        varietyCard(variety)
+                    }
+                }
+
                 ForEach(unavailable) { line in
                     if !shop.products.contains(where: { $0.id == line.id }) {
-                        Button("Hapus varian yang tidak tersedia", role: .destructive) {
+                        Button("Hapus varian yang tidak tersedia (\(line.id))", role: .destructive) {
                             shop.cart.removeValue(forKey: line.id)
                         }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity)
                     }
+                }
+            }
+            .foregroundStyle(Brand.ink)
+            .padding()
+        }
+        .background(Brand.cream)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            checkoutSummaryBar
+        }
+        .navigationTitle("Pesan")
+        .toolbar {
+            if !lines.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Kosongkan") { confirmClear = true }
+                        .foregroundStyle(Brand.red)
+                }
+            }
+        }
+        .naritaKeyboardDone(focused: $quantityFocused)
+        .confirmationDialog("Kosongkan keranjang?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Kosongkan keranjang", role: .destructive) {
+                withAnimation(reduceMotion ? nil : Brand.Motion.standard) {
+                    shop.cart = [:]
+                }
+            }
+            Button("Batal", role: .cancel) {}
+        }
+        .sensoryFeedback(.selection, trigger: lines)
+        .task(id: shop.token) { await fetchSavedCart() }
+        .refreshable {
+            await shop.refresh()
+            await fetchSavedCart()
+        }
+        .onChange(of: lines) { _, newCart in queueCartSave(newCart) }
+    }
+
+    private func varietyCard(_ variety: ProductVariety) -> some View {
+        let activeCount = variety.packs.reduce(0) { $0 + (shop.cart[$1.id] ?? 0) }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                ProductImage(slug: variety.slug, imagePath: variety.image, cornerRadius: 14)
+                    .frame(width: 64, height: 64)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(variety.name)
+                        .font(.headline)
+                    if let color = variety.color, !color.isEmpty {
+                        Text(color)
+                            .font(.caption)
+                            .foregroundStyle(Brand.muted)
+                    }
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(variety.inStock ? Brand.whatsapp : Brand.muted)
+                            .frame(width: 7, height: 7)
+                        Text(variety.inStock ? "Tersedia" : "Stok habis")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(variety.inStock ? Brand.ink : Brand.muted)
+                    }
+                }
+                Spacer()
+                if activeCount > 0 {
+                    Text("\(activeCount) pak")
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Brand.red, in: Capsule())
                 }
             }
 
-            if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
-                Button("Pulihkan keranjang tersimpan") {
-                    shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
-                }
-            }
-            if let cartError, shop.token != nil {
-                Section {
-                    Text(cartError)
-                    Button("Coba simpan lagi") { queueCartSave(lines) }
+            Divider()
+
+            ForEach(variety.packs) { product in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(product.packLabel)
+                            .font(.subheadline.weight(.bold))
+                        Text(product.inStock ? "Tersedia" : "Stok habis")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(product.inStock ? Brand.muted : Brand.red)
+                        Spacer()
+                        Text(rupiah(product.pricePerPack))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Brand.red)
+                    }
+                    quantityControls(for: product)
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Brand.cream)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("Total berat", value: checkoutWeight(weight))
-                LabeledContent("Perkiraan subtotal", value: rupiah(estimate))
-                    .font(.headline)
-                if !unavailable.isEmpty {
-                    Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+        .padding(14)
+        .naritaCard(highlighted: activeCount > 0, cornerRadius: 20)
+    }
+
+    private var checkoutSummaryBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Total berat: \(checkoutWeight(weight))")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Brand.muted)
+                        .accessibilityIdentifier("checkout-weight")
+                    Text(rupiah(estimate))
+                        .font(.title3.bold())
+                        .foregroundStyle(Brand.ink)
+                        .accessibilityIdentifier("checkout-subtotal")
                 }
-                NavigationLink {
-                    CheckoutDeliveryView()
-                } label: {
-                    Text("Lanjut ke Pengiriman")
-                        .frame(maxWidth: .infinity, minHeight: 36)
+                Spacer()
+                if shop.totalCartPacks > 0 {
+                    Text("\(shop.totalCartPacks) kemasan")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Brand.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Brand.soft, in: Capsule())
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(lines.isEmpty || !unavailable.isEmpty)
             }
             .monospacedDigit()
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(.bar)
+
+            if !unavailable.isEmpty {
+                Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
+                    .font(.footnote)
+                    .foregroundStyle(Brand.red)
+            }
+
+            NavigationLink {
+                CheckoutDeliveryView()
+            } label: {
+                Text("Lanjut ke Pengiriman")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(lines.isEmpty || !unavailable.isEmpty)
         }
-        .navigationTitle("Pesan")
-        .sensoryFeedback(.selection, trigger: lines)
-        .task(id: shop.token) { await fetchSavedCart() }
-        .refreshable { await fetchSavedCart() }
-        .onChange(of: lines) { _, newCart in queueCartSave(newCart) }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private func quantityControls(for product: Product) -> some View {
@@ -112,16 +242,23 @@ struct CheckoutView: View {
             }
         )
         return ViewThatFits {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 quantityButton(-5, product: product, count: count)
                 quantityButton(-1, product: product, count: count)
-                TextField("Jumlah kemasan \(product.name), \(product.packLabel)", value: quantity, format: .number.grouping(.never))
+                TextField("0", value: quantity, format: .number.grouping(.never))
                     .labelsHidden()
                     .accessibilityLabel("Jumlah kemasan \(product.name), \(product.packLabel)")
+                    .focused($quantityFocused)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
                     .monospacedDigit()
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 52, minHeight: 44)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .background(Brand.cream, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Brand.line.opacity(0.6), lineWidth: 1)
+                    }
                 quantityButton(1, product: product, count: count)
                     .disabled(count >= limit)
                 quantityButton(5, product: product, count: count)
@@ -137,10 +274,18 @@ struct CheckoutView: View {
 
     private func quantityButton(_ delta: Int, product: Product, count: Int) -> some View {
         Button {
-            setQuantity(count + delta, for: product.id)
+            withAnimation(reduceMotion ? nil : Brand.Motion.snappy) {
+                setQuantity(count + delta, for: product.id)
+            }
         } label: {
             Text(delta > 0 ? "+\(delta)" : "\(delta)")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
                 .frame(minWidth: 44, minHeight: 44)
+                .background(
+                    (delta > 0 && product.inStock) ? Brand.soft : Brand.soft.opacity(0.45),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
         }
         .accessibilityLabel("\(delta > 0 ? "Tambah" : "Kurangi") \(abs(delta)) kemasan \(product.name), \(product.packLabel)")
         .disabled(delta < 0 ? count == 0 : !product.inStock)
