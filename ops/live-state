@@ -16,6 +16,8 @@ Keys and the Live State line each one sets:
   port        - **Preview port:**
   checkpoint  - **Last checkpoint:**
   next        - **Next step / Blockers:**
+  heartbeat=now  refresh the UTC Heartbeat without changing other fields
+Changes also refresh the Heartbeat.
 Missing lines are appended to the Live State section.
 EOF
 }
@@ -44,6 +46,7 @@ trap 'exit 130' INT TERM
 # Collect "label<TAB>value" pairs; values must stay on one line.
 : >"$tmp/pairs"
 keys=
+heartbeat=0
 for arg in "$@"; do
 	case "$arg" in
 	*=*) ;;
@@ -64,6 +67,12 @@ for arg in "$@"; do
 	port) label='Preview port' ;;
 	checkpoint) label='Last checkpoint' ;;
 	next) label='Next step / Blockers' ;;
+	heartbeat)
+		[ "$value" = now ] || { printf 'live-state: expected heartbeat=now\n' >&2; exit 2; }
+		heartbeat=1
+		label=Heartbeat
+		value=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+		;;
 	*)
 		printf 'live-state: unknown key: %s\n' "$key" >&2
 		usage >&2
@@ -79,7 +88,7 @@ if ! gh issue view "$issue" --json body --jq .body >"$tmp/body" 2>"$tmp/err"; th
 	exit 1
 fi
 
-rc=0
+edit_body() {
 awk -v pairs="$tmp/pairs" '
 	BEGIN {
 		while ((getline line < pairs) > 0) {
@@ -127,7 +136,10 @@ awk -v pairs="$tmp/pairs" '
 		if (inside) append_missing()
 		if (!found) exit 3
 	}
-' "$tmp/body" >"$tmp/new" || rc=$?
+' "$tmp/body" >"$tmp/new"
+}
+rc=0
+edit_body || rc=$?
 if [ "$rc" = 3 ]; then
 	printf 'live-state: issue #%s has no "## Live State" section\n' "$issue" >&2
 	exit 1
@@ -139,6 +151,11 @@ awk '{ sub(/\r$/, "") } /^[[:space:]]*$/ { t++; next } { while (t) { print ""; t
 if cmp -s "$tmp/old" "$tmp/new"; then
 	printf 'live-state: #%s unchanged (%s)\n' "$issue" "$keys"
 	exit 0
+fi
+if [ "$heartbeat" = 0 ]; then
+	stamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+	printf 'Heartbeat\t%s\n' "$stamp" >>"$tmp/pairs"
+	edit_body
 fi
 if ! gh issue edit "$issue" --body-file "$tmp/new" >/dev/null 2>"$tmp/err"; then
 	printf 'live-state: cannot edit issue #%s: %s\n' "$issue" "$(head -n 1 "$tmp/err")" >&2
