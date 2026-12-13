@@ -90,6 +90,7 @@ type apiAdminStockLine struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Kg    int64  `json:"kg"`
+	Grams int64  `json:"grams"`
 	Level string `json:"level"`
 }
 
@@ -101,6 +102,7 @@ type apiAdminOverviewResponse struct {
 	ShippingCount   int                 `json:"shippingCount"`
 	FilteredTotal   int                 `json:"filteredTotal"`
 	TotalStockKg    int64               `json:"totalStockKg"`
+	TotalStockGrams int64               `json:"totalStockGrams"`
 	LowStockCount   int                 `json:"lowStockCount"`
 	SoldOutCount    int                 `json:"soldOutCount"`
 	Orders          []apiAdminOrder     `json:"orders"`
@@ -108,9 +110,11 @@ type apiAdminOverviewResponse struct {
 }
 
 type apiStockEditInput struct {
-	Variant    string `json:"variant"`
-	PreviousKg *int64 `json:"previousKg"`
-	DesiredKg  *int64 `json:"desiredKg"`
+	Variant       string `json:"variant"`
+	PreviousGrams *int64 `json:"previousGrams"`
+	DesiredGrams  *int64 `json:"desiredGrams"`
+	PreviousKg    *int64 `json:"previousKg"`
+	DesiredKg     *int64 `json:"desiredKg"`
 }
 
 type apiStockUpdateRequest struct {
@@ -219,11 +223,11 @@ func requireAPIOwner(w http.ResponseWriter, r *http.Request, store *sqlite.Store
 	return false
 }
 
-func stockLevelLabel(kg int64) string {
+func stockLevelLabel(grams int64) string {
 	switch {
-	case kg <= 0:
+	case grams <= 0:
 		return "sold_out"
-	case kg <= 5:
+	case grams <= 5000:
 		return "low"
 	default:
 		return "ok"
@@ -233,22 +237,23 @@ func stockLevelLabel(kg int64) string {
 func buildAdminStockLines(available map[string]int64) ([]apiAdminStockLine, string) {
 	lines := make([]apiAdminStockLine, 0, len(products))
 	for _, variant := range products {
-		kg, ok := available[catalog.StorageKey(variant.Key)]
+		grams, ok := available[catalog.StorageKey(variant.Key)]
 		if !ok {
 			return []apiAdminStockLine{}, variant.Key
 		}
 		lines = append(lines, apiAdminStockLine{
 			Key:   variant.Key,
 			Name:  variant.Name,
-			Kg:    kg,
-			Level: stockLevelLabel(kg),
+			Kg:    grams / 1000,
+			Grams: grams,
+			Level: stockLevelLabel(grams),
 		})
 	}
 	return lines, ""
 }
 
 func readAdminStockLines(ctx context.Context, store *sqlite.Store) ([]apiAdminStockLine, error) {
-	available, err := store.OnlineStock(ctx)
+	available, err := store.OnlineStockGrams(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +417,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 		}
 		stockMap := make(map[string]int64, len(c.Stock))
 		for _, s := range c.Stock {
-			stockMap[catalog.StorageKey(s.Variant)] = s.Kg
+			stockMap[catalog.StorageKey(s.Variant)] = s.Grams
 		}
 		stockLines := []apiAdminStockLine{}
 		if c.Stock != nil {
@@ -426,6 +431,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 			ShippingCount:   c.ShippingCount,
 			FilteredTotal:   c.FilteredTotal,
 			TotalStockKg:    c.TotalStockKg,
+			TotalStockGrams: c.TotalStockGrams,
 			LowStockCount:   c.LowStockCount,
 			SoldOutCount:    c.SoldOutCount,
 			Orders:          orders,
@@ -454,42 +460,46 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 			writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
 			return
 		}
-		seen := make(map[string]bool, len(req.Edits))
-		edits := make([]sqlite.StockEdit, 0, len(req.Edits))
-		for _, item := range req.Edits {
-			if item.PreviousKg == nil || item.DesiredKg == nil {
-				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
-				return
+		writeConflict := func(message string) {
+			latest, err := readAdminStockLines(r.Context(), store)
+			if err != nil {
+				log.Printf("mobile admin stock reload on conflict: %v", err)
+				latest = []apiAdminStockLine{}
 			}
-			prevKg, desiredKg := *item.PreviousKg, *item.DesiredKg
+			writeJSON(w, http.StatusConflict, "en", apiStockConflictResponse{Error: message, Stock: latest})
+		}
+		seen := make(map[string]bool, len(req.Edits))
+		edits := make([]sqlite.StockGramsEdit, 0, len(req.Edits))
+		legacy := false
+		for _, item := range req.Edits {
 			storageKey := catalog.StorageKey(strings.TrimSpace(item.Variant))
 			if !catalog.ValidStorageKey(storageKey) || seen[storageKey] {
 				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
 				return
 			}
 			seen[storageKey] = true
-			maxAllowed := max(prevKg, sqlite.MaxStockKg)
-			if prevKg < 0 || desiredKg < 0 || desiredKg > maxAllowed {
+			if item.PreviousKg != nil && item.DesiredKg != nil && item.PreviousGrams == nil && item.DesiredGrams == nil {
+				legacy = true
+				continue
+			}
+			if item.PreviousGrams == nil || item.DesiredGrams == nil || item.PreviousKg != nil || item.DesiredKg != nil {
 				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
 				return
 			}
-			edits = append(edits, sqlite.StockEdit{
-				Variant:  storageKey,
-				Previous: prevKg,
-				Desired:  desiredKg,
-			})
+			previous, desired := *item.PreviousGrams, *item.DesiredGrams
+			if previous < 0 || previous%500 != 0 || desired < 0 || desired%500 != 0 || desired > max(previous, sqlite.MaxStockGrams) {
+				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
+				return
+			}
+			edits = append(edits, sqlite.StockGramsEdit{Variant: storageKey, PreviousGrams: previous, DesiredGrams: desired})
 		}
-		if err := store.SaveStock(r.Context(), edits); err != nil {
+		if legacy {
+			writeConflict("Update the Narita app or use the web admin to edit stock.")
+			return
+		}
+		if err := store.SaveStockGrams(r.Context(), edits); err != nil {
 			if errors.Is(err, sqlite.ErrStockChanged) {
-				latest, readErr := readAdminStockLines(r.Context(), store)
-				if readErr != nil {
-					log.Printf("mobile admin stock reload on conflict: %v", readErr)
-					latest = []apiAdminStockLine{}
-				}
-				writeJSON(w, http.StatusConflict, "en", apiStockConflictResponse{
-					Error: conflictStockForm,
-					Stock: latest,
-				})
+				writeConflict(conflictStockForm)
 				return
 			}
 			log.Printf("mobile save online stock: %v", err)

@@ -205,9 +205,9 @@ func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
 	}
 	grantOwnerFixture(t, store, 2, sessions["owner"])
 
-	if err := store.SaveStock(t.Context(), []sqlite.StockEdit{
-		{Variant: catalog.Bulat, Previous: 0, Desired: 12},
-		{Variant: catalog.Panjang, Previous: 0, Desired: 4},
+	if err := store.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
+		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 12000},
+		{Variant: catalog.Panjang, PreviousGrams: 0, DesiredGrams: 4000},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -332,26 +332,28 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 		return w
 	}
 
-	if got := postStock("", `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusUnauthorized {
+	if got := postStock("", `{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":10}]}`); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated post = %d, want 401", got.Code)
 	}
-	if got := postStock(custTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusForbidden {
+	if got := postStock(custTok, `{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":10}]}`); got.Code != http.StatusForbidden {
 		t.Fatalf("customer post = %d, want 403", got.Code)
 	}
-	if got := postStock(staffTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusForbidden {
+	if got := postStock(staffTok, `{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":10}]}`); got.Code != http.StatusForbidden {
 		t.Fatalf("staff post = %d, want 403", got.Code)
 	}
 
 	for _, badBody := range []string{
 		`{"edits":[]}`,
-		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":-1}]}`,
-		`{"edits":[{"variant":"unknown","previousKg":0,"desiredKg":5}]}`,
-		`{"edits":[{"variant":"bulat","previousKg":0}]}`,
-		`{"edits":[{"variant":"bulat","desiredKg":5}]}`,
-		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":null}]}`,
-		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":5,"extra":1}]}`,
-		`{"edits":[{"variant":"warna-warni-bulat","previousKg":0,"desiredKg":2},{"variant":"warna-warna-bulat","previousKg":0,"desiredKg":3}]}`,
-		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":5}]}{"extra":1}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":-1}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":501}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":1000,"previousKg":0,"desiredKg":1}]}`,
+		`{"edits":[{"variant":"unknown","previousGrams":0,"desiredGrams":5}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0}]}`,
+		`{"edits":[{"variant":"bulat","desiredGrams":5}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":null}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":5,"extra":1}]}`,
+		`{"edits":[{"variant":"warna-warni-bulat","previousGrams":0,"desiredGrams":2},{"variant":"warna-warna-bulat","previousGrams":0,"desiredGrams":3}]}`,
+		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":5}]}{"extra":1}`,
 	} {
 		if got := postStock(ownerTok, badBody); got.Code != http.StatusBadRequest {
 			t.Fatalf("bad body %s: status = %d, want 400 (%s)", badBody, got.Code, got.Body.String())
@@ -359,7 +361,7 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	}
 
 	// Valid stock update commits atomically to SQLite.
-	okRes := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":15},{"variant":"warna-warni-bulat","previousKg":0,"desiredKg":4}]}`)
+	okRes := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":10500},{"variant":"warna-warni-bulat","previousGrams":0,"desiredGrams":4000}]}`)
 	if okRes.Code != http.StatusOK {
 		t.Fatalf("valid post = %d, body = %s", okRes.Code, okRes.Body.String())
 	}
@@ -367,7 +369,7 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	if err := json.Unmarshal(okRes.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if !updated.Saved || len(updated.Stock) != len(products) {
+	if !updated.Saved || len(updated.Stock) != len(products) || updated.Stock[0].Grams != 10500 || updated.Stock[0].Kg != 10 {
 		t.Fatalf("unexpected update response: %+v", updated)
 	}
 
@@ -377,19 +379,28 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	for variant, wantKg := range map[string]int64{
-		catalog.Bulat: 15,
-		catalog.StorageKey(catalog.WarnaWarniBulat): 4,
+	for variant, wantGrams := range map[string]int64{
+		catalog.Bulat: 10500,
+		catalog.StorageKey(catalog.WarnaWarniBulat): 4000,
 		catalog.Panjang: 0,
 	} {
-		var gotKg int64
-		if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", variant).Scan(&gotKg); err != nil || gotKg != wantKg {
-			t.Fatalf("sqlite online_stock[%s] = %d (err=%v), want %d", variant, gotKg, err, wantKg)
+		var gotGrams int64
+		if err := reopened.QueryRow("SELECT grams FROM online_stock WHERE variant=?", variant).Scan(&gotGrams); err != nil || gotGrams != wantGrams {
+			t.Fatalf("sqlite online_stock[%s] = %d (err=%v), want %d", variant, gotGrams, err, wantGrams)
 		}
 	}
 
-	// Stale previousKg triggers 409 Conflict with latest server stock and zero partial writes.
-	conflictRes := postStock(ownerTok, `{"edits":[{"variant":"panjang","previousKg":0,"desiredKg":9},{"variant":"bulat","previousKg":0,"desiredKg":20}]}`)
+	// A half-kilogram reservation leaves the legacy whole-kilogram value unchanged.
+	if err := reopened.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
+		{Variant: catalog.Bulat, PreviousGrams: 10500, DesiredGrams: 10000},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	legacy := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":10,"desiredKg":20}]}`)
+	if legacy.Code != http.StatusConflict || !strings.Contains(legacy.Body.String(), "Update the Narita app") {
+		t.Fatalf("legacy post = %d, body = %s", legacy.Code, legacy.Body)
+	}
+	conflictRes := postStock(ownerTok, `{"edits":[{"variant":"panjang","previousGrams":0,"desiredGrams":9000},{"variant":"bulat","previousGrams":10500,"desiredGrams":20000}]}`)
 	if conflictRes.Code != http.StatusConflict {
 		t.Fatalf("stale baseline post = %d, want 409 (%s)", conflictRes.Code, conflictRes.Body.String())
 	}
@@ -397,12 +408,12 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	if err := json.Unmarshal(conflictRes.Body.Bytes(), &conflict); err != nil {
 		t.Fatal(err)
 	}
-	if conflict.Error != conflictStockForm || len(conflict.Stock) != len(products) {
+	if conflict.Error != conflictStockForm || len(conflict.Stock) != len(products) || conflict.Stock[0].Grams != 10000 {
 		t.Fatalf("unexpected conflict response: %+v", conflict)
 	}
-	var panjangKg int64
-	if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", catalog.Panjang).Scan(&panjangKg); err != nil || panjangKg != 0 {
-		t.Fatalf("conflict rolled back check: panjang = %d, want 0 (%v)", panjangKg, err)
+	var panjangGrams int64
+	if err := reopened.QueryRow("SELECT grams FROM online_stock WHERE variant=?", catalog.Panjang).Scan(&panjangGrams); err != nil || panjangGrams != 0 {
+		t.Fatalf("conflict rolled back check: panjang = %d, want 0 (%v)", panjangGrams, err)
 	}
 }
 

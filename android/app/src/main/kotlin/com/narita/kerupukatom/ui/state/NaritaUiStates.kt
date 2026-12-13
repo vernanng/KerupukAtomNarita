@@ -65,7 +65,7 @@ data class OwnerUiState(
     val adminOverview: AdminOverviewResponse = PreviewFixtures.adminOverview,
     val adminFilter: String = "all",
     val ownerFeedback: String? = null,
-    val stockDraft: ImmutableMap<String, Long> = PreviewFixtures.adminStock.associate { it.key to it.kg }.toImmutableMap(),
+    val stockDraft: ImmutableMap<String, Long> = PreviewFixtures.adminStock.associate { it.key to it.grams }.toImmutableMap(),
     val stockSaving: Boolean = false,
     val stockBannerMessage: String? = null,
     val stockBannerIsError: Boolean = false,

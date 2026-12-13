@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.R
+import com.narita.kerupukatom.model.CartCalculator.formatWeightEn
 import com.narita.kerupukatom.ui.components.NaritaQuantityStepper
 import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
@@ -57,11 +58,11 @@ fun OwnerStockScreen(
     val saving = ownerState.stockSaving
     val isDark = LocalNaritaColors.current.isDark
 
-    val draftTotalKg = remember(baselineStock, draftQuantities) {
-        baselineStock.sumOf { line -> draftQuantities[line.key] ?: line.kg }
+    val draftTotalGrams = remember(baselineStock, draftQuantities) {
+        baselineStock.sumOf { line -> draftQuantities[line.key] ?: line.grams }
     }
     val changedCount = remember(baselineStock, draftQuantities) {
-        baselineStock.count { line -> (draftQuantities[line.key] ?: line.kg) != line.kg }
+        baselineStock.count { line -> (draftQuantities[line.key] ?: line.grams) != line.grams }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -83,14 +84,14 @@ fun OwnerStockScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Unreserved whole kilograms available for online orders",
+                            text = "Unreserved stock for online orders. Stepper numbers count 500 g packs.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     StatusPill(
-                        text = "$draftTotalKg kg total",
+                        text = "${formatWeightEn(draftTotalGrams)} total",
                         tone = PillTone.NEUTRAL,
                     )
                 }
@@ -160,17 +161,17 @@ fun OwnerStockScreen(
                 }
             } else {
                 items(baselineStock, key = { it.key }) { line ->
-                    val desiredKg = draftQuantities[line.key] ?: line.kg
-                    val modified = desiredKg != line.kg
+                    val desiredGrams = draftQuantities[line.key] ?: line.grams
+                    val modified = desiredGrams != line.grams
                     val tone = when {
-                        desiredKg <= 0L -> PillTone.ERROR
-                        desiredKg <= 5L -> PillTone.WARNING
+                        desiredGrams <= 0L -> PillTone.ERROR
+                        desiredGrams <= 5000L -> PillTone.WARNING
                         else -> PillTone.SUCCESS
                     }
                     val levelLabel = when {
-                        desiredKg <= 0L -> "Sold out · 0 kg"
-                        desiredKg <= 5L -> "Low · $desiredKg kg"
-                        else -> "In stock · $desiredKg kg"
+                        desiredGrams <= 0L -> "Sold out · 0 kg"
+                        desiredGrams <= 5000L -> "Low · ${formatWeightEn(desiredGrams)}"
+                        else -> "In stock · ${formatWeightEn(desiredGrams)}"
                     }
 
                     Surface(
@@ -206,8 +207,8 @@ fun OwnerStockScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                     )
                                     Text(
-                                        text = if (modified) "Current saved: ${line.kg} kg → $desiredKg kg"
-                                        else "Saved stock: ${line.kg} kg",
+                                        text = if (modified) "Current saved: ${formatWeightEn(line.grams)} → ${formatWeightEn(desiredGrams)}"
+                                        else "Saved stock: ${formatWeightEn(line.grams)}",
                                         style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -216,9 +217,9 @@ fun OwnerStockScreen(
                             }
 
                             NaritaQuantityStepper(
-                                count = desiredKg,
-                                unitLabel = "kg",
-                                centerDisplay = "$desiredKg kg",
+                                count = desiredGrams / 500L,
+                                unitLabel = "half-kilogram packs",
+                                centerDisplay = formatWeightEn(desiredGrams),
                                 variantName = line.name,
                                 onDelta = { delta -> onStepStock(line.key, delta) },
                                 canIncrement = !saving,

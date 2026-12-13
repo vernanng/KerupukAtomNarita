@@ -118,10 +118,10 @@ fun OwnerOnlineStockPreview() {
         navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.STOCK),
         ownerState = OwnerUiState(
             stockDraft = mapOf(
-                "bulat" to 30L,
-                "warna-warni-bulat" to 4L,
-                "panjang" to 14L,
-                "warna-warni-panjang" to 5L,
+                "bulat" to 30_500L,
+                "warna-warni-bulat" to 4_000L,
+                "panjang" to 14_000L,
+                "warna-warni-panjang" to 5_000L,
             ).toImmutableMap(),
         ),
         darkThemeOverride = false,

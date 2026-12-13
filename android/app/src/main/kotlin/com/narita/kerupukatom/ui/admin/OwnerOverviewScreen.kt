@@ -44,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.R
+import com.narita.kerupukatom.model.CartCalculator.formatWeightEn
 import com.narita.kerupukatom.model.AdminOrderTicket
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.components.PillTone
@@ -162,7 +163,7 @@ fun OwnerOverviewScreen(
                         }
                     }
                     Text(
-                        text = "${overview.totalActionable} actionable ${if (overview.totalActionable == 1) "order" else "orders"} · ${overview.totalStockKg} kg online stock",
+                        text = "${overview.totalActionable} actionable ${if (overview.totalActionable == 1) "order" else "orders"} · ${formatWeightEn(overview.totalStockGrams)} online stock",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = Color.White.copy(alpha = 0.92f),
                     )
@@ -218,7 +219,7 @@ fun OwnerOverviewScreen(
                     )
                     AdminStatCard(
                         title = "Online stock",
-                        value = "${overview.totalStockKg} kg",
+                        value = "${formatWeightEn(overview.totalStockGrams)}",
                         subtitle = "${overview.lowStockCount} low · ${overview.soldOutCount} sold out",
                         onClick = onOpenStockTab,
                         modifier = Modifier.weight(1f),
