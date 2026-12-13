@@ -3,7 +3,15 @@ package com.narita.kerupukatom
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import com.narita.kerupukatom.ui.state.StorefrontUiState
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,7 +21,6 @@ import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaAppShell
 import com.narita.kerupukatom.ui.NaritaViewModel
 import com.narita.kerupukatom.ui.state.NavigationUiState
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -22,15 +29,33 @@ class NaritaAppTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun customerHomeShowsWarmWarisanHeroAnd500g1KgPacks() {
+    fun customerHomeShowsBrandAndCatalog() {
         composeTestRule.setContent {
             NaritaAppShell(navState = NavigationUiState(mode = AppMode.CUSTOMER))
         }
-        assertTrue(composeTestRule.onAllNodesWithText("Kerupuk Atom Narita").fetchSemanticsNodes().isNotEmpty())
-        composeTestRule.onNodeWithText("Produk Kami").assertExists()
-        composeTestRule.onNodeWithText("Bulat").assertExists()
+        composeTestRule.onNodeWithText("Kerupuk Atom").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pesan 1 kg Bulat").assertExists()
         composeTestRule.onNodeWithText("Pemilik").assertHeightIsAtLeast(48.dp)
-        composeTestRule.onNodeWithText("Chat WhatsApp Grosir · +62 812 6841 5522").assertExists()
+        val list = composeTestRule.onNodeWithTag("storefront")
+        list.performScrollToNode(hasText("Produk Kami"))
+        list.performScrollToNode(hasText("Chat WhatsApp Grosir · +62 812 6841 5522"))
+    }
+
+    @Test
+    fun nextVariantOpensItsPackOptionsAndSoldOutPackCannotBeAdded() {
+        composeTestRule.setContent { NaritaAppShell(darkThemeOverride = true) }
+        composeTestRule.onNodeWithContentDescription("Varian berikutnya").performClick()
+        composeTestRule.onNodeWithText("Lihat pilihan kemasan").performClick()
+        composeTestRule.onNode(hasContentDescription("Kemasan 1 kg stok habis") and hasAnyAncestor(hasTestTag("packs-warna-warni-bulat"))).performClick()
+        composeTestRule.onNodeWithContentDescription("Tambah 1 kemasan 1 kg Warna Warni Bulat")
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun emptyCatalogDisablesQuickOrder() {
+        val empty = StorefrontUiState().storefront.copy(variants = emptyList())
+        composeTestRule.setContent { NaritaAppShell(storefrontState = StorefrontUiState(storefront = empty)) }
+        composeTestRule.onNodeWithText("Produk belum tersedia").assertIsNotEnabled()
     }
 
     @Test
@@ -39,12 +64,15 @@ class NaritaAppTest {
         composeTestRule.setContent {
             NaritaApp(viewModel = vm)
         }
-        composeTestRule.onNodeWithContentDescription("Tambah 1 kemasan 1 kg Bulat")
+        val list = composeTestRule.onNodeWithTag("storefront")
+        val pack = hasContentDescription("Kemasan 500 g Rp 60.000") and hasAnyAncestor(hasTestTag("packs-bulat"))
+        list.performScrollToNode(pack)
+        composeTestRule.onNode(pack).performClick()
+        composeTestRule.onNodeWithContentDescription("Tambah 1 kemasan 500 g Bulat")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-
-        composeTestRule.onNodeWithText("1 kg dipilih").assertExists()
-        composeTestRule.onNodeWithText("Rp 120.000").assertExists()
+        composeTestRule.onNodeWithText("500 g dipilih").assertExists()
+        composeTestRule.onNode(hasText("Rp 60.000") and hasAnyAncestor(hasTestTag("basket"))).assertExists()
         composeTestRule.onNodeWithText("Lihat keranjang").assertExists()
     }
 
