@@ -1,4 +1,22 @@
-function enableLocationCopy() {
+// A native lazy iframe stays at about:blank and breaks WebMCP discovery in Codex Browser.
+let mapObserver;
+function setupLocation() {
+  mapObserver?.disconnect();
+  const map = document.querySelector('.map-slot template');
+  if (map) {
+    const show = () => map.replaceWith(map.content);
+    if ('IntersectionObserver' in window) {
+      mapObserver = new IntersectionObserver(([entry], observer) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        show();
+      }, {rootMargin: '400px'});
+      mapObserver.observe(map.parentElement);
+    } else {
+      show();
+    }
+  }
+
   const copyCode = document.querySelector('.copy-code[hidden]');
   if (!copyCode) return;
   copyCode.hidden = false;
@@ -27,8 +45,12 @@ function enableLocationCopy() {
   copyCode.addEventListener('animationend', () => copyCode.classList.remove('copied'));
 }
 
-enableLocationCopy();
-document.addEventListener('htmx:after:swap', enableLocationCopy);
+// HTMX parses noscript contents as live nodes. Keep the fallback out of the swap.
+document.addEventListener('htmx:before:swap', ({detail: {tasks}}) => {
+  for (const {fragment} of tasks) fragment.querySelector('.map-slot noscript')?.remove();
+});
+setupLocation();
+document.addEventListener('htmx:after:swap', setupLocation);
 
 // Keep the automatic default distinct from an explicit choice on Privasi.
 function measurementEnabled(name, age, host, input, onChange) {

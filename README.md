@@ -14,6 +14,8 @@ Internal links and forms inherit HTMX navigation, including account completion, 
 
 On the homepage, browsers with WebMCP can call `list_narita_products` with `{}` to read product IDs, pack sizes, IDR prices, availability and current quantities. Use `stage_narita_quantities` with e.g. `{"bulat":2,"panjang":1}` to set pack counts on the visible quick order. Zero clears a product. Omitted products stay unchanged. Wait for stock to load first. An invalid batch changes nothing. Neither tool returns contact details, reserves stock, submits orders or pays. The shopper reviews the form and finishes checkout. Run `node ops/test-webmcp.cjs` to check the integration.
 
+To verify discovery in Codex @Browser, open the site port directly at the top of the homepage. Both WebMCP tools should appear before scrolling. The footer creates its map frame near the viewport because a native lazy frame waiting at `about:blank` can cause a stale registration error. After visiting a product and returning home, fetch fresh tool handles.
+
 | Guide | What it covers |
 | --- | --- |
 | [Native iOS app](ios/README.md) | Run the SwiftUI shopper app and configure sign-in and payment returns |
