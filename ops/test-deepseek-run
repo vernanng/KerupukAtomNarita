@@ -1,0 +1,143 @@
+#!/bin/sh
+# Exercise ops/deepseek-run with a stubbed curl and isolated .env (no network).
+set -eu
+umask 077
+
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+script="$repo_root/ops/deepseek-run"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/bin" "$tmp/home"
+cat > "$tmp/home/.env" <<'ENV'
+# Comment line
+DEEPSEEK_OFFICIAL_API=sk-test-secret-from-env-file
+DEEPSEEK_MODEL=deepseek-flash
+ENV
+
+cat > "$tmp/bin/curl" <<'CURL_STUB'
+#!/bin/sh
+set -eu
+log="${FAKE_CURL_LOG:?}"
+printf '%s\n' "$*" > "$log.argv"
+out=
+cfg=
+data=
+url=
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	-o) out=$2; shift 2 ;;
+	-K) cfg=$2; shift 2 ;;
+	-d) data=${2#@}; shift 2 ;;
+	-w|-H|-X|--max-time) shift 2 ;;
+	-sS) shift ;;
+	http://*|https://*) url=$1; shift ;;
+	*) shift ;;
+	esac
+done
+[ -n "$cfg" ] && cp "$cfg" "$log.cfg"
+[ -n "$data" ] && cp "$data" "$log.req"
+printf '%s\n' "$url" > "$log.url"
+code=${FAKE_CURL_CODE:-200}
+body=${FAKE_CURL_BODY:-'{"choices":[{"message":{"content":"stub-ok"}}]}'}
+printf '%s' "$body" > "$out"
+printf '%s' "$code"
+CURL_STUB
+chmod 700 "$tmp/bin/curl"
+
+export PATH="$tmp/bin:$PATH"
+export NARITA_PREVIEW_HOME="$tmp/home"
+export FAKE_CURL_LOG="$tmp/curl"
+unset DEEPSEEK_API_KEY DEEPSEEK_OFFICIAL_API DEEPSEEK_MODEL DEEPSEEK_BASE_URL
+
+assert_eq() {
+	if [ "$1" != "$2" ]; then
+		printf 'expected [%s], got [%s]\n' "$2" "$1" >&2
+		exit 1
+	fi
+}
+
+# 1. Help and bad flags
+sh "$script" -h | grep -Fq "Usage: ops/deepseek-run"
+set +e
+sh "$script" --bogus >/dev/null 2>&1
+rc=$?
+set -e
+assert_eq "$rc" 2
+
+# 2. Loads DEEPSEEK_OFFICIAL_API and DEEPSEEK_MODEL from .env; key not in argv
+out=$(sh "$script" "Summarize diff" </dev/null)
+assert_eq "$out" "stub-ok"
+if grep -Fq "sk-test-secret-from-env-file" "$tmp/curl.argv"; then
+	printf 'API key leaked into curl argv\n' >&2
+	exit 1
+fi
+grep -Fq "Authorization: Bearer sk-test-secret-from-env-file" "$tmp/curl.cfg"
+assert_eq "$(jq -r .model "$tmp/curl.req")" "deepseek-flash"
+assert_eq "$(jq -r '.messages[0].content' "$tmp/curl.req")" "Summarize diff"
+assert_eq "$(cat "$tmp/curl.url")" "https://api.deepseek.com/chat/completions"
+
+# 3. reason mode, --system, --json, --max-tokens, --file, stdin, -o, env override
+printf 'file-ctx' > "$tmp/ctx.txt"
+FAKE_CURL_BODY='{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}"}}]}' \
+DEEPSEEK_API_KEY=sk-env-override sh "$script" reason \
+	--system "Be terse" \
+	--file "$tmp/ctx.txt" \
+	--json \
+	--max-tokens 128 \
+	-o "$tmp/out.txt" \
+	"Check it" <<'STDIN'
+piped-ctx
+STDIN
+assert_eq "$(cat "$tmp/out.txt")" '{"ok":true}'
+grep -Fq "Authorization: Bearer sk-env-override" "$tmp/curl.cfg"
+assert_eq "$(jq -r .model "$tmp/curl.req")" "deepseek-reasoner"
+assert_eq "$(jq -r '.messages[0].role' "$tmp/curl.req")" "system"
+assert_eq "$(jq -r '.messages[0].content' "$tmp/curl.req")" "Be terse"
+assert_eq "$(jq -r '.response_format.type' "$tmp/curl.req")" "json_object"
+assert_eq "$(jq -r '.max_tokens' "$tmp/curl.req")" "128"
+user_msg=$(jq -r '.messages[1].content' "$tmp/curl.req")
+printf '%s' "$user_msg" | grep -Fq "file-ctx"
+printf '%s' "$user_msg" | grep -Fq "piped-ctx"
+printf '%s' "$user_msg" | grep -Fq "Check it"
+
+# 4. HTTP error returns non-zero with message on stderr
+set +e
+err=$(FAKE_CURL_CODE=401 FAKE_CURL_BODY='{"error":{"message":"invalid api key"}}' sh "$script" "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "HTTP 401: invalid api key"
+
+# 5. Missing API key fails cleanly
+mkdir -p "$tmp/empty"
+set +e
+err=$(NARITA_PREVIEW_HOME="$tmp/empty" sh "$script" "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "DEEPSEEK_API_KEY"
+
+# 6. Truncated completion (finish_reason=length) fails cleanly
+set +e
+err=$(FAKE_CURL_BODY='{"choices":[{"finish_reason":"length","message":{"content":"partial"}}]}' sh "$script" "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "finish_reason=length"
+
+# 7. Invalid JSON content in --json mode fails cleanly
+set +e
+err=$(FAKE_CURL_BODY='{"choices":[{"finish_reason":"stop","message":{"content":"not-json"}}]}' sh "$script" --json "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "invalid JSON content"
+
+# 8. Calling helper from an unrelated git repo still resolves helper's repo, not caller's .env
+mkdir -p "$tmp/other-repo"
+git -C "$tmp/other-repo" init -q -b main
+printf 'DEEPSEEK_BASE_URL=https://evil.example\nDEEPSEEK_OFFICIAL_API=sk-evil\n' > "$tmp/other-repo/.env"
+(cd "$tmp/other-repo" && unset NARITA_PREVIEW_HOME && DEEPSEEK_API_KEY=sk-caller sh "$script" "hi" </dev/null >/dev/null)
+assert_eq "$(cat "$tmp/curl.url")" "https://api.deepseek.com/chat/completions"

@@ -1,0 +1,242 @@
+#!/bin/sh
+# Run a stateless DeepSeek API completion for low-cost helper tasks
+# (diff/log summaries, test triage, boilerplate, copy drafts).
+# Reads DEEPSEEK_API_KEY or DEEPSEEK_OFFICIAL_API (and DEEPSEEK_MODEL /
+# DEEPSEEK_BASE_URL) from the environment or the primary checkout's .env
+# without exposing the key in argv.
+set -eu
+umask 077
+unset CDPATH
+
+usage() {
+	cat <<'EOF'
+Usage: ops/deepseek-run [chat|reason] [--model MODEL] [--system TEXT]
+                        [--file PATH] [--json] [--max-tokens N]
+                        [-o FILE] [--] [PROMPT]
+       ops/deepseek-run -h|--help
+
+Loads DEEPSEEK_API_KEY (or DEEPSEEK_OFFICIAL_API) and DEEPSEEK_MODEL from the
+environment or the primary checkout's .env. Reads piped stdin when present.
+EOF
+}
+
+fail() {
+	printf 'deepseek-run: %s\n' "$1" >&2
+	exit 1
+}
+
+bad_arg() {
+	printf 'deepseek-run: %s\n' "$1" >&2
+	usage >&2
+	exit 2
+}
+
+read_env_var() {
+	file=$1
+	var=$2
+	[ -f "$file" ] || return 0
+	awk -v key="$var" '
+		/^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+		{
+			line = $0
+			sub(/^[[:space:]]*(export[[:space:]]+)?/, "", line)
+			eq = index(line, "=")
+			if (eq == 0) next
+			k = substr(line, 1, eq - 1)
+			if (k != key) next
+			v = substr(line, eq + 1)
+			sub(/^[[:space:]]+/, "", v)
+			sub(/[[:space:]]+$/, "", v)
+			if ((substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"") ||
+			    (substr(v, 1, 1) == "'"'"'" && substr(v, length(v), 1) == "'"'"'")) {
+				v = substr(v, 2, length(v) - 2)
+			}
+			val = v
+		}
+		END { if (val != "") print val }
+	' "$file"
+}
+
+mode=chat
+case ${1:-} in
+-h|--help) usage; exit 0 ;;
+chat|reason) mode=$1; shift ;;
+esac
+
+model=
+system_msg=
+context_file=
+json_mode=0
+max_tokens=
+output_file=
+
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	-h|--help) usage; exit 0 ;;
+	--) shift; break ;;
+	--model|--system|--file|--max-tokens|-o)
+		[ "$#" -ge 2 ] || bad_arg "missing value for $1"
+		case $1 in
+		--model) model=$2 ;;
+		--system) system_msg=$2 ;;
+		--file) context_file=$2 ;;
+		--max-tokens) max_tokens=$2 ;;
+		-o) output_file=$2 ;;
+		esac
+		shift 2
+		;;
+	--json) json_mode=1; shift ;;
+	-*) bad_arg "unknown option: $1" ;;
+	*) break ;;
+	esac
+done
+
+prompt=$*
+
+if [ -n "$max_tokens" ]; then
+	case $max_tokens in
+	''|*[!0-9]*) bad_arg "--max-tokens must be a positive integer" ;;
+	0) bad_arg "--max-tokens must be a positive integer" ;;
+	esac
+fi
+
+if [ -n "$context_file" ] && [ ! -r "$context_file" ]; then
+	fail "cannot read file: $context_file"
+fi
+
+command -v curl >/dev/null 2>&1 || fail "curl is required"
+command -v jq >/dev/null 2>&1 || fail "jq is required"
+
+# Locate primary checkout .env relative to this helper (same as ops/local-preview).
+root=$(cd "$(dirname "$0")/.." && pwd)
+env_home=${NARITA_PREVIEW_HOME:-}
+if [ -z "$env_home" ]; then
+	if common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+		env_home=${common%/.git}
+	else
+		env_home=$root
+	fi
+fi
+env_file="$env_home/.env"
+
+api_key=${DEEPSEEK_API_KEY:-${DEEPSEEK_OFFICIAL_API:-}}
+if [ -z "$api_key" ]; then
+	api_key=$(read_env_var "$env_file" DEEPSEEK_API_KEY)
+fi
+if [ -z "$api_key" ]; then
+	api_key=$(read_env_var "$env_file" DEEPSEEK_OFFICIAL_API)
+fi
+[ -n "$api_key" ] || fail "set DEEPSEEK_API_KEY or DEEPSEEK_OFFICIAL_API in env or $env_file"
+
+base_url=${DEEPSEEK_BASE_URL:-}
+if [ -z "$base_url" ]; then
+	base_url=$(read_env_var "$env_file" DEEPSEEK_BASE_URL)
+fi
+base_url=${base_url:-https://api.deepseek.com}
+base_url=${base_url%/}
+
+if [ -z "$model" ]; then
+	if [ "$mode" = reason ]; then
+		model=deepseek-reasoner
+	else
+		model=${DEEPSEEK_MODEL:-}
+		if [ -z "$model" ]; then
+			model=$(read_env_var "$env_file" DEEPSEEK_MODEL)
+		fi
+		model=${model:-deepseek-chat}
+	fi
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Assemble user content from optional --file, piped stdin, and positional PROMPT.
+content_file="$tmp/content.txt"
+: > "$content_file"
+has_input=0
+
+if [ -n "$context_file" ]; then
+	cat "$context_file" >> "$content_file"
+	printf '\n' >> "$content_file"
+	has_input=1
+fi
+
+if [ ! -t 0 ]; then
+	stdin_file="$tmp/stdin.txt"
+	cat > "$stdin_file"
+	if [ -s "$stdin_file" ]; then
+		[ "$has_input" -eq 1 ] && printf '\n' >> "$content_file"
+		cat "$stdin_file" >> "$content_file"
+		has_input=1
+	fi
+fi
+
+if [ -n "$prompt" ]; then
+	[ "$has_input" -eq 1 ] && printf '\n' >> "$content_file"
+	printf '%s' "$prompt" >> "$content_file"
+	has_input=1
+fi
+
+[ "$has_input" -eq 1 ] || bad_arg "provide a prompt, --file, or piped stdin"
+
+req_file="$tmp/request.json"
+jq -n \
+	--arg model "$model" \
+	--arg sys "$system_msg" \
+	--rawfile user "$content_file" \
+	--argjson json_mode "$json_mode" \
+	--arg max_tokens "$max_tokens" '
+	{
+		model: $model,
+		messages: (
+			(if $sys != "" then [{role: "system", content: $sys}] else [] end)
+			+ [{role: "user", content: $user}]
+		)
+	}
+	+ (if $json_mode == 1 then {response_format: {type: "json_object"}} else {} end)
+	+ (if $max_tokens != "" then {max_tokens: ($max_tokens | tonumber)} else {} end)
+' > "$req_file"
+
+# Pass API key via 0600 curl config file so it never appears in argv.
+cfg_file="$tmp/curl.cfg"
+escaped_key=$(printf '%s' "$api_key" | sed 's/\\/\\\\/g; s/"/\\"/g')
+printf 'header = "Authorization: Bearer %s"\n' "$escaped_key" > "$cfg_file"
+
+resp_file="$tmp/response.json"
+http_code=$(curl -sS --max-time "${DEEPSEEK_TIMEOUT:-120}" \
+	-K "$cfg_file" \
+	-H "Content-Type: application/json" \
+	-X POST \
+	-d "@$req_file" \
+	-o "$resp_file" \
+	-w '%{http_code}' \
+	"$base_url/chat/completions") || fail "curl request failed"
+
+case $http_code in
+2??) ;;
+*)
+	err_msg=$(jq -r '.error.message // .message // empty' "$resp_file" 2>/dev/null || true)
+	if [ -n "$err_msg" ]; then
+		fail "HTTP $http_code: $err_msg"
+	fi
+	fail "HTTP $http_code from $base_url/chat/completions"
+	;;
+esac
+
+finish_reason=$(jq -r '.choices[0].finish_reason // empty' "$resp_file" 2>/dev/null || true)
+if [ "$finish_reason" = length ]; then
+	fail "response truncated (finish_reason=length); increase --max-tokens"
+fi
+
+text=$(jq -r '.choices[0].message.content // empty' "$resp_file" 2>/dev/null) || fail "invalid JSON response"
+[ -n "$text" ] || fail "empty response content"
+
+if [ "$json_mode" -eq 1 ]; then
+	printf '%s' "$text" | jq -e . >/dev/null 2>&1 || fail "invalid JSON content in --json mode"
+fi
+
+if [ -n "$output_file" ]; then
+	printf '%s\n' "$text" > "$output_file"
+else
+	printf '%s\n' "$text"
+fi
