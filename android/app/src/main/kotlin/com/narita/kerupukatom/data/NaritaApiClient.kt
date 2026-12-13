@@ -225,7 +225,7 @@ class NaritaApiClient(
         private const val DISK_CACHE_BYTES = 5L * 1024L * 1024L
 
         val DEFAULT_BASE_URL: String =
-            if (BuildConfig.DEBUG) "http://10.0.2.2:8080" else "https://kerupuknarita.com"
+            if (BuildConfig.DEBUG) "http://10.0.2.2:8080" else "https://kerupukatomnarita.com"
 
         fun defaultOkHttpClient(cacheDir: File? = null): OkHttpClient =
             OkHttpClient.Builder()
