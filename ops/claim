@@ -14,7 +14,7 @@ Creates or reuses branch issue-<N>-<slug>:
   --here     switch the current clean worktree to the branch
 Then adds an empty start commit when the branch has none, pushes, opens a
 Draft PR (Refs #N), moves the board card to In Progress and fills Live State.
-Requires NARITA_AGENT, e.g. NARITA_AGENT='Antigravity / Claude Opus 5.5 (High)'.
+Requires NARITA_AGENT, e.g. NARITA_AGENT='Codex / GPT-6'.
 EOF
 }
 

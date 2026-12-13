@@ -50,7 +50,19 @@ The server prepares compressed HTML for the homepage and compressed responses fo
 
 ## Verify and deliver
 
-The [Feature workflow](../.agents/skills/feature/SKILL.md) is the single source for claiming, verifying, reviewing and releasing work. Run `sh ops/check` for the affected local checks; site changes also need the browser checks above. CI (`go-ci`) covers formatting, Go advisories, CGO-free and race tests, the production binary, the release rollback check and every `ops/test-*`; path-filtered workflows build and test the iOS and Android apps. For Codex pairing and `ops/codex-run`, see the [Codex collaboration skill](../.agents/skills/codex-collab/SKILL.md).
+The [Feature workflow](../.agents/skills/feature/SKILL.md) is the single source for claiming, verifying, reviewing and releasing work. Run `sh ops/check` for the affected local checks; site changes also need the browser checks above. CI (`go-ci`) covers formatting, Go advisories, CGO-free and race tests, the production binary, the release rollback check and every `ops/test-*`; path-filtered workflows build and test the iOS and Android apps.
+
+Run Codex directly with `sh ops/codex-run`. Use `sol` for a read-only scan, `astra --write` for edits and `review --base origin/main` for independent review. Sessions resume by branch and worktree. Use `--ephemeral` for one-off tasks or `--help` for all options.
+
+### Choosing checks and models
+
+Start with `sh ops/check --plan PATH...` when the files are known. Confirm the hints in the code. Handle routine questions in the current session. For short drafts use `sh ops/codex-run luna --ephemeral "…"`. For visual follow-up use `terra --ephemeral`. Both use low reasoning effort.
+
+For ambiguous tasks, `sh ops/decide-run --preset route "approved summary"` combines intake and skill selection. This optional command sends the supplied text, custom questions, files and images to OpenRouter. Piped input is included only with `--stdin`. Only use approved, sanitized material. Keep private code, personal information and credentials out of the input. Check the model and cost before use. Credentials come from `OPENROUTER_API_KEY` in the environment or the primary checkout’s private `.env`.
+
+Use `--model` or `OPENROUTER_DECISION` to select a model. The default is `typesafe/jev-1.14`. No second model runs unless configured with `--fallback` or `OPENROUTER_DECISION_FALLBACK`. Use `--no-fallback` to override that setting. With a distinct fallback, the helper retries once on transport failure, HTTP 408, 429 or 5xx. A failed or incomplete answer exits nonzero. Continue with local inspection.
+
+The [presets](../ops/decisions.json) also cover pre-review, PR readiness, UI checks, fix verification, collisions and Go failure triage. Use `--raw` to include reported usage. Model advice cannot authorize a merge, waive independent review or replace `sh ops/check`.
 
 Use only disposable records for test purchases, provider events, backups and restores. The [SQLite recovery guide](../ops/README.md#sqlite-backup-and-recovery) covers backup verification and restore.
 

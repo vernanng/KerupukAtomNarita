@@ -24,7 +24,7 @@ To verify discovery in Codex @Browser, open the site port directly at the top of
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
-| [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
+| [Development guide](docs/development.md) | MacBook previews, standalone Codex commands, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
 Change pack prices in `internal/httpserver/storefront.go`. Catalog pages and current carts use those prices. Existing orders keep their saved prices.
@@ -123,6 +123,8 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 ## Request a feature
 
 Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
+
+Use `sh ops/check --plan internal/httpserver/checkout.go web/templates/home.html` to see the checks and review hints for proposed paths offline. Run `sh ops/check` on the actual changes before release. Missing tools for an affected target fail verification. [Optional model commands](docs/development.md#choosing-checks-and-models) can help with ambiguous tasks. Local planning and verification require no model credentials.
 
 Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub CLI access. Use the same script on clean checkouts with the same tools and GitHub access. Relative report paths resolve inside the target. Compare the recorded file bytes for matching scenarios. Token estimates divide bytes by four. Pattern matches and helper presence describe source text, without measuring agent usage or commands saved.
 

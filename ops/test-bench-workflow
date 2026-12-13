@@ -52,6 +52,9 @@ with tempfile.TemporaryDirectory() as tmp:
         p = subprocess.run([sys.executable, script], env=env, capture_output=True)
         assert p.returncode == rc and not p.stderr, p.stderr
         report = json.loads(p.stdout)
+        assert set(report["instructions"]["scenarios"]) == {
+            "always_loaded", "backend_orders", "ui_core", "ui_with_references"
+        }
         assert report["local_checks"]["all"]["skipped"] == "BENCH_SKIP_CHECKS"
         assert report["preflight"]["offline"]["ok"] == (rc == 0)
 PY

@@ -18,7 +18,7 @@ for tool in go gofmt node xcodebuild java; do
 printf '%s %s\n' "$tool" "\$*" >>"\$log"
 case "$tool \$1" in
 "go test") [ -z "\${go_test_rc:-}" ] || { printf 'FAIL example\\nline two\\n'; exit "\$go_test_rc"; } ;;
-"gofmt -l") [ -z "\${gofmt_bad:-}" ] || printf 'internal/a.go\n' ;;
+"gofmt -l") [ "\${gofmt_rc:-0}" = 0 ] || exit 1; [ -z "\${gofmt_bad:-}" ] || printf 'internal/a.go\n' ;;
 "xcodebuild -version") exit "\${xcode_rc:-0}" ;;
 "java -version") exit "\${java_rc:-1}" ;;
 esac
@@ -27,6 +27,9 @@ STUB
 done
 chmod 700 "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
+# Isolate toolchain detection from a developer's Android Studio installation.
+printf '#!/bin/sh\necho Linux\n' > "$tmp/bin/uname"
+chmod 700 "$tmp/bin/uname"
 
 cd "$tmp/repo"
 git init -q -b main
@@ -67,6 +70,27 @@ hasnt() {
 	fi
 }
 
+# A plan uses only proposed paths, even outside a repository.
+(
+cd "$tmp"
+expect_rc 2 --plan
+expect_rc 2 --plan --all
+expect_rc 0 --plan db/migrations/change.sql web/templates/home.html internal/httpserver/checkout.go android/app/ui/Edit.kt
+has '^Planned checks: gofmt vet go-test android$'
+has '^Review hints: orders migration design'
+hasnt 'PASS'
+expect_rc 0 --plan ops/claim ios/Home.swift web/static/nav.js
+has '^Planned checks: vet go-test ops ios$'
+expect_rc 0 --plan android/app/ui/admin/OwnerStockScreen.kt
+has '^Review hints: orders design'
+expect_rc 0 --plan internal/httpserver/storefront.go
+has '^Review hints: orders'
+expect_rc 0 --plan notes.txt
+has 'confirm scope manually'
+[ ! -s "$log" ]
+
+)
+
 # No changes vs main: nothing runs.
 expect_rc 0
 has '^check: PASS \(no affected checks vs main\)$'
@@ -90,11 +114,18 @@ has '^check: PASS$'
 grep -q '^go vet ./...$' "$log"
 grep -q '^go test ./...$' "$log"
 
+printf 'package a\n' >'internal/té st.go'
+expect_rc 0
+grep -Fq 'internal/té st.go' "$log"
+rm 'internal/té st.go'
+
 # Failing go test shows the tail and exits 1.
 (go_test_rc=1 expect_rc 1)
 has '^FAIL go test'
 has '^  FAIL example$'
 has '^check: FAIL \(1\)$'
+(gofmt_rc=1 expect_rc 1)
+has '^FAIL gofmt'
 (gofmt_bad=1 expect_rc 1)
 has '^FAIL gofmt'
 has 'internal/a.go'
@@ -124,24 +155,24 @@ hasnt 'gofmt'
 grep -q '^node ops/test-ui.cjs$' "$log"
 rm web/static/app.js
 
-# iOS with Xcode: build + unit tests; without: SKIP. Android without Java: SKIP.
+# iOS with Xcode: build + unit tests; missing affected tools fail closed.
 printf 'x\n' >ios/file.swift
 printf 'x\n' >android/file.kt
-expect_rc 0
+expect_rc 1
 has '^PASS ios build'
 has '^PASS ios test'
 grep -q 'xcodebuild test-without-building .*-only-testing:NaritaTests' "$log"
-has '^SKIP android \(0s\): no usable Java'
-(xcode_rc=1 expect_rc 0)
-has '^SKIP ios \(0s\): Xcode'
-(java_rc=0 expect_rc 0)
-has '^SKIP android \(0s\): no Android SDK'
+has '^FAIL android \(0s\): no usable Java'
+(xcode_rc=1 expect_rc 1)
+has '^FAIL ios \(0s\): Xcode'
+(java_rc=0 expect_rc 1)
+has '^FAIL android \(0s\): no Android SDK'
 rm ios/file.swift android/file.kt
 
 # Unrelated history (no merge base) falls back to --all instead of passing silently.
 git switch -q --orphan lonely
 git commit -q --allow-empty -m lonely
-(xcode_rc=1 expect_rc 0)
+(xcode_rc=1 expect_rc 1)
 has '^note: cannot list changes against main; running --all$'
 has '^PASS go test'
 git switch -q -f main
