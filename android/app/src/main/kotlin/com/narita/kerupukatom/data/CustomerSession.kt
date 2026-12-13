@@ -169,12 +169,12 @@ internal class CustomerSession(
 
     fun receiveSocial(uri: String, onMatched: suspend () -> Unit) = scope.launch {
         val account = state.first { !it.busy }
-        if (account.profile != null || account.retryRestore || account.recovering || account.registrationName != null) return@launch
+        if (account.profile != null || account.retryRestore || account.registrationName != null) return@launch
         runAction {
             val match = callback.matchEntire(uri)
             val flow = store.oauthFlow()?.let(cipher::decrypt)?.let { naritaJson.decodeFromString<OAuthFlow>(it) }
             if (match == null || flow == null || flow.state != match.groupValues[2] || flow.expires < System.currentTimeMillis()) {
-                return@runAction AccountState(error = "Tautan masuk tidak valid atau kedaluwarsa. Coba lagi.")
+                return@runAction account.copy(error = "Tautan masuk tidak valid atau kedaluwarsa. Coba lagi.")
             }
             store.saveOAuthFlow(null)
             onMatched()

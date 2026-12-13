@@ -95,6 +95,8 @@ class CustomerSessionTest {
                 assertEquals(0, matched)
                 customer = session()
                 customer.idle()
+                customer.setRecoveryMode(true)
+                assertTrue(finish(code, token).recovering)
                 val success = """{"session_token":"$token","account":$profile}"""
                 server.enqueue(MockResponse().setBody(success))
                 assertEquals("Rika", finish(code, google.getValue("state")).profile?.name)
