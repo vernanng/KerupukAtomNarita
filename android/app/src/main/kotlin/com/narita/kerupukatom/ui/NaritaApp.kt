@@ -1,6 +1,5 @@
 package com.narita.kerupukatom.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -864,13 +863,10 @@ fun NaritaAppShell(
     onStepAdminStock: (String, Long) -> Unit = { _, _ -> },
     onResetAdminStock: () -> Unit = {},
     onSaveAdminStock: () -> Unit = {},
-    darkThemeOverride: Boolean? = null,
 ) {
     when (navState.mode) {
         AppMode.CUSTOMER -> {
-            NaritaStorefrontTheme(
-                darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
-            ) {
+            NaritaStorefrontTheme {
                 checkoutDialog()
                 val totalGrams = CartCalculator.totalWeightGrams(cartState.packQuantities)
                 Scaffold(
@@ -989,9 +985,7 @@ fun NaritaAppShell(
             }
         }
         AppMode.OWNER -> {
-            NaritaAdminTheme(
-                darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
-            ) {
+            NaritaAdminTheme {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {

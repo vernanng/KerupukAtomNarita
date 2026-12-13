@@ -51,7 +51,6 @@ import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.state.OwnerUiState
-import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
@@ -255,7 +254,6 @@ fun OwnerOverviewScreen(
 
         if (overview.orders.isEmpty()) {
             item(key = "admin_empty") {
-                val emptyIconTint = if (LocalNaritaColors.current.isDark) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
@@ -272,7 +270,7 @@ fun OwnerOverviewScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_check_circle),
                             contentDescription = null,
-                            tint = emptyIconTint,
+                            tint = NaritaColors.StatusSuccessFg,
                             modifier = Modifier.size(32.dp),
                         )
                         Text(

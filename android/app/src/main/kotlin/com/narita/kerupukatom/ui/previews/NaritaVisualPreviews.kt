@@ -25,22 +25,20 @@ fun CustomerHomePreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
-        darkThemeOverride = false,
     )
 }
 
 @Preview(
-    name = "Customer Home (Dark Warm Espresso)",
+    name = "Customer Home (Light with system dark mode)",
     device = Devices.PIXEL_7,
     showSystemUi = true,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-fun CustomerHomeDarkPreview() {
+fun CustomerHomeSystemNightPreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = mapOf("bulat-500g" to 1L).toImmutableMap()),
-        darkThemeOverride = true,
     )
 }
 
@@ -55,7 +53,6 @@ fun CustomerHomeLargeFontPreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = mapOf("bulat" to 1L).toImmutableMap()),
-        darkThemeOverride = false,
     )
 }
 
@@ -76,7 +73,6 @@ fun CustomerCartKantorPosPreview() {
             recipientName = "Rina Sari",
             whatsappPhone = "081234567890",
         ),
-        darkThemeOverride = false,
     )
 }
 
@@ -90,7 +86,6 @@ fun CustomerOrdersPreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.ORDERS),
         cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
-        darkThemeOverride = false,
     )
 }
 
@@ -103,7 +98,6 @@ fun CustomerOrdersPreview() {
 fun OwnerConsoleOverviewPreview() {
     NaritaAppShell(
         navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.OVERVIEW),
-        darkThemeOverride = false,
     )
 }
 
@@ -118,6 +112,5 @@ fun OwnerOnlineStockPreview() {
         navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.STOCK),
         ownerState = OwnerUiState().withStockStep("bulat", 5L)
             .withStockStep("warna-warni-panjang", 10L),
-        darkThemeOverride = false,
     )
 }

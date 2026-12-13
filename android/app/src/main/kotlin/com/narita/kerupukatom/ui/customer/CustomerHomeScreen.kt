@@ -74,7 +74,6 @@ import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.components.naritaMomentumSpring
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
 import com.narita.kerupukatom.ui.state.StorefrontUiState
-import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 import kotlinx.collections.immutable.ImmutableMap
@@ -280,7 +279,7 @@ private fun StorefrontHero(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
-            .background(Brush.linearGradient(LocalNaritaColors.current.heroGradient))
+            .background(Brush.linearGradient(NaritaColors.StoreHeroGradientLight))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -487,7 +486,6 @@ private fun VariantProductCard(
 @Composable
 private fun MoroHeritageAndGrosirCard(storefront: StorefrontResponse) {
     val context = LocalContext.current
-    val whatsAppColor = LocalNaritaColors.current.whatsApp
     val waInteraction = remember { MutableInteractionSource() }
 
     Surface(
@@ -552,7 +550,7 @@ private fun MoroHeritageAndGrosirCard(storefront: StorefrontResponse) {
                     .semantics { contentDescription = "Chat WhatsApp Grosir dan Bantuan Narita" },
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = whatsAppColor,
+                    containerColor = NaritaColors.StoreWhatsAppLight,
                     contentColor = Color.White,
                 ),
             ) {
