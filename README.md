@@ -34,7 +34,7 @@ Select **Pesan 1 kg Bulat** on the homepage for Rp 80.000 before shipping. For f
 
 Choose the kilograms for each variety under **Produk**. In **Pesanan Anda**, enter your order contact and choose free store pickup or—when online payment is available—nationwide **Kantor Pos (Pos Reguler)** shipping across all 38 Indonesian provinces (1–50 kg, dispatched from Kantor Pos Moro `29663`). Selecting Kantor Pos automatically sets payment to **Bayar online**, and submitting **Bayar online** reserves stock and redirects straight to the DOKU payment page. Open **Grosir** (`/grosir`) or full cart checkout (`/pesan/checkout`) for regional 20 kg routes (Batam, Karimun, Tanjung Batu) as well as Kantor Pos. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
-Open **Kontak → Hubungi Kami** to chat with customer support on WhatsApp at +62 812 6841 5522. The homepage wholesale link remains separate.
+Open **Kontak → Hubungi Kami** or the homepage **Chat WhatsApp** link to message Narita on WhatsApp at +62 812 6841 5522.
 
 ## Continue after sign-in
 
