@@ -23,9 +23,10 @@
       };
     });
     const available = stock => Number(stock.availableGrams ?? stock.available * 1000);
+    const quantity = field => field.value === '' && !field.validity.badInput ? 0 : field.valueAsNumber;
     function list() {
       return products.map(({ field, stock, ...product }) => ({
-        ...product, quantity: field.valueAsNumber,
+        ...product, quantity: quantity(field),
         inStock: Number.isFinite(available(stock)) ? available(stock) >= product.grams : null,
       }));
     }
@@ -60,8 +61,9 @@
       }
       // Packs of the same variety share stock. Validate the full selection before editing.
       const used = new Map();
+      let weight = 0;
       for (const { id, grams, stock, field } of products) {
-        const count = Object.hasOwn(input, id) ? input[id] : field.valueAsNumber;
+        const count = Object.hasOwn(input, id) ? input[id] : quantity(field);
         if (!Number.isSafeInteger(count) || count < 0) {
           return { error: 'Gunakan bilangan bulat mulai dari nol.', id };
         }
@@ -70,9 +72,15 @@
           return { error: 'Stok belum diketahui atau tidak cukup.', id };
         }
         used.set(stock, total);
+        weight += count * grams;
+      }
+      if (form.elements.method.value === 'kantor_pos' && weight > 50000) {
+        return { error: 'Maksimal 50 kg untuk pengiriman Kantor Pos.' };
       }
       for (const field of fields) {
-        if (Object.hasOwn(input, field.name)) field.value = input[field.name];
+        if (!Object.hasOwn(input, field.name)) continue;
+        field.value = input[field.name];
+        field.removeAttribute('aria-invalid');
       }
       form.dispatchEvent(new Event('input', { bubbles: true }));
       return list();
