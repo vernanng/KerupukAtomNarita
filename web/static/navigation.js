@@ -670,6 +670,7 @@
   setupStockControls();
   setupOrderPopup();
   setupWhatsAppInboxPolling();
+  setupWhatsAppInboxTools();
   try {
     if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
       sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
