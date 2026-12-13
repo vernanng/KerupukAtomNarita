@@ -15,6 +15,7 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 | `sh ops/check [--affected] [--base REF] [--all]` | Selects checks from changed paths (gofmt, `go vet`, `go test`, `ops/test-*`, node tests, iOS, Android) and prints `PASS/FAIL/SKIP <step> (<s>s)`, adding the output tail only on failure. Linux-only `ops/test-activate` and missing Xcode, Java or SDK give SKIP. |
 | `sh ops/finish <N> [--merge]` | With `--merge`, marks the PR ready, waits for required checks and merges with a merge commit. Then waits for the `go-ci.yml` push run on the merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree or one with commits outside `origin/main`, and for the current worktree it prints the removal command. |
 | `sh ops/worktree-prune [--dry-run]` | Removes clean worktrees with no commits outside `origin/main`, never the primary or current one. Stops their loopback `narita`/`preview` listeners and deletes merged local branches that have no worktree. Refuses to run when `origin` cannot be fetched (except `--dry-run`). |
+| `sh ops/deepseek-run [chat\|reason] [--model M] [--system S] [--file F] [--json] [--max-tokens N] [-o OUT] [PROMPT]` | Stateless DeepSeek API helper for low-cost summaries, triage, boilerplate, or copy drafts. Reads `DEEPSEEK_API_KEY` or `DEEPSEEK_OFFICIAL_API` and `DEEPSEEK_MODEL` from env or the primary `.env` without exposing keys in `argv`. |
 
 ## Verify a merged release
 
