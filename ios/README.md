@@ -25,7 +25,7 @@ A new store starts with no stock. Use disposable stock data to try checkout. Wit
 
 ## Design System & HIG
 
-- **Brand Assets & Semantic Colors:** Narita always uses the light palette on iPhone and iPad, even when the system uses Dark Mode. `Info.plist` sets `UIUserInterfaceStyle` to `Light` for the whole app. `Assets.xcassets` provides the crimson-and-gold Narita `AppIcon` and color tokens (`NaritaPaper`, `NaritaSurface`, `NaritaSoft`, `NaritaLine`, `NaritaInk`, `NaritaMuted`, `NaritaRed`, `NaritaSun`, `NaritaGoldSoft`, `NaritaWhatsApp`, `NaritaFocus`).
+- **Brand Assets & Semantic Colors:** Narita always uses the light palette on iPhone and iPad, even when the system uses Dark Mode. `Info.plist` sets `UIUserInterfaceStyle` to `Light` for the whole app. `Assets.xcassets` provides the crimson-and-gold Narita `AppIcon` and color tokens (`NaritaPaper`, `NaritaSurface`, `NaritaSoft`, `NaritaLine`, `NaritaInk`, `NaritaMuted`, `NaritaRed`, `NaritaSun`, `NaritaGoldSoft`, `NaritaWhatsApp`, `NaritaFocus`, `NaritaAmber`).
 - **Shared Components (`DesignSystem.swift`):** `NaritaFormat` (cached `id_ID` locale and ISO8601/Indonesian date formatters), `BundleImageCache` (`NSCache`-backed WebP asset cache), `ProductImage` (matted rounded studio framing), `NaritaMarkBadge`, `NaritaPressStyle` (reduce-motion-aware tactile press feedback), `NaritaStatusBadge`, `GrosirSheet`, and keyboard `"Selesai"` toolbars on numeric/contact inputs.
 - **Accessibility & Dynamic Type:** Variant grids collapse from 2 columns to 1 column under Accessibility text sizes, quantity controls fall back to native `Stepper` via `ViewThatFits`, and all interactive targets preserve `>= 44 pt` hit areas.
 

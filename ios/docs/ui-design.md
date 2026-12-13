@@ -29,7 +29,7 @@ Use the light Warisan palette across all screens and sheets, regardless of the d
 | `naritaInk` | `#411C13` | Primary text and headings |
 | `naritaMuted` | `#735D4E` | Secondary labels, helper copy, metadata |
 | `naritaRed` | `#AC2015` | Primary CTA tint, active accents, prices |
-| `naritaRedPressed` | `#90271E` | Pressed CTA state |
+| `naritaAmber` | `#8A4B00` | Pending orders and payment notices |
 | `naritaSun` | `#FFBE27` | Hero sunlit backdrop & featured tags |
 | `naritaGoldSoft` | `#F4D675` | Subtle promotional / Moro origin accents |
 | `naritaWhatsApp` | `#087548` | WhatsApp inquiry & support buttons |
