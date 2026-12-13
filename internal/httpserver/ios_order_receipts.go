@@ -38,7 +38,7 @@ type iosOrder struct {
 
 const iosOrderColumns = `o.id,o.status,o.method,o.payment_method,o.subtotal,o.shipping_fee,o.total,o.created_at,o.expires_at,
 	o.address,COALESCE(o.guest_name,ac.customer_name,''),COALESCE(a.reference,''),COALESCE(a.state,''),
-	EXISTS(SELECT 1 FROM order_payment_holds h WHERE h.order_id=o.id),l.variant,l.kg,l.unit_price`
+	EXISTS(SELECT 1 FROM order_payment_holds h WHERE h.order_id=o.id),l.variant,l.quantity,l.pack_grams,l.unit_price`
 
 const iosOrderJoins = `
 	LEFT JOIN accounts ac ON ac.id=o.account_id
@@ -56,11 +56,11 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 	for rows.Next() {
 		var o iosOrder
 		var variant sql.NullString
-		var kg, unitPrice sql.NullInt64
+		var qty, packGrams, unitPrice sql.NullInt64
 		var created, expires int64
 		var held bool
 		if err = rows.Scan(&o.ID, &o.Status, &o.DeliveryMethod, &o.PaymentMethod, &o.Subtotal, &o.ShippingFee, &o.Total,
-			&created, &expires, &o.Address, &o.RecipientName, &o.attemptRef, &o.attemptState, &held, &variant, &kg, &unitPrice); err != nil {
+			&created, &expires, &o.Address, &o.RecipientName, &o.attemptRef, &o.attemptState, &held, &variant, &qty, &packGrams, &unitPrice); err != nil {
 			return nil, err
 		}
 		if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
@@ -89,7 +89,7 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 		}
 		if variant.Valid {
 			order := &orders[len(orders)-1]
-			order.Items = append(order.Items, iosOrderItem{iosCartItem{catalog.Slug(variant.String), kg.Int64}, unitPrice.Int64})
+			order.Items = append(order.Items, iosOrderItem{iosCartItem{catalog.Slug(variant.String), qty.Int64, packGrams.Int64}, unitPrice.Int64})
 		}
 	}
 	return orders, rows.Err()
@@ -97,7 +97,7 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 
 func (a iosOrderAPI) findOrder(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) (iosOrder, bool) {
 	orders, err := a.readOrders(r, "SELECT "+iosOrderColumns+" FROM orders o"+iosOrderJoins+
-		" WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?) ORDER BY l.variant", id, b.accountValue(), b.guest)
+		" WHERE o.id=? AND (o.account_id=? OR o.guest_browser_hash=?) ORDER BY l.variant,l.pack_grams", id, b.accountValue(), b.guest)
 	if err != nil {
 		iosOrderFault(w, err)
 	} else if len(orders) == 0 {
@@ -108,7 +108,7 @@ func (a iosOrderAPI) findOrder(w http.ResponseWriter, r *http.Request, b checkou
 	return iosOrder{}, false
 }
 
-func (a iosOrderAPI) writeReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64, status int, issueToken bool) {
+func (a iosOrderAPI) writeReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64, issueToken bool) {
 	o, ok := a.findOrder(w, r, b, id)
 	if !ok {
 		return
@@ -116,13 +116,13 @@ func (a iosOrderAPI) writeReceipt(w http.ResponseWriter, r *http.Request, b chec
 	if issueToken {
 		o.AccessToken = iosGuestOrderToken(id, b.guest)
 	}
-	iosOrderJSON(w, status, o)
+	iosOrderJSON(w, http.StatusOK, o)
 }
 
 func (a iosOrderAPI) receipt(w http.ResponseWriter, r *http.Request) {
 	b, id, ok := a.orderBuyer(w, r)
 	if ok {
-		a.writeReceipt(w, r, b, id, http.StatusOK, false)
+		a.writeReceipt(w, r, b, id, false)
 	}
 }
 
@@ -149,7 +149,7 @@ func (a iosOrderAPI) list(w http.ResponseWriter, r *http.Request) {
 		AND (NOT ? OR status='pickup_unpaid' OR (status='pending' AND expires_at>?))
 		ORDER BY id DESC LIMIT ? OFFSET ?
 	)
-	SELECT `+iosOrderColumns+" FROM page o"+iosOrderJoins+" ORDER BY o.id DESC,l.variant",
+	SELECT `+iosOrderColumns+" FROM page o"+iosOrderJoins+" ORDER BY o.id DESC,l.variant,l.pack_grams",
 		b.account, filter == "unpaid", time.Now().Unix(), limit+1, offset)
 	if err != nil {
 		iosOrderFault(w, err)
@@ -235,5 +235,5 @@ func (a iosOrderAPI) checkPayment(w http.ResponseWriter, r *http.Request) {
 		iosOrderError(w, http.StatusBadGateway, "payment_check_unavailable", "Status pembayaran belum dapat diperiksa. Coba lagi sebentar.", nil)
 		return
 	}
-	a.writeReceipt(w, r, b, id, http.StatusOK, false)
+	a.writeReceipt(w, r, b, id, false)
 }

@@ -41,27 +41,27 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	legacySession(t, s, other, 42, "customer")
 	account := map[string]string{"Authorization": "Bearer " + customer.cookies[sessionCookie].Value}
 	wrongAccount := map[string]string{"Authorization": "Bearer " + other.cookies[sessionCookie].Value}
-	if _, err := s.Exec("UPDATE online_stock SET kg=4 WHERE variant='bulat'"); err != nil {
+	if _, err := s.Exec("UPDATE online_stock SET kg=4,grams=4000 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	registerIOSOrders(mux, s, nil, nil)
-	const input = `{"items":[{"variant":"bulat","kg":2}],"delivery_method":"moro_pickup","recipient_name":"Dian","whatsapp":"081234567890"}`
+	const input = `{"items":[{"variant":"bulat","quantity":2,"pack_grams":1000}],"delivery_method":"moro_pickup","recipient_name":"Dian","whatsapp":"081234567890"}`
 	const reserve = `{"payment_method":"pay_at_store"}`
-	const cartBody = `{"items":[{"variant":"bulat","kg":2}]}`
+	const cartBody = `{"items":[{"variant":"bulat","quantity":2,"pack_grams":1000}]}`
 	iosOrderRequest(t, mux, "GET", "/cart", "", nil, 401, nil)
 	iosOrderRequest(t, mux, "GET", "/cart", "", map[string]string{"Cookie": sessionCookie + "=" + customer.cookies[sessionCookie].Value}, 401, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, map[string]string{"Authorization": "Bearer " + strings.Repeat("0", 64)}, 401, nil)
 	iosOrderRequest(t, mux, "PUT", "/cart", cartBody, account, 200, nil)
-	iosOrderRequest(t, mux, "PUT", "/cart", `{"items":[{"variant":"warna-warni-bulat","kg":1},{"variant":"warna-warna-bulat","kg":2}]}`, account, 400, nil)
+	iosOrderRequest(t, mux, "PUT", "/cart", `{"items":[{"variant":"warna-warni-bulat","quantity":1,"pack_grams":1000},{"variant":"warna-warna-bulat","quantity":2,"pack_grams":1000}]}`, account, 400, nil)
 	var saved iosCart
 	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)
-	if len(saved.Items) != 1 || saved.Items[0].Kg != 2 {
+	if len(saved.Items) != 1 || saved.Items[0].Quantity != 2 {
 		t.Fatalf("invalid PUT changed saved cart: %+v", saved)
 	}
 	var quote iosQuoteResponse
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, account, 201, &quote)
-	if quote.Total != 160000 || quote.ShippingFee != 0 || quote.GuestToken != "" || len(quote.PaymentMethods) != 1 || quote.PaymentMethods[0] != "pay_at_store" {
+	if quote.Total != 240000 || quote.ShippingFee != 0 || quote.GuestToken != "" || len(quote.PaymentMethods) != 1 || quote.PaymentMethods[0] != "pay_at_store" {
 		t.Fatalf("pickup quote: %+v", quote)
 	}
 	path := "/checkout/quotes/" + quote.Key + "/reserve"
@@ -79,8 +79,8 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	wg.Wait()
 	order := confirmed[0]
-	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 160000 ||
-		order.CanPay || order.ExpiresAt != nil || len(order.Items) != 1 || order.Items[0].UnitPrice != 80000 {
+	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 240000 ||
+		order.CanPay || order.ExpiresAt != nil || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
 		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
 	}
 	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)
@@ -123,10 +123,10 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 409, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+overStock.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": overStock.GuestToken}, 409, nil)
 	for query, want := range map[string]int{
-		"SELECT COUNT(*) FROM orders":                       2,
-		"SELECT COUNT(*) FROM order_lines":                  2,
-		"SELECT kg FROM online_stock WHERE variant='bulat'": 0,
-		"SELECT SUM(total) FROM orders":                     320000,
+		"SELECT COUNT(*) FROM orders":                          2,
+		"SELECT COUNT(*) FROM order_lines":                     2,
+		"SELECT grams FROM online_stock WHERE variant='bulat'": 0,
+		"SELECT SUM(total) FROM orders":                        480000,
 	} {
 		var got int
 		if err := s.QueryRow(query).Scan(&got); err != nil || got != want {
@@ -137,7 +137,7 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 
 func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	s, _ := authFixture(t, nil)
-	if _, err := s.Exec("UPDATE online_stock SET kg=40 WHERE variant='bulat'"); err != nil {
+	if _, err := s.Exec("UPDATE online_stock SET kg=40,grams=40000 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
 	const merchant, secret, origin = "fixture-merchant", "fixture-key", "https://shop.example"
@@ -157,7 +157,7 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 					ReturnURL string `json:"callback_url"`
 				} `json:"order"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Order.Amount != 1640000 {
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Order.Amount != 2440000 {
 				t.Fatalf("provider checkout amount: %+v (%v)", request.Order, err)
 			}
 			paymentOrder, requestID, returnURL = request.Order.Order, r.Header.Get("Request-Id"), request.Order.ReturnURL
@@ -184,13 +184,13 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	})
 	mux := http.NewServeMux()
 	registerIOSOrders(mux, s, processor, nil)
-	input := `{"items":[{"variant":"bulat","kg":20}],"delivery_method":"batam","recipient_name":"Dian","whatsapp":"081234567890","address":"Alamat contoh Batam"}`
-	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"kg":20`, `"kg":21`, 1), nil, 400, nil)
-	badPapua := `{"items":[{"variant":"bulat","kg":2}],"delivery_method":"kantor_pos","recipient_name":"Dian","whatsapp":"081234567890","province":"papua_tengah","city":"Nabire","postal_code":"10110","address":"Jalan Merdeka 5"}`
+	input := `{"items":[{"variant":"bulat","quantity":20,"pack_grams":1000}],"delivery_method":"batam","recipient_name":"Dian","whatsapp":"081234567890","address":"Alamat contoh Batam"}`
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"quantity":20,"pack_grams":1000`, `"quantity":21,"pack_grams":1000`, 1), nil, 400, nil)
+	badPapua := `{"items":[{"variant":"bulat","quantity":2,"pack_grams":1000}],"delivery_method":"kantor_pos","recipient_name":"Dian","whatsapp":"081234567890","province":"papua_tengah","city":"Nabire","postal_code":"10110","address":"Jalan Merdeka 5"}`
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", badPapua, nil, 400, nil)
 	var q iosQuoteResponse
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &q)
-	if q.Total != 1640000 || q.ShippingFee != 40000 || len(q.PaymentMethods) != 1 || q.PaymentMethods[0] != "doku" {
+	if q.Total != 2440000 || q.ShippingFee != 40000 || len(q.PaymentMethods) != 1 || q.PaymentMethods[0] != "doku" {
 		t.Fatalf("Batam quote: %+v", q)
 	}
 	reservation := "/checkout/quotes/" + q.Key + "/reserve"
@@ -220,4 +220,37 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 		t.Fatalf("provider status: %+v", o)
 	}
 	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+}
+
+func TestIOSOrderPackInventoryAndFreight(t *testing.T) {
+	s, _ := authFixture(t, nil)
+	if _, err := s.Exec("UPDATE online_stock SET kg=1,grams=1500 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerIOSOrders(mux, s, &dokuPayments{ready: true}, nil)
+	const pickup = `{"items":[{"variant":"bulat","quantity":1,"pack_grams":500}],"delivery_method":"moro_pickup","recipient_name":"Dian","whatsapp":"081234567890"}`
+	var q iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", pickup, nil, 201, &q)
+	if q.Subtotal != 60000 || q.Total != 60000 {
+		t.Fatalf("500g standalone quote: %+v", q)
+	}
+	const shipping = `{"items":[{"variant":"bulat","quantity":1,"pack_grams":500},{"variant":"bulat","quantity":1,"pack_grams":1000}],"delivery_method":"kantor_pos","recipient_name":"Dian","whatsapp":"081234567890","province":"dki_jakarta","city":"Jakarta Pusat","postal_code":"10110","address":"Jalan Merdeka No. 5"}`
+	short := strings.Replace(shipping, `"quantity":1,"pack_grams":500`, `"quantity":2,"pack_grams":500`, 1)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", short, nil, 409, nil)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", shipping, nil, 201, &q)
+	if q.Subtotal != 180000 || q.ShippingFee != 87300 || q.Total != 267300 {
+		t.Fatalf("mixed 1.5 kg Pos quote: %+v", q)
+	}
+	var receipt iosOrder
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+q.Key+"/reserve", `{"payment_method":"doku"}`, map[string]string{"X-Guest-Token": q.GuestToken}, 200, &receipt)
+	if len(receipt.Items) != 2 || receipt.Items[0].PackGrams != 500 || receipt.Items[0].Quantity != 1 ||
+		receipt.Items[0].UnitPrice != 60000 || receipt.Items[1].PackGrams != 1000 || receipt.Items[1].Quantity != 1 ||
+		receipt.Items[1].UnitPrice != 120000 || receipt.Total != 267300 {
+		t.Fatalf("mixed packs receipt: %+v", receipt)
+	}
+	var grams, storedWeight, storedTotal int64
+	if err := s.QueryRow("SELECT grams,(SELECT total_grams FROM orders WHERE id=?),(SELECT total FROM orders WHERE id=?) FROM online_stock WHERE variant='bulat'", receipt.ID, receipt.ID).Scan(&grams, &storedWeight, &storedTotal); err != nil || grams != 0 || storedWeight != 1500 || storedTotal != 267300 {
+		t.Fatalf("inventory=%d weight=%d total=%d: %v", grams, storedWeight, storedTotal, err)
+	}
 }
