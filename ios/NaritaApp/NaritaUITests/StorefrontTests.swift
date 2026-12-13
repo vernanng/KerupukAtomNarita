@@ -2,6 +2,7 @@ import XCTest
 
 final class StorefrontTests: XCTestCase {
     @MainActor func testPasswordRecovery() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         let account = app.descendants(matching: .any)["Akun"].firstMatch
@@ -18,15 +19,20 @@ final class StorefrontTests: XCTestCase {
         XCTAssertEqual(email.value as? String, "recovery@example.test")
         let password = app.secureTextFields["Kata sandi baru"]
         password.tap()
-        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
+        let suggestion = app.buttons["GenerateStrongPasswordButton"]
+        if suggestion.waitForExistence(timeout: 4) {
             app.buttons["xmark"].tap()
+            XCTAssertTrue(suggestion.waitForNonExistence(timeout: 4))
+            // Reopen the field after the first-use password sheet relinquishes focus.
+            email.tap()
+            password.tap()
         }
-        password.tap()
         password.typeText("short")
+        XCTAssertEqual((password.value as? String)?.count, 5)
         XCTAssertFalse(submit.isEnabled)
         password.typeText("longenoughtorecover")
-        if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
         XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+        if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
         submit.tap()
         XCTAssertTrue(app.staticTexts["Nomor referensi"].waitForExistence(timeout: 8))
         app.buttons["Kembali ke Masuk"].tap()
