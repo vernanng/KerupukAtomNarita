@@ -36,7 +36,7 @@ PY
 
 python3 -B - <<'PY'
 import os
-import runpy
+import runpy, tempfile
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -47,12 +47,14 @@ for name, result, success in [
     ("Naritatmp", "FAILURES!!!", False),
     ("Naritatmp", "OK (2 tests)", True),
 ]:
-    with patch.dict(os.environ), patch.object(subprocess, "run"), \
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ), patch.object(subprocess, "run"), \
          patch.object(subprocess, "check_call") as call, \
          patch.object(subprocess, "check_output", side_effect=[
              "physical\tdevice\nemulator-5588\tdevice\n", name + "\nOK\n", result]) as output:
+        folder = Path(tmp) / "tmp"
+        folder.mkdir()
         try:
-            tests["android"](Path("tmp"))
+            tests["android"](folder)
         except SystemExit:
             assert not success
         else:
@@ -64,4 +66,31 @@ for name, result, success in [
             assert cmd[1:3] == ["-s", "emulator-5588"]
         if installs:
             assert output.call_args.args[0][1:4] == ["-s", "emulator-5588", "shell"]
+PY
+
+# Terminating the lock holder must delete its own simulator before exit.
+python3 -B - <<'PY'
+import os, signal, subprocess, sys, tempfile
+from pathlib import Path
+
+signal.alarm(15)
+with tempfile.TemporaryDirectory() as home:
+    root = Path(home)
+    slot = root / "mobile-slot"
+    slot.write_text(Path("ops/mobile-slot").read_text().replace("/tmp/narita-mobile-", home + "/slot-"))
+    (root / "mobile_tests.py").write_text(Path("ops/mobile_tests.py").read_text())
+    for tool, body in [
+        ("xcrun", 'if [ "$2" = create ]; then echo ours; else echo "$*" > cleanup; fi'),
+        ("mobilebuildmcp", "echo ready; exec sleep 10"),
+    ]:
+        path = root / tool
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o700)
+    with subprocess.Popen([sys.executable, str(slot), "--ios-unit"], cwd=root,
+                          env=dict(os.environ, PATH=home + ":" + os.environ["PATH"]),
+                          stdout=subprocess.PIPE, text=True) as runner:
+        assert runner.stdout.readline().strip() == "ready"
+        runner.terminate()
+        assert runner.wait(timeout=5) == 128 + signal.SIGTERM
+        assert (root / "cleanup").read_text().strip() == "simctl delete ours"
 PY

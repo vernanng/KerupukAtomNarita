@@ -44,11 +44,18 @@ def android(folder):
     sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or "/opt/homebrew/share/android-commandlinetools")
     os.environ["ANDROID_HOME"] = str(sdk)
     os.environ.setdefault("JAVA_HOME", "/Applications/Android Studio.app/Contents/jbr/Contents/Home")
-    os.environ["ANDROID_AVD_HOME"] = str(folder)
     image = "system-images;android-34;google_apis;arm64-v8a"
     name = "Narita" + folder.name
     adb = str(sdk / "platform-tools/adb")
     sp.check_call(["./gradlew", ":app:assembleDebug", ":app:assembleDebugAndroidTest"], cwd="android")
+    # The Android CLI discovers AVDs under ANDROID_USER_HOME even when ANDROID_AVD_HOME is set.
+    home = Path(os.getenv("ANDROID_USER_HOME") or Path.home() / ".android")
+    for cache in ("cli", "bin"):
+        if (home / cache).is_dir():
+            (folder / cache).symlink_to(home / cache, target_is_directory=True)
+    avd = folder / "avd"
+    avd.mkdir()
+    os.environ.update(ANDROID_USER_HOME=str(folder), ANDROID_AVD_HOME=str(avd))
     sp.run([sdk / "cmdline-tools/latest/bin/avdmanager", "create", "avd", "-n", name, "-k", image],
            input="no\n", text=True, check=True)
     cli = ["android", "emulator"]

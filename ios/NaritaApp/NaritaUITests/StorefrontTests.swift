@@ -15,14 +15,16 @@ final class StorefrontTests: XCTestCase {
         let email = app.textFields["Alamat email"]
         email.tap()
         email.typeText("recovery@example.test")
+        XCTAssertEqual(email.value as? String, "recovery@example.test")
         let password = app.secureTextFields["Kata sandi baru"]
         password.tap()
         if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
             app.buttons["xmark"].tap()
         }
+        password.tap()
         password.typeText("short")
         XCTAssertFalse(submit.isEnabled)
-        password.typeText("valid-test-password")
+        password.typeText("longenoughtorecover")
         if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
         XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 4))
         submit.tap()
