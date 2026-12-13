@@ -162,6 +162,7 @@ enum class CustomerTab {
     HOME,
     CART,
     ORDERS,
+    ACCOUNT,
 }
 
 enum class OwnerTab {

@@ -1,0 +1,103 @@
+package com.narita.kerupukatom.ui.customer
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.data.AccountState
+
+@Composable
+internal fun CustomerAccountScreen(
+    state: AccountState,
+    authenticate: (String, String, String?, String) -> Unit,
+    retry: () -> Unit,
+    logout: () -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(state.error, state.profile) {
+        if (state.error != null || state.profile != null) scroll.scrollTo(0)
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Akun Saya", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let {
+            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+        }
+        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        if (state.profile != null || state.retryRestore) {
+            state.profile?.let { profile ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(profile.name.ifBlank { "Pelanggan Narita" }, style = MaterialTheme.typography.titleLarge)
+                        if (profile.whatsapp.isNotBlank()) Text("WhatsApp · ${profile.whatsapp}")
+                    }
+                }
+            }
+            if (state.retryRestore) {
+                Button(onClick = retry, enabled = !state.busy, modifier = button) { Text("Coba lagi") }
+            }
+            OutlinedButton(onClick = logout, enabled = !state.busy, modifier = button) { Text("Keluar") }
+            return@Column
+        }
+
+        var register by remember { mutableStateOf(false) }
+        var email by remember { mutableStateOf("") }
+        var password by remember(register) { mutableStateOf("") }
+        var name by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf("") }
+        Text(
+            if (register) "Daftar dengan email" else "Masuk dengan email",
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (register) {
+            OutlinedTextField(
+                name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                label = { Text("Nama lengkap") }, singleLine = true,
+            )
+            OutlinedTextField(
+                phone, { phone = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                label = { Text("Nomor WhatsApp Indonesia") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            )
+        }
+        OutlinedTextField(
+            email, { email = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+            enabled = !state.busy, label = { Text("Email") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        )
+        OutlinedTextField(
+            password, { password = it }, Modifier.fillMaxWidth().semantics {
+                contentType = if (register) ContentType.NewPassword else ContentType.Password
+            },
+            enabled = !state.busy, label = { Text("Kata sandi") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = PasswordVisualTransformation(),
+            supportingText = if (register) { { Text("Minimal 8 karakter") } } else null,
+        )
+        Button(
+            onClick = {
+                focus.clearFocus()
+                authenticate(email, password, name.takeIf { register }, phone)
+            },
+            enabled = !state.busy && email.isNotBlank() && password.isNotEmpty() &&
+                (!register || (name.isNotBlank() && phone.isNotBlank())),
+            modifier = button,
+        ) { Text(if (register) "Buat akun" else "Masuk") }
+        TextButton(onClick = { register = !register }, enabled = !state.busy, modifier = button) {
+            Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
+        }
+    }
+}

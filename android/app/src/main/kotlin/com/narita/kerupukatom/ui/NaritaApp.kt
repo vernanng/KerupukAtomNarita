@@ -64,6 +64,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import com.narita.kerupukatom.data.CustomerSession
+import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 
 class NaritaViewModel(
     private val preferencesStore: NaritaPreferencesStore? = null,
@@ -71,6 +73,7 @@ class NaritaViewModel(
     private val httpClient: OkHttpClient = NaritaApiClient.defaultOkHttpClient(),
     initialClient: NaritaApiClient? = null,
 ) : ViewModel() {
+    internal val customerSession = preferencesStore?.let { CustomerSession(viewModelScope, it, httpClient) }
     private var apiClient: NaritaApiClient = initialClient ?: NaritaApiClient(httpClient = httpClient)
 
     private val _navState = MutableStateFlow(NavigationUiState())
@@ -726,6 +729,12 @@ fun NaritaApp(
         cartState = cartState,
         ordersState = ordersState,
         ownerState = ownerState,
+        accountScreen = {
+            viewModel.customerSession?.let { session ->
+                val account by session.state.collectAsStateWithLifecycle()
+                CustomerAccountScreen(account, session::authenticate, session::restore, session::logout)
+            }
+        },
         onSwitchMode = viewModel::setMode,
         onSelectCustomerTab = viewModel::selectCustomerTab,
         onSelectOwnerTab = viewModel::selectOwnerTab,
@@ -757,6 +766,7 @@ fun NaritaAppShell(
     cartState: CartUiState = CartUiState(),
     ordersState: OrdersUiState = OrdersUiState(),
     ownerState: OwnerUiState = OwnerUiState(),
+    accountScreen: @Composable () -> Unit = {},
     onSwitchMode: (AppMode) -> Unit = {},
     onSelectCustomerTab: (CustomerTab) -> Unit = {},
     onSelectOwnerTab: (OwnerTab) -> Unit = {},
@@ -838,6 +848,12 @@ fun NaritaAppShell(
                                 },
                                 label = { Text("Pesanan") },
                             )
+                            NavigationBarItem(
+                                selected = navState.customerTab == CustomerTab.ACCOUNT,
+                                onClick = { onSelectCustomerTab(CustomerTab.ACCOUNT) },
+                                icon = { Icon(painterResource(R.drawable.ic_account), contentDescription = null) },
+                                label = { Text("Akun") },
+                            )
                         }
                     },
                 ) { innerPadding ->
@@ -848,6 +864,7 @@ fun NaritaAppShell(
                             .imePadding(),
                     ) {
                         when (navState.customerTab) {
+                            CustomerTab.ACCOUNT -> accountScreen()
                             CustomerTab.HOME -> CustomerHomeScreen(
                                 storefrontState = storefrontState,
                                 packQuantities = cartState.packQuantities,
