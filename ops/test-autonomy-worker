@@ -76,6 +76,16 @@ class Worker(unittest.TestCase):
         names = git(self.root/"1", "diff", "--no-renames", "--name-only", self.sha, r["head"])
         self.assertEqual(names.splitlines(), [b"ops/a", b"ops/new"])
 
+    def test_case_alias(self):
+        for paths in (["ops/A"], ["OPS/a"], ["NEW/x", "new/y"]):
+            with self.subTest(paths=paths):
+                self.snap["outstanding"][1].update(paths=paths, reserved=paths)
+                self.packets[1].text = json.dumps(dict(json.loads(self.packets[1].text), allowed_paths=paths))
+                with self.assertRaises(ValueError):
+                    self.claim()
+                self.assertFalse(self.f.live_state(1))
+        self.assertFalse((self.root/"1").exists())
+
     def test_concurrent_replay(self):
         calls = []
         def run(_):

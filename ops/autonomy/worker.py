@@ -66,11 +66,27 @@ def validate(task, snapshot, packet, route, now):
     return lease
 
 
+def check_names(tree, paths):
+    # On case-insensitive volumes resolving the path alone can expose another file.
+    names = {}
+    for name in paths:
+        parent = tree
+        for part in name.split("/"):
+            if parent not in names:
+                names[parent] = {p.name.casefold(): p.name for p in parent.iterdir()} if parent.is_dir() else {}
+            if names[parent].setdefault(part.casefold(), part) != part:
+                raise ValueError("case alias")
+            parent /= part
+            if parent.is_symlink():
+                raise ValueError("indirect path")
+
+
 def checkout_files(tree, paths):
+    check_names(tree, paths)
     files = {}
     for name in paths:
         path = tree / name
-        if path.resolve() != path or path.is_symlink():
+        if path.resolve() != path:
             raise ValueError("indirect path")
         if path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
             raise ValueError("not a private regular file")
@@ -115,6 +131,7 @@ class Fixtures:
         git(repo, "init", "-q", "-b", "main", "--template=")
         if not all(map(safe, files)):
             raise ValueError("invalid fixture paths")
+        check_names(repo, files)
         for name, data in files.items():
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_bytes(data)
@@ -161,6 +178,7 @@ class Fixtures:
             tree = self.root / str(task)
             if tree.exists() or tree.is_symlink():
                 raise ValueError("unrecorded worktree")
+            check_names(self.repo, lease["paths"])
             git(self.repo, "worktree", "add", "--detach", "-q", str(tree), lease["revision"])
             state.update(identity=identity, draft=task, head=head(tree), heartbeat=now,
                          checkpoint="claimed", next="execute", attempts=[])
@@ -222,6 +240,8 @@ class Fixtures:
                 elif ((result.status == "passed" and result.failure == "")
                       or (result.status == "failed" and isinstance(result.failure, str) and result.failure.strip())):
                     status = apply(tree, identity["paths"], result)
+                    if status in ("passed", "failed") and not self.clean(tree, head(tree)):
+                        status = "unknown"
             action = "stop"
             if status == "failed":
                 row["failure"] = hashlib.sha256(result.failure.strip().encode()).hexdigest()
