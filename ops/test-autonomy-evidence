@@ -148,7 +148,7 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
         self.scopes = ["feature"]
         self.steps = ["ops/test-case"]
 
-    def make(self, **overrides):
+    def make(self, *, database=None, **overrides):
         proofs = {name: (str(self.adapter), name) for name in self.names} | overrides
         fields = dict(head=self.head, base=self.base, role="worker",
                       checks=["sh ops/check", *map(shlex.join, proofs.values())])
@@ -160,7 +160,7 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
         else:
             packet = SimpleNamespace(text=json.dumps(dict(task, **fields, version=1)))
         return Evidence(packet, self.scopes, proofs, self.steps,
-                        inputs=[self.folder / "old-reader", self.folder / "upgraded.db"])
+                        inputs=[self.folder / "old-reader", database or self.folder / "upgraded.db"])
 
     def collect(self, gate, sequence=1):
         args = (589, self.head, f"{sequence:032x}", sequence)
@@ -264,6 +264,21 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
         finally:
             dirty.unlink()
         self.assertFalse(self.approved(gate))
+
+    def test_substitute_input(self):
+        gate = self.make()
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        database = self.folder / "upgraded.db"
+        backup = self.directory / "backup.db"
+        backup.write_bytes(database.read_bytes())
+        try:
+            database.write_bytes(b"changed")
+            self.assertFalse(self.approved(self.make(database=backup)))
+        finally:
+            database.write_bytes(backup.read_bytes())
+        with self.assertRaisesRegex(ValueError, "untrusted"):
+            self.collect(self.make(database=self.old / "ops/check"), 2)
 
     def test_forged_runner_and_adapter(self):
         with self.assertRaises(ValueError):

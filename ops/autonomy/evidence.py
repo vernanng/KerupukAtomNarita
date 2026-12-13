@@ -70,7 +70,8 @@ class Evidence:
                          commands=commands, adapters=self.adapters(), inputs=self.input_hashes())
 
     def input_hashes(self):
-        return [digest(p.read_bytes()) for p in self.inputs]
+        return [dict(path_sha256=digest(os.fsencode(p.resolve(strict=True))),
+                     content_sha256=digest(p.read_bytes())) for p in self.inputs]
 
     @property
     def receipt(self):
@@ -83,9 +84,9 @@ class Evidence:
     def trusted(self, root, baseline=None):
         code, script = run(root, ("git", "show", self.base + ":ops/check"))
         check = Path(root) / "ops/check"
-        for argv in self.proofs.values():
-            path = Path(argv[0]).resolve()
-            if any(d and path.is_relative_to(Path(d).resolve()) for d in (root, baseline)):
+        paths = [Path(argv[0]) for argv in self.proofs.values()]
+        for path in paths + list(self.inputs):
+            if any(d and path.resolve().is_relative_to(Path(d).resolve()) for d in (root, baseline)):
                 return False
         try:
             return (code == 0 and check.is_file() and not check.is_symlink()
