@@ -142,6 +142,8 @@ struct CheckoutOrder: Decodable, Identifiable {
         case "shipped": "Dikirim"
         case "collected", "fulfilled": "Selesai"
         case "expired": "Kedaluwarsa"
+        case "late_paid": "Pembayaran terlambat, sedang ditinjau"
+        case "refunded": "Dana dikembalikan"
         case "cancelled": "Dibatalkan"
         default: "Status belum tersedia"
         }

@@ -35,7 +35,7 @@ struct APIError: LocalizedError {
 enum API {
     static let publicSite = URL(string: "https://kerupukatomnarita.com")!
     #if DEBUG && targetEnvironment(simulator)
-    static let base = URL(string: "http://127.0.0.1:18638")!
+    static let base = URL(string: "http://127.0.0.1:28638")!
     #else
     static let base = publicSite
     #endif
@@ -59,7 +59,17 @@ enum API {
 
 @Observable final class Shop {
     var config: Bootstrap?
-    var token = KeychainStore.read()
+    var token = KeychainStore.read() {
+        didSet {
+            guard oldValue != token else { return }
+            checkoutNavigationID = UUID()
+            if oldValue != nil {
+                cart = [:]
+                receiptID = nil
+                receiptToken = nil
+            }
+        }
+    }
     var products = [Product]()
     var tab = 0
     var featured = ""

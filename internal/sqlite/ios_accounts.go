@@ -260,10 +260,12 @@ func iosDeletion(ctx context.Context, tx *sql.Tx, session []byte, now int64) (IO
 	}
 	var openOrders bool
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM orders o WHERE o.account_id=? AND (
-		o.status IN ('pickup_unpaid','late_paid') OR (o.status='pending' AND o.expires_at>?)
+		o.status IN ('pickup_unpaid','late_paid') OR (o.status='pending' AND (o.expires_at>?
+			OR EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id AND d.state='pending')))
 		OR (o.status='paid' AND o.payment_method='online'
 			AND NOT EXISTS(SELECT 1 FROM order_pickup_collections p WHERE p.order_id=o.id)
-			AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched')))),
+			AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched'))))
+		OR EXISTS(SELECT 1 FROM bon_balances b WHERE b.account_id=a.id AND b.used_kg>0),
 		COALESCE(i.subject,''),i.encrypted_refresh_token
 		FROM accounts a LEFT JOIN apple_identities i ON i.account_id=a.id WHERE a.id=?`,
 		profile.Account, now, profile.Account).Scan(&openOrders, &profile.AppleSubject, &profile.EncryptedAppleToken)

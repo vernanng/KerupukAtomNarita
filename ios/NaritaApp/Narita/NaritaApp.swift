@@ -14,7 +14,7 @@ import SwiftUI
                 }
                 .badge(shop.cart.values.reduce(0, +))
                 Tab("Pesanan", systemImage: "list.bullet.clipboard", value: 2) {
-                    NavigationStack { OrdersView() }
+                    NavigationStack { OrdersView() }.id(shop.token != nil)
                 }
                 Tab("Akun", systemImage: "person.crop.circle", value: 3) {
                     NavigationStack { AccountView() }

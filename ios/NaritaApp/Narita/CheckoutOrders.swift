@@ -30,7 +30,7 @@ struct OrdersView: View {
         List {
             if shop.token == nil {
                 Section {
-                    if let receipt = returnedReceipt, receipt.accessToken != nil {
+                    if let receipt = lastGuestReceipt {
                         NavigationLink("Buka pesanan #\(receipt.id)") {
                             CheckoutReceiptView(receipt: receipt)
                         }
@@ -90,6 +90,13 @@ struct OrdersView: View {
             openReturnedReceiptIfNeeded()
         }
         .onChange(of: shop.token) { selected = nil }
+    }
+
+    private var lastGuestReceipt: CheckoutReceipt? {
+        if let receipt = returnedReceipt, receipt.accessToken != nil { return receipt }
+        guard let raw = KeychainStore.read(account: "last-guest-order"), let id = Int(raw),
+              let token = KeychainStore.read(account: "guest-order-\(id)") else { return nil }
+        return CheckoutReceipt(id: id, accessToken: token)
     }
 
     private func orderRow(_ order: CheckoutOrder) -> some View {

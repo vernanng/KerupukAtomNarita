@@ -319,6 +319,7 @@ private struct CheckoutReviewView: View {
             if let token = newOrder.accessToken {
                 do {
                     try KeychainStore.save(token, account: "guest-order-\(newOrder.id)")
+                    try KeychainStore.save(String(newOrder.id), account: "last-guest-order")
                 } catch {
                     receiptNotice = "Simpan nomor pesanan ini. Struk tidak dapat disimpan di perangkat."
                 }
