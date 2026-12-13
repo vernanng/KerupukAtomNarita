@@ -1,0 +1,127 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+python3 -IB - <<'PY'
+import os
+import sqlite3
+import sys
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from dataclasses import replace
+from tempfile import TemporaryDirectory
+from threading import Barrier
+from unittest.mock import Mock
+
+sys.path.insert(0, os.getcwd())
+from autonomy.budget import Budget, Capability, Decision
+from autonomy.ledger import Event, Ledger
+
+request = Event(585, "a"*40, "1"*32, 1, "build", 1, 5000, "fixture-a",
+                10, 4, 2, None, "e"*64)
+retry = replace(request, revision="b"*40, sequence=2, attempt=2, event_id="2"*32)
+other = replace(request, task_id=586)
+route = ("fake", "fixture-a", "build")
+available = Capability((1000000, 500000, 2000000), True)
+
+
+class BudgetTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.directory = folder.name
+        self.now = 5
+        self.provider = Mock()
+        self.gate = self.open()
+
+    def open(self, **changes):
+        policy = dict(task_limit=24, daily_limit=28, approved=True,
+                      allowlist={route: available}, clock=lambda: self.now)
+        return Budget(Ledger(self.directory), **(policy | changes))
+
+    def dispatch(self, gate, event=request, provider="fake"):
+        decision = gate.reserve(provider, event)
+        if decision.allowed:
+            self.provider(event)
+        return decision
+
+    def test_policy(self):
+        self.assertEqual(self.dispatch(Budget(self.gate.ledger)).reason, "offline")
+        self.assertEqual(self.dispatch(self.open(approved=1)).reason, "offline")
+        self.assertEqual(self.dispatch(self.gate, provider="other").reason, "not allowed")
+        for change in (dict(stage="review"), dict(model="fixture-b")):
+            self.assertEqual(self.dispatch(self.gate, replace(request, **change)).reason, "not allowed")
+        for rates in (None, (-1, 0, 1), (True, 1, 1), (1.5, 0, 1)):
+            gate = self.open(allowlist={route: Capability(rates, True)})
+            self.assertEqual(self.dispatch(gate).reason, "unknown rates")
+        self.assertEqual(self.dispatch(self.open(allowlist={route: Capability()})).reason, "unavailable")
+        self.gate.set_stopped(True)
+        self.assertEqual(self.dispatch(self.open()).reason, "stopped")
+        self.provider.assert_not_called()
+        self.open().set_stopped(False)
+        tiny = self.open(allowlist={route: Capability((1, 0, 2), True)})
+        self.assertEqual(self.dispatch(tiny).reserved, 1)
+
+    def test_race(self):
+        barrier = Barrier(2)
+
+        def compete(event):
+            gate = self.open(daily_limit=14)
+            barrier.wait()
+            return self.dispatch(gate, event).reason
+
+        with ThreadPoolExecutor(2) as workers:
+            self.assertCountEqual(workers.map(compete, [request, other]), ["reserved", "daily exhausted"])
+        self.provider.assert_called_once()
+        with closing(sqlite3.connect(self.gate.ledger.path)) as db:
+            self.assertEqual(db.execute("SELECT day, amount FROM reservations").fetchall(), [(0, 14)])
+
+    def test_recovery_failure_retry_and_replay(self):
+        self.assertEqual(self.dispatch(self.gate), Decision(True, "reserved", 10, 14, 14))
+        gate = self.open()
+        self.assertEqual(self.dispatch(gate).reason, "duplicate")
+        self.assertEqual(self.dispatch(gate, retry).reason, "task exhausted")
+        self.provider.assert_called_once()
+        with self.assertRaises(ValueError):
+            gate.complete(replace(request, model="fixture-b"))
+        # Six ordinary + four half-price cached + one double-price output = ten.
+        failed = replace(request, stage="build_failed", output_tokens=1, charge_usd_micros=10)
+        self.assertTrue(gate.complete(failed))
+        self.assertFalse(self.open().complete(failed))
+        with self.assertRaises(ValueError):
+            gate.complete(replace(failed, charge_usd_micros=0))
+        self.assertEqual(self.dispatch(gate, retry), Decision(True, "reserved", 0, 4, 14))
+        gate.complete(replace(retry, stage="build_passed", charge_usd_micros=14))
+        self.assertEqual(self.dispatch(gate, other).reason, "daily exhausted")
+        self.assertEqual(self.provider.call_count, 2)
+        self.assertEqual(gate.ledger.summary(585)["known_usd_micros"], 24)
+        with closing(sqlite3.connect(gate.ledger.path)) as db:
+            self.assertEqual(db.execute("""
+                SELECT stage, cached_tokens, charge_usd_micros FROM task_events ORDER BY sequence
+            """).fetchall(), [("build_failed", 4, 10), ("build_passed", 4, 14)])
+
+    def test_rollover(self):
+        gate = self.open(daily_limit=14)
+        self.assertTrue(self.dispatch(gate).allowed)
+        self.now = 86400
+        self.assertEqual(self.dispatch(gate, other).reason, "daily exhausted")
+        gate.set_stopped(True)
+        gate.complete(replace(request, charge_usd_micros=14, time_ms=86400000))
+        gate.set_stopped(False)
+        self.assertEqual(self.dispatch(gate, retry).reason, "task exhausted")
+        self.assertEqual(self.dispatch(gate, other).daily_remaining, 0)
+        gate.complete(other)
+        self.now *= 2
+        self.assertEqual(self.dispatch(gate, replace(other, task_id=587)).reason, "daily exhausted")
+        self.assertEqual(self.provider.call_count, 2)
+
+    def test_existing_journal(self):
+        self.gate.ledger.record(replace(request, charge_usd_micros=16))
+        self.assertEqual(self.dispatch(self.gate, other).reason, "daily exhausted")
+        self.gate.ledger.record(retry)
+        self.assertEqual(self.dispatch(self.gate, other).reason, "unbounded charge")
+        self.provider.assert_not_called()
+
+
+unittest.main(verbosity=2)
+PY
