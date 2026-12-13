@@ -75,7 +75,8 @@ func TestMobileStorefrontAPI(t *testing.T) {
 
 	// Verify conditional GET with ETag returns 304 Not Modified with empty body.
 	condReq := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil)
-	condReq.Header.Set("If-None-Match", etag)
+	condReq.Header.Add("If-None-Match", `"old"`)
+	condReq.Header.Add("If-None-Match", `"a,b", W/`+etag)
 	condRes := httptest.NewRecorder()
 	handler.ServeHTTP(condRes, condReq)
 	if condRes.Code != http.StatusNotModified || condRes.Body.Len() != 0 {
@@ -110,6 +111,19 @@ func TestMobileStorefrontAPI(t *testing.T) {
 		}
 	}
 	t.Fatal("sold-out variant missing")
+}
+
+func TestMobileETagList(t *testing.T) {
+	for header, want := range map[string]bool{
+		`*`:                true,
+		`"old", "current"`: true,
+		`"old,*,other"`:    false,
+		`W/"current"extra`: false,
+	} {
+		if got := etagMatches(header, `"current"`); got != want {
+			t.Errorf("If-None-Match %q matched = %t, want %t", header, got, want)
+		}
+	}
 }
 
 func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
