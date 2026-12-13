@@ -62,7 +62,7 @@ func TestLatePaidGooglePurchaseRetriesWithSavedIdentity(t *testing.T) {
 	// Waiting on the sender's slot also ensures the failure has been fully recorded.
 	analytics.slots <- struct{}{}
 	<-analytics.slots
-	analytics.sweepPurchases(t.Context())
+	go (&Storefront{analytics: analytics}).RunGooglePurchaseDelivery(t.Context())
 	waitPurchaseStatus(t, store, 1, "sent")
 	first, second := <-received, <-received
 	params := first["events"].([]any)[0].(map[string]any)["params"].(map[string]any)
