@@ -12,7 +12,7 @@ func TestShopInformationNavigation(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()
 	for path, wants := range map[string][]string{
-		contactPagePath:             {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, `<h1>Hubungi Kami</h1>`, `href="tel:+6281268415522">081268415522</a>`, "sertakan nomor pesanan", `href="mailto:kerupukatomnarita@gmail.com"`, "Jl. Jend. Sudirman", `href="https://wa.me/6281268415522" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat via WhatsApp`, `target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>`},
+		contactPagePath:             {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, `<h1>Hubungi Kami</h1>`, `href="tel:+6281268415522">081268415522</a>`, "sertakan nomor pesanan", `href="mailto:store@kerupuknarita.com">store@kerupuknarita.com</a>`, "Jl. Jend. Sudirman", `href="https://wa.me/6281268415522" target="_blank" rel="noopener noreferrer" hx-boost="false">Chat via WhatsApp`, `target="_blank" rel="noopener noreferrer" hx-boost="false">Buka lokasi di Google Maps</a>`},
 		"/policies/shipping-policy": {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "Rp 40.000 per 20 kg", "Rp 30.000 per 20 kg", "Rp 20.000 per 20 kg", "Gratis"},
 		"/policies/refund-policy":   {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "cacat, rusak, atau keliru", "metode pembayaran awal", `<a href="/policies/contact-information">Hubungi Narita</a> untuk menanyakan status pengembalian dana.`},
 		"/policies/privacy-policy":  {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "DOKU", "Google Maps", "kontrol statistik"},
@@ -20,6 +20,9 @@ func TestShopInformationNavigation(t *testing.T) {
 		res := guest.request(http.MethodGet, path, nil)
 		for _, want := range wants {
 			accessCode(t, res, http.StatusOK, want)
+		}
+		if path == contactPagePath && strings.Contains(res.Body.String(), "kerupukatomnarita@gmail.com") {
+			t.Fatalf("%s still contains old email address", path)
 		}
 		if res.Header().Get("X-Robots-Tag") != "noindex" {
 			t.Fatalf("%s is indexable in preview: %v", path, res.Header())
@@ -43,6 +46,18 @@ func TestShopInformationNavigation(t *testing.T) {
 	alias := guest.request(http.MethodGet, "/pages/contact", nil)
 	if alias.Code != http.StatusMovedPermanently || alias.Header().Get("Location") != contactPagePath {
 		t.Fatalf("Shopify contact alias returned %d %v", alias.Code, alias.Header())
+	}
+}
+
+func TestContactPageUnavailableWhenStoreClosed(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res := browser().request(http.MethodGet, contactPagePath, nil)
+	accessCode(t, res, http.StatusServiceUnavailable, "Informasi toko belum tersedia.")
+	if strings.Contains(res.Body.String(), "mailto:store@kerupuknarita.com") {
+		t.Fatalf("unavailable contact page unexpectedly rendered contact email: %s", res.Body.String())
 	}
 }
 

@@ -35,12 +35,14 @@ func registerShopInformation(routes *routing.Router, store *sqlite.Store, views 
 				shopInformation
 				SignedIn                    bool
 				Shop                        sqlite.Shop
+				ContactEmail                string
 				BlockKg                     int
 				Batam, Karimun, TanjungBatu int64
 				SEO                         seoMeta
 			}{
 				shopInformation: info,
 				SignedIn:        signedIn,
+				ContactEmail:    storeEmail,
 				BlockKg:         shippingBlockKg,
 				Batam:           batamShippingFee(shippingBlockKg),
 				Karimun:         portShippingRate("karimun"),
