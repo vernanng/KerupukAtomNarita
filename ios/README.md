@@ -2,6 +2,8 @@
 
 Start with **MobileBuildMCP** on the MacBook using the shared **Narita** scheme and the Xcode 27.2 toolchain. Use **Xcode** directly only as a [fallback](../.agents/skills/ios-skill/SKILL.md#xcode-fallback) for a blocked step. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
 
+Swipe the featured photo to browse varieties or tap it for details. The size picker updates both the featured offer and the grid. A red outline and quantity controls identify packs in the cart. Reduce Motion disables the custom photo, label, number and cart transitions.
+
 ## Simulator
 
 Run these commands from the repository root with a disposable SQLite database.
