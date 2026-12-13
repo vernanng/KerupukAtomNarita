@@ -206,9 +206,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 					return
 				}
 				page := checkoutPage{Cart: basket, SignedIn: signedIn}
-				page.Quote.Total = basket.Total
-				page.Quote.Method = "pickup"
-				page.Quote.PaymentMethod = payAtPickup
+				page.Quote = checkout.initialQuickQuote(basket, false)
 				checkout.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
 				return
 			}

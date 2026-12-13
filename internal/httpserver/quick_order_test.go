@@ -156,6 +156,37 @@ func TestQuickOrderNativeReview(t *testing.T) {
 	expectRedirect(t, guest.request(http.MethodPost, "/checkout/quotes/"+key+"/reserve", nil), "/orders/1")
 }
 
+func TestPaymentLinkDefaults(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	guest := browser()
+	accessCode(t, guest.request("GET", "/?bulat=1", nil), 200, `name="method" value="pickup"`)
+	handler, err := serverWithDoku(store, nil, "", &dokuPayments{store: store, ready: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest.handler = handler
+	for _, path := range []string{"/", "/?bulat=1", "/?lanjut=1&bulat=50", "/grosir", "/grosir?bulat=20"} {
+		page := guest.request("GET", path, nil)
+		accessCode(t, page, 200, `value="kantor_pos" selected`)
+		accessCode(t, page, 200, `data-order-shipping>Pilih provinsi tujuan`)
+		accessCode(t, page, 200, `data-order-total>—`)
+		if !strings.HasPrefix(path, "/grosir") {
+			accessCode(t, page, 200, `value="online" selected`)
+		}
+	}
+	for _, path := range []string{"/checkout?bulat=1", "/pesan/checkout?bulat=50"} {
+		accessCode(t, guest.request("GET", path, nil), 200, `value="kantor_pos" checked`)
+	}
+	accessCode(t, guest.request("GET", "/pesan/checkout?bulat=51", nil), 200, `value="pickup" required checked`)
+	accessCode(t, guest.request("GET", "/grosir?bulat=60", nil), 200, `value="batam" data-rate="40000" selected`)
+	form := quickOrderFixture()
+	form.Set("contact_phone", "1")
+	form.Set("intent", "order")
+	rejected := guest.request("POST", "/pesan/cepat", form)
+	accessCode(t, rejected, 400, `value="pickup" selected`)
+	accessCode(t, rejected, 400, `value="at_pickup" selected`)
+}
+
 func TestGrosirQuickOrder(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest := browser()
