@@ -69,3 +69,35 @@ Use only disposable records for test purchases, provider events, backups and res
 ### Verify the inline pickup receipt
 
 In a preview with disposable stock, select 2 kg of Bulat and 1 kg of Panjang. Enter synthetic contact details and choose **Buat pesanan** once. Confirm the homepage stays open and the order panel shows the receipt number, 3 kg, and Rp 240.000 due on pickup. Use **Lihat status pesanan** to open the private status page. Open the same status URL in a browser without the ordering session and check that access is refused. A repeated submission with the same checkout key must return the same receipt and deduct stock once. With JavaScript disabled, **Tinjau pesanan** opens the server-calculated review before the final action.
+
+## JEV checkpoints
+
+The Feature skill triggers the following commands on the Mac. They run once per checkpoint, with a 15-second limit per request and no provider retry. Direct checks, CI and release commands stay independent. Use the existing OpenRouter key described above. These paid calls pin `typesafe/jev-1.14`. A missing key, provider failure or malformed response returns control to Codex for local inspection.
+
+```sh
+printf '%s\n' 'Change Android cart spacing. Active work only touches CI.' | python3 -IB ops/jev.py start
+printf '%s\n' 'Emulator timed out before test launch.' | python3 -IB ops/jev.py failure
+printf '%s\n' 'Require cart on two widths. Verified phone only. Tablet untested.' | python3 -IB ops/jev.py verify
+python3 -IB ops/jev.py dashboard
+```
+
+The agent writes the sanitized summary (up to 4096 characters). Start and successful verify send it to OpenRouter verbatim. Never redirect raw files or logs. Start batches skill routing with duplicate and overlap checks. Verify runs affected checks and preserves their exit status. Both direct and automatic failure triage send only matching predefined signal names. On success JEV evaluates the supplied claim against the observations and flags semantic risks. It cannot see missing facts or independently attest to the underlying execution. Optional `verify --approved-png .preview/example/synthetic.png` sends that entire reviewed PNG (including metadata, up to 2 MB) in a separate call. Use disposable data and inspect manually even on a clear result.
+
+The first model classifies. The current Codex agent takes over difficult judgments when the output says `codex-inspect`. This includes confidence below 0.80, unknown answers, unavailable advice, conflicts, incomplete evidence and review flags. Confirm failures locally before retrying. No new agent or alternate paid model starts. The threshold is provisional. The per-worktree dashboard separates feature and benchmark traffic in ignored `.preview/jev/events.jsonl`, with timestamps, labels, confidence, escalation, errors, timing and reported costs. It measures workflow activity. Agent quality needs independently labeled outcomes.
+
+### Reproduce the benchmark
+
+Run `python3 -IB ops/jev.py benchmark --live` for 21 paid synthetic requests, stopping at three provider errors. Without the flag it only counts fixtures. The report compares top choices with fixed expected labels and an in-sample most-frequent-label baseline. Accepted means a confident non-unknown label, including warnings requiring investigation. Calls can bundle several judgments. Provider errors count as misses and return a nonzero exit.
+
+December 14, 2026 MacBook run, 21 responses, 14 calls escalated, 552 ms median including helper startup, USD 0.00053819 reported. Initial 320×160 images failed provider validation. The run below uses 960×480 fixtures.
+
+| Judgment | Correct | Majority baseline | Accepted | Accepted wrong |
+|---|---:|---:|---:|---:|
+| Route | 6/6 | 1 | 6 | 0 |
+| Failure | 6/7 | 1 | 5 | 0 |
+| Completion | 5/6 | 2 | 5 | 0 |
+| Collision | 5/6 | 2 | 4 | 0 |
+| Semantic review | 4/6 | 3 | 3 | 0 |
+| Visual | 2/2 | 1 | 2 | 0 |
+
+The mixed database/assertion case, unrelated concurrent work, Indonesian checkout evidence and email test coverage caused misses. All five were deferred along with three correct answers. Two geometric image fixtures only exercise cropping. This small synthetic run does not establish real-world accuracy, reduced retries or faster agent delivery.

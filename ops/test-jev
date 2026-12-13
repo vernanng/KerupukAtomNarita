@@ -1,0 +1,61 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - <<'PY'
+import contextlib
+import io
+import json
+import runpy
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+event = runpy.run_path("ops/jev.py")["event"]
+env = event.__globals__
+bench = runpy.run_path("ops/jev_bench.py")
+assert env["failure_summary"](["secret expected 3"]) == "Observed signals: assertion mismatch"
+assert env["failure_summary"](["secret"]) == "Observed signals: unspecified"
+with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as stdout:
+    env["LOG"] = Path(tmp)/"events"
+    def reply(stages, summary, image):
+        return {"answers": {s: dict(choice="supported" if s == "completion" else "clear",
+                                   confidence=.80) for s in stages}}
+    with patch.dict(env, ask=reply):
+        assert not event(["completion","review"], "private")["escalate"]
+        assert event(["collision"], "private")["escalate"]
+    for conf in (.79, None, float("nan")):
+        with patch.dict(env, ask=lambda *a: {"answers":{"route":dict(choice="ios",confidence=conf)}}):
+            assert event(["route"], "private")["escalate"]
+    with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("jev", 15)):
+        assert event(["route"], "private")["error"] == "TimeoutExpired"
+    with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([],1,"","OpenRouter HTTP 400")):
+        assert event(["visual"], "private", bench["preview"](True))["error"] == "OpenRouter HTTP 400"
+    assert "private" not in env["LOG"].read_text()
+    env["dashboard"]()
+    assert "feature calls" in stdout.getvalue()
+    with patch.object(subprocess, "Popen") as popen, patch.dict(env, event=lambda *args: calls.append(args)):
+        proc = popen.return_value.__enter__.return_value
+        calls = []
+        proc.stdout = ["Review hints: migration", "PASS timeout", "FAIL test", "  secret connection refused"]
+        proc.returncode = 7
+        assert env["verify"]("private", None) == 7
+        assert calls == [(["failure"], "Observed signals: network error")]
+        calls.clear()
+        proc.stdout = ["PASS"]
+        proc.returncode = 0
+        assert env["verify"]("summary", b"png") == 0
+        assert [c[0] for c in calls] == [["completion","review"],["visual"]]
+    with patch.object(env["sys"], "argv", ["jev.py", "failure"]), patch.object(
+            env["sys"], "stdin", io.StringIO("private timed out")), patch.dict(
+            env, event=lambda *args: calls.append(args)):
+        env["main"]()
+        assert calls[-1] == (["failure"], "Observed signals: timeout")
+    def down(*args, **kw):
+        return dict(error="offline", advice={}, escalate=True, ms=1)
+    assert bench["benchmark"](down, False, env["failure_summary"]) is None
+    assert bench["benchmark"](down, True, env["failure_summary"]) == 1
+    assert "Stopped after three" in stdout.getvalue()
+    for stage, expected, _, *extra in bench["CASES"]:
+        assert expected in env["QUESTIONS"][stage]["criteria"]
+PY

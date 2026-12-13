@@ -17,6 +17,15 @@ This file is the single source for delivery rules. Other skills link here and do
 | local only | checkout, revision and `ops/check` result |
 | preview | a running preview, left available (see [narita-design](../narita-design/SKILL.md)) |
 
+## JEV checkpoints for implementation
+
+Run these [checkpoints](../../../docs/development.md#jev-checkpoints) by default on the Mac for feature work. Pipe only approved sanitized summaries to `python3 -IB ops/jev.py STAGE`. Keep private code, raw logs, issue bodies, personal data and credentials local. When safe input or network access is unavailable, continue locally with the same required checks.
+
+- After work-status and before claiming, use `start` with proposed work and related active work. Confirm the suggested skill and resolve overlap before editing.
+- For a failed build or test outside the wrapper, use `failure` once per distinct failure with a sanitized description before retrying.
+- For final checks and after fixes, use `verify` with requirements, observed evidence, gaps and proposed completion claim. It runs `sh ops/check` and routes failures automatically. For UI work add `--approved-png PATH` only for a reviewed, approved synthetic preview. Always inspect the actual interface locally.
+- On `codex-inspect`, independently investigate the flagged or uncertain items in this session against local evidence before proceeding. Record unresolved gaps. Use `dashboard` at handoff. Advice cannot clear failed checks, replace peer review, authorize actions or approve release.
+
 ## 1. Intake and claim
 
 1. Run `sh ops/work-status`, or add `--offline` when there is no network. Look for matching issues, overlapping PR files, worktrees and busy ports. If another session's files overlap, agree on the shared files and interfaces in that issue before editing.
