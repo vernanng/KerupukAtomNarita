@@ -16,7 +16,7 @@ Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
 Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
 (ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS xcodebuild
 (ios/ changes, Xcode present); Android unit tests (android/ changes, Java and
-SDK present). Linux-only tests are skipped elsewhere.
+SDK present).
 EOF
 }
 
