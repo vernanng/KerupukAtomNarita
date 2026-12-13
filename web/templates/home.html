@@ -1,3 +1,4 @@
+{{define "location-frame"}}<iframe tabindex="-1" title="Peta Kerupuk Atom Narita" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>{{end}}
 {{define "home-page"}}<!doctype html>
 <html lang="id">
 <head>
@@ -141,7 +142,10 @@
 <footer class="warisan-footer">
 <section id="lokasi" aria-label="Lokasi toko">
 <div class="location-map">
-<iframe tabindex="-1" title="Peta Kerupuk Atom Narita" loading="lazy" src="https://www.google.com/maps?q={{.PlusCode}}%20Moro%2C%20Karimun%2C%20Indonesia&amp;z=16&amp;output=embed" referrerpolicy="no-referrer-when-downgrade"></iframe>
+<div class="map-slot">
+<template>{{template "location-frame" .}}</template>
+<noscript>{{template "location-frame" .}}</noscript>
+</div>
 <a hx-boost="false" href="{{.MapsURL}}" target="_blank" rel="noopener noreferrer">Buka Google Maps <span aria-hidden="true">↗</span></a>
 </div>
 <div>
