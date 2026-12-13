@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -19,6 +20,7 @@ import java.io.IOException
 data class CustomerProfile(
     @SerialName("customer_name") val name: String,
     val whatsapp: String,
+    val id: Long = 0,
 )
 
 @Serializable
@@ -122,12 +124,30 @@ internal class CustomerSession(
         }
     }
 
-    private class Rejected(val status: Int, message: String) : IOException(message)
+    internal class Rejected(val status: Int, message: String) : IOException(message)
 
-    private fun request(path: String, body: String? = null, bearer: String? = null): String {
+    fun buyer(): Long {
+        val account = current.value
+        check(!account.busy && !account.retryRestore)
+        return account.profile?.id?.also { require(it > 0) } ?: 0
+    }
+
+    suspend fun orderRequest(owner: Long, path: String, body: String?, guest: String? = null): String {
+        check(owner == buyer())
+        val bearer = if (owner == 0L) null else checkNotNull(token)
+        return try {
+            withContext(Dispatchers.IO) { request(path, body, bearer, guest) }
+        } catch (e: Rejected) {
+            if (e.status == 401 && bearer != null && token == bearer) restore()
+            throw e
+        }
+    }
+
+    private fun request(path: String, body: String? = null, bearer: String? = null, guest: String? = null): String {
         val request = Request.Builder().url("$origin/api/v1/$path").apply {
             if (body != null) post(body.toRequestBody("application/json".toMediaType()))
             if (bearer != null) header("Authorization", "Bearer $bearer")
+            if (guest != null) header(if (path.startsWith("orders/")) "X-Order-Token" else "X-Guest-Token", guest)
         }.build()
         return http.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()

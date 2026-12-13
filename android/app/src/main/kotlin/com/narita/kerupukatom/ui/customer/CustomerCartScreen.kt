@@ -623,7 +623,7 @@ fun CustomerCartScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         SummaryLine(
-                            label = "Total bayar",
+                            label = "Perkiraan total",
                             value = grandTotal?.let(::formatRupiah) ?: "Menunggu ongkir",
                             bold = true,
                         )
@@ -657,7 +657,7 @@ fun CustomerCartScreen(
                             ),
                         ) {
                             Text(
-                                text = if (isOnline) "Bayar online via DOKU" else "Buat pesanan",
+                                text = if (isOnline && !onlinePaymentReady) "Pembayaran online belum tersedia" else "Tinjau pesanan",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                             )

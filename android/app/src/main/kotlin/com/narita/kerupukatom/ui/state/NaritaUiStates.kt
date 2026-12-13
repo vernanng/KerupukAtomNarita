@@ -56,8 +56,9 @@ data class CartUiState(
 
 @Immutable
 data class OrdersUiState(
-    val orders: ImmutableList<CustomerOrderCard> = PreviewFixtures.sampleOrders.toImmutableList(),
+    val orders: ImmutableList<CustomerOrderCard> = persistentListOf(),
     val orderFeedback: String? = null,
+    val pending: Boolean = false,
 )
 
 @Immutable

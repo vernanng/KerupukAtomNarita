@@ -48,6 +48,8 @@ import com.narita.kerupukatom.ui.theme.tabular
 fun CustomerOrdersScreen(
     ordersState: OrdersUiState,
     shopInfo: ShopInfo,
+    onResumeCheckout: () -> Unit,
+    onPay: (Long) -> Unit,
     onRecheckPayment: (Long) -> Unit,
     onRepeatOrder: (CustomerOrderCard) -> Unit,
     modifier: Modifier = Modifier,
@@ -67,7 +69,7 @@ fun CustomerOrdersScreen(
             Column {
                 ScreenTitle("Pesanan Saya", R.drawable.ic_receipt)
                 Text(
-                    text = "Pantau status pembayaran dan pesan ulang dalam satu ketukan",
+                    text = "Pesanan yang dibuat di perangkat ini",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -99,7 +101,14 @@ fun CustomerOrdersScreen(
             }
         }
 
-        if (visibleOrders.isEmpty()) {
+        if (ordersState.pending) {
+            item(key = "pending_checkout") {
+                Button(onClick = onResumeCheckout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Lanjutkan konfirmasi")
+                }
+            }
+        }
+        if (visibleOrders.isEmpty() && !ordersState.pending) {
             item(key = "orders_empty") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -120,7 +129,7 @@ fun CustomerOrdersScreen(
                             modifier = Modifier.size(56.dp),
                         )
                         Text(
-                            text = if (unpaidOnly) "Semua pesanan sudah lunas" else "Belum ada pesanan",
+                            text = if (unpaidOnly) "Tidak ada tagihan aktif" else "Belum ada pesanan",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
@@ -176,6 +185,11 @@ fun CustomerOrdersScreen(
                             )
                         }
 
+                        if (order.canPay) {
+                            Button(onClick = { onPay(order.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text("Bayar via DOKU")
+                            }
+                        }
                         Text(
                             text = order.itemsSummary,
                             style = MaterialTheme.typography.bodyMedium,
@@ -187,17 +201,12 @@ fun CustomerOrdersScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = formatRupiah(order.totalAmount),
                                 style = MaterialTheme.typography.titleMedium.tabular(),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (order.canRecheckPayment) {

@@ -17,6 +17,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import com.narita.kerupukatom.data.Checkout
+import com.narita.kerupukatom.data.CheckoutRecord
+import com.narita.kerupukatom.data.basket
+import com.narita.kerupukatom.data.Review
+import com.narita.kerupukatom.ui.customer.CheckoutDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -92,6 +102,16 @@ class NaritaViewModel(
     private val _ownerState = MutableStateFlow(OwnerUiState())
     val ownerState: StateFlow<OwnerUiState> = _ownerState.asStateFlow()
 
+    private val checkout = customerSession?.let { Checkout(it, checkNotNull(preferencesStore)) }
+    internal var review by mutableStateOf<Review?>(null)
+        private set
+    internal var checkoutBusy by mutableStateOf(false)
+        private set
+    internal var checkoutError by mutableStateOf<String?>(null)
+        private set
+    internal var retryReservation by mutableStateOf(false)
+        private set
+
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
     private var overviewJob: Job? = null
@@ -122,6 +142,7 @@ class NaritaViewModel(
                     it.copy(
                         packQuantities = snap.cartQuantities.toImmutableMap(),
                         deliveryMethod = reconciledDelivery,
+                        selectedDestination = snap.destination,
                         streetAddress = snap.streetAddress,
                         recipientName = snap.recipientName,
                         whatsappPhone = snap.whatsappPhone,
@@ -134,15 +155,16 @@ class NaritaViewModel(
                     )
                 }
                 refreshStorefront()
+                observeReceipts()
             }
         } else {
             refreshStorefront()
         }
     }
 
-    fun refreshStorefront() {
+    fun refreshStorefront(forceNetwork: Boolean = false) {
         viewModelScope.launch {
-            apiClient.fetchStorefrontWithMetrics().onSuccess { fetched ->
+            apiClient.fetchStorefrontWithMetrics(forceNetwork).onSuccess { fetched ->
                 _storefrontState.update { state ->
                     state.copy(
                         storefront = fetched.storefront,
@@ -334,6 +356,7 @@ class NaritaViewModel(
                 postalError = null,
             )
         }
+        persistCart()
         refreshLiveQuoteIfNeeded()
     }
 
@@ -377,72 +400,112 @@ class NaritaViewModel(
         persistContactDraft()
     }
 
-    fun submitCustomerOrder() {
-        val storefront = _storefrontState.value.storefront
-        val cart = _cartState.value
-        val totalGrams = CartCalculator.totalWeightGrams(cart.packQuantities)
-        val rate = cart.liveShippingQuote?.ratePerKg ?: cart.selectedDestination?.ratePerKg
-        val total = CartCalculator.grandTotalGrams(
-            quantities = cart.packQuantities,
-            pricePerKg = storefront.pricePerKg,
-            pricePer500g = storefront.pricePer500g,
-            method = cart.deliveryMethod,
-            kantorPosRatePerKg = rate,
-        ) ?: return
-
-        val nextId = (_ordersState.value.orders.maxOfOrNull { it.id } ?: 1042L) + 1L
-        val itemsSummary = buildList {
-            for (variant in storefront.variants) {
-                for (pack in listOf(PackSize.PACK_500G, PackSize.PACK_1KG)) {
-                    val count = cart.packQuantities[CartCalculator.packKey(variant.key, pack)] ?: 0L
-                    if (count > 0L) {
-                        add("${variant.name} ${CartCalculator.formatLineQtyId(pack, count)}")
-                    }
-                }
+    private suspend fun observeReceipts() {
+        val session = customerSession ?: return
+        session.state.collectLatest { account ->
+            _ordersState.value = OrdersUiState()
+            review = null
+            retryReservation = false
+            if (account.busy || account.retryRestore) return@collectLatest
+            try {
+                val record = checkout!!.load(session.buyer())
+                showReceipts(record)
+                review = record.pending
+                retryReservation = record.pending != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _ordersState.value = OrdersUiState(orderFeedback = "Pesanan tersimpan tidak dapat dibuka.")
             }
-        }.joinToString(" · ")
-
-        val isPickup = cart.deliveryMethod == DeliveryOption.PICKUP
-        val newOrder = CustomerOrderCard(
-            id = nextId,
-            createdLabel = "Baru saja",
-            status = if (isPickup) "pickup_unpaid" else "pending",
-            statusLabel = if (isPickup) "Bayar saat ambil di toko" else "Menunggu bayar online",
-            methodLabel = if (cart.deliveryMethod == DeliveryOption.KANTOR_POS && cart.selectedDestination != null) {
-                "Kirim via Kantor Pos · ${cart.selectedDestination.city} ${cart.selectedDestination.postalCode}"
-            } else {
-                cart.deliveryMethod.title
-            },
-            itemsSummary = itemsSummary,
-            lines = cart.packQuantities.toMap(),
-            totalAmount = total,
-            canRecheckPayment = !isPickup,
-        )
-        val weightLabel = CartCalculator.formatWeightId(totalGrams)
-        val msg = if (isPickup) {
-            "Pesanan #$nextId ($weightLabel) dicatat untuk ambil di toko."
-        } else {
-            "Pesanan #$nextId ($weightLabel) siap dibayar via DOKU."
         }
-
-        _ordersState.update { it.copy(orders = (listOf(newOrder) + it.orders).toImmutableList()) }
-        _cartState.update {
-            it.copy(
-                packQuantities = emptyMap<String, Long>().toImmutableMap(),
-                deliveryMethod = DeliveryOption.PICKUP,
-                liveShippingQuote = null,
-                checkoutBanner = msg,
-            )
-        }
-        persistCart()
     }
 
-    fun recheckCustomerOrder(orderId: Long) {
-        _ordersState.update {
-            it.copy(
-                orderFeedback = "Status pesanan #$orderId masih menunggu konfirmasi pembayaran DOKU.",
-            )
+    private fun showReceipts(record: CheckoutRecord, message: String? = null) {
+        _ordersState.value = OrdersUiState(record.receipts.map { it.card() }.toImmutableList(), message, record.pending != null)
+    }
+
+    fun dismissReview() {
+        if (checkoutBusy) return
+        review = null
+        checkoutError = null
+    }
+
+    private fun orderAction(action: suspend Checkout.(Long, CheckoutRecord) -> Unit) {
+        if (checkoutBusy || checkout == null || customerSession == null) return
+        val account = customerSession.state.value
+        if (account.busy || account.retryRestore) {
+            checkoutError = "Periksa koneksi dan sesi Anda di Akun."
+            return
         }
+        checkoutBusy = true
+        checkoutError = null
+        viewModelScope.launch {
+            try {
+                val owner = customerSession.buyer()
+                checkout.action(owner, checkout.load(owner))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CustomerSession.Rejected) {
+                if (e.status in listOf(400, 401, 404, 409)) {
+                    if (review != null) _ordersState.update { it.copy(pending = false) }
+                    review = null
+                    retryReservation = false
+                    refreshStorefront(forceNetwork = true)
+                }
+                checkoutError = e.message
+            } catch (_: Exception) {
+                checkoutError = if (retryReservation && review != null)
+                    "Konfirmasi belum diterima. Coba lagi untuk memeriksa pesanan yang sama."
+                else "Permintaan belum berhasil. Periksa koneksi dan coba lagi."
+            } finally {
+                checkoutBusy = false
+            }
+        }
+    }
+
+    fun submitCustomerOrder() = orderAction { owner, record ->
+        if (record.pending == null && ownerState.value.baseUrl.trimEnd('/') != NaritaApiClient.DEFAULT_BASE_URL) {
+            checkoutError = "Gunakan server toko bawaan untuk melanjutkan pesanan."
+            return@orderAction
+        }
+        retryReservation = record.pending != null
+        review = record.pending ?: quote(owner, cartState.value.basket())
+    }
+
+    fun confirmCustomerOrder() = orderAction { owner, record ->
+        val selected = review ?: return@orderAction
+        check(selected.owner == owner)
+        val cart = cartState.value
+        val clear = selected.basket == cart.basket()
+        if (record.pending == null && !clear) {
+            review = null
+            checkoutError = "Keranjang berubah. Tinjau kembali pesanan."
+            return@orderAction
+        }
+        check(record.pending == null || record.pending.quote.quote_key == selected.quote.quote_key)
+        retryReservation = true
+        _ordersState.update { it.copy(pending = true) }
+        val result = reserve(selected, record, clear)
+        retryReservation = false
+        review = null
+        if (clear) {
+            quoteJob?.cancel()
+            _cartState.update { it.copy(packQuantities = emptyMap<String, Long>().toImmutableMap(),
+                deliveryMethod = DeliveryOption.PICKUP, selectedDestination = null, liveShippingQuote = null, checkoutBanner = null) }
+        }
+        val message = "Pesanan #${result.receipts.first().id} tercatat."
+        showReceipts(result, if (clear) message else "$message Keranjang yang berubah tetap disimpan.")
+        _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
+        refreshStorefront(forceNetwork = true)
+    }
+
+    fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
+        val order = record.receipts.single { it.id == orderId }
+        showReceipts(refresh(owner, record, order), "Status pesanan #$orderId diperbarui.")
+    }
+
+    fun payOrder(orderId: Long, open: (String) -> Unit) = orderAction { owner, record ->
+        open(payment(owner, record.receipts.single { it.id == orderId && it.can_pay }))
     }
 
     fun repeatCustomerOrder(order: CustomerOrderCard) {
@@ -635,7 +698,7 @@ class NaritaViewModel(
         val store = preferencesStore ?: return
         val cart = _cartState.value
         viewModelScope.launch {
-            store.saveCartAndDelivery(cart.packQuantities, cart.deliveryMethod)
+            store.saveCartAndDelivery(cart.packQuantities, cart.deliveryMethod, cart.selectedDestination)
         }
     }
 
@@ -724,7 +787,10 @@ fun NaritaApp(
     val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
     val ownerState by viewModel.ownerState.collectAsStateWithLifecycle()
 
+    val uri = LocalUriHandler.current
     NaritaAppShell(
+        checkoutDialog = { CheckoutDialog(viewModel) },
+        onPay = { viewModel.payOrder(it, uri::openUri) },
         navState = navState,
         storefrontState = storefrontState,
         cartState = cartState,
@@ -788,6 +854,8 @@ fun NaritaAppShell(
     onRecipientChange: (String) -> Unit = {},
     onPhoneChange: (String) -> Unit = {},
     onSubmitOrder: () -> Unit = {},
+    checkoutDialog: @Composable () -> Unit = {},
+    onPay: (Long) -> Unit = {},
     onRecheckOrder: (Long) -> Unit = {},
     onRepeatOrder: (CustomerOrderCard) -> Unit = {},
     onSelectAdminFilter: (String) -> Unit = {},
@@ -803,6 +871,7 @@ fun NaritaAppShell(
             NaritaStorefrontTheme(
                 darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
             ) {
+                checkoutDialog()
                 val totalGrams = CartCalculator.totalWeightGrams(cartState.packQuantities)
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -906,6 +975,8 @@ fun NaritaAppShell(
                             CustomerTab.ORDERS -> CustomerOrdersScreen(
                                 ordersState = ordersState,
                                 shopInfo = storefrontState.storefront.shop,
+                                onResumeCheckout = onSubmitOrder,
+                                onPay = onPay,
                                 onRecheckPayment = onRecheckOrder,
                                 onRepeatOrder = onRepeatOrder,
                             )

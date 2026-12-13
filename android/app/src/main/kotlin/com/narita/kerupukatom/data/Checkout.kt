@@ -1,0 +1,156 @@
+package com.narita.kerupukatom.data
+
+import com.narita.kerupukatom.model.*
+import com.narita.kerupukatom.ui.state.CartUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+
+@Serializable
+internal data class OrderLine(val variant: String, val quantity: Long, val pack_grams: Long) {
+    val pack get() = PackSize.entries.single { it.grams == pack_grams }
+    val key get() = CartCalculator.packKey(variant, pack)
+    val summary get() = "${variant.replace('-', ' ')} · $quantity × ${pack.label}"
+}
+
+@Serializable
+internal data class Basket(
+    val items: List<OrderLine>, val delivery_method: String, val recipient_name: String, val whatsapp: String,
+    val province: String, val city: String, val postal_code: String, val address: String,
+) {
+    val method get() = deliveryTitle(delivery_method)
+}
+
+internal fun CartUiState.basket(): Basket {
+    val dest = selectedDestination.takeIf { deliveryMethod == DeliveryOption.KANTOR_POS }
+    val pickup = deliveryMethod == DeliveryOption.PICKUP
+    return Basket(
+        packQuantities.map { (key, count) ->
+            val (variant, pack) = CartCalculator.splitPackKey(key)
+            OrderLine(variant, count, pack.grams)
+        }.sortedBy { it.key },
+        if (pickup) "moro_pickup" else deliveryMethod.code, recipientName.trim(), whatsappPhone.trim(),
+        dest?.provinceCode.orEmpty(), dest?.city.orEmpty(), dest?.postalCode.orEmpty(),
+        if (pickup || deliveryMethod == DeliveryOption.TANJUNG_BATU) "" else streetAddress.trim(),
+    )
+}
+
+private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
+    it.code == if (code == "moro_pickup") "pickup" else code
+}.title
+
+@Serializable
+internal class OrderQuote(
+    val quote_key: String, val subtotal: Long, val shipping_fee: Long, val total: Long,
+    val payment_methods: List<String>, val guest_token: String? = null,
+)
+
+@Serializable
+internal class Review(val owner: Long, val basket: Basket, val quote: OrderQuote, val payment: String)
+
+@Serializable
+internal data class Receipt(
+    val id: Long, val status: String, val total: Long, val delivery_method: String,
+    val items: List<OrderLine>, val fulfillment_status: String, val created_at: String,
+    val order_access_token: String? = null, val can_pay: Boolean = false, val can_check_payment: Boolean = false,
+) {
+    fun card(): CustomerOrderCard {
+        val label = when (status) {
+            "pickup_unpaid" -> "Bayar saat ambil"
+            "paid" -> "Lunas"
+            "pending" -> "Menunggu pembayaran"
+            "expired" -> "Kedaluwarsa"
+            "cancelled" -> "Dibatalkan"
+            else -> "Perlu konfirmasi"
+        }
+        val fulfillment = when (fulfillment_status) {
+            "pickup_ready" -> "Siap diambil"
+            "collected" -> "Sudah diambil"
+            "dispatched" -> "Sudah dikirim"
+            else -> if (status == "pickup_unpaid") "Belum siap diambil" else ""
+        }
+        return CustomerOrderCard(
+            id, created_at.take(10), status, label, listOf(deliveryTitle(delivery_method), fulfillment)
+                .filter { it.isNotEmpty() }.joinToString(" · "),
+            items.joinToString(" · ") { it.summary }, items.associate { it.key to it.quantity }, total, true, can_pay,
+        )
+    }
+}
+
+@Serializable
+internal class CheckoutRecord(val pending: Review? = null, val receipts: List<Receipt> = emptyList())
+
+internal class Checkout(
+    private val session: CustomerSession,
+    private val store: NaritaPreferencesStore,
+    private val cipher: TokenCipher = AndroidKeystoreTokenCipher("narita_checkout_v1"),
+) {
+    suspend fun load(owner: Long): CheckoutRecord = withContext(Dispatchers.IO) {
+        val saved = store.checkout(owner) ?: return@withContext CheckoutRecord()
+        naritaJson.decodeFromString<CheckoutRecord>(checkNotNull(cipher.decrypt(saved)))
+    }
+
+    private suspend fun save(owner: Long, record: CheckoutRecord, clear: Boolean = false) = withContext(Dispatchers.IO) {
+        store.saveCheckout(owner, cipher.encrypt(naritaJson.encodeToString(record)), clear)
+    }
+
+    suspend fun quote(owner: Long, basket: Basket): Review {
+        val raw = session.orderRequest(owner, "checkout/quotes", naritaJson.encodeToString(basket))
+        val quote = naritaJson.decodeFromString<OrderQuote>(raw)
+        require(quote.quote_key.matches(Regex("[0-9a-f]{32}")))
+        require(if (owner == 0L) quote.guest_token?.length == 64 else quote.guest_token == null)
+        require(quote.subtotal > 0 && quote.shipping_fee >= 0 && quote.total > 0 && quote.total == quote.subtotal + quote.shipping_fee)
+        val payment = if (basket.delivery_method == "moro_pickup") "pay_at_store" else "doku"
+        require(payment in quote.payment_methods)
+        return Review(owner, basket, quote, payment)
+    }
+
+    suspend fun reserve(review: Review, previous: CheckoutRecord, clear: Boolean): CheckoutRecord {
+        val owner = review.owner
+        // The Go endpoint uses the quote key as its idempotency key, even after process death.
+        save(owner, CheckoutRecord(review, previous.receipts))
+        val raw = try {
+            session.orderRequest(owner, "checkout/quotes/${review.quote.quote_key}/reserve",
+                naritaJson.encodeToString(mapOf("payment_method" to review.payment)), review.quote.guest_token)
+        } catch (e: CustomerSession.Rejected) {
+            if (e.status in listOf(400, 404, 409)) save(owner, CheckoutRecord(receipts = previous.receipts))
+            throw e
+        }
+        val receipt = naritaJson.decodeFromString<Receipt>(raw)
+        require(receipt.id > 0 && receipt.total == review.quote.total && receipt.items.toSet() == review.basket.items.toSet())
+        require(owner != 0L || receipt.order_access_token?.length == 64)
+        receipt.card()
+        val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
+        save(owner, record, clear)
+        return record
+    }
+
+    suspend fun refresh(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
+        val path = "orders/${order.id}"
+        val raw = if (order.status == "pending" || order.can_check_payment) {
+            try {
+                session.orderRequest(owner, "$path/check-payment", "{}", order.order_access_token)
+            } catch (e: CustomerSession.Rejected) {
+                if (e.status != 503) throw e
+                session.orderRequest(owner, path, null, order.order_access_token)
+            }
+        } else session.orderRequest(owner, path, null, order.order_access_token)
+        val updated = naritaJson.decodeFromString<Receipt>(raw)
+        require(updated.id == order.id)
+        val result = CheckoutRecord(record.pending, record.receipts.map {
+            if (it.id == updated.id) updated.copy(order_access_token = order.order_access_token) else it
+        })
+        save(owner, result)
+        return result
+    }
+
+    @Serializable private class Link(val payment_url: String)
+
+    suspend fun payment(owner: Long, order: Receipt): String {
+        val raw = session.orderRequest(owner, "orders/${order.id}/pay", "{}", order.order_access_token)
+        val url = naritaJson.decodeFromString<Link>(raw).payment_url
+        require(url.matches(Regex("https://(checkout|jokul|sandbox|staging)[.]doku[.]com/(checkout-link-v2|checkout/link)/[a-zA-Z0-9_-]{1,128}")))
+        return url
+    }
+}

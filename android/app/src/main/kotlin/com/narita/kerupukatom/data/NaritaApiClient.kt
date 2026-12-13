@@ -76,11 +76,12 @@ class NaritaApiClient(
     suspend fun fetchStorefront(): Result<StorefrontResponse> =
         fetchStorefrontWithMetrics().map { it.storefront }
 
-    suspend fun fetchStorefrontWithMetrics(): Result<StorefrontFetchResult> = withContext(Dispatchers.IO) {
+    suspend fun fetchStorefrontWithMetrics(forceNetwork: Boolean = false): Result<StorefrontFetchResult> = withContext(Dispatchers.IO) {
         runCatching {
             val startNs = System.nanoTime()
             val req = Request.Builder()
                 .url(buildUrl("/api/v1/storefront"))
+                .apply { if (forceNetwork) cacheControl(okhttp3.CacheControl.FORCE_NETWORK) }
                 .header("Accept", "application/json")
                 .header("X-Client-Platform", "android")
                 .get()
