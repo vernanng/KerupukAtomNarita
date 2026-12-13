@@ -8,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -87,10 +89,24 @@ internal fun CustomerAccountScreen(
                 withContext(Dispatchers.Main) { browser.openUri(url) }
             }
             if (providers?.google == true) {
-                OutlinedButton({ signIn("google") }, button, enabled = !state.busy) { Text("Masuk dengan Google") }
+                OutlinedButton(
+                    { signIn("google") }, button, enabled = !state.busy,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F)),
+                ) {
+                    Icon(painterResource(R.drawable.google_g), null, Modifier.size(20.dp), tint = Color.Unspecified)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Masuk dengan Google")
+                }
             }
             if (providers?.facebook == true) {
-                OutlinedButton({ signIn("facebook") }, button, enabled = !state.busy) { Text("Masuk dengan Facebook") }
+                Button(
+                    { signIn("facebook") }, button, enabled = !state.busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0866FF), contentColor = Color.White),
+                ) {
+                    Icon(painterResource(R.drawable.ic_facebook), null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Masuk dengan Facebook")
+                }
             }
             if (failed) TextButton({ retryCount++ }, button) { Text("Muat ulang pilihan masuk") }
         }
