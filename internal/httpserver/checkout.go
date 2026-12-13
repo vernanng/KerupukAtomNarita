@@ -701,13 +701,18 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key string) (int64, cart, error) {
+	return c.reserveOrder(ctx, b, key, "")
+}
+
+func (c shopperCheckout) reserveOrder(ctx context.Context, b checkoutBuyer, key, payment string) (int64, cart, error) {
 	now := time.Now().Unix()
 	request := sqlite.ReservationRequest{
-		Key:         key,
-		AccountID:   b.accountValue(),
-		GuestHash:   b.guest,
-		Now:         now,
-		OldestQuote: now - int64(quoteLifetime.Seconds()),
+		Key:           key,
+		AccountID:     b.accountValue(),
+		GuestHash:     b.guest,
+		Now:           now,
+		OldestQuote:   now - int64(quoteLifetime.Seconds()),
+		PaymentMethod: payment,
 	}
 	var basket cart
 	id, err := c.store.ReserveQuote(ctx, request, func(q sqlite.ReservationQuote) ([]sqlite.ReservationLine, string, error) {

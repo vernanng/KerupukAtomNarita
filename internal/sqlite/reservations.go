@@ -8,17 +8,20 @@ import (
 )
 
 type ReservationRequest struct {
-	Key         string
-	AccountID   sql.NullInt64
-	GuestHash   []byte
-	Now         int64
-	OldestQuote int64
+	Key           string
+	AccountID     sql.NullInt64
+	GuestHash     []byte
+	Now           int64
+	OldestQuote   int64
+	PaymentMethod string
 }
 
 type ReservationQuote struct {
 	Cart, Method, ShippingProvince, ContactPhone, PaymentMethod string
 	Subtotal, ShippingFee, Kg                                   int64
 }
+
+var ErrReservationPaymentMethod = errors.New("payment method unavailable for delivery")
 
 type ReservationLine struct {
 	Variant       string
@@ -62,6 +65,18 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 		Scan(&account, &guestHash, &guestName, &q.Cart, &q.Method, &address, &q.ShippingProvince, &q.Subtotal, &q.ShippingFee, &q.Kg, &contact, &q.PaymentMethod)
 	if err != nil {
 		return 0, err
+	}
+	if request.PaymentMethod != "" {
+		switch request.PaymentMethod {
+		case "at_pickup":
+			if q.Method != "pickup" {
+				return 0, ErrReservationPaymentMethod
+			}
+		case "online":
+		default:
+			return 0, ErrReservationPaymentMethod
+		}
+		q.PaymentMethod = request.PaymentMethod
 	}
 	q.ContactPhone = contact.String
 	lines, phone, err := validate(q)
