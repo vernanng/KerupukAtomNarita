@@ -20,14 +20,26 @@ func signWhatsAppPayload(secret string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-func TestStorefrontAndCheckoutWhatsAppOptIn(t *testing.T) {
+func TestCheckoutLeavesWhatsAppPreferencesUnchanged(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant IN ('bulat','panjang')"); err != nil {
 		t.Fatal(err)
 	}
 
-	// Quick order with opt-in checked persists consent after order confirmation.
 	guest := browser()
+	checkPage := func(path string) {
+		t.Helper()
+		page := guest.request(http.MethodGet, path, nil)
+		if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "whatsapp_marketing_opt_in") || strings.Contains(page.Body.String(), "Promo WhatsApp") {
+			t.Fatalf("%s returned %d or offered marketing", path, page.Code)
+		}
+	}
+	checkPage("/")
+	checkPage("/pesan/checkout?bulat=1")
+	// Even a stale checked form must respect an earlier STOP.
+	if _, err := store.Exec("INSERT INTO whatsapp_marketing_consents(phone,opted_in,source) VALUES('6281234567890',0,'webhook_stop')"); err != nil {
+		t.Fatal(err)
+	}
 	key := startQuickOrderFixture(t, guest)
 	form := quickOrderFixture()
 	form.Set("intent", "place")
@@ -41,11 +53,12 @@ func TestStorefrontAndCheckoutWhatsAppOptIn(t *testing.T) {
 
 	var optedIn bool
 	var source string
-	if err := store.QueryRow("SELECT opted_in=1,source FROM whatsapp_marketing_consents WHERE phone='6281234567890'").Scan(&optedIn, &source); err != nil || !optedIn || source != "checkout" {
-		t.Fatalf("expected opted_in checkout consent, got optedIn=%t source=%q err=%v", optedIn, source, err)
+	if err := store.QueryRow("SELECT opted_in,source FROM whatsapp_marketing_consents WHERE phone='6281234567890'").Scan(&optedIn, &source); err != nil || optedIn || source != "webhook_stop" {
+		t.Fatalf("checkout changed STOP: optedIn=%t source=%q err=%v", optedIn, source, err)
 	}
-
-	// Repeat order from the same phone without checking the box must NOT revoke existing opt-in.
+	if _, err := store.Exec("UPDATE whatsapp_marketing_consents SET opted_in=1,source='account' WHERE phone='6281234567890'"); err != nil {
+		t.Fatal(err)
+	}
 	key2 := startQuickOrderFixture(t, guest)
 	form2 := quickOrderFixture()
 	form2.Set("intent", "place")
@@ -67,9 +80,8 @@ func TestStorefrontAndCheckoutWhatsAppOptIn(t *testing.T) {
 	bad.Set("whatsapp_marketing_opt_in", "maybe")
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", bad), http.StatusBadRequest, "Pilihan promo WhatsApp tidak valid.")
 
-	// Full cart checkout preserves opt-in through quote review and confirmation.
-	buyer := browser()
-	accessCode(t, buyer.request(http.MethodGet, "/pesan/checkout?bulat=1", nil), http.StatusOK, `name="whatsapp_marketing_opt_in"`)
+	// A previously saved quote must not enroll a new number on reservation.
+	buyer := guest
 	cartPage := buyer.request(http.MethodGet, "/pesan/checkout?bulat=1", nil).Body.String()
 	_, afterKey, _ := strings.Cut(cartPage, `name="key" value="`)
 	quoteKey, _, _ := strings.Cut(afterKey, `"`)
@@ -83,13 +95,17 @@ func TestStorefrontAndCheckoutWhatsAppOptIn(t *testing.T) {
 		"whatsapp_marketing_opt_in": {"1"},
 	}
 	expectRedirect(t, buyer.request(http.MethodPost, "/checkout/quotes", quoteForm), "/checkout/quotes/"+quoteKey)
-	accessCode(t, buyer.request(http.MethodGet, "/checkout/quotes/"+quoteKey, nil), http.StatusOK, "Promo WhatsApp · Ya, kirim info promo Narita")
+	if _, err := store.Exec("INSERT INTO quote_whatsapp_consents(quote_id,opted_in) VALUES(?,1)", quoteKey); err != nil {
+		t.Fatal(err)
+	}
+	checkPage("/checkout/quotes/" + quoteKey)
 	res3 := buyer.request(http.MethodPost, "/checkout/quotes/"+quoteKey+"/reserve", nil)
 	if res3.Code != http.StatusSeeOther {
 		t.Fatalf("reserve quote failed: HTTP %d", res3.Code)
 	}
-	if err := store.QueryRow("SELECT opted_in=1 FROM whatsapp_marketing_consents WHERE phone='6281399887766'").Scan(&optedIn); err != nil || !optedIn {
-		t.Fatalf("full checkout failed to save opt-in: optedIn=%t err=%v", optedIn, err)
+	var count int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_marketing_consents WHERE phone='6281399887766'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("cart consent count = %d (%v)", count, err)
 	}
 }
 

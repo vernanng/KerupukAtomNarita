@@ -501,7 +501,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		}
 	}
 
-	// Signed-in WhatsApp marketing opt-in keeps account customer_name instead of the Kantor Pos parcel recipient.
+	// A gift recipient is never enrolled by a stale checkout form.
 	if _, err := store.Exec("UPDATE accounts SET customer_name='Siti Profil' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -512,12 +512,13 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	giftQuote := "/checkout/quotes/" + giftForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", giftForm), giftQuote)
 	expectRedirect(t, shopper.request(http.MethodPost, giftQuote+"/reserve", nil), "/orders/4")
-	var savedRecipient, consentName string
+	var savedRecipient string
 	if err := store.QueryRow("SELECT guest_name FROM orders WHERE id=4").Scan(&savedRecipient); err != nil || savedRecipient != "Penerima Hadiah" {
 		t.Fatalf("order 4 recipient = %q (%v), want Penerima Hadiah", savedRecipient, err)
 	}
-	if err := store.QueryRow("SELECT customer_name FROM whatsapp_marketing_consents WHERE phone='6281234569999'").Scan(&consentName); err != nil || consentName != "Siti Profil" {
-		t.Fatalf("whatsapp_marketing_consents.customer_name = %q (%v), want Siti Profil", consentName, err)
+	var count int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_marketing_consents WHERE phone='6281234569999'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("gift recipient consent count = %d (%v)", count, err)
 	}
 }
 

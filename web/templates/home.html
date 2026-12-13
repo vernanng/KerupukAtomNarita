@@ -236,7 +236,6 @@
 <div class="quick-order-fields">
 {{if not .SignedIn}}<label for="guest-name">Nama penerima<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" required value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{else if .OnlineReady}}<label for="guest-name" data-kantor-pos-field>Nama penerima (Kantor Pos)<input id="guest-name" name="guest_name" autocomplete="name" maxlength="100" value="{{with .Quick}}{{.Quote.GuestName}}{{end}}" enterkeyhint="next"{{if and .Quick (eq .Quick.ErrorField "guest-name")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>{{end}}
 <label for="contact-phone">Nomor WhatsApp<input id="contact-phone" name="contact_phone" type="tel" autocomplete="tel" maxlength="30" required value="{{with .Quick}}{{.Quote.ContactPhone}}{{end}}" inputmode="tel" placeholder="Contoh 081234567890" enterkeyhint="done"{{if and .Quick (eq .Quick.ErrorField "contact-phone")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}></label>
-<label class="quick-opt-in"><input type="checkbox" name="whatsapp_marketing_opt_in" value="1"{{if and .Quick .Quick.Quote.MarketingOptIn}} checked{{end}}> <span>Kirim info promo dan stok baru Narita via WhatsApp</span></label>
 {{if .Grosir}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="batam" data-rate="40000"{{if and .Quick (eq .Quick.Quote.Method "batam")}} selected{{end}}>Antar ke alamat di Batam · Rp 40.000 / 20 kg</option>
@@ -294,7 +293,6 @@
 <p>{{.Quote.MethodLabel}}{{with .Quote.ProvinceName}} · {{.}}{{end}}{{with .Quote.Address}} · {{.}}{{end}}</p>
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 <p>WhatsApp · {{.Quote.ContactPhone}}</p>
-{{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
 {{if and (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" {{if eq .Quote.PaymentMethod "online"}}hx-boost="false" target="_top"{{end}}>
 <button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
 </form>{{end}}

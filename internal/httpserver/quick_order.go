@@ -212,11 +212,9 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			q.Address = q.ShippingStreet + ", " + q.ShippingCity + " " + q.ShippingPostalCode
 		}
 	}
-	optIn, optErr := parseMarketingOptIn(r.PostForm)
-	if err == nil && optErr != nil {
-		err = optErr
+	if err == nil {
+		err = validateLegacyPromoField(r.PostForm)
 	}
-	q.MarketingOptIn = optIn
 	p := quickOrderPage{
 		Locality:     locality,
 		checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn},
@@ -304,13 +302,6 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	if !accepted {
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
-	}
-	if q.MarketingOptIn {
-		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
-			log.Printf("quick order whatsapp opt-in: %v", err)
-			authUnavailable(w)
-			return
-		}
 	}
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)

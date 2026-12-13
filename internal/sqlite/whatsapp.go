@@ -195,25 +195,6 @@ func (s *Store) UpsertWhatsAppConsent(ctx context.Context, phone string, account
 	return err
 }
 
-func (s *Store) SetQuoteWhatsAppOptIn(ctx context.Context, quoteID string, optedIn bool) error {
-	val := 0
-	if optedIn {
-		val = 1
-	}
-	_, err := s.ExecContext(ctx, `INSERT INTO quote_whatsapp_consents(quote_id,opted_in) VALUES(?,?)
-		ON CONFLICT(quote_id) DO UPDATE SET opted_in=excluded.opted_in`, quoteID, val)
-	return err
-}
-
-func (s *Store) QuoteWhatsAppOptIn(ctx context.Context, quoteID string) (bool, error) {
-	var optedIn bool
-	err := s.QueryRowContext(ctx, "SELECT opted_in=1 FROM quote_whatsapp_consents WHERE quote_id=?", quoteID).Scan(&optedIn)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return optedIn, err
-}
-
 func (s *Store) AccountWhatsAppConsent(ctx context.Context, accountID int64) (phone string, optedIn bool, err error) {
 	var acctPhone string
 	err = s.QueryRowContext(ctx, `SELECT phone,opted_in=1 FROM whatsapp_marketing_consents

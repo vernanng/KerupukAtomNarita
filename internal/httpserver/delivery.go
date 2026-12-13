@@ -55,7 +55,6 @@ type deliveryQuote struct {
 	ShippingCity, ShippingPostalCode, ShippingStreet    string
 	GuestName, PaymentMethod                            string
 	ShippingFee, Total                                  int64
-	MarketingOptIn                                      bool
 }
 
 func (q deliveryQuote) FormAddress() string {
@@ -65,18 +64,13 @@ func (q deliveryQuote) FormAddress() string {
 	return q.Address
 }
 
-func parseMarketingOptIn(values url.Values) (bool, error) {
+// Accept stale checkout forms without using the old field as consent.
+func validateLegacyPromoField(values url.Values) error {
 	entries := values["whatsapp_marketing_opt_in"]
-	if len(entries) == 0 {
-		return false, nil
+	if len(entries) == 0 || len(entries) == 1 && (entries[0] == "" || entries[0] == "1") {
+		return nil
 	}
-	if len(entries) == 1 && entries[0] == "1" {
-		return true, nil
-	}
-	if len(entries) == 1 && entries[0] == "" {
-		return false, nil
-	}
-	return false, &deliveryError{"whatsapp-opt-in", "Pilihan promo WhatsApp tidak valid."}
+	return &deliveryError{"whatsapp-opt-in", "Pilihan promo WhatsApp tidak valid."}
 }
 
 type deliveryError struct{ field, message string }
