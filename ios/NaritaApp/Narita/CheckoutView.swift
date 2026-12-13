@@ -10,13 +10,13 @@ struct CheckoutView: View {
     @State private var cartError: String?
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
-    private var weight: Int { lines.reduce(0) { $0 + $1.kg } }
+    private var weight: Int { lines.reduce(0) { $0 + $1.weight } }
     private var estimate: Int {
-        shop.products.reduce(0) { $0 + (shop.cart[$1.slug] ?? 0) * $1.pricePerKg }
+        shop.products.reduce(0) { $0 + (shop.cart[$1.id] ?? 0) * $1.pricePerPack }
     }
     private var unavailable: [CheckoutLine] {
         lines.filter { line in
-            !shop.products.contains { $0.slug == line.variant && $0.inStock }
+            !shop.products.contains { $0.id == line.id && $0.inStock }
         }
     }
 
@@ -32,7 +32,7 @@ struct CheckoutView: View {
                             VStack(alignment: .leading) {
                                 Text(product.name)
                                     .font(.headline)
-                                Text("\(rupiah(product.pricePerKg))/kg")
+                                Text("\(rupiah(product.pricePerPack)) / \(product.packLabel)")
                                     .monospacedDigit()
                                 Text(product.inStock ? "Tersedia" : "Stok habis")
                                     .foregroundStyle(.secondary)
@@ -47,31 +47,17 @@ struct CheckoutView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(unavailable) { line in
-                    if !shop.products.contains(where: { $0.slug == line.variant }) {
+                    if !shop.products.contains(where: { $0.id == line.id }) {
                         Button("Hapus varian yang tidak tersedia", role: .destructive) {
-                            shop.cart.removeValue(forKey: line.variant)
+                            shop.cart.removeValue(forKey: line.id)
                         }
                     }
                 }
             }
 
-            Section {
-                LabeledContent("Total berat", value: "\(weight) kg")
-                    .monospacedDigit()
-                LabeledContent("Perkiraan subtotal", value: rupiah(estimate))
-                    .monospacedDigit()
-                NavigationLink("Lanjut ke Pengiriman") {
-                    CheckoutDeliveryView()
-                }
-                .disabled(lines.isEmpty || !unavailable.isEmpty)
-            } footer: {
-                if !unavailable.isEmpty {
-                    Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
-                }
-            }
             if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
                 Button("Pulihkan keranjang tersimpan") {
-                    shop.cart = savedCart.reduce(into: [:]) { $0[$1.variant] = $1.kg }
+                    shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
                 }
             }
             if let cartError, shop.token != nil {
@@ -81,6 +67,32 @@ struct CheckoutView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Brand.cream)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent("Total berat", value: checkoutWeight(weight))
+                LabeledContent("Perkiraan subtotal", value: rupiah(estimate))
+                    .font(.headline)
+                if !unavailable.isEmpty {
+                    Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                NavigationLink {
+                    CheckoutDeliveryView()
+                } label: {
+                    Text("Lanjut ke Pengiriman")
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(lines.isEmpty || !unavailable.isEmpty)
+            }
+            .monospacedDigit()
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(.bar)
+        }
         .navigationTitle("Pesan")
         .sensoryFeedback(.selection, trigger: lines)
         .task(id: shop.token) { await fetchSavedCart() }
@@ -88,53 +100,53 @@ struct CheckoutView: View {
     }
 
     private func quantityControls(for product: Product) -> some View {
-        let kg = shop.cart[product.slug] ?? 0
+        let count = shop.cart[product.id] ?? 0
         let limit = Int(UInt32.max)
         let quantity = Binding(
-            get: { shop.cart[product.slug] ?? 0 },
+            get: { shop.cart[product.id] ?? 0 },
             set: { amount in
-                if product.inStock || amount <= (shop.cart[product.slug] ?? 0) {
-                    setQuantity(amount, for: product.slug)
+                if product.inStock || amount <= (shop.cart[product.id] ?? 0) {
+                    setQuantity(amount, for: product.id)
                 }
             }
         )
         return ViewThatFits {
             HStack(spacing: 4) {
-                quantityButton(-5, product: product, kg: kg)
-                quantityButton(-1, product: product, kg: kg)
-                TextField("Berat \(product.name) dalam kilogram", value: quantity, format: .number.grouping(.never))
+                quantityButton(-5, product: product, count: count)
+                quantityButton(-1, product: product, count: count)
+                TextField("Jumlah kemasan \(product.name), \(product.packLabel)", value: quantity, format: .number.grouping(.never))
                     .labelsHidden()
-                    .accessibilityLabel("Berat \(product.name) dalam kilogram")
+                    .accessibilityLabel("Jumlah kemasan \(product.name), \(product.packLabel)")
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
                     .monospacedDigit()
                     .frame(minWidth: 44, minHeight: 44)
-                quantityButton(1, product: product, kg: kg)
-                    .disabled(kg >= limit)
-                quantityButton(5, product: product, kg: kg)
-                    .disabled(kg >= limit)
+                quantityButton(1, product: product, count: count)
+                    .disabled(count >= limit)
+                quantityButton(5, product: product, count: count)
+                    .disabled(count >= limit)
             }
             Stepper(value: quantity, in: 0...limit) {
-                Text("\(kg) kg").monospacedDigit()
+                Text("\(count) kemasan").monospacedDigit()
             }
-            .accessibilityLabel("Berat \(product.name) dalam kilogram")
+            .accessibilityLabel("Jumlah kemasan \(product.name), \(product.packLabel)")
         }
         .buttonStyle(.borderless)
     }
 
-    private func quantityButton(_ delta: Int, product: Product, kg: Int) -> some View {
+    private func quantityButton(_ delta: Int, product: Product, count: Int) -> some View {
         Button {
-            setQuantity(kg + delta, for: product.slug)
+            setQuantity(count + delta, for: product.id)
         } label: {
             Text(delta > 0 ? "+\(delta)" : "\(delta)")
                 .frame(minWidth: 44, minHeight: 44)
         }
-        .accessibilityLabel("\(delta > 0 ? "Tambah" : "Kurangi") \(abs(delta)) kilogram \(product.name)")
-        .disabled(delta < 0 ? kg == 0 : !product.inStock)
+        .accessibilityLabel("\(delta > 0 ? "Tambah" : "Kurangi") \(abs(delta)) kemasan \(product.name), \(product.packLabel)")
+        .disabled(delta < 0 ? count == 0 : !product.inStock)
     }
 
-    private func setQuantity(_ amount: Int, for slug: String) {
-        shop.cart[slug] = amount > 0 ? min(amount, Int(UInt32.max)) : nil
+    private func setQuantity(_ amount: Int, for key: String) {
+        shop.cart[key] = amount > 0 ? min(amount, Int(UInt32.max)) : nil
     }
 
     private func fetchSavedCart() async {
@@ -147,10 +159,10 @@ struct CheckoutView: View {
             let remote: CheckoutSavedCart = try await shop.request("/api/v1/cart")
             guard !Task.isCancelled, shop.token == token, !saving, savedCartOwner == nil else { return }
             savedCartOwner = token
-            savedCart = remote.items.sorted { $0.variant < $1.variant }
+            savedCart = remote.items.sorted { $0.id < $1.id }
             lastSavedCart = savedCart
             if lines.isEmpty, !savedCart.isEmpty {
-                shop.cart = savedCart.reduce(into: [:]) { $0[$1.variant] = $1.kg }
+                shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
             }
         } catch {
             // Local checkout can still use the current draft when the saved cart is unavailable.

@@ -71,6 +71,8 @@ struct OrdersView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Brand.cream)
         .navigationTitle("Pesanan")
         .navigationDestination(item: $selected) { CheckoutReceiptView(receipt: $0, checkOnArrival: true) }
         .refreshable { await load() }
@@ -94,8 +96,8 @@ struct OrdersView: View {
                 .font(.headline).monospacedDigit()
             Text(order.statusLabel)
             Text(order.items.map { item in
-                let name = shop.products.first { $0.slug == item.variant }?.name ?? item.variant
-                return "\(name) \(item.kg) kg"
+                let name = shop.products.first { $0.id == item.id }?.name ?? item.variant
+                return "\(name) \(checkoutWeight(item.weight))"
             }.joined(separator: ", "))
             .foregroundStyle(.secondary)
             Text(rupiah(order.total))
@@ -203,11 +205,11 @@ struct CheckoutReceiptView: View {
                 }
                 Section("Rincian pesanan") {
                     ForEach(details.items) { line in
-                        let name = shop.products.first { $0.slug == line.variant }?.name ?? line.variant
+                        let name = shop.products.first { $0.id == line.id }?.name ?? line.variant
                         LabeledContent {
                             VStack(alignment: .trailing) {
-                                Text("\(line.kg) kg")
-                                if let price = line.unitPrice { Text(rupiah(price * line.kg)) }
+                                Text("\(line.quantity) × \(checkoutWeight(line.packGrams))")
+                                if let price = line.unitPrice { Text(rupiah(price * line.quantity)) }
                             }
                             .monospacedDigit()
                         } label: {
@@ -249,6 +251,8 @@ struct CheckoutReceiptView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Brand.cream)
         .navigationTitle("Pesanan #\(receipt.id)")
         .refreshable { await refresh() }
         .task {
@@ -307,8 +311,8 @@ struct CheckoutReceiptView: View {
         var missing = false
         var added = false
         for line in order.items {
-            if shop.products.contains(where: { $0.slug == line.variant && $0.inStock }) {
-                shop.cart[line.variant] = min((shop.cart[line.variant] ?? 0) + line.kg, Int(UInt32.max))
+            if shop.products.contains(where: { $0.id == line.id && $0.inStock }) {
+                shop.cart[line.id] = min((shop.cart[line.id] ?? 0) + line.quantity, Int(UInt32.max))
                 added = true
             } else {
                 missing = true

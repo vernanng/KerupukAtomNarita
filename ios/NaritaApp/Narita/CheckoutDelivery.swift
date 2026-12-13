@@ -28,12 +28,12 @@ struct CheckoutDeliveryView: View {
     @State private var loading = false
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
-    private var weight: Int { lines.reduce(0) { $0 + $1.kg } }
+    private var weight: Int { lines.reduce(0) { $0 + $1.weight } }
     private var options: [CheckoutDelivery] {
         guard shop.config?.dokuReady == true else { return [.pickup] }
         var methods: [CheckoutDelivery] = [.pickup]
-        if (1...50).contains(weight) { methods.append(.kantorPos) }
-        if weight > 0, weight.isMultiple(of: 20) {
+        if (500...50_000).contains(weight) { methods.append(.kantorPos) }
+        if weight > 0, weight.isMultiple(of: 20_000) {
             methods.append(contentsOf: [.batam, .karimun, .tanjungBatu])
         }
         return methods
@@ -74,7 +74,7 @@ struct CheckoutDeliveryView: View {
                 }
             }
             Section {
-                LabeledContent("Berat pesanan", value: "\(weight) kg")
+                LabeledContent("Berat pesanan", value: checkoutWeight(weight))
                     .monospacedDigit()
                 Button("Tinjau Pesanan") { Task { await loadQuote() } }
                     .disabled(lines.isEmpty || loading)
@@ -86,6 +86,8 @@ struct CheckoutDeliveryView: View {
             }
         }
         .disabled(loading)
+        .scrollContentBackground(.hidden)
+        .background(Brand.cream)
         .navigationTitle("Pengiriman")
         .navigationDestination(item: $review) { CheckoutReviewView(review: $0) }
         .task(id: search) { await loadPostalDestinations() }
@@ -259,8 +261,8 @@ private struct CheckoutReviewView: View {
                 Section("Rincian pesanan") {
                     ForEach(review.lines) { item in
                         LabeledContent(
-                            shop.products.first { $0.slug == item.variant }?.name ?? item.variant,
-                            value: "\(item.kg) kg"
+                            shop.products.first { $0.id == item.id }?.name ?? item.variant,
+                            value: "\(item.quantity) × \(checkoutWeight(item.packGrams))"
                         )
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
@@ -279,6 +281,8 @@ private struct CheckoutReviewView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Brand.cream)
             .navigationTitle("Tinjau Pesanan")
             .navigationBarBackButtonHidden(saving)
             .sensoryFeedback(.error, trigger: error) { _, value in value != nil }
@@ -304,8 +308,8 @@ private struct CheckoutReviewView: View {
             )
             guard review.owner == shop.token else { return }
             for item in review.lines {
-                let remaining = (shop.cart[item.variant] ?? 0) - item.kg
-                shop.cart[item.variant] = remaining > 0 ? remaining : nil
+                let remaining = (shop.cart[item.id] ?? 0) - item.quantity
+                shop.cart[item.id] = remaining > 0 ? remaining : nil
             }
             if let token = newOrder.accessToken {
                 do {
