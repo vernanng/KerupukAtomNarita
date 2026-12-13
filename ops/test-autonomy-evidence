@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -158,7 +159,8 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
             packet = build(task, **fields, instructions="Offline", count=len, sanitized=True)
         else:
             packet = SimpleNamespace(text=json.dumps(dict(task, **fields, version=1)))
-        return Evidence(packet, self.scopes, proofs, self.steps)
+        return Evidence(packet, self.scopes, proofs, self.steps,
+                        inputs=[self.folder / "old-reader", self.folder / "upgraded.db"])
 
     def collect(self, gate, sequence=1):
         args = (589, self.head, f"{sequence:032x}", sequence)
@@ -232,6 +234,21 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
                 self.assertEqual(row["exit"], code)
                 self.assertIn("[REDACTED]", row["failure"])
                 self.assertNotIn("hidden", self.path.read_text())
+
+    def test_git_overrides_and_external_inputs(self):
+        gate = self.make()
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        with patch.dict(os.environ, GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root)):
+            self.assertFalse(gate.approved(self.old, self.directory, self.ledger, 589))
+        for name in ("old-reader", "upgraded.db"):
+            path = self.folder / name
+            data = path.read_bytes()
+            try:
+                path.write_bytes(data + b"changed")
+                self.assertFalse(self.approved(gate))
+            finally:
+                path.write_bytes(data)
 
     def test_aborted_rerun(self):
         self.scopes.append("fix")

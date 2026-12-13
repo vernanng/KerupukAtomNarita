@@ -15,8 +15,10 @@ sh ops/test-autonomy-evidence .preview/589
 Use only trusted, isolated offline fixtures. Keep the journal and manifest
 directory private and outside both checkouts. The controller owns scope,
 mandatory affected step names and sanitized proof argv. Supply absolute
-controller-owned adapter executables outside both checkouts. Only the
-executable at argv[0] is hashed. Keep runtime, arguments, scripts and inputs
+controller-owned adapter executables outside both checkouts. The gate hashes
+the executable at argv[0] and each external file listed in `inputs=[...]`
+in order. Include all scripts and fixture data. Child processes discard
+inherited Git overrides. Keep runtime, arguments, scripts and inputs
 private and fixed. Never launch a checkout-relative script via an interpreter.
 The candidate check script must match the trusted packet base byte for byte.
 Review adapters before use. Do not accept a model's policy, commands,

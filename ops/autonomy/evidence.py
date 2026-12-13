@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -27,7 +28,8 @@ def digest(data):
 
 def run(root, argv):
     try:
-        result = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        result = subprocess.run(argv, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 timeout=300, check=False)
         return result.returncode, result.stdout
     except OSError:
@@ -42,7 +44,7 @@ def clean(root, revision):
 
 
 class Evidence:
-    def __init__(self, packet, scopes, proofs, steps):
+    def __init__(self, packet, scopes, proofs, steps, *, inputs=()):
         data = json.loads(packet.text)
         if data["version"] != 1 or data["role"] != "worker":
             raise ValueError("expected worker packet v1")
@@ -62,9 +64,13 @@ class Evidence:
         commands = {name: shlex.join(argv) for name, argv in self.proofs.items()}
         if set(data["checks"]) != {"sh ops/check", *commands.values()}:
             raise ValueError("packet checks differ from trusted commands")
+        self.inputs = tuple(Path(p).absolute() for p in inputs)
         self.plan = dict(packet=digest(packet.text.encode()), base=self.base, head=self.head,
                          criteria=data["acceptance"], scopes=sorted(scopes), steps=sorted(steps),
-                         commands=commands, adapters=self.adapters())
+                         commands=commands, adapters=self.adapters(), inputs=self.input_hashes())
+
+    def input_hashes(self):
+        return [digest(p.read_bytes()) for p in self.inputs]
 
     @property
     def receipt(self):
@@ -81,8 +87,12 @@ class Evidence:
             path = Path(argv[0]).resolve()
             if any(d and path.is_relative_to(Path(d).resolve()) for d in (root, baseline)):
                 return False
-        return (code == 0 and check.is_file() and not check.is_symlink()
-                and check.read_bytes() == script and self.plan["adapters"] == self.adapters())
+        try:
+            return (code == 0 and check.is_file() and not check.is_symlink()
+                    and check.read_bytes() == script and self.plan["adapters"] == self.adapters()
+                    and self.plan["inputs"] == self.input_hashes())
+        except OSError:
+            return False
 
     def affected(self, output):
         lines = output.decode(errors="replace").splitlines()
@@ -137,7 +147,7 @@ class Evidence:
         for name in sorted(self.proofs):
             rows.append(self.capture(root, name, self.proofs[name]))
         rows.append(self.capture(root, "receipt", (*CHECK, "--evidence", self.head)))
-        passed = all(row["passed"] for row in rows)
+        passed = all(row["passed"] for row in rows) and self.trusted(root, baseline)
         values = {row["case"]: row.get("value") for row in rows}
         for scope in ("money", "stock"):
             if scope in self.plan["scopes"]:
@@ -171,4 +181,5 @@ class Evidence:
         return (manifest["passed"] is True and manifest["plan"] == self.plan
                 and manifest["task"] == task_id and manifest["event"] == event.event_id
                 and clean(root, self.head) and self.trusted(root)
-                and run(root, (*CHECK, "--evidence", self.head)) == (0, self.receipt))
+                and run(root, (*CHECK, "--evidence", self.head)) == (0, self.receipt)
+                and clean(root, self.head))
