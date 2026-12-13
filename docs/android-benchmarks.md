@@ -8,7 +8,7 @@ This document records the measured performance benchmarks, Compose compiler stab
 
 | Layer | Implementation | Performance & UX Rationale |
 | :--- | :--- | :--- |
-| **UI & Design System** | Jetpack Compose + Material 3 (`Compose BOM 2026.03.01`), `NaritaStorefrontTheme` (Warm Moro Warisan) & `NaritaAdminTheme` | Native rendering, zero WebView overhead, warm cream paper (`#FFF9EC`) light mode & espresso (`#1C1512`) dark mode |
+| **UI & Design System** | Jetpack Compose + Material 3 (`Compose BOM 2026.03.01`), `NaritaStorefrontTheme` (Narita storefront) & `NaritaAdminTheme` | Native rendering, zero WebView overhead, white (`#FFFFFF`) light mode & espresso (`#1C1512`) dark mode |
 | **State Management** | Split feature `StateFlow`s (`NavigationUiState`, `StorefrontUiState`, `CartUiState`, `OrdersUiState`, `OwnerUiState`) with `@Immutable` + `ImmutableMap`/`ImmutableList` | Typing into checkout/address inputs never recomposes Home or Orders |
 | **Networking** | `OkHttp 4.12` (HTTP/2 multiplexing, 5-connection pool, 5 MB disk `Cache`) + `kotlinx.serialization` + server `ETag` `304 Not Modified` | Reuses TLS/TCP sockets and serves unchanged catalog/postal responses from cache |
 | **Persistence & Security** | Jetpack `DataStore` Preferences (cached storefront + cart/contact draft) + `AndroidKeyStore` AES-256-GCM cipher for owner Bearer token | Instant cold-start storefront render; encrypted credential storage |
@@ -87,17 +87,17 @@ cd android && ./gradlew :app:assembleRelease :benchmark:assembleBenchmark
 
 ---
 
-## 6. Apple HIG & Warm Moro Warisan Visual Benchmark Scorecard
+## 6. Apple HIG & Material 3 Expressive Visual Benchmark Scorecard
 
 Evaluated across `NaritaStorefrontTheme` (Light & Dark), `NaritaAdminTheme`, `NaritaVisualPreviews.kt` (including `fontScale = 1.5f` accessibility preview), `HigMotion.kt`, and `NaritaAppTest.kt` against [`ios/docs/ui-design.md`](../ios/docs/ui-design.md) and [`.agents/design-library/apple-design/SKILL.md`](../.agents/design-library/apple-design/SKILL.md):
 
 | HIG Criterion | Benchmark Target | Implementation & Verification | Status |
 | :--- | :--- | :--- | :--- |
-| **1. Brand Warmth & Material Separation** | Warm Moro paper (`#FFF9EC`) + crisp card surface (`#FFFDF9`) + hairline borders (`#DACDB4`); never stack translucent layers | `Color.kt` + `Theme.kt` (`LocalNaritaColors`); solid `naritaSurface` cards, sunlit `#FFCF47→#FFB522` hero card, dark espresso `FloatingBasketBar` with top hairline highlight | **Verified** |
+| **1. Storefront palette** | Match `web/static/narita.css` | White surfaces, `#202124` ink, `#C21520` accent and `#F6E4E5` selected packs | **Implemented** |
 | **2. Warm Espresso Dark Mode** | Warm dark `#1C1512` / `#271E1A` (never pure `#000000`) with accessible contrast | `StorefrontDarkColorScheme`, `StatusPill` dark semantic palettes, `NaritaHomeDarkPreview` | **Verified** |
-| **3. Optical Typography & Tabular Figures** | Size-specific tracking (tight display/headings, neutral body, spaced small labels) + `tnum` on all numbers | `LilitaOne` display wordmark (`28 KB`), optical tracking in `Type.kt`, `.tabular()` on Rupiah prices, pack weights, order IDs, and steppers | **Verified** |
-| **4. Direct Manipulation & Fluid Motion** | Instant press-down scale (`0.97`), critically damped springs (`bounce = 0`), momentum bounce on `HorizontalPager` | `Modifier.higPressScale`, `naritaStandardSpring()`, `naritaMomentumSpring()`, `AnimatedVisibility` basket bar, `AnimatedContent` subtotal morph | **Verified** |
+| **3. Optical Typography & Tabular Figures** | Size-specific tracking (tight display/headings, neutral body, spaced small labels) + `tnum` on all numbers | Bold sans-serif customer headline, optical tracking in `Type.kt`, `.tabular()` on Rupiah prices, pack weights, order IDs, and steppers | **Verified** |
+| **4. Direct Manipulation & Fluid Motion** | Instant press-down scale (`0.97`), critically damped springs (`bounce = 0`), momentum bounce on `HorizontalPager` | `Modifier.higPressScale`, `naritaStandardSpring()`, `naritaMomentumSpring()`, persistent basket bar, `AnimatedContent` subtotal morph | **Verified** |
 | **5. Multimodal Haptic Harmony** | Synchronized tactile haptics on steppers, pack toggles, delivery choice, and order submission | `LocalHapticFeedback` (`TextHandleMove` on steppers/segmented control/delivery cards, `LongPress` on primary CTAs) | **Verified** |
 | **6. Touch Targets & Wayfinding** | Every interactive control `>= 48dp`; clear Bahasa Indonesia customer / English owner copy | Verified via `assertHeightIsAtLeast(48.dp)` in `NaritaAppTest.kt` and `heightIn(min = 48.dp)` across steppers, segmented chips, header pills, and CTAs | **Verified** |
-| **7. Reduced Motion & Accessibility** | Honor system `ANIMATOR_DURATION_SCALE == 0`, Bahasa Indonesia semantics, resilient at `1.5x` font scale | `LocalReducedMotion` disables scale/parallax springs; `CustomerHomeLargeFontPreview` (`fontScale = 1.5f`); descriptive Indonesian `contentDescription`s | **Verified** |
+| **7. Reduced Motion & Accessibility** | Honor system `ANIMATOR_DURATION_SCALE == 0`, Bahasa Indonesia semantics, resilient at `1.5x` font scale | `LocalReducedMotion` disables press scaling and animated page jumps; `CustomerHomeLargeFontPreview` (`fontScale = 1.5f`); descriptive Indonesian `contentDescription`s | **Verified** |
 | **8. Honest Feedback & Inline Validation** | Never leak raw stock kg to buyers; validate WhatsApp & street address inline | Customer UI shows only `Tersedia` / `Tersedia 500 g` / `Stok habis` (verified in `TestMobileStorefrontAPI`); inline errors in `CustomerCartScreen.kt` | **Verified** |

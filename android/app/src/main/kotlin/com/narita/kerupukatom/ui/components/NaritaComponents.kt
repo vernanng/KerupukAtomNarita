@@ -2,14 +2,13 @@ package com.narita.kerupukatom.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,17 +24,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.R
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.PackSize
-import com.narita.kerupukatom.model.formatCompactRupiah
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
@@ -108,96 +104,43 @@ fun PackSizeSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    Row(
+        modifier = modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            PackOptionChip(
-                pack = PackSize.PACK_500G,
-                priceLabel = formatCompactRupiah(pricePer500g),
-                selected = selectedPack == PackSize.PACK_500G,
-                inStock = inStock500g,
+        PackSize.entries.forEach { pack ->
+            val small = pack == PackSize.PACK_500G
+            val available = if (small) inStock500g else inStock1Kg
+            val price = formatRupiah(if (small) pricePer500g else pricePerKg)
+            val active = selectedPack == pack
+            Surface(
+                selected = active,
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelectPack(PackSize.PACK_500G)
+                    onSelectPack(pack)
                 },
-                modifier = Modifier.weight(1f),
-            )
-            PackOptionChip(
-                pack = PackSize.PACK_1KG,
-                priceLabel = formatCompactRupiah(pricePerKg),
-                selected = selectedPack == PackSize.PACK_1KG,
-                inStock = inStock1Kg,
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelectPack(PackSize.PACK_1KG)
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp).semantics {
+                    role = Role.RadioButton
+                    contentDescription = "Kemasan ${pack.label} " + if (available) price else "stok habis"
                 },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PackOptionChip(
-    pack: PackSize,
-    priceLabel: String,
-    selected: Boolean,
-    inStock: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        animationSpec = naritaStandardSpring(),
-        label = "pack_bg",
-    )
-    Surface(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .higPressScale(interactionSource, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(10.dp))
-            .semantics {
-                this.selected = selected
-                contentDescription = "Kemasan ${pack.label} $priceLabel" + if (!inStock) " stok habis" else ""
+                shape = when {
+                    active -> RoundedCornerShape(28.dp)
+                    small -> RoundedCornerShape(24.dp, 8.dp, 8.dp, 24.dp)
+                    else -> RoundedCornerShape(8.dp, 24.dp, 24.dp, 8.dp)
+                },
+                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(pack.label, style = MaterialTheme.typography.titleSmall)
+                    Text(if (available) price else "Stok habis", style = MaterialTheme.typography.labelMedium.tabular())
+                }
             }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-        shape = RoundedCornerShape(10.dp),
-        color = bgColor,
-        shadowElevation = if (selected) 2.dp else 0.dp,
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${pack.label} · $priceLabel",
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = when {
-                    !inStock -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    selected -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }
@@ -245,7 +188,7 @@ fun NaritaQuantityStepper(
                 .weight(1.45f)
                 .heightIn(min = 48.dp)
                 .semantics {
-                    contentDescription = "$centerDisplay$itemSuffix"
+                    contentDescription = if (centerDisplay == count.toString()) "$count $unitLabel$itemSuffix" else "$centerDisplay$itemSuffix"
                 },
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -257,8 +200,6 @@ fun NaritaQuantityStepper(
                     style = MaterialTheme.typography.labelLarge.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
             }
@@ -336,7 +277,7 @@ fun FloatingBasketBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = basketColor.copy(alpha = 0.96f),
+        color = basketColor,
         contentColor = Color.White,
         border = BorderStroke(1.dp, Color(0xFFFFF9EC).copy(alpha = 0.16f)),
         shadowElevation = 10.dp,
@@ -352,8 +293,7 @@ fun FloatingBasketBar(
                 Text(
                     text = "${CartCalculator.formatWeightId(totalWeightGrams)} dipilih",
                     style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = Color(0xFFF4D675),
-                    maxLines = 1,
+                    color = NaritaColors.StoreBlush,
                 )
                 AnimatedContent(
                     targetState = subtotalAmount,
@@ -365,7 +305,6 @@ fun FloatingBasketBar(
                         style = MaterialTheme.typography.titleMedium.tabular(),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 1,
                     )
                 }
             }
@@ -373,21 +312,20 @@ fun FloatingBasketBar(
                 onClick = onOpenCart,
                 interactionSource = ctaInteraction,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .heightIn(min = 48.dp)
                     .higPressScale(ctaInteraction),
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NaritaColors.StoreSunLight,
+                    containerColor = Color.White,
                     contentColor = NaritaColors.StoreInkLight,
                 ),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Text(
                     text = "Lihat keranjang",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
                 )
             }
         }

@@ -2,12 +2,15 @@ package com.narita.kerupukatom.ui.customer
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,11 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,15 +72,12 @@ import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.components.naritaMomentumSpring
-import com.narita.kerupukatom.ui.components.naritaStandardSpring
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
 import com.narita.kerupukatom.ui.state.StorefrontUiState
 import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
-import com.narita.kerupukatom.ui.theme.NaritaDisplayFontFamily
 import com.narita.kerupukatom.ui.theme.tabular
 import kotlinx.collections.immutable.ImmutableMap
-import kotlin.math.absoluteValue
 
 @Composable
 fun CustomerHomeScreen(
@@ -102,14 +99,18 @@ fun CustomerHomeScreen(
     }
     val bulatInStock = bulatVariant?.inStock1Kg == true || bulatVariant?.inStock500g == true
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    Column(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = list,
+            modifier = Modifier.weight(1f).testTag("storefront"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = if (totalWeightGrams > 0L) 108.dp else 24.dp,
+                bottom = 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -122,39 +123,34 @@ fun CustomerHomeScreen(
             }
 
             item(key = "hero") {
-                NaritaSunlitHeroCard(
+                StorefrontHero(
                     storefront = storefront,
                     hasCartItems = totalWeightGrams > 0L,
                     bulatInStock = bulatInStock,
                     bulatPrefer1Kg = bulatVariant?.inStock1Kg == true,
                     onQuickOrder = onQuickOrderBulat,
                     onOpenCart = onOpenCart,
+                    onShowVariant = { index ->
+                        scope.launch {
+                            // Header, hero and catalog heading precede the product rows.
+                            if (reducedMotion) list.scrollToItem(3 + index)
+                            else list.animateScrollToItem(3 + index)
+                        }
+                    },
                 )
             }
 
             item(key = "catalog_heading") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Produk Kami",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "Ikan tenggiri asli · Pilih kemasan 500 g atau 1 kg",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "${formatRupiah(storefront.pricePerKg)}/kg",
-                        style = MaterialTheme.typography.titleSmall.tabular(),
-                        color = MaterialTheme.colorScheme.primary,
+                        text = "Produk Kami",
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = "Pilih kemasan 500 g atau 1 kg untuk setiap varian.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -177,15 +173,9 @@ fun CustomerHomeScreen(
             }
         }
 
-        AnimatedVisibility(
-            visible = totalWeightGrams > 0L,
-            enter = slideInVertically(animationSpec = naritaStandardSpring()) { it } + fadeIn(),
-            exit = slideOutVertically(animationSpec = naritaStandardSpring()) { it } + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
+        if (totalWeightGrams > 0L) {
             FloatingBasketBar(
+                modifier = Modifier.testTag("basket").padding(horizontal = 12.dp, vertical = 6.dp),
                 totalWeightGrams = totalWeightGrams,
                 subtotalAmount = subtotal,
                 onOpenCart = onOpenCart,
@@ -220,16 +210,16 @@ private fun StorefrontHeaderBar(
             )
             Column {
                 Text(
-                    text = "Narita.",
-                    fontFamily = NaritaDisplayFontFamily,
+                    text = "Narita",
+                    fontWeight = FontWeight.Black,
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
                     text = when {
                         isUsingLiveApi && servedFromCache -> "Moro · Tersimpan lokal"
                         isUsingLiveApi -> "Moro · Stok langsung"
-                        else -> "Moro · Kepulauan Riau"
+                        else -> "Pulau Moro"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,220 +260,137 @@ private fun StorefrontHeaderBar(
 }
 
 @Composable
-private fun NaritaSunlitHeroCard(
+private fun StorefrontHero(
     storefront: StorefrontResponse,
     hasCartItems: Boolean,
     bulatInStock: Boolean,
     bulatPrefer1Kg: Boolean,
     onQuickOrder: () -> Unit,
     onOpenCart: () -> Unit,
+    onShowVariant: (Int) -> Unit,
 ) {
-    val extended = LocalNaritaColors.current
-    val reducedMotion = LocalReducedMotion.current
     val variants = storefront.variants
-    val pagerState = rememberPagerState(pageCount = { variants.size.coerceAtLeast(1) })
-    val ctaInteraction = remember { MutableInteractionSource() }
-    val haptics = LocalHapticFeedback.current
+    val pager = rememberPagerState(pageCount = { variants.size })
+    val scope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    val current = variants.getOrNull(pager.currentPage)
+    val quick = current?.key == "bulat"
+    val enabled = hasCartItems || (current != null && (!quick || bulatInStock))
+    val price = if (bulatPrefer1Kg) storefront.pricePerKg else storefront.pricePer500g
 
-    val heroTextPrimary = if (extended.isDark) NaritaColors.StoreInkDark else NaritaColors.StoreInkLight
-    val heroTextSecondary = if (extended.isDark) NaritaColors.StoreInkDark.copy(alpha = 0.85f) else Color(0xFF5A2B16)
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(extended.heroGradient))
-            .padding(20.dp),
+            .clip(RoundedCornerShape(32.dp))
+            .background(Brush.linearGradient(LocalNaritaColors.current.heroGradient))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "MORO · KEPULAUAN RIAU",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = heroTextSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = if (extended.isDark) 0.16f else 0.94f),
-                    border = BorderStroke(1.dp, heroTextPrimary.copy(alpha = 0.14f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.halal_mark),
-                            contentDescription = "Halal",
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Ikan Tenggiri Asli",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = heroTextPrimary,
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = "Kerupuk Atom Narita",
-                style = MaterialTheme.typography.displaySmall,
-                color = heroTextPrimary,
-            )
-
-            Text(
-                text = "Gurih renyah khas Pulau Moro. Tersedia kemasan 500 g (${formatRupiah(storefront.pricePer500g)}) dan 1 kg (${formatRupiah(storefront.pricePerKg)}). Pos Reguler mulai ${formatRupiah(storefront.kantorPosMinRatePerKg)}/kg.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = heroTextSecondary,
-            )
-
-            if (variants.isNotEmpty()) {
-                HorizontalPager(
-                    state = pagerState,
-                    contentPadding = PaddingValues(horizontal = 36.dp),
-                    pageSpacing = 12.dp,
-                    flingBehavior = PagerDefaults.flingBehavior(
-                        state = pagerState,
-                        snapAnimationSpec = naritaMomentumSpring(),
-                    ),
+        Text(
+            "MORO · KEPULAUAN RIAU",
+            color = Color.White,
+            style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 1.6.sp,
+        )
+        Text(
+            "Kerupuk Atom",
+            modifier = Modifier.semantics { heading() },
+            color = Color.White,
+            style = MaterialTheme.typography.displaySmall,
+            fontSize = 39.sp,
+            lineHeight = 40.sp,
+            textAlign = TextAlign.Center,
+        )
+        Text("Ikan Tenggiri Asli", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        if (current != null) {
+            HorizontalPager(
+                state = pager,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pager,
+                    snapAnimationSpec = naritaMomentumSpring(),
+                ),
+                contentPadding = PaddingValues(horizontal = 48.dp),
+                pageSpacing = 12.dp,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { page ->
+                Image(
+                    painter = painterResource(naritaVariantDrawable(variants[page].key)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp),
-                ) { page ->
-                    val item = variants[page]
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-                    val scale = if (reducedMotion) 1f else (1f - (pageOffset * 0.12f)).coerceIn(0.86f, 1f)
-                    val alpha = if (reducedMotion) 1f else (1f - (pageOffset * 0.35f)).coerceIn(0.6f, 1f)
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                this.alpha = alpha
-                            },
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shadowElevation = 4.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(
-                                painter = painterResource(id = naritaVariantDrawable(item.key)),
-                                contentDescription = item.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(116.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = item.shape,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                StatusPill(
-                                    text = if (item.inStock) "Tersedia" else "Stok habis",
-                                    tone = if (item.inStock) PillTone.SUCCESS else PillTone.ERROR,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(variants.size) { index ->
-                        val active = pagerState.currentPage == index
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 3.dp)
-                                .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) heroTextPrimary else heroTextPrimary.copy(alpha = 0.28f),
-                                ),
-                        )
-                    }
-                }
+                        .height(204.dp)
+                        .clip(RoundedCornerShape(if (page == pager.currentPage) 40.dp else 16.dp)),
+                )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val ctaEnabled = hasCartItems || bulatInStock
-                Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (hasCartItems) onOpenCart() else onQuickOrder()
-                    },
-                    enabled = ctaEnabled,
-                    interactionSource = ctaInteraction,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .higPressScale(ctaInteraction, enabled = ctaEnabled),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                    ),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = when {
-                            hasCartItems -> "Lanjutkan pesanan"
-                            bulatInStock && bulatPrefer1Kg -> "Pesan 1 kg Bulat"
-                            bulatInStock -> "Pesan 500 g Bulat"
-                            else -> "Bulat stok habis"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                @Composable
+                fun Arrow(delta: Int) {
+                    val label = if (delta < 0) "Varian sebelumnya" else "Varian berikutnya"
+                    OutlinedIconButton(
+                        onClick = {
+                            val next = (pager.currentPage + delta).mod(variants.size)
+                            scope.launch {
+                                if (reducedMotion) pager.scrollToPage(next) else pager.animateScrollToPage(next)
+                            }
                         },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = .6f)),
+                    ) {
+                        Text(if (delta < 0) "←" else "→", color = Color.White, fontSize = 22.sp)
+                    }
                 }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = formatRupiah(storefront.pricePer500g),
-                        style = MaterialTheme.typography.titleMedium.tabular(),
-                        fontWeight = FontWeight.Bold,
-                        color = heroTextPrimary,
-                    )
-                    Text(
-                        text = "mulai 500 g · 1 kg ${formatRupiah(storefront.pricePerKg)}",
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = heroTextSecondary,
-                    )
+                if (variants.size > 1) Arrow(-1)
+                Text(
+                    current.name + if (current.inStock) "" else " · Stok habis",
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+                if (variants.size > 1) Arrow(1)
+            }
+        }
+        Button(
+            onClick = {
+                when {
+                    hasCartItems -> onOpenCart()
+                    quick -> onQuickOrder()
+                    else -> onShowVariant(pager.currentPage)
                 }
+            },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = NaritaColors.StoreInkLight,
+                disabledContainerColor = NaritaColors.StoreBlush,
+                disabledContentColor = NaritaColors.StoreRedPressed,
+            ),
+        ) {
+            Text(
+                when {
+                    hasCartItems -> "Lanjutkan pesanan"
+                    current == null -> "Produk belum tersedia"
+                    !quick -> "Lihat pilihan kemasan"
+                    !bulatInStock -> "Bulat stok habis"
+                    bulatPrefer1Kg -> "Pesan 1 kg Bulat"
+                    else -> "Pesan 500 g Bulat"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (!hasCartItems && quick && bulatInStock) {
+                Text(
+                    formatRupiah(price),
+                    modifier = Modifier.padding(start = 12.dp),
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = NaritaColors.StoreRed,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
@@ -501,7 +408,7 @@ private fun VariantProductCard(
     val defaultPack = remember(variant.key, variant.inStock1Kg, variant.inStock500g) {
         if (!variant.inStock1Kg && variant.inStock500g) PackSize.PACK_500G else PackSize.PACK_1KG
     }
-    var selectedPack by remember(variant.key, variant.inStock1Kg, variant.inStock500g) {
+    var selectedPack by rememberSaveable(variant.key, variant.inStock1Kg, variant.inStock500g) {
         mutableStateOf(defaultPack)
     }
     val selectedCount = if (selectedPack == PackSize.PACK_500G) count500g else count1Kg
@@ -515,7 +422,7 @@ private fun VariantProductCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = if (variantGrams > 0L) 1.5.dp else 1.dp,
-            color = if (variantGrams > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            color = if (variantGrams > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
         Column(
@@ -529,8 +436,8 @@ private fun VariantProductCard(
             ) {
                 Image(
                     painter = painterResource(id = naritaVariantDrawable(variant.key)),
-                    contentDescription = variant.name,
-                    contentScale = ContentScale.Crop,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(88.dp)
                         .clip(RoundedCornerShape(14.dp))
@@ -541,63 +448,28 @@ private fun VariantProductCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = variant.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        // Customer storefront never exposes exact online stock gram/kg counts.
-                        StatusPill(
-                            text = when {
-                                selectedInStock -> "Tersedia"
-                                variant.inStock500g && !variant.inStock1Kg -> "Tersedia 500 g"
-                                else -> "Stok habis"
-                            },
-                            tone = if (selectedInStock) PillTone.SUCCESS else if (variant.inStock) PillTone.WARNING else PillTone.ERROR,
-                        )
-                    }
-
+                    Text(variant.name, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = variant.color,
+                        variant.color,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        val unitPrice = if (selectedPack == PackSize.PACK_500G) pricePer500g else pricePerKg
-                        Text(
-                            text = "${formatRupiah(unitPrice)} / ${selectedPack.label}",
-                            style = MaterialTheme.typography.titleSmall.tabular(),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        if (variantGrams > 0L) {
-                            Text(
-                                text = "· ${CartCalculator.formatWeightId(variantGrams)} (${formatRupiah(variantSubtotal)})",
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    StatusPill(
+                        text = if (selectedInStock) "Tersedia" else "Stok habis",
+                        tone = if (selectedInStock) PillTone.SUCCESS else PillTone.ERROR,
+                    )
                 }
+            }
+            if (variantGrams > 0L) {
+                Text(
+                    "${CartCalculator.formatWeightId(variantGrams)} · ${formatRupiah(variantSubtotal)}",
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
 
             PackSizeSegmentedControl(
+                modifier = Modifier.testTag("packs-${variant.key}"),
                 selectedPack = selectedPack,
                 pricePer500g = pricePer500g,
                 pricePerKg = pricePerKg,
@@ -609,7 +481,7 @@ private fun VariantProductCard(
             NaritaQuantityStepper(
                 count = selectedCount,
                 unitLabel = "kemasan ${selectedPack.label}",
-                centerDisplay = CartCalculator.formatLineQtyId(selectedPack, selectedCount),
+                centerDisplay = selectedCount.toString(),
                 variantName = variant.name,
                 onDelta = { delta -> onDeltaPack(selectedPack, delta) },
                 canIncrement = selectedInStock,
@@ -629,7 +501,6 @@ private fun MoroHeritageAndGrosirCard(storefront: StorefrontResponse) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -657,13 +528,21 @@ private fun MoroHeritageAndGrosirCard(storefront: StorefrontResponse) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Ambil gratis di toko Moro · Kantor Pos (Pos Reguler) 500 g–50 kg",
+                        text = "Ambil gratis di toko Moro · Pos Reguler mulai ${formatRupiah(storefront.kantorPosMinRatePerKg)}/kg (500 g–50 kg)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.halal_mark), "Halal", Modifier.size(36.dp))
+                Text(
+                    "Dibuat di Pulau Moro dengan resep keluarga Narita.",
+                    modifier = Modifier.padding(start = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             Button(
                 onClick = {
                     val intent = Intent(

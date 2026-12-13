@@ -4,24 +4,24 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import kotlinx.collections.immutable.persistentListOf
 
-// Warm Moro Warisan palette (mapped from web/static/brand.css & ios/docs/ui-design.md)
+// Customer palette from web/static/narita.css
 // paired with crisp English Admin Console tokens (web/static/dashboard.css).
 @Immutable
 object NaritaColors {
-    // Storefront Light — Warm Cream Paper & Espresso Ink
-    val StorePaperLight = Color(0xFFFFF9EC)
-    val StoreSurfaceLight = Color(0xFFFFFDF9)
-    val StoreSoftLight = Color(0xFFEFE4CC)
-    val StoreLineLight = Color(0xFFDACDB4)
-    val StoreInkLight = Color(0xFF411C13)
-    val StoreMutedLight = Color(0xFF735D4E)
-    val StoreRed = Color(0xFFAC2015)
-    val StoreRedPressed = Color(0xFF90271E)
-    val StoreBlush = Color(0xFFFADAD5)
-    val StoreSunLight = Color(0xFFFFBE27)
-    val StoreGoldSoftLight = Color(0xFFF4D675)
-    val StoreHeroGradientLight = persistentListOf(Color(0xFFFFCF47), Color(0xFFFFBE27), Color(0xFFFFB522))
-    val StoreBasketDark = Color(0xFF2D1810)
+    // Storefront Light — Narita web storefront
+    val StorePaperLight = Color(0xFFFFFFFF)
+    val StoreSurfaceLight = Color(0xFFFFFFFF)
+    val StoreSoftLight = Color(0xFFF6F6F7)
+    val StoreLineLight = Color(0xFFDEDEE1)
+    val StoreInkLight = Color(0xFF202124)
+    val StoreMutedLight = Color(0xFF53555B)
+    val StoreRed = Color(0xFFC21520)
+    val StoreRedPressed = Color(0xFF980E18)
+    val StoreBlush = Color(0xFFF6E4E5)
+    val StoreSunLight = Color(0xFFF6E4E5)
+    val StoreGoldSoftLight = Color(0xFFF6E4E5)
+    val StoreHeroGradientLight = persistentListOf(Color(0xFFB10B17), Color(0xFFC21520), Color(0xFF9C0811))
+    val StoreBasketDark = Color(0xFF202124)
     val StoreWhatsAppLight = Color(0xFF087548)
     val StoreFocusLight = Color(0xFF225A91)
 
@@ -32,12 +32,12 @@ object NaritaColors {
     val StoreLineDark = Color(0xFF4A3A31)
     val StoreInkDark = Color(0xFFF8EFE2)
     val StoreMutedDark = Color(0xFFB8A596)
-    val StoreRedLight = Color(0xFFD93B2B)
+    val StoreRedLight = Color(0xFFFFB3B6)
     val StoreBlushDark = Color(0xFF4A1B16)
     val StoreSunDark = Color(0xFFE0A31A)
     val StoreGoldSoftDark = Color(0xFF5C4716)
-    val StoreHeroGradientDark = persistentListOf(Color(0xFF6B4308), Color(0xFF533307), Color(0xFF3C2305))
-    val StoreWhatsAppDark = Color(0xFF129A61)
+    val StoreHeroGradientDark = persistentListOf(Color(0xFF850910), Color(0xFF980E18), Color(0xFF700610))
+    val StoreWhatsAppDark = Color(0xFF087548)
     val StoreFocusDark = Color(0xFF5FA0DC)
 
     // Owner Console — English Operational Clarity
