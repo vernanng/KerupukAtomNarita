@@ -2,6 +2,7 @@
 
 Develop, test, retry and preview on the MacBook. Releasing means merging to `main` with green push CI on the merged revision. GTA deployment is retired.
 
+- **Preview files:** Keep all local preview artifacts under `.preview/<name>/`. Never create sibling preview directories at the repository root.
 - **Deliver work** with the [Feature workflow](.agents/skills/feature/SKILL.md): issue-first claim, Draft PR, checks, peer review, release and cleanup, using the `ops/` helpers. Follow narrower requests (plan, backlog, check, local or preview only) to the point the user asked for.
 - **Interfaces:** use the [Narita design workflow](.agents/skills/narita-design/SKILL.md). Customer screens are in Bahasa Indonesia and owner tools in English. Build with Go templates, typed view data and scoped CSS tokens. Ordinary links and forms keep working when HTMX enhances them.
 - **Codex pairing:** see [codex-collab](.agents/skills/codex-collab/SKILL.md).

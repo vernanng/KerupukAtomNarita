@@ -13,7 +13,7 @@ fi
 port=${1:-18478}
 case "$port" in ''|*[!0-9]*) exit 2;; esac
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || exit 2
-runtime="$private/.preview-local-$port"
+runtime="$private/.preview/local-$port"
 mkdir -p "$runtime"
 db=${2:-"$runtime/preview.db"}
 if [ "$sandbox" = true ] && [ -z "${2:-}" ]; then
@@ -48,4 +48,4 @@ exec env -i PATH="$PATH" sh -eu -c '
  fi
  exec "$@"
 ' sh "$private" "$port" "$sandbox" "$runtime/narita" -addr "127.0.0.1:$port" -db "$db" \
- -tls-cert "$private/.preview-mac/cert.pem" -tls-key "$private/.preview-mac/key.pem"
+ -tls-cert "$private/.preview/mac/cert.pem" -tls-key "$private/.preview/mac/key.pem"
