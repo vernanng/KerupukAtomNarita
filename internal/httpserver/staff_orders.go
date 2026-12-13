@@ -116,6 +116,11 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			meta.recordPaidOrder(r.Context(), id)
 			analytics.sendPurchaseForOrder(r.Context(), id)
 		}
+		if r.Header.Get("Narita-Fragment") == "order-ticket" {
+			// The popup follows the redirect without changing the dashboard URL.
+			http.Redirect(w, r, staffOrderURL(id), http.StatusSeeOther)
+			return
+		}
 		redirectPage(w, r, staffOrderURL(id))
 	})
 	mux.HandleFunc("GET /admin/orders", func(w http.ResponseWriter, r *http.Request) {
