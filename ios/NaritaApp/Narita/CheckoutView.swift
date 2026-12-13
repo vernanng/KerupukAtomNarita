@@ -1,5 +1,38 @@
 import SwiftUI
 
+struct CheckoutProgress: View {
+    let step: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Langkah \(step) dari 3")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Brand.muted)
+            ProgressView(value: Double(step), total: 3)
+                .accessibilityHidden(true)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+    }
+}
+
+struct OrderProductLabel: View {
+    @Environment(\.dynamicTypeSize) private var type
+    let product: Product?
+    let fallback: String
+
+    var body: some View {
+        HStack {
+            if let product, !type.isAccessibilitySize {
+                ProductImage(product: product, cornerRadius: 10)
+                    .frame(width: 42, height: 42)
+                    .accessibilityHidden(true)
+            }
+            Text(product?.name ?? fallback)
+        }
+    }
+}
+
 struct CheckoutView: View {
     @Environment(Shop.self) private var shop
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,6 +57,7 @@ struct CheckoutView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                CheckoutProgress(step: 1)
                 if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
                     HStack(spacing: 12) {
                         Image(systemName: "arrow.counterclockwise.circle.fill")
@@ -196,6 +230,7 @@ struct CheckoutView: View {
                     Text(rupiah(estimate))
                         .font(.title3.bold())
                         .foregroundStyle(Brand.ink)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
                         .accessibilityIdentifier("checkout-subtotal")
                 }
                 Spacer()

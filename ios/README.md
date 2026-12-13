@@ -31,6 +31,8 @@ A new store starts with no stock. Use disposable stock data to try checkout. Wit
 
 ## Shopping
 
+The iOS 27 Figma kit informs the native controls and layout. The app still targets iOS 26. The gold sunburst and orbit echo the web storefront, using the same Narita pack photos. The journal highlights the first story and limits reading width on iPad. The cart, delivery form and review show checkout progress. Review and receipt rows use catalog photos when available and keep the variant name when the product is missing. Progress describes the screen, never payment status.
+
 - **Beranda** pairs the storefront’s gold poster and Lilita One lettering with native paging. Swipe the photo to change varieties or tap it for details. The 500 g / 1 kg picker changes both the featured pack and the grid. Adding a pack keeps you on Beranda. Tap the floating bag with its count and estimated subtotal to open Pesan. Larger text stacks the controls and uses one column. The Moro journal and wholesale contact follow the catalog.
 - **Pesan** keeps pack counts on the device, supports a signed-in saved cart and obtains final freight and totals from Go. Delivery choices depend on weight and payment configuration.
 - **Pesanan** shows order history, receipts and order status. Guests can reopen their latest guest order on the same device. Returning from DOKU prompts a server status check. A return URL alone grants no receipt access.

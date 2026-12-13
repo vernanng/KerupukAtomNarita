@@ -137,6 +137,51 @@ struct ProductImage: View {
     }
 }
 
+// The tilted orbit follows the storefront's packet illustration.
+struct MoroSun: View {
+    var body: some View {
+        Canvas { context, size in
+            context.translateBy(x: size.width * 0.69, y: size.height * 0.48)
+            let radius = hypot(size.width, size.height)
+            var ray = Path()
+            ray.move(to: .zero)
+            ray.addLine(to: CGPoint(x: radius, y: -radius * 0.08))
+            ray.addLine(to: CGPoint(x: radius, y: radius * 0.08))
+            ray.closeSubpath()
+            for _ in 0..<20 {
+                context.fill(ray, with: .color(.white.opacity(0.13)))
+                context.rotate(by: .degrees(18))
+            }
+        }
+        .background(LinearGradient(colors: [Brand.sun, Color(red: 1, green: 0.9, blue: 0.55)],
+                                   startPoint: .bottomLeading, endPoint: .topTrailing))
+        .environment(\.colorScheme, .light)
+        .accessibilityHidden(true)
+    }
+}
+
+struct MoroSeal: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 34, weight: .semibold))
+            .foregroundStyle(Brand.red)
+            .frame(width: 84, height: 84)
+            .background { MoroSun().clipShape(Circle()) }
+            .overlay {
+                Ellipse()
+                    .stroke(Brand.red.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+                    .frame(width: 116, height: 54)
+                    .rotationEffect(.degrees(-26))
+                    .mask(Circle().stroke(lineWidth: 36).frame(width: 122, height: 122))
+            }
+            .environment(\.colorScheme, .light)
+            .padding(.horizontal, 18)
+            .accessibilityHidden(true)
+    }
+}
+
 struct NaritaMarkBadge: View {
     var size: CGFloat = 44
 
@@ -302,8 +347,8 @@ struct GrosirSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 14) {
-                        NaritaMarkBadge(size: 52)
+                    VStack(alignment: .leading, spacing: 14) {
+                        MoroSeal(symbol: "shippingbox.fill")
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Pesanan Grosir")
                                 .font(.title2.bold())
