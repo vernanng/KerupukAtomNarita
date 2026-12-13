@@ -108,7 +108,7 @@ Use a dedicated directory under the Git-ignored `.preview/` with a disposable SQ
 
 ## Android app
 
-Use the Android CLI plugin. From `android/`, use `android build` for the debug app and `android run` on a disposable emulator. Use the Gradle tasks below for specific test and release artifacts.
+Follow the [Android development guide](android/README.md) for Android CLI setup, JVM checks, emulator tests and previews.
 
 The Android app always uses the light theme for shoppers, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders and account. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
 
@@ -134,18 +134,6 @@ The system browser returns to `narita://auth/callback`. Android keeps the pendin
 
 A shortage or invalid quote keeps the cart intact. If confirmation is interrupted, **Coba lagi** reuses the encrypted pending quote, including after restart. Reopen a dismissed retry under **Pesanan → Lanjutkan konfirmasi**. A changed cart is preserved when the earlier reservation succeeds. Guests see only receipts created on this device. For signed-in customers, opening **Pesanan** or tapping **Perbarui pesanan** loads all pages of account history from Go. If a page fails, the previous encrypted receipts and any pending confirmation remain available. In **Pesanan Saya**, review the items, delivery method and total before tapping **Bayar via DOKU** on a payable order. If the browser cannot open, close the message and retry from the same order. **Pesan lagi** copies available items into the cart. Use **Periksa status** to refresh fulfillment and payment from Go. Opening a payment link alone never marks an order paid.
 
-To exercise the account flow, run the Go server on loopback port 8080 with a disposable SQLite database. Install the debug and Android test APKs on a fresh emulator, then run `adb shell am instrument -w -e class com.narita.kerupukatom.AccountFlowTest -e disposable yes com.narita.kerupukatom.test/androidx.test.runner.AndroidJUnitRunner`. This creates a synthetic account and checks registration, activity recreation, logout and rejected and accepted logins.
-
-Run Android JVM unit tests & performance benchmarks, build the R8 release APK, and build the `:benchmark` & instrumented test APKs from `android/`:
-
-```sh
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-export ANDROID_HOME="$HOME/Library/Android/sdk"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-cd android
-./gradlew :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest :benchmark:assembleBenchmark
-```
-
 See [Android performance & Apple HIG benchmark report](docs/android-benchmarks.md) for measured Go API latencies, JVM p50/p95 benchmarks, Compose compiler stability metrics, R8 APK size audit, and the HIG visual scorecard.
 
 ## Local preview toolbar
@@ -166,10 +154,20 @@ Online and offline preflight each report three samples. A failed check or visibl
 
 ### Mobile test slot
 
+Run `sh ops/check --all` for repository checks including iOS unit tests and Android JVM tests. Check for skipped tools. UI suites are explicit because they can place orders or register accounts. From the repository root run one at a time:
+
+```sh
+python3 ops/mobile-slot --ios-unit
+python3 ops/mobile-slot --ios-ui
+python3 ops/mobile-slot --android-ui
+```
+
+Each command holds the slot through device cleanup. The UI commands start fresh loopback servers with disposable databases under `.preview/mobile/` and dummy payment settings. An occupied port fails the run. See the [iOS](ios/README.md#simulator) and [Android](android/README.md) prerequisites.
+
 All agents on this Mac account share **one** Android emulator or iOS Simulator session across chats, clones and worktrees. Build-only and JVM checks can run separately.
 
-- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold. Xcode manages the test destination during this command. Check for a leftover simulator before starting a different device. Never infer ownership from a simulator name or shut down another agent’s device.
-- For MobileBuildMCP, boot, launch or several CLI steps, run `python3 ops/mobile-slot --hold` in a persistent interactive terminal (Codex: `tty=true`, short initial yield). Wait for **ACQUIRED** with a live process. Keep that terminal open while using other tools. If waiting, poll without sending input. Never nest locks.
+- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold. The iOS check creates and removes its own simulator. Check for a leftover simulator before starting a different device. Never infer ownership from a simulator name or shut down another agent’s device.
+- For MobileBuildMCP CLI simulator work, boot, launch or several CLI steps, run `python3 ops/mobile-slot --hold` in a persistent interactive terminal (Codex: `tty=true`, short initial yield). Wait for **ACQUIRED** with a live process. Keep that terminal open while using other tools. If waiting, poll without sending input. Never nest locks.
 - Check for older sessions running outside the lock. If another device test is active, wait. Run one target and one suite at a time, including retries, profiling and recording. Reuse an idle compatible device when safe. Use disposable data and preserve other sessions’ devices and app state.
 - Finish or cancel the runner and shut down any device you started before pressing Enter to release. Keep the slot for a requested live device preview. If the holder exits unexpectedly, stop your work, check for orphaned runners and reacquire before continuing.
 
@@ -177,7 +175,7 @@ The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile
 
 The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
-For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps.
+For Codex on the MacBook, run `mobilebuildmcp init --skill cli --client agents` once to install the official CLI skill in `~/.agents/skills/mobilebuildmcp-cli/`. Follow the [simulator setup](ios/README.md#simulator) and try `$mobilebuildmcp-cli preview the cart on iPad`. For Android, try `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`.
 
 On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.
 

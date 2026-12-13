@@ -22,9 +22,9 @@ final class StorefrontTests: XCTestCase {
         }
         password.typeText("short")
         XCTAssertFalse(submit.isEnabled)
-        password.typeText("test-password")
+        password.typeText("valid-test-password")
         if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
-        XCTAssertTrue(submit.isEnabled)
+        XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 4))
         submit.tap()
         XCTAssertTrue(app.staticTexts["Nomor referensi"].waitForExistence(timeout: 8))
         app.buttons["Kembali ke Masuk"].tap()

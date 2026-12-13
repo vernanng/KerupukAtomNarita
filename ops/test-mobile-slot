@@ -33,3 +33,35 @@ with tempfile.TemporaryDirectory() as home:
             runner.wait(timeout=3)
             assert next_run.wait(timeout=3) == 0
 PY
+
+python3 -B - <<'PY'
+import os
+import runpy
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+tests = runpy.run_path("ops/mobile_tests.py")
+for name, result, success in [
+    ("Other", "OK (2 tests)", False),
+    ("Naritatmp", "FAILURES!!!", False),
+    ("Naritatmp", "OK (2 tests)", True),
+]:
+    with patch.dict(os.environ), patch.object(subprocess, "run"), \
+         patch.object(subprocess, "check_call") as call, \
+         patch.object(subprocess, "check_output", side_effect=[
+             "physical\tdevice\nemulator-5588\tdevice\n", name + "\nOK\n", result]) as output:
+        try:
+            tests["android"](Path("tmp"))
+        except SystemExit:
+            assert not success
+        else:
+            assert success
+        assert call.call_args.args[0] == ["android", "emulator", "stop", "Naritatmp"]
+        installs = [args[0][0] for args in call.call_args_list if "install" in args[0][0]]
+        assert len(installs) == (2 if name == "Naritatmp" else 0)
+        for cmd in installs:
+            assert cmd[1:3] == ["-s", "emulator-5588"]
+        if installs:
+            assert output.call_args.args[0][1:4] == ["-s", "emulator-5588", "shell"]
+PY
