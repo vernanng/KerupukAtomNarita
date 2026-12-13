@@ -124,6 +124,10 @@ git -C "$repo" update-ref refs/remotes/origin/main HEAD
 status 0 review
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --base origin/main
 git -C "$repo" update-ref -d refs/remotes/origin/main
+status 0 review --cli-model --base origin/main --ephemeral
+expect "$repo" exec -s read-only review -c "$effort" --base origin/main --ephemeral
+status 2 sol --cli-model 'not for workers'
+status 2 review --cli-model --write
 status 0 review --uncommitted
 expect "$repo" exec -s read-only review -m "$astra" -c "$effort" --uncommitted
 status 0 review -C "$repo/sub" --commit abc --title 'my title' --ephemeral -o review-out

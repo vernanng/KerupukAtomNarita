@@ -56,18 +56,30 @@ def gh(*args, payload=None):
     return json.loads(out)
 
 
+def report_advice(decision):
+    # Only fixed messages here: never put titles or user input in Markdown.
+    if path := os.getenv("GITHUB_STEP_SUMMARY"):
+        try:
+            with open(path, "a") as summary:
+                print(f"Triage advice: {decision}.", file=summary)
+        except OSError:
+            print(f"Triage advice: {decision}.")
+
+
 def advice_title(item, add):
     action = os.getenv("ACTION")
     if action == "edited" and os.getenv("TITLE_CHANGED") != "true":
+        report_advice("skipped — title unchanged")
         return
     if action not in ("opened", "reopened", "edited") and os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        report_advice("skipped — event is not a trigger")
         return
-    if item.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR"):
-        return
-    if item["user"]["type"] != "User":
+    if item.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR") or item["user"]["type"] != "User":
+        report_advice("skipped — author not eligible")
         return
     current = labels(item) | set(add)
     if current.intersection(TYPE_LABELS) and current.intersection(AREAS):
+        report_advice("skipped — type and area already known")
         return
     return base64.b64encode(item["title"][:256].encode()).decode()
 
@@ -79,6 +91,7 @@ def event(number):
     url = f"{base}/issues/{number}"
     item = gh("api", url)
     if item["state"] != "open" or labels(item) & MANUAL:
+        report_advice("skipped — closed" if item["state"] != "open" else "skipped — manual triage label")
         return
     paths = []
     if "pull_request" in item:
@@ -92,6 +105,9 @@ def event(number):
     if title:
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             print(f"title64={title}", file=output)
+        report_advice("requested — see the advice job for the outcome")
+    elif title == "":
+        report_advice("skipped — empty title")
 
 
 def destination(issue, duplicate):
