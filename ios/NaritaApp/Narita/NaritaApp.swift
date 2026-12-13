@@ -20,13 +20,16 @@ import SwiftUI
             .environment(\.locale, NaritaFormat.idLocale)
             .tint(Brand.red)
             .task {
-                let session = await KeychainStore.customerSession()
+                let savedSignIn = await KeychainStore.customerSession()
                 guard !Task.isCancelled else { return }
-                if !restored {
-                    shop.token = session?.token
-                    restored = true
+                if !restored, shop.token == nil {
+                    switch savedSignIn {
+                    case .regular(let session): shop.token = session?.token
+                    case .protected: shop.protectsSavedSignIn = true
+                    }
                 }
-                async let check: Void = shop.checkAppleSession(session)
+                restored = true
+                async let check: Void = checkSavedAppleSession(savedSignIn)
                 await shop.refresh()
                 await check
             }
@@ -34,6 +37,12 @@ import SwiftUI
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL { shop.open(url) }
             }
+        }
+    }
+
+    private func checkSavedAppleSession(_ signIn: KeychainStore.SavedSignIn) async {
+        if case .regular(let session) = signIn {
+            await shop.checkAppleSession(session)
         }
     }
 

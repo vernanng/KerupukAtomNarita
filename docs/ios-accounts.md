@@ -17,6 +17,24 @@ details kept with them remain available for order and accounting operations.
 An Apple-linked account is only cleared after Apple accepts token revocation.
 If revocation is temporarily unavailable, the shopper can retry deletion.
 
+## Unlock a saved sign-in with Face ID
+
+Sign in on an iPhone or iPad with Face ID enrolled and a device passcode.
+Under **Akun**, tap **Aktifkan Face ID** and confirm. On the next cold launch,
+open **Akun** and tap **Buka dengan Face ID** to restore the saved sign-in.
+iOS can offer the device passcode. If you cancel, retry or use a regular
+sign-in method. A regular sign-in replaces the previous saved session.
+Use **Nonaktifkan Face ID** after unlocking to resume automatic sign-in.
+Signing out clears the saved session. Removing the device passcode makes
+the protected session unavailable and requires signing in again.
+
+Verify the system prompts on a signed development build with a disposable
+customer account. Cancel the first unlock and confirm that **Pesanan** and
+**Akun** still require sign-in. Retry with Face ID, then cold-launch and
+try the device passcode offered by iOS. Disable the setting and check that
+the next cold launch restores the account without prompting. Re-enable it,
+sign out, and verify that the unlock button disappears.
+
 ## Sign in with Apple
 
 Enable the Xcode target's Sign in with Apple capability for the app identifier

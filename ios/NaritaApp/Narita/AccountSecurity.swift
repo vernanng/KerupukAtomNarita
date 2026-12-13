@@ -1,6 +1,7 @@
 import AuthenticationServices
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Security
 
 enum KeychainStore {
@@ -8,6 +9,18 @@ enum KeychainStore {
         let token: String
         let appleUserID: String?
     }
+
+    nonisolated enum SavedSignIn {
+        case regular(Session?)
+        case protected
+
+        init(protectedStatus: OSStatus, regularSession: @autoclosure () -> Session?) {
+            self = protectedStatus == errSecItemNotFound ? .regular(regularSession()) : .protected
+        }
+    }
+
+    nonisolated private static let customerAccount = "customer-session"
+    nonisolated private static let protectedAccount = "customer-session-protected"
 
     nonisolated private static func key(account: String) -> [String: Any] {
         var service = Bundle.main.bundleIdentifier ?? "Narita"
@@ -25,29 +38,90 @@ enum KeychainStore {
         session(account: account)?.token
     }
 
-    @concurrent static func customerSession() async -> Session? {
-        session(account: "customer-session")
+    @concurrent static func customerSession() async -> SavedSignIn {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        var query = key(account: protectedAccount)
+        query[kSecUseAuthenticationContext as String] = context
+        query[kSecReturnAttributes as String] = true
+        var attributes: CFTypeRef?
+        return SavedSignIn(
+            protectedStatus: SecItemCopyMatching(query as CFDictionary, &attributes),
+            regularSession: session(account: customerAccount)
+        )
     }
 
-    static func save(_ token: String?, account: String = "customer-session") throws {
-        try save(token, appleUserID: nil, account: account)
+    static var canUseFaceID: Bool {
+        let context = LAContext()
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+            && context.biometryType == .faceID
     }
 
-    static func save(_ token: String?, appleUserID: String?) throws {
-        try save(token, appleUserID: appleUserID, account: "customer-session")
-    }
-
-    private static func save(_ token: String?, appleUserID: String?, account: String) throws {
-        let key = key(account: account)
-        guard let token else {
-            let status = SecItemDelete(key as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else {
-                throw AccountError.keychain
-            }
-            return
+    @concurrent static func unlockCustomerSession() async throws -> Session {
+        let context = LAContext()
+        context.localizedReason = "Buka sesi masuk yang tersimpan."
+        var query = key(account: protectedAccount)
+        query[kSecUseAuthenticationContext as String] = context
+        query[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecUserCanceled { throw CancellationError() }
+        guard status == errSecSuccess, let data = result as? Data,
+              let session = try? JSONDecoder().decode(Session.self, from: data) else {
+            throw AccountError.deviceUnlock
         }
+        return session
+    }
 
-        let data = try JSONEncoder().encode(Session(token: token, appleUserID: appleUserID))
+    static func protectCustomerSession(token: String) throws {
+        guard let session = session(account: customerAccount), session.token == token,
+              let access = SecAccessControlCreateWithFlags(
+                  nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil
+              ) else { throw AccountError.keychain }
+        var query = key(account: protectedAccount)
+        query[kSecAttrAccessControl as String] = access
+        query[kSecValueData as String] = try JSONEncoder().encode(session)
+        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw AccountError.keychain }
+        do {
+            try remove(account: customerAccount)
+        } catch {
+            try? remove(account: protectedAccount)
+            throw error
+        }
+    }
+
+    static func unprotectCustomerSession(_ session: Session) throws {
+        try store(session, account: customerAccount)
+        do {
+            try remove(account: protectedAccount)
+        } catch {
+            try? remove(account: customerAccount)
+            throw error
+        }
+    }
+
+    static func saveCustomerSession(_ token: String, appleUserID: String?) throws {
+        try remove(account: protectedAccount)
+        try store(Session(token: token, appleUserID: appleUserID), account: customerAccount)
+    }
+
+    static func clearCustomerSession() throws {
+        try remove(account: customerAccount)
+        try remove(account: protectedAccount)
+    }
+
+    static func save(_ token: String, account: String) throws {
+        try store(Session(token: token, appleUserID: nil), account: account)
+    }
+
+    private static func remove(account: String) throws {
+        let status = SecItemDelete(key(account: account) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw AccountError.keychain }
+    }
+
+    private static func store(_ session: Session, account: String) throws {
+        let key = key(account: account)
+        let data = try JSONEncoder().encode(session)
         let values = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -71,12 +145,13 @@ enum KeychainStore {
 }
 
 enum AccountError: LocalizedError {
-    case secureRandom, keychain, provider, invalidResponse
+    case secureRandom, keychain, deviceUnlock, provider, invalidResponse
 
     var errorDescription: String? {
         switch self {
         case .secureRandom: "Sesi masuk tidak dapat dimulai. Coba lagi."
         case .keychain: "Sesi tidak dapat disimpan atau dihapus dari perangkat."
+        case .deviceUnlock: "Sesi tersimpan tidak dapat dibuka. Coba lagi atau masuk dengan cara lain."
         case .provider: "Masuk dengan penyedia ini gagal. Coba lagi."
         case .invalidResponse: "Tanggapan masuk belum lengkap. Coba lagi."
         }
@@ -125,6 +200,6 @@ extension Shop {
         let _: EmptyResponse? = try? await request("/api/v1/auth/logout", method: "POST")
         guard token == self.token else { return }
         self.token = nil
-        try? KeychainStore.save(nil)
+        try? KeychainStore.clearCustomerSession()
     }
 }

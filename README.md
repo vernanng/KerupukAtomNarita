@@ -59,6 +59,8 @@ WhatsApp campaigns are queued in SQLite for every shopper opted in at submission
 
 Open **Akun** after signing in to see the three newest orders, manage sign-in methods, view or complete your customer name and WhatsApp contact, and opt in or out of **Promo WhatsApp**. Ordering never changes the WhatsApp marketing preference. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
+On iPhone and iPad with Face ID, turn on **Aktifkan Face ID** in **Akun** to protect your saved sign-in when the app restarts. Use Face ID, your device passcode when offered, or regular sign-in to return. See the [iOS account guide](docs/ios-accounts.md#unlock-a-saved-sign-in-with-face-id).
+
 Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar** in Akun. SQLite filters before selecting the first five or three matching orders. Each row includes the saved varieties and weights. HTMX enhances the same filter URLs used for native navigation.
 
 Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.

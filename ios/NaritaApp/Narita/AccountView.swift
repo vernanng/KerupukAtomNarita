@@ -1,4 +1,5 @@
 import AuthenticationServices
+import LocalAuthentication
 import SwiftUI
 
 private struct CustomerProfile: Decodable {
@@ -61,6 +62,7 @@ struct AccountView: View {
                 ProgressView("Mohon tunggu…")
             }
             if shop.token == nil {
+                if shop.protectsSavedSignIn { savedSignInUnlock }
                 signIn
             } else if let profile {
                 signedIn(profile)
@@ -104,6 +106,22 @@ struct AccountView: View {
             Button("Batal", role: .cancel) {}
         } message: {
             Text("Tindakan ini tidak dapat dibatalkan. Anda akan keluar dari akun.")
+        }
+    }
+
+    private var savedSignInUnlock: some View {
+        Section {
+            Button("Buka dengan Face ID", systemImage: "faceid") {
+                run {
+                    let session = try await KeychainStore.unlockCustomerSession()
+                    guard shop.protectsSavedSignIn, shop.token == nil else { return }
+                    shop.token = session.token
+                    await shop.checkAppleSession(session)
+                }
+            }
+            .disabled(busy)
+        } footer: {
+            Text("Jika Face ID tidak dapat digunakan, ikuti pilihan kode sandi perangkat atau masuk dengan cara lain di bawah.")
         }
     }
 
@@ -260,6 +278,15 @@ struct AccountView: View {
                     appleButton(linking: true)
                 }
             }
+            if shop.protectsSavedSignIn || KeychainStore.canUseFaceID {
+                Section {
+                    Button(shop.protectsSavedSignIn ? "Nonaktifkan Face ID" : "Aktifkan Face ID", systemImage: "faceid") {
+                        run { try await changeSavedSignInProtection() }
+                    }
+                } footer: {
+                    Text("Face ID melindungi sesi tersimpan saat Anda membuka kembali aplikasi.")
+                }
+            }
             Section {
                 Toggle("Promo WhatsApp", isOn: Binding(
                     get: { profile?.whatsapp_opt_in ?? false },
@@ -291,6 +318,27 @@ struct AccountView: View {
             }
         }
         .disabled(busy)
+    }
+
+    private func changeSavedSignInProtection() async throws {
+        guard let token = shop.token else { return }
+        if shop.protectsSavedSignIn {
+            let session = try await KeychainStore.unlockCustomerSession()
+            guard shop.token == token, shop.protectsSavedSignIn, session.token == token else { return }
+            try KeychainStore.unprotectCustomerSession(session)
+            shop.protectsSavedSignIn = false
+            notice = "Face ID dinonaktifkan."
+        } else {
+            let context = LAContext()
+            guard try await context.evaluatePolicy(
+                .deviceOwnerAuthenticationWithBiometrics,
+                localizedReason: "Lindungi sesi masuk yang tersimpan dengan Face ID."
+            ) else { throw AccountError.deviceUnlock }
+            guard shop.token == token, !shop.protectsSavedSignIn else { return }
+            try KeychainStore.protectCustomerSession(token: token)
+            shop.protectsSavedSignIn = true
+            notice = "Face ID diaktifkan."
+        }
     }
 
     private var contactFields: some View {
@@ -470,7 +518,8 @@ struct AccountView: View {
             whatsapp = ""
             registration = AccountRegistration(ticket: ticket, provider: provider, appleUserID: appleUserID)
         } else if let token = response.session_token, let customer = response.account {
-            try KeychainStore.save(token, appleUserID: appleUserID)
+            try KeychainStore.saveCustomerSession(token, appleUserID: appleUserID)
+            shop.protectsSavedSignIn = false
             apply(customer)
             shop.token = token
             registration = nil
@@ -501,7 +550,7 @@ struct AccountView: View {
         profile = nil
         name = ""
         whatsapp = ""
-        try KeychainStore.save(nil)
+        try KeychainStore.clearCustomerSession()
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
@@ -513,6 +562,8 @@ struct AccountView: View {
             defer { busy = false }
             do { try await action() }
             catch is CancellationError {}
+            catch let error as LAError where error.code == .userCancel {}
+            catch is LAError { show(AccountError.deviceUnlock) }
             catch let error as ASAuthorizationError where error.code == .canceled {}
             catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {}
             catch { show(error) }
