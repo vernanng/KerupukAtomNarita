@@ -118,6 +118,10 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
 
+Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub CLI access. Use the same script on clean checkouts with the same tools and GitHub access. Relative report paths resolve inside the target. Compare the recorded file bytes for matching scenarios. Token estimates divide bytes by four. Pattern matches and helper presence describe source text, without measuring agent usage or commands saved.
+
+Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
+
 ## Request a UI design or preview
 
 Describe the screen, behavior, and what you need to compare. Open design questions use disposable previews before implementation. The [Narita Design workflow](.agents/skills/narita-design/SKILL.md) explains when a preview becomes a delivery task.
