@@ -239,13 +239,11 @@ function setupStorePicker() {
     });
     setupPackSwipe(gallery.parentElement, step);
   }
-  const isGrosir = form.dataset.grosir === 'true';
   const atPickupOption = payment?.tagName === 'SELECT' ? payment.querySelector('option[value="at_pickup"]') : null;
   let pickupPayment = method.value === 'pickup' && payment?.value === 'online' ? 'online' : 'at_pickup';
   const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#brand-navigation a[href="/pesan"]');
-  const grosirLink = document.querySelector('#brand-navigation a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   const addressDrafts = new Map();
   // Keep lookup text separate from the required street, including after validation errors.
@@ -272,7 +270,7 @@ function setupStorePicker() {
       }
     });
   }
-  let lastAddressMethod = ['batam', 'karimun', 'kantor_pos'].includes(method.value) ? method.value : '';
+  let lastAddressMethod = method.value === 'kantor_pos' ? 'kantor_pos' : '';
   function update() {
     const selected = [];
     let kg = 0;
@@ -314,10 +312,8 @@ function setupStorePicker() {
       }
     }
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
-    if (grosirLink) grosirLink.href = quantities.size ? '/grosir?' + quantities : '/grosir';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = isGrosir ? '/grosir' + (quantities.size ? '?' + quantities : '')
-        : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
+      const next = quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
       accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
     pickedLines.hidden = !selected.length;
@@ -348,25 +344,18 @@ function setupStorePicker() {
     if (address) {
       const wording = address.querySelector('[data-address-label]');
       const field = address.querySelector('textarea');
-      const needsAddress = ['batam', 'karimun', 'kantor_pos'].includes(method.value);
-      if (needsAddress) {
+      if (isKantorPos) {
         if (lastAddressMethod && lastAddressMethod !== method.value) {
           addressDrafts.set(lastAddressMethod, field.value);
           field.value = addressDrafts.get(method.value) || '';
         }
         lastAddressMethod = method.value;
       }
-      address.hidden = !needsAddress;
-      field.disabled = !needsAddress;
-      field.required = needsAddress;
-      if (!needsAddress) field.setCustomValidity('');
-      if (method.value === 'karimun') {
-        wording.textContent = 'Nama pelabuhan tujuan';
-      } else if (isKantorPos) {
-        wording.textContent = area.textContent ? 'Alamat jalan, nomor rumah, RT/RW' : 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
-      } else {
-        wording.textContent = 'Alamat pengiriman di Batam';
-      }
+      address.hidden = !isKantorPos;
+      field.disabled = !isKantorPos;
+      field.required = isKantorPos;
+      if (!isKantorPos) field.setCustomValidity('');
+      wording.textContent = area.textContent ? 'Alamat jalan, nomor rumah, RT/RW' : 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
       address.querySelector('small:last-child').hidden = true;
       area.hidden = !isKantorPos || !area.textContent;
     }
@@ -394,21 +383,12 @@ function setupStorePicker() {
       provinceSelect?.setCustomValidity(hasProvince ? '' : 'Pilih provinsi tujuan untuk pengiriman Kantor Pos.');
       fee = validShipping ? kg * perKgRate : 0;
     } else {
-      const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
-      validShipping = validBlock;
-      method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
+      validShipping = true;
+      method.setCustomValidity('');
       if (shipNote) {
         shipNote.hidden = false;
-        if (!shipping) {
-          shipNote.textContent = 'Ambil di toko Narita, Moro · gratis. Untuk pengiriman Batam/Karimun (kelipatan 20 kg), pilih Kirim via Grosir.';
-        } else {
-          shipNote.textContent = method.value === 'karimun'
-            ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
-            : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
-        }
+        shipNote.textContent = 'Ambil di toko Narita, Moro · gratis. Untuk informasi grosir, buka halaman Grosir untuk menghubungi WhatsApp Narita.';
       }
-      const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
-      fee = shipping && validBlock ? kg / 20 * rate : 0;
     }
     if (atPickupOption) {
       if (shipping) {
@@ -454,8 +434,8 @@ function setupStorePicker() {
       }
       totalOutput.textContent = validShipping ? money(total) : '—';
     } else {
-      shippingOutput.textContent = validShipping ? money(fee) : 'Perlu kelipatan 20 kg';
-      totalOutput.textContent = validShipping ? money(total) : '—';
+      shippingOutput.textContent = money(fee);
+      totalOutput.textContent = money(total);
     }
     totalInput.value = String(total);
     totalInput.disabled = !checkoutKey.value;
@@ -572,7 +552,6 @@ function setupStorePicker() {
         gallery?.remove();
         jump.remove();
         if (shopLink) shopLink.href = '/pesan';
-        if (grosirLink) grosirLink.href = '/grosir';
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');

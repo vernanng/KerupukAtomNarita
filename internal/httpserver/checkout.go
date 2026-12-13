@@ -530,9 +530,8 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, quick bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	queryValues, err := url.ParseQuery(r.URL.RawQuery)
-	from := queryValues.Get("from")
 	lookup := queryValues.Has("lookup")
-	if err != nil || !hasOnlyFields(queryValues, "ubah", "from", "lang", "lookup") || (from != "" && (!quick || from != "grosir")) ||
+	if err != nil || !hasOnlyFields(queryValues, "ubah", "lang", "lookup") ||
 		(lookup && (!quick || queryValues.Get("lookup") != "1" || len(queryValues["lookup"]) != 1)) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
@@ -619,18 +618,16 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 			p.Quote.Address = ""
 		case q.Method == "kantor_pos" && !p.Delivery.KantorPosReady:
 			p.Quote.Method = "pickup"
-		case (q.Method == "batam" || q.Method == "karimun" || q.Method == "tanjung_batu") && p.Delivery.BatamFee == 0:
+		case (q.Method == "batam" || q.Method == "karimun" || q.Method == "tanjung_batu") && (quick || p.Delivery.BatamFee == 0):
 			p.Quote.Method = "pickup"
+			if quick {
+				p.Quote.Address = ""
+			}
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
-		grosir := quick && (from == "grosir" || q.Method == "batam" || portShippingRate(q.Method) > 0)
 		if quick {
-			p.EditPath = "/pesan/cepat/" + q.ID + "?ubah=1"
-			if grosir {
-				p.EditPath += "&from=grosir"
-			}
-			p.EditPath += "#quick-order"
-			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Grosir: grosir, HasLookup: lookup})
+			p.EditPath = "/pesan/cepat/" + q.ID + "?ubah=1#quick-order"
+			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, HasLookup: lookup})
 		} else {
 			c.renderDelivery(w, r, http.StatusOK, p)
 		}
@@ -638,8 +635,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	p.Error = deliveryIssue
 	if quick {
-		grosir := from == "grosir" || q.Method == "batam" || portShippingRate(q.Method) > 0
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, Grosir: grosir, HasLookup: lookup})
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, HasLookup: lookup})
 		return
 	}
 	c.render(w, http.StatusOK, p)
