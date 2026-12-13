@@ -86,14 +86,12 @@ func bonError(w http.ResponseWriter, err error) {
 		http.Error(w, adminWording(w, bon.ErrPermission.Error(), "This account does not have permission."), 403)
 	case errors.Is(err, bon.ErrInvalid):
 		http.Error(w, adminWording(w, bon.ErrInvalid.Error(), "The Bon details are invalid."), 400)
-	case errors.Is(err, bon.ErrState), errors.Is(err, bon.ErrCapacity), errors.Is(err, bon.ErrAmount), errors.Is(err, bon.ErrPending), errors.Is(err, bon.ErrStock):
+	case errors.Is(err, bon.ErrState), errors.Is(err, bon.ErrAmount), errors.Is(err, bon.ErrPending), errors.Is(err, bon.ErrStock):
 		text := err.Error()
 		if w.Header().Get("Content-Language") == "en" {
 			switch {
 			case errors.Is(err, bon.ErrState):
 				text = "This action is unavailable in the current Bon state."
-			case errors.Is(err, bon.ErrCapacity):
-				text = "The customer's Bon limit is too low."
 			case errors.Is(err, bon.ErrAmount):
 				text = "The amount exceeds the available balance."
 			case errors.Is(err, bon.ErrPending):

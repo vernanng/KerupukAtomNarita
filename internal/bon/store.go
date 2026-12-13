@@ -1,4 +1,4 @@
-// Package bon records approved pay-later pickups and their repayments.
+// Package bon reads and settles historical pay-later pickups.
 package bon
 
 import (
@@ -6,16 +6,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"time"
-
-	"example.com/go-web-app/internal/catalog"
 )
 
 var (
 	ErrInvalid    = errors.New("data bon tidak valid")
 	ErrState      = errors.New("status bon tidak mengizinkan tindakan ini")
-	ErrCapacity   = errors.New("batas bon pelanggan belum mencukupi")
 	ErrStock      = errors.New("stok online tidak mencukupi")
 	ErrAmount     = errors.New("nominal melebihi sisa tagihan yang tersedia")
 	ErrPermission = errors.New("akun tidak memiliki izin")
@@ -46,10 +42,6 @@ type Receipt struct {
 
 type Store struct{ DB *sql.DB }
 
-type rowsDB interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
 // Reserve the SQLite writer before reading balances, including when the same
 // customer submits from two processes. Any failure rolls back all changes.
 func (s Store) write(ctx context.Context, f func(*sql.Conn) error) error {
@@ -69,159 +61,24 @@ func (s Store) write(ctx context.Context, f func(*sql.Conn) error) error {
 	return err
 }
 
-func getLimit(ctx context.Context, db rowsDB, account int64) (l Limit, err error) {
-	err = db.QueryRowContext(ctx, `SELECT COALESCE((SELECT limit_kg FROM bon_limits WHERE account_id=a.id),0),
+func (s Store) Limit(ctx context.Context, account int64) (l Limit, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE((SELECT limit_kg FROM bon_limits WHERE account_id=a.id),0),
 		COALESCE((SELECT once_kg FROM bon_limits WHERE account_id=a.id),0),
         COALESCE((SELECT SUM(used_kg) FROM bon_balances WHERE account_id=a.id),0),
 		COALESCE((SELECT SUM(due) FROM bon_balances WHERE account_id=a.id),0) FROM accounts a WHERE a.id=?`, account).
 		Scan(&l.LimitKg, &l.OnceKg, &l.UsedKg, &l.Balance)
 	return
 }
-func (s Store) Limit(ctx context.Context, account int64) (Limit, error) {
-	return getLimit(ctx, s.DB, account)
-}
 
-func requireStaff(ctx context.Context, db rowsDB, actor int64, ownerOnly bool) error {
+func requireStaff(ctx context.Context, db *sql.Conn, actor int64) error {
 	var role string
 	if err := db.QueryRowContext(ctx, "SELECT role FROM account_access_roles WHERE id=?", actor).Scan(&role); err != nil {
 		return err
 	}
-	if role != "owner" && (ownerOnly || role != "staff") {
+	if role != "owner" && role != "staff" {
 		return ErrPermission
 	}
 	return nil
-}
-func setLimit(ctx context.Context, c *sql.Conn, owner, account, kg int64) error {
-	if kg < 0 || kg > math.MaxUint32 {
-		return ErrInvalid
-	}
-	if err := requireStaff(ctx, c, owner, true); err != nil {
-		return err
-	}
-	// Require the customer to exist, even on SQLite connections with FKs off.
-	if _, err := getLimit(ctx, c, account); err != nil {
-		return err
-	}
-	_, err := c.ExecContext(ctx, `INSERT INTO bon_limits(account_id,limit_kg,approved_by) VALUES(?,?,?)
-	ON CONFLICT(account_id) DO UPDATE SET limit_kg=excluded.limit_kg,approved_by=excluded.approved_by`, account, kg, owner)
-	return err
-}
-func (s Store) SetLimit(ctx context.Context, owner, account, kg int64) error {
-	return s.write(ctx, func(c *sql.Conn) error { return setLimit(ctx, c, owner, account, kg) })
-}
-
-// AllowOnce grants a bounded pickup for a customer who may have no standing limit.
-func (s Store) AllowOnce(ctx context.Context, owner, account, kg int64) error {
-	if kg < 0 || kg > math.MaxUint32 {
-		return ErrInvalid
-	}
-	return s.write(ctx, func(c *sql.Conn) error {
-		if err := requireStaff(ctx, c, owner, true); err != nil {
-			return err
-		}
-		if _, err := getLimit(ctx, c, account); err != nil {
-			return err
-		}
-		_, err := c.ExecContext(ctx, `INSERT INTO bon_limits(account_id,limit_kg,once_kg,approved_by) VALUES(?,0,?,?)
-        ON CONFLICT(account_id) DO UPDATE SET once_kg=excluded.once_kg,approved_by=excluded.approved_by`, account, kg, owner)
-		return err
-	})
-}
-func totals(lines []Line) (int64, int64, error) {
-	seen := map[string]bool{}
-	var kg, total int64
-	for _, l := range lines {
-		if !catalog.ValidStorageKey(l.Variant) {
-			return 0, 0, ErrInvalid
-		}
-		if seen[l.Variant] || l.Kg < 1 || l.Kg > math.MaxUint32 || l.UnitPrice < 1 || l.UnitPrice > (math.MaxInt64-total)/l.Kg {
-			return 0, 0, ErrInvalid
-		}
-		seen[l.Variant] = true
-		kg += l.Kg
-		total += l.Kg * l.UnitPrice
-	}
-	if kg == 0 {
-		return 0, 0, ErrInvalid
-	}
-	return kg, total, nil
-}
-
-func (s Store) Create(ctx context.Context, actor, account int64, source, key string, lines []Line) (int64, error) {
-	kg, total, err := totals(lines)
-	if err != nil {
-		return 0, err
-	}
-	if key == "" || len(key) > 100 {
-		return 0, ErrInvalid
-	}
-	var id int64
-	err = s.write(ctx, func(c *sql.Conn) error {
-		switch source {
-		case "online":
-			if actor != account {
-				return ErrPermission
-			}
-		case "counter":
-			if err := requireStaff(ctx, c, actor, false); err != nil {
-				return err
-			}
-		default:
-			return ErrInvalid
-		}
-		err := c.QueryRowContext(ctx, "SELECT id FROM bon_pickups WHERE account_id=? AND request_key=?", account, key).Scan(&id)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		limit, err := getLimit(ctx, c, account)
-		if err != nil {
-			return err
-		}
-		if source == "online" && limit.LimitKg == 0 && limit.OnceKg == 0 {
-			return ErrPermission
-		}
-		res, err := c.ExecContext(ctx, `INSERT INTO bon_pickups(account_id,request_key,source,state,kg,total) VALUES(?,?,?,'requested',?,?)`, account, key, source, kg, total)
-		if err != nil {
-			return err
-		}
-		id, err = res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		for _, l := range lines {
-			if _, err = c.ExecContext(ctx, "INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(?,?,?,?)", id, l.Variant, l.Kg, l.UnitPrice); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return id, err
-}
-
-func reserve(ctx context.Context, c *sql.Conn, id int64, source string, lines []Line, owner int64) error {
-	if source == "online" {
-		for _, l := range lines {
-			res, err := c.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", l.Kg, l.Variant, l.Kg)
-			if err != nil {
-				return err
-			}
-			n, err := res.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if n != 1 {
-				return fmt.Errorf("%w: %s", ErrStock, l.Variant)
-			}
-		}
-	}
-	if _, err := c.ExecContext(ctx, "INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(?,?)", id, owner); err != nil {
-		return err
-	}
-	_, err := c.ExecContext(ctx, "UPDATE bon_pickups SET state='reserved',approved_by=? WHERE id=?", owner, id)
-	return err
 }
 
 type queryer interface {
@@ -278,55 +135,9 @@ func (s Store) List(ctx context.Context, account, before int64) ([]Pickup, error
 	return result, rows.Err()
 }
 
-func (s Store) Approve(ctx context.Context, owner, id int64, newLimit *int64) error {
-	return s.write(ctx, func(c *sql.Conn) error {
-		if err := requireStaff(ctx, c, owner, true); err != nil {
-			return err
-		}
-		p, err := scanPickup(c.QueryRowContext(ctx, pickupQuery+" WHERE b.id=?", id))
-		if err != nil {
-			return err
-		}
-		if p.State == "reserved" {
-			return nil
-		}
-		if p.State != "requested" {
-			return ErrState
-		}
-		if newLimit != nil {
-			if err = setLimit(ctx, c, owner, p.AccountID, *newLimit); err != nil {
-				return err
-			}
-			limit, err := getLimit(ctx, c, p.AccountID)
-			if err != nil {
-				return err
-			}
-			if p.Kg > limit.LimitKg-limit.UsedKg {
-				return ErrCapacity
-			}
-		} else {
-			limit, err := getLimit(ctx, c, p.AccountID)
-			if err != nil {
-				return err
-			}
-			available := max(int64(0), limit.LimitKg-limit.UsedKg)
-			if p.Kg > available && p.Kg <= available+limit.OnceKg {
-				if _, err := c.ExecContext(ctx, "UPDATE bon_limits SET once_kg=0 WHERE account_id=?", p.AccountID); err != nil {
-					return err
-				}
-			}
-		}
-		lines, err := getLines(ctx, c, id)
-		if err != nil {
-			return err
-		}
-		return reserve(ctx, c, id, p.Source, lines, owner)
-	})
-}
-
 func (s Store) Cancel(ctx context.Context, actor, id int64) error {
 	return s.write(ctx, func(c *sql.Conn) error {
-		if err := requireStaff(ctx, c, actor, false); err != nil {
+		if err := requireStaff(ctx, c, actor); err != nil {
 			return err
 		}
 		p, err := scanPickup(c.QueryRowContext(ctx, pickupQuery+" WHERE b.id=?", id))
@@ -365,7 +176,7 @@ func (s Store) Cancel(ctx context.Context, actor, id int64) error {
 
 func (s Store) Handover(ctx context.Context, actor, id, paid int64, channel string) error {
 	return s.write(ctx, func(c *sql.Conn) error {
-		if err := requireStaff(ctx, c, actor, false); err != nil {
+		if err := requireStaff(ctx, c, actor); err != nil {
 			return err
 		}
 		p, err := scanPickup(c.QueryRowContext(ctx, pickupQuery+" WHERE b.id=?", id))
@@ -421,7 +232,7 @@ func manualReceipt(ctx context.Context, c *sql.Conn, actor, id, amount int64, ch
 }
 func (s Store) RecordPayment(ctx context.Context, actor, id, amount int64, channel, key string) error {
 	return s.write(ctx, func(c *sql.Conn) error {
-		if err := requireStaff(ctx, c, actor, false); err != nil {
+		if err := requireStaff(ctx, c, actor); err != nil {
 			return err
 		}
 		if key == "" {
