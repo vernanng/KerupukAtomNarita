@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"example.com/go-web-app/internal/bon"
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/doku"
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -199,7 +200,8 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		if installment {
 			path = fmt.Sprintf("/bon/%d", id)
 		}
-		a.URL, err = p.client.Checkout(r.Context(), doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, p.origin+path, a.Minutes)
+		details := p.checkoutDetails(r.Context(), id, a.Amount, installment)
+		a.URL, err = p.client.Checkout(r.Context(), doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, p.origin+path, a.Minutes, details)
 		if err == nil {
 			err = resolutionChanged(p.store.ExecContext(r.Context(), `UPDATE doku_attempts SET checkout_url=?
 				WHERE reference=? AND state='pending' AND checkout_url=''`, a.URL, a.Ref))
@@ -511,4 +513,119 @@ func adminPaymentTime(seconds int64) string {
 		return "Unknown"
 	}
 	return wibPaymentTime(seconds)
+}
+
+func dokuShippingLineName(method, province string) string {
+	switch method {
+	case "kantor_pos":
+		if prov := strings.TrimSpace(province); prov != "" {
+			return "Ongkos Kirim Kantor Pos " + prov
+		}
+		return "Ongkos Kirim Kantor Pos"
+	case "moro":
+		return "Ongkos Kirim Moro"
+	case "batam":
+		return "Ongkos Kirim Batam"
+	case "karimun":
+		return "Ongkos Kirim Karimun"
+	case "tanjung_batu":
+		return "Ongkos Kirim Tanjung Batu"
+	default:
+		return "Ongkos Kirim"
+	}
+}
+
+func formatDokuAddress(address, province string) string {
+	normalized := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(address)
+	parts := strings.Split(normalized, "\n")
+	lines := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	joined := strings.Join(lines, ", ")
+	if joined == "" {
+		return ""
+	}
+	if prov := strings.TrimSpace(province); prov != "" && !strings.Contains(strings.ToLower(joined), strings.ToLower(prov)) {
+		joined += ", " + prov
+	}
+	return joined
+}
+
+func (p *dokuPayments) checkoutDetails(ctx context.Context, id, amount int64, installment bool) doku.CheckoutDetails {
+	if installment {
+		items := []doku.LineItem{{
+			ID:       fmt.Sprintf("bon-%d", id),
+			Name:     fmt.Sprintf("Cicilan Bon Narita %d", id),
+			Price:    doku.Amount(amount),
+			Quantity: 1,
+			SKU:      fmt.Sprintf("BON-%d", id),
+			Category: "installment",
+		}}
+		info, err := p.store.DokuBonDetails(ctx, id)
+		if err != nil {
+			log.Printf("doku bon %d checkout details: %v", id, err)
+			return doku.CheckoutDetails{LineItems: items}
+		}
+		return doku.CheckoutDetails{
+			LineItems: items,
+			Customer: &doku.Customer{
+				ID:      fmt.Sprintf("acct-%d", info.AccountID),
+				Name:    info.CustomerName,
+				Email:   info.Email,
+				Phone:   normalizedPhone(info.ContactPhone),
+				Country: "ID",
+			},
+		}
+	}
+	info, err := p.store.DokuOrderDetails(ctx, id)
+	if err != nil {
+		log.Printf("doku order %d checkout details: %v", id, err)
+		return doku.CheckoutDetails{}
+	}
+	items := make([]doku.LineItem, 0, len(info.Lines)+1)
+	for _, line := range info.Lines {
+		slug := catalog.Slug(line.Variant)
+		sku := slug
+		name := productName(line.Variant)
+		if prod, ok := productByStorageKey(line.Variant); ok {
+			sku = prod.ShopifyVariant
+			name = prod.Name
+		}
+		items = append(items, doku.LineItem{
+			ID:       slug,
+			Name:     "Kerupuk Atom Narita " + name + " 1 kg",
+			Price:    doku.Amount(line.UnitPrice),
+			Quantity: line.Kg,
+			SKU:      sku,
+			Category: "food-and-beverage",
+		})
+	}
+	if info.ShippingFee > 0 {
+		items = append(items, doku.LineItem{
+			ID:       "shipping-" + info.Method,
+			Name:     dokuShippingLineName(info.Method, info.ShippingProvince),
+			Price:    doku.Amount(info.ShippingFee),
+			Quantity: 1,
+			SKU:      "SHIPPING-" + strings.ToUpper(strings.ReplaceAll(info.Method, "_", "-")),
+			Category: "shipping",
+		})
+	}
+	customerID := fmt.Sprintf("guest-order-%d", info.OrderID)
+	if info.AccountID > 0 {
+		customerID = fmt.Sprintf("acct-%d", info.AccountID)
+	}
+	return doku.CheckoutDetails{
+		LineItems: items,
+		Customer: &doku.Customer{
+			ID:      customerID,
+			Name:    info.CustomerName,
+			Email:   info.Email,
+			Phone:   normalizedPhone(info.ContactPhone),
+			Address: formatDokuAddress(info.Address, info.ShippingProvince),
+			Country: "ID",
+		},
+	}
 }
