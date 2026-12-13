@@ -424,9 +424,9 @@ function setupStorePicker() {
 
   async function prepareOrder() {
     try {
-      const { res: response, text } = await window.naritaRequest('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
+      const response = await fetch('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
       if (!response.ok || !form.isConnected) return;
-      const {key, contact_phone: contact, guest_name: recipientName, stock} = JSON.parse(text);
+      const {key, contact_phone: contact, guest_name: recipientName, stock} = await response.json();
       if (typeof key === 'string') checkoutKey.value = key;
       if (!form.elements.contact_phone.value && typeof contact === 'string') form.elements.contact_phone.value = contact;
       if (form.elements.guest_name && !form.elements.guest_name.value && typeof recipientName === 'string') {
@@ -467,12 +467,7 @@ function setupStorePicker() {
       event.preventDefault();
       return;
     }
-    if (event.defaultPrevented || event.submitter?.formTarget || !window.htmx) return;
-    if (event.submitter !== action || form.dataset.inlinePickup !== 'true') {
-      event.preventDefault();
-      window.htmx.ajax('POST', form.action, { source: form, event, push: 'true' });
-      return;
-    }
+    if (event.defaultPrevented || event.submitter !== action || form.dataset.inlinePickup !== 'true') return;
 
     event.preventDefault();
     const previousError = form.parentElement.querySelector('#quick-order-error');
@@ -500,13 +495,14 @@ function setupStorePicker() {
     }
 
     try {
-      const { res: response, text } = await window.naritaRequest(form.action, {
+      const response = await fetch(form.action, {
+        method: 'POST',
         headers: { Accept: 'text/html; profile="narita-pickup-receipt"' },
         body: pickupBody,
         redirect: 'error',
-        timeout: 15000
+        signal: window.AbortSignal?.timeout?.(15000)
       });
-      const result = new DOMParser().parseFromString(text, 'text/html');
+      const result = new DOMParser().parseFromString(await response.text(), 'text/html');
       const receipt = result.querySelector('.quick-receipt');
       if (response.ok && receipt) {
         for (const input of inputs) {
@@ -532,8 +528,13 @@ function setupStorePicker() {
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
+        const shopAgain = receipt.querySelector('a[href*="belanja=baru"]');
+        shopAgain?.addEventListener('click', clickEvent => {
+          if (clickEvent.defaultPrevented || clickEvent.ctrlKey || clickEvent.metaKey || clickEvent.altKey || clickEvent.shiftKey) return;
+          clickEvent.preventDefault();
+          location.assign('/?belanja=baru&r=' + Date.now() + '#produk');
+        });
         form.querySelector('#quick-order').replaceWith(receipt);
-        window.htmx.process(receipt);
         setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
         receipt.querySelector('h3').focus({preventScroll: true});

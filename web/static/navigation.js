@@ -400,33 +400,17 @@
     return res.status === 401 || res.status === 403 || finalPath === '/masuk';
   }
 
-  // Each background operation needs its own HTMX queue, independent of navigation.
-  async function backgroundRequest(url, { body, headers, redirect, timeout = 30000 } = {}) {
-    const source = document.createElement('span');
-    source.hidden = true;
-    document.body.append(source);
-    let result;
-    source.addEventListener('htmx:config:request', event => {
-      const request = event.detail.ctx.request;
-      if (body) request.body = body;
-      if (redirect) request.redirect = redirect;
-      request.timeout = timeout;
-    });
-    source.addEventListener('htmx:after:request', event => {
-      // Validate tickets and receipts before changing the screen.
-      event.preventDefault();
-      const { response, text } = event.detail.ctx;
-      result = { res: response.raw, text };
-    });
+  async function fetchTextWithTimeout(url, options = {}, timeoutMs = 30000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      await window.htmx.ajax(body ? 'POST' : 'GET', url, { source, headers, swap: 'none' });
-      if (!result) throw new Error('Request interrupted');
-      return result;
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      const text = await res.text();
+      return { res, text };
     } finally {
-      source.remove();
+      clearTimeout(timer);
     }
   }
-  window.naritaRequest = backgroundRequest;
 
   function currentOpenOrderPopup(orderId) {
     const curDialog = document.getElementById('order-popup');
@@ -503,7 +487,7 @@
 
   async function loadOrderTicket(bodyEl, url, token, { notice = '', statusText = '' } = {}) {
     try {
-      const { res, text } = await backgroundRequest(url);
+      const { res, text } = await fetchTextWithTimeout(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
       if (token !== activeOrderToken || !bodyEl?.isConnected) return false;
       const finalPath = new URL(res.url || url, location.href).pathname;
       if (isAuthError(res, finalPath)) {
@@ -632,7 +616,7 @@
   }
 
   async function refreshAdminConsoleInBackground({ confirmed = true } = {}) {
-    const expectedDashboard = document.getElementById('owner-orders');
+    const expectedDashboard = document.getElementById('konten-utama');
     const expectedRoute = location.pathname + location.search;
     if (!expectedDashboard || location.pathname !== '/admin') return;
     const refreshToken = ++dashboardRefreshToken;
@@ -642,9 +626,7 @@
       ? 'Order updated, but the dashboard could not refresh automatically.'
       : 'The dashboard could not refresh automatically. Check the latest order status before trying again.';
     try {
-      const { res, text } = await backgroundRequest(expectedRoute, {
-        headers: { 'Narita-Fragment': 'owner-orders', 'Narita-Account': expectedDashboard.dataset.account }
-      });
+      const { res, text } = await fetchTextWithTimeout(expectedRoute, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
       if (!isCurrent()) return;
       const finalPath = new URL(res.url || expectedRoute, location.href).pathname;
       if (!res.ok || finalPath !== '/admin') {
@@ -657,9 +639,6 @@
       }
       const doc = new DOMParser().parseFromString(text, 'text/html');
       if (!isCurrent()) return;
-      if (doc.getElementById('owner-orders')?.dataset.account !== expectedDashboard.dataset.account) {
-        throw new Error('Dashboard account changed');
-      }
       const nextKpis = doc.querySelector('.admin-kpis');
       const nextQueue = doc.getElementById('needs-attention');
       const nextSide = doc.querySelector('.admin-side-stack');
@@ -798,9 +777,11 @@
         actionLabel: 'Inspect order',
       });
       persistConsoleNotices();
-      const writePromise = backgroundRequest(actionURL.href, {
-        headers: { 'Narita-Fragment': 'order-ticket' },
-        body: params,
+      const writePromise = fetchTextWithTimeout(actionURL.href, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
       });
       pendingOrderWrites.set(submitToken, writePromise);
 
@@ -1095,7 +1076,7 @@
 
   async function fetchWithLayoutStyles(action, options) {
     const response = await fetch(action, options);
-    if (response.headers.has('HX-Retarget') || !response.headers.get('Content-Type')?.startsWith('text/html') ||
+    if (!response.headers.get('Content-Type')?.startsWith('text/html') ||
         !styles.some(style => style.placeholder)) return response;
     // Find the fixed page wrapper in the cloned response. Leave the original
     // response body and URL intact for HTMX selection and browser history.
@@ -1203,22 +1184,6 @@
     }
     deferredNavToken++;
     isDeferringNav = false;
-    // Only request a fragment when the current screen can accept it. A normal
-    // page response still uses the inherited shell target after a redirect.
-    const { form, submitter, headers } = ctx.request;
-    const orders = link && sourceElement.pathname === location.pathname && sourceElement.closest('[data-account]');
-    if (orders && !document.getElementById('auth-alert')) {
-      headers['Narita-Fragment'] = orders.id;
-      headers['Narita-Account'] = orders.dataset.account;
-      ctx.fragmentTarget = orders;
-    } else if (form?.matches('.stock-form')) {
-      headers['Narita-Fragment'] = 'stock';
-      ctx.fragmentTarget = form.closest('main');
-    } else if (form?.id === 'edit-cart' && (submitter?.value === 'update' || submitter?.value.includes(':'))) {
-      headers['Narita-Fragment'] = form.elements.namedItem('step').value;
-      headers['Narita-Account'] = form.elements.namedItem('account').value;
-      ctx.fragmentTarget = form.closest('main');
-    }
     request = { ctx, link };
     ctx.fetch = fetchWithLayoutStyles;
     for (const error of shell.querySelectorAll('.navigation-error:not([data-console-notice])')) error.remove();
@@ -1237,7 +1202,7 @@
   // htmx dispatches the final event on document after removing its source.
   document.addEventListener('htmx:finally:request', event => {
     const { ctx } = event.detail;
-    if (ctx.target !== shell && request?.ctx !== ctx) return;
+    if (ctx.target !== shell) return;
     if (pendingHtmxFulfill?.postCtx === ctx) {
       pendingHtmxFulfill = null;
       if (!ctx.hx?.redirect) {
@@ -1255,14 +1220,11 @@
 
   document.addEventListener('htmx:before:swap', event => {
     const { ctx, tasks } = event.detail;
-    if (ctx.target !== shell && request?.ctx !== ctx) return;
+    if (ctx.target !== shell) return;
     const type = ctx.response.headers.get('Content-Type') || '';
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
       task.target === shell && task.fragment.querySelector('#narita-page'));
-    const target = ctx.fragmentTarget;
-    const hasFragment = target?.isConnected && ctx.hx?.retarget === '#' + target.id &&
-      tasks.some(task => task.target === target && task.fragment.firstElementChild?.id === target.id);
-    if (hasPage || hasFragment) {
+    if (hasPage) {
       if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
         shell.style.minBlockSize = shell.offsetHeight + 'px';
@@ -1295,7 +1257,7 @@
 
   document.addEventListener('htmx:after:swap', event => {
     const { ctx } = event.detail;
-    if (ctx.target !== shell && request?.ctx !== ctx) return;
+    if (ctx.target !== shell) return;
     const savedY = preservedScrollY;
     preservedScrollY = null;
     if (ctx.request.form?.getAttribute('action') === '/keluar') {
@@ -1316,18 +1278,10 @@
         }
       }
     }
+    syncPage({ clearAuth: ctx.response.status < 400 });
     shell.style.minBlockSize = '';
     const main = document.getElementById('konten-utama');
     if (!main) return;
-    if (!ctx.hx?.retarget) {
-      syncPage({ clearAuth: ctx.response.status < 400 });
-    } else if (main.dataset.shopHref) {
-      shell.querySelector('.bag a').href = main.dataset.shopHref;
-      shell.querySelector('.profile a').href = main.dataset.accountHref;
-    } else if (main.querySelector('.stock-form')) {
-      setupStockControls();
-    }
-    if (ctx.hx?.retarget) syncConsoleNoticesForCurrentRoute({ clearAuth: ctx.response.status < 400 });
     const isError = ctx.response.status >= 400;
     const alert = isError && (
       main.querySelector('p[role="alert"]:not([data-console-notice])') ||
@@ -1372,7 +1326,7 @@
       event.preventDefault();
       return;
     }
-    if (event.target.matches('.warisan-order') && !event.submitter?.formTarget && window.htmx) return;
+    if (event.target.dataset.inlinePickup === 'true' && event.submitter?.matches('[data-quick-action]')) return;
     if (event.target.getAttribute?.('action') === '/keluar') {
       try { sessionStorage.setItem(PENDING_SIGNOUT_KEY, '1'); } catch {}
     }

@@ -96,13 +96,8 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		if status >= 400 {
 			w.Header().Set("HX-Push-Url", "false")
 		}
-		view := "stock"
-		if wantsFragment(r, "stock", 0) {
-			fragmentTarget(w, "konten-utama")
-			view = "stock-panel"
-		}
 		w.WriteHeader(status)
-		if err := views.ExecuteTemplate(w, view, struct {
+		if err := views.ExecuteTemplate(w, "stock", struct {
 			Lines   []stockLine
 			TotalKg int64
 			Error   string

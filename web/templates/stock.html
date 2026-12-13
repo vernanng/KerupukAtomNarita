@@ -1,7 +1,7 @@
 {{define "stock"}}<!doctype html>
 <html lang="en"><head>{{template "page-head"}}
 <title>Online stock · Narita</title></head>
-<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "stock")}}{{block "stock-panel" .}}<main id="konten-utama" class="sheet" tabindex="-1">
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "stock")}}<main id="konten-utama" class="sheet" tabindex="-1">
 <header class="admin-header">
   <div class="admin-header-copy">
     <span class="admin-breadcrumb">{{if .IsOwner}}<a href="/admin">Admin Console</a> / {{end}}Online stock</span>
@@ -48,4 +48,4 @@
     </div>
   </div>
 </form>
-</main>{{end}}{{template "page-end"}}</body></html>{{end}}
+</main>{{template "page-end"}}</body></html>{{end}}
