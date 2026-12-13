@@ -163,7 +163,7 @@ number=$1 state=$2 draft=$3 branch=$4
 
 if [ "$queue" = plan ]; then
 	queue_ready
-	printf 'queue: issue #%s PR #%s head %s based on main %s\n' "$issue" "$number" "$head" "$base"
+	printf 'queue preview (registered checks only): issue #%s PR #%s head %s based on main %s\n' "$issue" "$number" "$head" "$base"
 	(cd "$root" && gh pr checks "$number")
 	exit
 fi
@@ -193,7 +193,11 @@ if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
 	pr_paths >"$tmp/paths"
 	watch_applicable pull_request "$branch" "$head"
 	# GitHub pins the head during merge. Other clones can advance main after this check.
-	[ "$queue" != execute ] || queue_ready
+	if [ "$queue" = execute ]; then
+		# Other checks may have registered while we waited for the builds.
+		watch_checks || fail "final checks did not pass on #$number"
+		queue_ready
+	fi
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
 		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
 fi

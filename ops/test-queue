@@ -35,6 +35,9 @@ case "$1 $2" in
 	esac
 	;;
 'api repos/'*/files) echo ios/example.swift; exit ;;
+'run watch')
+	if [ -e "$state/late-failure" ]; then touch "$state/build-complete"; fi
+	;;
 'run list')
 	if [ "$8" = pull_request ] && [ "$4" = ios.yml ] && [ -e "$state/late-ios" ]; then exit 0; fi
 	;;
@@ -50,6 +53,7 @@ case "$1 $2" in
 	exit
 	;;
 'pr checks')
+	if [ -e "$state/late-failure" ] && [ -e "$state/build-complete" ]; then exit 1; fi
 	if [ -e "$state/advance-during-checks" ]; then
 		touch "$state/main-advanced"
 	fi
@@ -126,6 +130,11 @@ run_queue 1 --execute "61=$first"
 grep -q 'must be open, ready for review' "$tmp/err"
 sed 's/^61 \(.*\) true -$/61 \1 false -/' "$FAKE_GH_STATE/prs" >"$tmp/prs"
 mv "$tmp/prs" "$FAKE_GH_STATE/prs"
+
+touch "$FAKE_GH_STATE/late-failure"
+run_queue 1 --execute "61=$first"
+grep -q 'final checks did not pass' "$tmp/err"
+rm "$FAKE_GH_STATE/late-failure"
 
 touch "$FAKE_GH_STATE/late-ios"
 run_queue 1 --execute "61=$first"
