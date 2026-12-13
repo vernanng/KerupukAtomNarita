@@ -144,7 +144,7 @@ Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
 
-For native app work on the MacBook, use [MobileBuildMCP for iOS](ios/README.md#simulator) and [Android CLI for Android](#android-app). For example, ask `$android-skill diagnose catalog scroll jank on the emulator`.
+For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) prefers MobileBuildMCP and keeps Xcode tools available. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
 
 ## Request a UI design or preview
 
