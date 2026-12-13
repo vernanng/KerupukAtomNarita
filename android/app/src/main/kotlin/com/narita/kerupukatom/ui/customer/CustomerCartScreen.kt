@@ -1,5 +1,6 @@
 package com.narita.kerupukatom.ui.customer
 
+import com.narita.kerupukatom.ui.components.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -146,17 +147,13 @@ fun CustomerCartScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "cart_header") {
+            ScreenTitle("Keranjang", R.drawable.ic_shopping_bag)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Keranjang & Pengiriman",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
                     Text(
                         text = if (totalGrams > 0L) {
                             "${CartCalculator.formatWeightId(totalGrams)} dipilih" +
@@ -211,9 +208,8 @@ fun CustomerCartScreen(
             item(key = "empty_cart") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Column(
                         modifier = Modifier
@@ -225,22 +221,22 @@ fun CustomerCartScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_shopping_bag),
                             contentDescription = null,
-                            modifier = Modifier.size(36.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(56.dp),
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             text = "Keranjang masih kosong",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "Pilih kemasan 500 g atau 1 kg kerupuk atom ikan tenggiri dari beranda sebelum mengatur pengiriman.",
+                            text = "Pilih varian dan kemasan dulu, lalu atur pengiriman di sini.",
                             style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(
                             onClick = onBrowseProducts,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
                             Text("Pilih Produk")
                         }
@@ -251,9 +247,9 @@ fun CustomerCartScreen(
             items(selectedLines, key = { it.packKey }) { line ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -274,18 +270,9 @@ fun CustomerCartScreen(
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = line.variant.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    StatusPill(text = line.packSize.label, tone = PillTone.NEUTRAL)
-                                }
+                                Text(line.variant.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${line.count} × ${formatRupiah(line.unitPrice)}",
+                                    text = "${line.packSize.label} · ${line.count} × ${formatRupiah(line.unitPrice)}",
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -300,7 +287,7 @@ fun CustomerCartScreen(
                         NaritaQuantityStepper(
                             count = line.count,
                             unitLabel = "kemasan ${line.packSize.label}",
-                            centerDisplay = CartCalculator.formatLineQtyId(line.packSize, line.count),
+                            centerDisplay = line.count.toString(),
                             variantName = line.variant.name,
                             onDelta = { delta -> onStepPackVariant(line.variant.key, line.packSize, delta) },
                             canIncrement = line.variant.isPackInStock(line.packSize),
@@ -415,9 +402,9 @@ fun CustomerCartScreen(
                 item(key = "kantor_pos_details") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -529,9 +516,9 @@ fun CustomerCartScreen(
                 item(key = "regional_address") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -571,9 +558,9 @@ fun CustomerCartScreen(
             item(key = "recipient_card") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -611,7 +598,7 @@ fun CustomerCartScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),

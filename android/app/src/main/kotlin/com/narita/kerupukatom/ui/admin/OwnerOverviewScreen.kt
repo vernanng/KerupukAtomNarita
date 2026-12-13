@@ -79,18 +79,14 @@ fun OwnerOverviewScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(MaterialTheme.shapes.extraLarge)
                     .background(Brush.linearGradient(NaritaColors.AdminHeaderGradient))
                     .padding(18.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -104,7 +100,7 @@ fun OwnerOverviewScreen(
                             Column {
                                 Text(
                                     text = "Admin Console",
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.headlineSmall,
                                     color = Color.White,
                                 )
                                 Text(
@@ -121,7 +117,7 @@ fun OwnerOverviewScreen(
                                 shape = RoundedCornerShape(20.dp),
                                 color = Color.White.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Box(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -534,18 +530,14 @@ private fun AdminStatCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier
-            .higPressScale(interaction, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
@@ -555,9 +547,9 @@ private fun AdminStatCard(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge.tabular(),
+                style = MaterialTheme.typography.headlineSmall.tabular(),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = subtitle,

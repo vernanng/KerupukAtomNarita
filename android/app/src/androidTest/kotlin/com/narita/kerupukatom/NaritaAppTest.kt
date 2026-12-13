@@ -16,7 +16,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.data.AccountState
 import com.narita.kerupukatom.model.AppMode
+import com.narita.kerupukatom.model.CustomerTab
+import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaAppShell
 import com.narita.kerupukatom.ui.NaritaViewModel
@@ -77,16 +80,50 @@ class NaritaAppTest {
         composeTestRule.waitUntil(5000) { vm.cartState.value.packQuantities["bulat-500g"] == 1L }
         composeTestRule.onNodeWithText("500 g dipilih").assertExists()
         composeTestRule.onNode(hasText("Rp 60.000") and hasAnyAncestor(hasTestTag("basket"))).assertExists()
-        composeTestRule.onNodeWithText("Lihat keranjang").assertExists()
+        composeTestRule.onNodeWithText("Lihat keranjang").assertIsDisplayed()
+        list.performScrollToNode(hasText("Lihat pilihan kemasan"))
+        composeTestRule.onNodeWithText("Lihat pilihan kemasan").performClick()
+        composeTestRule.onNodeWithText("Lihat keranjang").performClick()
+        composeTestRule.onNodeWithText("Metode Pengiriman").assertExists()
+    }
+
+    @Test
+    fun shopperCanNavigateEmptyCartAndOrdersAndReturnToProducts() {
+        val vm = NaritaViewModel()
+        composeTestRule.setContent { NaritaApp(viewModel = vm) }
+        composeTestRule.onNodeWithText("Keranjang").performClick()
+        composeTestRule.onNodeWithText("Keranjang masih kosong").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pilih Produk").performClick()
+        composeTestRule.onNodeWithText("Kerupuk Atom").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pesanan").performClick()
+        composeTestRule.onNodeWithText("Pesanan Saya").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Belum dibayar").performClick()
+    }
+
+    @Test
+    fun accountRestoreFailureKeepsRetryVisible() {
+        composeTestRule.setContent {
+            NaritaAppShell(
+                navState = NavigationUiState(customerTab = CustomerTab.ACCOUNT),
+                darkThemeOverride = true,
+                accountScreen = {
+                    CustomerAccountScreen(AccountState(retryRestore = true, error = "Koneksi gagal"), { _, _, _, _ -> }, {}, {})
+                },
+            )
+        }
+        composeTestRule.onNodeWithText("Koneksi gagal").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Coba lagi").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
     fun ownerModeShowsEnglishAdminConsoleAndStock() {
         composeTestRule.setContent {
-            NaritaAppShell(navState = NavigationUiState(mode = AppMode.OWNER))
+            NaritaApp(viewModel = androidx.compose.runtime.remember { NaritaViewModel().apply { setMode(AppMode.OWNER) } })
         }
         composeTestRule.onNodeWithText("Admin Console").assertExists()
         composeTestRule.onNodeWithText("Needs attention").assertExists()
         composeTestRule.onNodeWithText("Storefront").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText("Stock").performClick()
+        composeTestRule.onNodeWithText("Online Stock").assertIsDisplayed()
     }
 }

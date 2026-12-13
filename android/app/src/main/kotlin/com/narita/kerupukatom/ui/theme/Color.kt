@@ -41,21 +41,21 @@ object NaritaColors {
     val StoreFocusDark = Color(0xFF5FA0DC)
 
     // Owner Console — English Operational Clarity
-    val AdminBackground = Color(0xFFF5F6FA)
+    val AdminBackground = StoreSoftLight
     val AdminSurface = Color(0xFFFFFFFF)
-    val AdminSoft = Color(0xFFF0F2F8)
-    val AdminBorder = Color(0xFFE0E4EE)
-    val AdminInk = Color(0xFF172442)
-    val AdminAccent = Color(0xFF304FAF)
-    val AdminMuted = Color(0xFF5C6478)
-    val AdminHeaderGradient = persistentListOf(Color(0xFF162658), Color(0xFF3854A8), Color(0xFF203575))
+    val AdminSoft = StoreSoftLight
+    val AdminBorder = StoreLineLight
+    val AdminInk = StoreInkLight
+    val AdminAccent = StoreRed
+    val AdminMuted = StoreMutedLight
+    val AdminHeaderGradient = StoreHeroGradientLight
 
     val AdminBackgroundDark = Color(0xFF0F1420)
     val AdminSurfaceDark = Color(0xFF171E2E)
     val AdminSoftDark = Color(0xFF212B42)
     val AdminBorderDark = Color(0xFF2B3752)
     val AdminInkDark = Color(0xFFEEF2FF)
-    val AdminAccentLight = Color(0xFF7FA0FF)
+    val AdminAccentLight = StoreRedLight
     val AdminMutedDark = Color(0xFFA3B0CC)
 
     // Semantic Status Pills

@@ -1,10 +1,12 @@
 package com.narita.kerupukatom.ui.customer
 
+import com.narita.kerupukatom.ui.components.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,11 +67,7 @@ fun CustomerOrdersScreen(
     ) {
         item(key = "orders_header") {
             Column {
-                Text(
-                    text = "Pesanan Saya",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                ScreenTitle("Pesanan Saya", R.drawable.ic_receipt)
                 Text(
                     text = "Pesanan yang dibuat di perangkat ini",
                     style = MaterialTheme.typography.bodySmall,
@@ -79,13 +77,17 @@ fun CustomerOrdersScreen(
         }
 
         item(key = "orders_filter") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     selected = !unpaidOnly,
                     onClick = { unpaidOnly = false },
                     label = { Text("Terbaru (${orders.size})") },
                 )
                 FilterChip(
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     selected = unpaidOnly,
                     onClick = { unpaidOnly = true },
                     label = { Text("Belum dibayar") },
@@ -110,9 +112,8 @@ fun CustomerOrdersScreen(
             item(key = "orders_empty") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Column(
                         modifier = Modifier
@@ -124,12 +125,12 @@ fun CustomerOrdersScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_receipt),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(32.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp),
                         )
                         Text(
                             text = if (unpaidOnly) "Tidak ada tagihan aktif" else "Belum ada pesanan",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
                             text = if (unpaidOnly) {
@@ -137,7 +138,8 @@ fun CustomerOrdersScreen(
                             } else {
                                 "Pesanan Anda akan muncul di sini setelah checkout."
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -148,20 +150,20 @@ fun CustomerOrdersScreen(
                 val repeatInteraction = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column {
                                 Text(
                                     text = "Pesanan #${order.id}",
                                     style = MaterialTheme.typography.titleMedium.tabular(),
@@ -172,7 +174,6 @@ fun CustomerOrdersScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Spacer(modifier = Modifier.size(8.dp))
                             StatusPill(
                                 text = order.statusLabel,
                                 tone = when (order.status) {
@@ -206,7 +207,7 @@ fun CustomerOrdersScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (order.canRecheckPayment) {
                                     OutlinedButton(
                                         onClick = { onRecheckPayment(order.id) },
@@ -248,9 +249,9 @@ fun CustomerOrdersScreen(
         item(key = "orders_help") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
