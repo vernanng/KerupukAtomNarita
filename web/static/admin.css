@@ -1621,6 +1621,10 @@ dialog.admin-dialog::backdrop {
   text-align: center;
 }
 
+.wa-load-older {
+  justify-self: center;
+}
+
 #narita-page[lang="en"] .wa-filter-tabs {
   margin: 0;
 }

@@ -405,6 +405,7 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 
 	var mu sync.Mutex
 	var failSend bool
+	var failSend500 bool
 	var breakTransport bool
 	var mediaMime = "image/jpeg"
 	var calls []map[string]any
@@ -432,6 +433,7 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		_ = json.Unmarshal(raw, &body)
 		mu.Lock()
 		shouldFail := failSend
+		shouldFail500 := failSend500
 		shouldBreak := breakTransport
 		calls = append(calls, body)
 		idx := len(calls)
@@ -445,6 +447,11 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if shouldFail500 {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			_, _ = w.Write([]byte(`{"error":{"message":"Gateway timeout","code":2}}`))
+			return
+		}
 		if shouldFail {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":{"message":"Recipient phone number not in allowed list","code":131030,"error_user_msg":"Add this number in Meta test list."}}`))
@@ -615,6 +622,9 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 
 	mediaRes := owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77", nil)
 	accessCode(t, mediaRes, http.StatusOK, "raw-media-bytes")
+	if cc := mediaRes.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("expected Cache-Control: no-store on private media, got %q", cc)
+	}
 	if ct := mediaRes.Header().Get("Content-Type"); ct != "image/jpeg" {
 		t.Fatalf("expected image/jpeg Content-Type, got %q", ct)
 	}
@@ -649,13 +659,23 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	})
 	accessCode(t, emptyReply, http.StatusBadRequest, "between 1 and 4096 characters")
 
-	// Valid reply sends text via Cloud API and best-effort marks latest inbound message read.
-	replyRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
-		"form_token": {formToken},
-		"phone":      {"6281211112222"},
-		"body":       {"Siap Ibu Sari, pesanan #77 bisa diambil mulai pukul 10:00 WIB."},
+	// Reply with seen_msg_id must preserve unread messages that arrive while composing.
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=1 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
+	replyWithStaleSeen := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token":  {formToken},
+		"phone":       {"6281211112222"},
+		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID-1)},
+		"body":        {"Siap Ibu Sari, pesanan #77 bisa diambil mulai pukul 10:00 WIB."},
 	})
-	expectRedirect(t, replyRes, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+	expectRedirect(t, replyWithStaleSeen, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 1 {
+		t.Fatalf("reply cleared unread message newer than seen_msg_id: unread=%d (%v)", unread, err)
+	}
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=0 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
 
 	mu.Lock()
 	if len(calls) != 2 {
@@ -783,6 +803,36 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	mu.Lock()
 	breakTransport = false
 	mu.Unlock()
+
+	// 5xx/timeout Graph API response also records uncertain 'unknown' status (not 'failed').
+	mu.Lock()
+	failSend500 = true
+	mu.Unlock()
+	timeoutReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"Gateway timeout ambiguity"},
+	})
+	accessCode(t, timeoutReply, http.StatusBadGateway, "Delivery outcome is uncertain")
+	if err := store.QueryRow("SELECT status FROM whatsapp_inbox_messages ORDER BY id DESC LIMIT 1").Scan(&unknownStatus); err != nil || unknownStatus != "unknown" {
+		t.Fatalf("expected unknown status on HTTP 504, got %q (%v)", unknownStatus, err)
+	}
+	mu.Lock()
+	failSend500 = false
+	mu.Unlock()
+
+	// Message history beyond 100 messages exposes Load older messages and msg_limit=200.
+	for i := 0; i < 105; i++ {
+		if _, err := store.Exec(`INSERT INTO whatsapp_inbox_messages(phone,provider_message_id,direction,message_type,body,status,created_at)
+			VALUES('6281211112222',?,'inbound','text',?,'received',?)`,
+			fmt.Sprintf("wamid.hist.%03d", i), fmt.Sprintf("Older msg %03d", i), now-2000+int64(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hist100 := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
+	accessCode(t, hist100, http.StatusOK, "Load older messages")
+	hist200 := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222&msg_limit=200", nil)
+	accessCode(t, hist200, http.StatusOK, "Older msg 000")
 
 	// Inbound message without a valid timestamp must NOT open a 24-hour service window.
 	noTsPayload := []byte(`{

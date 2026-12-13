@@ -37,3 +37,12 @@ CREATE TABLE IF NOT EXISTS whatsapp_pending_statuses (
     error_detail TEXT NOT NULL DEFAULT '',
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+CREATE INDEX IF NOT EXISTS idx_registration_contacts_whatsapp
+    ON registration_contacts(whatsapp);
+
+CREATE INDEX IF NOT EXISTS idx_orders_contact_phone_id
+    ON orders(contact_phone, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_accounts_phone_id
+    ON accounts(phone, id DESC);

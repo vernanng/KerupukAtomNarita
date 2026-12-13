@@ -157,6 +157,9 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	for _, ev := range events {
 		switch ev.Kind {
 		case whatsapp.WebhookEventStatus:
+			if ev.PhoneNumberID != "" && (cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
+				continue
+			}
 			if err := h.store.ApplyWhatsAppStatusWebhook(ctx, ev.ProviderMessageID, ev.Status, ev.PricingCategory, ev.ErrorDetail); err != nil {
 				log.Printf("whatsapp webhook status: %v", err)
 			}

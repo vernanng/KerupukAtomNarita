@@ -332,18 +332,71 @@ func (s *Store) CreateWhatsAppMessage(ctx context.Context, m WhatsAppMessage) (i
 	return res.LastInsertId()
 }
 
+func consumePendingWhatsAppStatus(ctx context.Context, tx *sql.Tx, providerMessageID, status, errorDetail string) (string, string, error) {
+	finalStatus := status
+	finalError := errorDetail
+	if providerMessageID == "" {
+		return finalStatus, finalError, nil
+	}
+	var pendingStatus, pendingErr string
+	err := tx.QueryRowContext(ctx, `SELECT status,error_detail FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID).
+		Scan(&pendingStatus, &pendingErr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return finalStatus, finalError, nil
+	}
+	if err != nil {
+		return finalStatus, finalError, err
+	}
+	if statusRank(pendingStatus) >= statusRank(finalStatus) {
+		finalStatus = pendingStatus
+	}
+	if pendingErr != "" {
+		finalError = pendingErr
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID); err != nil {
+		return finalStatus, finalError, err
+	}
+	return finalStatus, finalError, nil
+}
+
 func (s *Store) UpdateWhatsAppMessageOutcome(ctx context.Context, id int64, providerMessageID, status, errorDetail string) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	finalStatus, finalError, err := consumePendingWhatsAppStatus(ctx, tx, providerMessageID, status, errorDetail)
+	if err != nil {
+		return err
+	}
 	var providerID sql.NullString
 	if providerMessageID != "" {
 		providerID = sql.NullString{String: providerMessageID, Valid: true}
 	}
-	_, err := s.ExecContext(ctx, `UPDATE whatsapp_messages
+	if _, err := tx.ExecContext(ctx, `UPDATE whatsapp_messages
 		SET provider_message_id=COALESCE(?,provider_message_id),
 			status=?,
 			error_detail=?,
 			updated_at=unixepoch()
-		WHERE id=?`, providerID, status, errorDetail, id)
-	return err
+		WHERE id=?`, providerID, finalStatus, finalError, id); err != nil {
+		return err
+	}
+	var orderID sql.NullInt64
+	var alertKind string
+	if err := tx.QueryRowContext(ctx, `SELECT order_id,order_alert_kind FROM whatsapp_messages WHERE id=?`, id).Scan(&orderID, &alertKind); err == nil && orderID.Valid && alertKind != "" {
+		switch finalStatus {
+		case "sent", "delivered", "read":
+			if _, err := tx.ExecContext(ctx, "UPDATE order_alerts SET state='sent' WHERE order_id=? AND kind=?", orderID.Int64, alertKind); err != nil {
+				return err
+			}
+		case "failed":
+			if _, err := tx.ExecContext(ctx, "UPDATE order_alerts SET state='unknown' WHERE order_id=? AND kind=?", orderID.Int64, alertKind); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 func statusRank(status string) int {
@@ -452,6 +505,9 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 			if nextErr == "" {
 				nextErr = curErr
 			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM whatsapp_pending_statuses WHERE updated_at < unixepoch() - 604800`); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_pending_statuses(provider_message_id,status,error_detail,updated_at)
 			VALUES(?,?,?,unixepoch())
@@ -687,7 +743,6 @@ func (s *Store) CreateOutboundWhatsAppInboxMessage(ctx context.Context, phone, b
 			last_message_preview=excluded.last_message_preview,
 			last_message_direction='outbound',
 			last_message_at=MAX(whatsapp_conversations.last_message_at, excluded.last_message_at),
-			unread_count=0,
 			updated_at=unixepoch()`,
 		phone, preview, now); err != nil {
 		return 0, err
@@ -721,28 +776,13 @@ func (s *Store) UpdateWhatsAppInboxMessageOutcome(ctx context.Context, id int64,
 	}
 	defer tx.Rollback()
 
-	finalStatus := status
-	finalError := errorDetail
+	finalStatus, finalError, err := consumePendingWhatsAppStatus(ctx, tx, providerMessageID, status, errorDetail)
+	if err != nil {
+		return err
+	}
 	var providerID sql.NullString
 	if providerMessageID != "" {
 		providerID = sql.NullString{String: providerMessageID, Valid: true}
-		var pendingStatus, pendingErr string
-		err := tx.QueryRowContext(ctx, `SELECT status,error_detail FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID).
-			Scan(&pendingStatus, &pendingErr)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if err == nil {
-			if statusRank(pendingStatus) >= statusRank(finalStatus) {
-				finalStatus = pendingStatus
-			}
-			if pendingErr != "" {
-				finalError = pendingErr
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID); err != nil {
-				return err
-			}
-		}
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE whatsapp_inbox_messages
@@ -881,7 +921,7 @@ func (s *Store) MarkWhatsAppConversationReadUpTo(ctx context.Context, phone stri
 	return err
 }
 
-func (s *Store) ListWhatsAppInboxMessages(ctx context.Context, phone string, limit int) ([]WhatsAppInboxMessage, error) {
+func (s *Store) ListWhatsAppInboxMessages(ctx context.Context, phone string, limit int) ([]WhatsAppInboxMessage, bool, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -892,9 +932,9 @@ func (s *Store) ListWhatsAppInboxMessages(ctx context.Context, phone string, lim
 			WHERE phone=?
 			ORDER BY created_at DESC, id DESC
 			LIMIT ?
-		) ORDER BY created_at ASC, id ASC`, strings.TrimSpace(phone), limit)
+		) ORDER BY created_at ASC, id ASC`, strings.TrimSpace(phone), limit+1)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	var list []WhatsAppInboxMessage
@@ -902,11 +942,18 @@ func (s *Store) ListWhatsAppInboxMessages(ctx context.Context, phone string, lim
 		var m WhatsAppInboxMessage
 		if err := rows.Scan(&m.ID, &m.Phone, &m.ProviderMessageID, &m.Direction, &m.MessageType,
 			&m.Body, &m.MediaID, &m.Status, &m.ErrorDetail, &m.SentBy, &m.CreatedAt, &m.UpdatedAt); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		list = append(list, m)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasOlder := len(list) > limit
+	if hasOlder {
+		list = list[len(list)-limit:]
+	}
+	return list, hasOlder, nil
 }
 
 func (s *Store) ListOrdersForWhatsAppPhone(ctx context.Context, phone string, limit int) ([]WhatsAppCustomerOrder, error) {

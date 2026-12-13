@@ -355,6 +355,8 @@
       const threadEl = document.getElementById('wa-inbox-thread-live');
       if (!threadEl) return;
       if (Array.from(threadEl.querySelectorAll('audio, video')).some(m => !m.paused)) return;
+      const logEl = threadEl.querySelector('.wa-thread-log');
+      if (logEl && logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight >= 48) return;
       const unread = Number(threadEl.dataset.waUnread);
       const seenMsgId = Number(threadEl.dataset.waLatestMsgId);
       if (!unread || !seenMsgId || !threadEl.dataset.waPhone || !threadEl.dataset.waFormToken) return;
@@ -380,6 +382,18 @@
         ackInFlight = false;
       }
     }
+
+    function bindThreadScrollAck() {
+      const logEl = shellEl.querySelector('.wa-thread-log');
+      if (!logEl || logEl.dataset.waScrollBound === '1') return;
+      logEl.dataset.waScrollBound = '1';
+      logEl.addEventListener('scroll', () => {
+        if (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 48) {
+          acknowledgeDisplayedThread();
+        }
+      }, { passive: true });
+    }
+    bindThreadScrollAck();
 
     async function refreshInbox() {
       if (disposed || inFlight || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
@@ -429,6 +443,7 @@
             if (wasNearBottom) scrollInboxThreadToBottom(updatedLog);
             else updatedLog.scrollTop = prevScrollTop;
           }
+          bindThreadScrollAck();
         }
         await acknowledgeDisplayedThread();
       } catch {

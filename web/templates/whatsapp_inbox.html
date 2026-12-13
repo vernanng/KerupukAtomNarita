@@ -100,6 +100,7 @@
             <input type="hidden" name="filter" value="{{$.Filter}}">
             <input type="hidden" name="q" value="{{$.SearchQuery}}">
             <input type="hidden" name="limit" value="{{$.Limit}}">
+            <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
             <button type="submit" class="desk-btn-secondary du-btn">Send read receipt</button>
           </form>
           {{end}}
@@ -127,6 +128,11 @@
         {{end}}
 
         <ol class="wa-thread-log" aria-label="Message history">
+          {{if $.HasOlderMessages}}
+          <li class="wa-load-older">
+            <a class="desk-btn-secondary du-btn" href="{{$.LoadOlderMessagesHref}}">Load older messages</a>
+          </li>
+          {{end}}
           {{range $.Messages}}
           <li class="wa-msg wa-msg-{{.Direction}}{{if .Latest}} wa-msg-latest{{end}}"{{if .Latest}} tabindex="-1"{{end}}>
             <div class="wa-msg-bubble">
@@ -176,6 +182,8 @@
           <input type="hidden" name="filter" value="{{$.Filter}}">
           <input type="hidden" name="q" value="{{$.SearchQuery}}">
           <input type="hidden" name="limit" value="{{$.Limit}}">
+          <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+          <input type="hidden" name="seen_msg_id" value="{{$.LatestMessageID}}">
           <label for="inbox-reply-body">Reply via WhatsApp Cloud API</label>
           <textarea id="inbox-reply-body" class="wa-reply-textarea" name="body" required maxlength="4096" rows="3" placeholder="Type a reply to {{.DisplayName}}…">{{$.ReplyDraft}}</textarea>
           <div class="wa-composer-actions">
