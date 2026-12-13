@@ -72,11 +72,17 @@ data class OwnerUiState(
     val stockBannerMessage: String? = null,
     val stockBannerIsError: Boolean = false,
 ) {
+    val canSaveStockDraft: Boolean
+        get() = stockDraft.isNotEmpty() && stockDraft.keys.all { variant ->
+            adminOverview.stock.any { it.key == variant }
+        }
+
     fun withStockStep(variant: String, delta: Long): OwnerUiState {
+        val saved = adminOverview.stock.firstOrNull { it.key == variant }?.grams ?: return this
         val edit = stockDraft[variant]
-        val previous = edit?.previousGrams ?: adminOverview.stock.firstOrNull { it.key == variant }?.grams ?: return this
+        val previous = edit?.previousGrams ?: saved
         val desired = CartCalculator.stepCount(edit?.desiredGrams ?: previous, delta * 500L)
-        val draft = if (desired == previous) stockDraft.remove(variant)
+        val draft = if (desired == previous && desired == saved) stockDraft.remove(variant)
         else stockDraft.put(variant, StockEditPayload(variant, previous, desired))
         return copy(stockDraft = draft, stockBannerMessage = null)
     }

@@ -249,8 +249,11 @@ fun OwnerStockScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = if (changedCount == 0) "No unsaved edits"
-                        else "$changedCount ${if (changedCount == 1) "variety" else "varieties"} changed",
+                        text = when {
+                            changedCount == 0 -> "No unsaved edits"
+                            !ownerState.canSaveStockDraft -> "Refresh stock to save these edits"
+                            else -> "$changedCount ${if (changedCount == 1) "variety" else "varieties"} changed"
+                        },
                         style = MaterialTheme.typography.titleSmall.tabular(),
                     )
                     if (changedCount > 0) {
@@ -267,7 +270,7 @@ fun OwnerStockScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onSaveStock,
-                    enabled = changedCount > 0 && !saving,
+                    enabled = ownerState.canSaveStockDraft && !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(

@@ -555,8 +555,8 @@ class NaritaViewModel(
 
     fun saveAdminStock() {
         val state = _ownerState.value
+        if (!state.canSaveStockDraft) return
         val edits = state.stockDraft.values.toList()
-        if (edits.isEmpty()) return
 
         if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
             val updatedLines = state.adminOverview.stock.map { line ->

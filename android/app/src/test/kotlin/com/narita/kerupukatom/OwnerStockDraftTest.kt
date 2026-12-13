@@ -2,6 +2,7 @@ package com.narita.kerupukatom.ui.state
 
 import com.narita.kerupukatom.model.StockEditPayload
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,5 +33,35 @@ class OwnerStockDraftTest {
             StockEditPayload("bulat", original + 500L, original + 1_000L),
             reset.withStockStep("bulat", 1L).stockDraft["bulat"],
         )
+    }
+
+    @Test
+    fun steppingBackToOriginalKeepsDraftAfterStockChanges() {
+        val initial = OwnerUiState()
+        val original = initial.adminOverview.stock.first { it.key == "bulat" }.grams
+        val drafted = initial.withStockStep("bulat", 1L)
+        assertTrue(drafted.withStockStep("bulat", -1L).stockDraft.isEmpty())
+
+        val newStock = initial.adminOverview.stock.map { line ->
+            if (line.key == "bulat") line.copy(grams = original - 500L) else line
+        }
+        val refreshed = drafted.copy(adminOverview = initial.adminOverview.copy(stock = newStock))
+        assertEquals(
+            StockEditPayload("bulat", original, original),
+            refreshed.withStockStep("bulat", -1L).stockDraft["bulat"],
+        )
+    }
+
+    @Test
+    fun cantSaveUntilEveryEditedVariantHasRefreshedStock() {
+        val initial = OwnerUiState().withStockStep("bulat", 1L)
+        assertTrue(initial.canSaveStockDraft)
+        val missingStock = listOf(emptyList(), initial.adminOverview.stock.filterNot { it.key == "bulat" })
+        for (stock in missingStock) {
+            val unavailable = initial.copy(adminOverview = initial.adminOverview.copy(stock = stock))
+            assertFalse(unavailable.canSaveStockDraft)
+            assertEquals(initial.stockDraft, unavailable.stockDraft)
+            assertTrue(unavailable.copy(adminOverview = initial.adminOverview).canSaveStockDraft)
+        }
     }
 }
