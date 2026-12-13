@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
 				`inputmode="tel" placeholder="Contoh 081234567890"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
+				`data-stock-label hidden></p>`,
 				`href="https://wa.me/6281268415522?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp`,
 			}
 			for _, content := range want {
@@ -59,7 +61,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				}
 				rest = after
 			}
-			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "628983703325"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "628983703325", "Stok online", "Stok diperiksa saat memesan"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}
@@ -179,5 +181,99 @@ func TestStoreCompression(t *testing.T) {
 	data, err := io.ReadAll(reader)
 	if err != nil || string(data) != plain.Body.String() {
 		t.Fatal("compressed homepage changed")
+	}
+}
+
+func TestStorefrontHidesOnlineStockCount(t *testing.T) {
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	store, browser := authFixture(t, nil)
+	guest, owner := browser(), browser()
+	legacySession(t, store, owner, 2, "owner")
+	grantOwnerFixture(t, store, 2, owner.cookies[sessionCookie].Value)
+	for _, stmt := range []string{
+		"UPDATE online_stock SET kg=50 WHERE variant='bulat'",
+		"UPDATE online_stock SET kg=0 WHERE variant='panjang'",
+		"UPDATE online_stock SET kg=10 WHERE variant='warna-warna-bulat'",
+		"UPDATE online_stock SET kg=20 WHERE variant='warna-warni-panjang'",
+	} {
+		if _, err := store.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	homeRes := guest.request(http.MethodGet, "/", nil)
+	accessCode(t, homeRes, http.StatusOK, `data-stock-label hidden></p>`)
+	homeBody := homeRes.Body.String()
+	for _, forbidden := range []string{"Stok online", "Stok diperiksa saat memesan", "50 kg"} {
+		if strings.Contains(homeBody, forbidden) {
+			t.Fatalf("GET / unexpectedly contained %q", forbidden)
+		}
+	}
+
+	quickRes := guest.request(http.MethodGet, "/?bulat=1", nil)
+	accessCode(t, quickRes, http.StatusOK, `id="quick-stock-bulat" data-stock-label data-available="50" hidden></p>`)
+	quickBody := quickRes.Body.String()
+	if !strings.Contains(quickBody, `id="quick-stock-panjang" data-stock-label data-available="0">Stok habis</p>`) {
+		t.Fatalf("GET /?bulat=1 missing sold-out indicator for panjang")
+	}
+	if strings.Contains(quickBody, "Stok online") || strings.Contains(quickBody, "50 kg") {
+		t.Fatalf("GET /?bulat=1 exposed online stock count")
+	}
+
+	bulatRes := guest.request(http.MethodGet, "/produk/bulat", nil)
+	accessCode(t, bulatRes, http.StatusOK,
+		`<p class="variant-sheet__stock" data-availability="in-stock">Tersedia</p>`)
+	bulatPage := bulatRes.Body.String()
+	if strings.Contains(bulatPage, "Stok online") || strings.Contains(bulatPage, "50 kg") {
+		t.Fatalf("GET /produk/bulat exposed online stock count")
+	}
+
+	panjangRes := guest.request(http.MethodGet, "/produk/panjang", nil)
+	accessCode(t, panjangRes, http.StatusOK,
+		`<p class="variant-sheet__stock" data-availability="out-of-stock">Stok habis</p>`)
+	if strings.Contains(panjangRes.Body.String(), "Stok online") || !strings.Contains(panjangRes.Body.String(), `"availability":"https://schema.org/OutOfStock"`) {
+		t.Fatalf("GET /produk/panjang exposed Stok online or missing OutOfStock schema")
+	}
+
+	pickerRes := guest.request(http.MethodGet, "/pesan", nil)
+	accessCode(t, pickerRes, http.StatusOK,
+		`<h2 id="product-panjang">Panjang</h2>`+"\n"+`<p class="checkout-product__stock">Stok habis</p>`)
+	pickerBody := pickerRes.Body.String()
+	if strings.Contains(pickerBody, "Stok online") || strings.Contains(pickerBody, "50 kg") {
+		t.Fatalf("GET /pesan exposed online stock count")
+	}
+
+	cartRes := guest.request(http.MethodGet, "/pesan/keranjang?bulat=2", nil)
+	accessCode(t, cartRes, http.StatusOK, `Bulat`)
+	cartBody := cartRes.Body.String()
+	if strings.Contains(cartBody, "Stok online") || strings.Contains(cartBody, "50 kg") {
+		t.Fatalf("GET /pesan/keranjang?bulat=2 exposed online stock count")
+	}
+	accessCode(t, guest.request(http.MethodGet, "/pesan/keranjang?bulat=60", nil), http.StatusOK, "60 kg diminta, 50 kg tersedia.")
+
+	form := url.Values{
+		"intent": {"order"}, "bulat": {"60"}, "method": {"pickup"}, "payment_method": {"at_pickup"},
+		"guest_name": {"Tamu Uji"}, "contact_phone": {"081234567890"},
+	}
+	shortRes := guest.request(http.MethodPost, "/pesan/cepat", form)
+	accessCode(t, shortRes, http.StatusConflict, "Stok Bulat tersedia 50 kg. Ubah jumlah dan coba lagi.")
+	shortBody := shortRes.Body.String()
+	for _, want := range []string{
+		`class="quick-stock quick-stock-warning" id="quick-stock-bulat" data-stock-label data-available="50">Tersedia 50 kg</p>`,
+		`id="quick-stock-warna-warni-bulat" data-stock-label data-available="10" hidden></p>`,
+	} {
+		if !strings.Contains(shortBody, want) {
+			t.Fatalf("POST /pesan/cepat 409 missing %q", want)
+		}
+	}
+	if strings.Contains(shortBody, "Stok online") {
+		t.Fatalf("POST /pesan/cepat 409 unexpectedly contained Stok online")
+	}
+
+	stockRes := owner.request(http.MethodGet, "/admin/stok", nil)
+	accessCode(t, stockRes, http.StatusOK, `<output data-stock-total>80</output> kg`)
+	if !strings.Contains(stockRes.Body.String(), `value="50"`) {
+		t.Fatalf("GET /admin/stok missing exact stock value 50")
 	}
 }

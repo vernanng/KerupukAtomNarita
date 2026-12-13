@@ -53,7 +53,7 @@
 <div>
 {{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}
 <h2 id="product-{{.Key}}">{{.Name}}</h2>
-<p>{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}</p>
+{{if not .Available}}<p class="checkout-product__stock">Stok habis</p>{{end}}
 <p><strong>{{rupiah $.UnitPrice}}</strong> / kg</p>
 {{template "cart-stepper" .}}
 </div></div>
@@ -73,7 +73,7 @@
 <div class="checkout-item" data-item id="product-{{.Key}}">
 <img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="128px" width="256" height="256" alt="">
 <div>{{with .LegacyKey}}<span id="product-{{.}}"></span>{{end}}<h3>{{.Name}}</h3>{{template "cart-stepper" .}}
-<p>Stok online {{.Available}} kg</p>{{if gt .Kg .Available}}<p id="short-{{.Key}}">{{.Kg}} kg diminta, {{.Available}} kg tersedia.{{if $.LosesBatam .}} Jika dikurangi, pengiriman Batam tidak tersedia. Pilih ambil di Narita, Moro.{{end}}</p>{{if .Available}}<button form="edit-cart" name="action" value="{{.Key}}:available:{{.Available}}" aria-describedby="short-{{.Key}}">Pakai {{.Available}} kg · {{rupiah .AvailablePrice}}</button>{{end}}{{end}}{{if .PreorderURL}}<p>Staf akan membalas di WhatsApp. Keranjang tetap tersimpan.</p><a href="{{.PreorderURL}}" hx-boost="false" target="_blank" rel="noopener noreferrer">Tanya {{.Kg}} kg via WhatsApp</a>{{end}}
+{{if gt .Kg .Available}}<p id="short-{{.Key}}">{{.Kg}} kg diminta, {{.Available}} kg tersedia.{{if $.LosesBatam .}} Jika dikurangi, pengiriman Batam tidak tersedia. Pilih ambil di Narita, Moro.{{end}}</p>{{if .Available}}<button form="edit-cart" name="action" value="{{.Key}}:available:{{.Available}}" aria-describedby="short-{{.Key}}">Pakai {{.Available}} kg · {{rupiah .AvailablePrice}}</button>{{end}}{{end}}{{if .PreorderURL}}<p>Staf akan membalas di WhatsApp. Keranjang tetap tersimpan.</p><a href="{{.PreorderURL}}" hx-boost="false" target="_blank" rel="noopener noreferrer">Tanya {{.Kg}} kg via WhatsApp</a>{{end}}
 </div><div class="item-actions"><strong data-line-total>{{rupiah .Amount}}</strong><button form="edit-cart" name="action" value="{{.Key}}:remove" aria-label="Hapus {{.Name}}">Hapus</button></div>
 </div>
 {{end}}{{end}}

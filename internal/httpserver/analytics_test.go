@@ -65,7 +65,8 @@ func TestShopifyLandingPages(t *testing.T) {
 		t.Fatalf("bad legacy link: %d %v", alias.Code, alias.Header())
 	}
 	page := guest.request("GET", "/produk/bulat", nil)
-	if !strings.Contains(page.Body.String(), `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(page.Body.String(), "data-store-statistics") || !strings.Contains(page.Body.String(), "Stok online 7 kg") || !strings.Contains(page.Body.String(), `"availability":"https://schema.org/InStock"`) {
+	pageBody := page.Body.String()
+	if !strings.Contains(pageBody, `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(pageBody, "data-store-statistics") || !strings.Contains(pageBody, `data-availability="in-stock">Tersedia</p>`) || strings.Contains(pageBody, "Stok online") || strings.Contains(pageBody, "7 kg") || !strings.Contains(pageBody, `"availability":"https://schema.org/InStock"`) {
 		t.Fatalf("missing visible or structured inventory: %s", page.Body)
 	}
 	for _, path := range []string{"/grosir", "/pesan", "/blog", "/policies/shipping-policy"} {

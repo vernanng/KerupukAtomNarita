@@ -87,7 +87,7 @@ a {color:inherit;text-decoration:none}
 .et-detail {display:inline-flex;align-items:center;min-height:44px;color:var(--red);font-weight:700;font-size:.85rem;padding:0}
 .et-price {font-weight:800}
 .et-price small {font-weight:500}
-.warisan-home .quick-stock {color:var(--muted);font-size:.8rem;line-height:1.35;margin:3px 0 14px}
+.warisan-home .quick-stock {color:var(--muted);font-size:.8rem;line-height:1.35;margin:3px 0 0}
 .warisan-home .quick-stock-warning {color:var(--red);font-weight:bold}
 .kg {display:flex;align-items:center;margin-top:auto;border:1px solid #d4bfa3;border-radius:99px;background:white;overflow:hidden}
 .kg input {width:100%;min-width:0;appearance:textfield;border:0;background:none;min-height:44px;text-align:center;font-weight:750}
@@ -167,7 +167,6 @@ a {color:inherit;text-decoration:none}
   .pitch .intro {max-width:30ch}
   .et-choice__head {flex-direction:column;align-items:start}
   .et-choice__img img {aspect-ratio:1.1}
-  .warisan-home .quick-stock {min-height:2.7em}
 }
 @media(max-width:620px) {
   .et-hero {display:flex;flex-direction:column;gap:10px;padding-block:26px 20px}
