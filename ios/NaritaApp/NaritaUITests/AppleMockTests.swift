@@ -18,6 +18,7 @@ final class AppleMockTests: XCTestCase {
         mock.tap()
         XCTAssertTrue(app.buttons["Batal"].waitForExistence(timeout: 6))
         app.buttons["Batal"].tap()
+        XCTAssertTrue(mock.wait(for: \.isHittable, toEqual: true, timeout: 6))
         mock.tap()
         let phone = app.textFields["Nomor WhatsApp"]
         XCTAssertTrue(phone.waitForExistence(timeout: 6))
