@@ -206,7 +206,7 @@ func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
 	grantOwnerFixture(t, store, 2, sessions["owner"])
 
 	if err := store.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
-		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 12000},
+		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 12500},
 		{Variant: catalog.Panjang, PreviousGrams: 0, DesiredGrams: 4000},
 	}); err != nil {
 		t.Fatal(err)
@@ -273,13 +273,13 @@ func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
 	}
 	if !overview.OrdersReady || overview.Filter != "pickup" || overview.TotalActionable != 2 ||
 		overview.PickupCount != 1 || overview.ShippingCount != 1 || overview.FilteredTotal != 1 ||
-		overview.TotalStockKg != 16 || overview.LowStockCount != 1 || overview.SoldOutCount != 2 {
+		overview.TotalStockKg != 16 || overview.TotalStockGrams != 16500 || overview.LowStockCount != 1 || overview.SoldOutCount != 2 {
 		t.Fatalf("unexpected overview summary: %+v", overview)
 	}
 	if len(overview.Orders) != 1 || overview.Orders[0].ID != 101 || overview.Orders[0].Fulfillment != "pickup_ready" {
 		t.Fatalf("unexpected filtered orders: %+v", overview.Orders)
 	}
-	if len(overview.Stock) != len(products) {
+	if len(overview.Stock) != len(products) || overview.Stock[0].Kg != 12 || overview.Stock[0].Grams != 12500 {
 		t.Fatalf("unexpected stock slice: %+v", overview.Stock)
 	}
 }

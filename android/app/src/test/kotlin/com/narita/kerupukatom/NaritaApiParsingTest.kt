@@ -140,6 +140,30 @@ class NaritaApiParsingTest {
     }
 
     @Test
+    fun parsesExactAdminOverviewStock() {
+        val overview = parseAdminOverviewJson(
+            """
+            {
+              "ordersReady": true,
+              "filter": "all",
+              "totalActionable": 0,
+              "pickupCount": 0,
+              "shippingCount": 0,
+              "filteredTotal": 0,
+              "totalStockKg": 12,
+              "totalStockGrams": 12500,
+              "lowStockCount": 0,
+              "soldOutCount": 0,
+              "orders": [],
+              "stock": [{"key": "bulat", "name": "Bulat", "kg": 12, "grams": 12500, "level": "ok"}]
+            }
+            """.trimIndent(),
+        )
+        assertEquals(12_500L, overview.totalStockGrams)
+        assertEquals(12_500L, overview.stock.single().grams)
+    }
+
+    @Test
     fun handlesAdminStockConflict() = runTest {
         val server = MockWebServer()
         server.enqueue(
