@@ -160,6 +160,10 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	for _, ev := range events {
+		if (ev.Kind == whatsapp.WebhookEventInboundMessage || ev.Kind == whatsapp.WebhookEventOptOut) &&
+			(cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
+			continue
+		}
 		switch ev.Kind {
 		case whatsapp.WebhookEventStatus:
 			if ev.PhoneNumberID != "" && (cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
@@ -177,9 +181,6 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		case whatsapp.WebhookEventTemplateStatus:
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
 		case whatsapp.WebhookEventInboundMessage:
-			if cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID {
-				continue
-			}
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
 				inserted, err := h.store.RecordInboundWhatsAppMessageWithMeta(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.MediaFilename, ev.ReplyToProviderID, ev.Timestamp)
 				if err != nil {
@@ -193,11 +194,12 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			}
 		case whatsapp.WebhookEventOptOut:
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
-				if err := h.store.UpsertWhatsAppConsent(ctx, phone, 0, "", false, "webhook_stop"); err != nil {
+				if err := h.store.ApplyWhatsAppStop(ctx, phone, ev.ProviderMessageID, ev.Summary); err != nil {
 					log.Printf("whatsapp webhook opt-out: %v", err)
+					http.Error(w, "Could not save opt-out.", http.StatusInternalServerError)
+					return
 				}
 			}
-			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), ev.ProviderMessageID, "", ev.Summary)
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
