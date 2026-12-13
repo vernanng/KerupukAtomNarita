@@ -193,7 +193,7 @@
         <p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
       </div>
       {{if gt .Available 0}}
-      <a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
+      <a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order" hx-boost="false">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>
       {{else}}
       <p class="variant-sheet__unavailable">Varian ini sedang habis. Pilih varian lain untuk melanjutkan pesanan.</p>
       <a class="variant-sheet__buy" href="/#produk">Lihat varian lain <span aria-hidden="true">→</span></a>
@@ -281,7 +281,7 @@
 {{if .Quote.GuestName}}<p>Nama penerima · {{.Quote.GuestName}}</p>{{end}}
 <p>WhatsApp · {{.Quote.ContactPhone}}</p>
 {{if .Quote.MarketingOptIn}}<p>Promo WhatsApp · Ya, kirim info promo Narita</p>{{end}}
-{{if and (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" {{if eq .Quote.PaymentMethod "online"}}hx-boost="false" target="_top"{{end}}>
+{{if and (not .Error) (or .Ready (eq .Quote.PaymentMethod "at_pickup"))}}<form method="post" action="/checkout/quotes/{{.Quote.ID}}/reserve{{if eq .Quote.PaymentMethod "online"}}/pay{{end}}" hx-boost="false"{{if eq .Quote.PaymentMethod "online"}} target="_top"{{end}}>
 <button class="primary-action quick-submit" type="submit">{{if eq .Quote.PaymentMethod "online"}}Bayar online{{else}}Buat pesanan{{end}}</button>
 </form>{{end}}
 <div class="quick-submission-links"><a href="/pesan/cepat/{{.Quote.ID}}?ubah=1#quick-order">Ubah pesanan</a></div>
@@ -298,6 +298,6 @@
 <div class="quick-total"><dt>Bayar saat ambil</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
 <p>Lihat status persiapan sebelum datang ke toko Narita, Moro.</p>
-<div class="quick-receipt-links"><a class="buy-now" href="/orders/{{.ID}}">Lihat status pesanan</a><a href="/?belanja=baru#produk">Belanja lagi</a></div>
+<div class="quick-receipt-links"><a class="buy-now" href="/orders/{{.ID}}">Lihat status pesanan</a><a href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a></div>
 </section>
 {{end}}

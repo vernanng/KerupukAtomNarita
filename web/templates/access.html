@@ -17,7 +17,7 @@
       {{if not .Exclusive}}<section class="admin-card du-card" aria-labelledby="tambah-staf">
         <h2 id="tambah-staf">Add staff</h2>
         <p id="petunjuk-staf">Use a Gmail or Google Workspace address. Ask staff to select <strong>Continue with Google</strong> with that address. Google verifies the address. Staff access does not grant access to owner tools.</p>
-        <form method="post" action="/admin/akses/tambah">
+        <form method="post" action="/admin/akses/tambah" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
           <label for="email-staf">Staff email</label>
           <div class="access-add">
@@ -41,7 +41,7 @@
                 {{if .Legacy}}<span>Legacy staff{{if .Email}} · Akun #{{.Account}}{{end}}</span>{{end}}
               </div>
             </div>
-            <form method="post" action="/admin/akses/cabut">
+            <form method="post" action="/admin/akses/cabut" hx-boost="false">
               <input type="hidden" name="form_token" value="{{$.FormToken}}">
               <input type="hidden" name="id" value="{{.ID}}">
               <input type="hidden" name="kind" value="{{if .Legacy}}legacy{{else}}email{{end}}">
@@ -59,7 +59,7 @@
         <h2 id="kata-sandi-pemilik">Owner password</h2>
         {{if .RecentGoogle}}
         <p>Set a password to sign in with the owner email. Saving it ends other owner sessions.</p>
-        <form method="post" action="/admin/akses/kata-sandi">
+        <form method="post" action="/admin/akses/kata-sandi" hx-boost="false">
           <input type="hidden" name="form_token" value="{{.FormToken}}">
           <label for="kata-sandi-baru">New password</label>
           <div class="password-field">

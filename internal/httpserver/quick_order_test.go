@@ -376,7 +376,7 @@ func TestQuickPickupInlineReceipt(t *testing.T) {
 		if receipt.Code != http.StatusOK || receipt.Header().Get("Cache-Control") != "private, no-store" ||
 			receipt.Header().Get("Location") != "" || !strings.Contains(page, "<dd>3 kg</dd>") ||
 			!strings.Contains(page, "<dd>Rp 240.000</dd>") || !strings.Contains(page, `href="/orders/1"`) ||
-			!strings.Contains(page, `href="/?belanja=baru#produk">Belanja lagi</a>`) ||
+			!strings.Contains(page, `href="/?belanja=baru#produk" hx-boost="false">Belanja lagi</a>`) ||
 			strings.Contains(page, "Tamu Uji") || strings.Contains(page, "081234567890") || strings.Contains(page, "<form") {
 			t.Fatalf("invalid inline receipt: %d %s", receipt.Code, page)
 		}

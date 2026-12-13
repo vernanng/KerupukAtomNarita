@@ -33,11 +33,6 @@ func TestFulfillmentTransitions(t *testing.T) {
 		}
 		anchor := fmt.Sprintf("/admin/orders?pesanan=%d#pesanan-%d", tc.id, tc.id)
 		expectRedirect(t, staffRequest(h, "POST", path, "a", form), anchor)
-		popup := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Header.Set("Narita-Fragment", "order-ticket")
-			boosted.ServeHTTP(w, r)
-		})
-		expectRedirect(t, staffRequest(popup, "POST", path, "a", form), anchor)
 		res := staffRequest(boosted, "POST", path, "a", form)
 		var destination map[string]string
 		if err := json.Unmarshal([]byte(res.Header().Get("HX-Location")), &destination); res.Code != http.StatusNoContent ||

@@ -9,7 +9,6 @@
     <a class="desk-button du-btn" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
-  {{block "owner-orders" .}}<div id="owner-orders" data-account="{{.AccountID}}">
   <section class="admin-kpis du-stats" aria-label="Operational summary">
     <a class="admin-kpi du-stat du-card" href="/admin/orders">
       <span class="admin-kpi-label du-stat-title">Needs attention</span>
@@ -68,7 +67,7 @@
         </div>
       {{end}}
     </section>
-    <section class="desk-card du-card admin-side-stack">
+    <section class="desk-card du-card">
       <header><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Online stock</h2><a href="/admin/stok">Edit stock</a></header>
       {{if .Console.Stock}}
         <ul>{{range .Console.Stock}}
@@ -83,7 +82,6 @@
       {{else}}<p role="status">Online stock is unavailable.</p>{{end}}
     </section>
   </div>
-  </div>{{end}}
   <div class="admin-management">
     <section class="desk-card du-card" aria-labelledby="admin-store-tools">
       <header><h2 id="admin-store-tools" class="du-card-title">Store settings</h2></header>
@@ -143,7 +141,7 @@
     </form>
   {{end}}
   <div class="customer-grid">
-    {{block "customer-orders" .}}<section class="desk-card du-card" aria-labelledby="customer-orders-title" id="customer-orders" data-account="{{.AccountID}}">
+    <section class="desk-card du-card" aria-labelledby="customer-orders-title">
       <header><h2 id="customer-orders-title">{{template "desk-box"}}Pesanan saya</h2><a href="/orders">Lihat semua {{template "desk-arrow"}}</a></header>
       <nav class="customer-filter du-tabs du-tabs-box" aria-label="Filter pesanan">
         <a class="du-tab{{if not .OrderFilter}} du-tab-active{{end}}" href="/masuk?next={{urlquery .Next}}" {{if not .OrderFilter}}aria-current="page"{{end}}>Terbaru</a>
@@ -165,7 +163,7 @@
           {{end}}
         </div>
       {{end}}
-    </section>{{end}}
+    </section>
     {{template "desk-profile" .}}
   </div>
 </main>
