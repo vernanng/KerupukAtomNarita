@@ -22,11 +22,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Classify the complete change
+        id: route
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: sh ops/check --ci "$BASE" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.route.outputs.mode != 'light'
         with:
           go-version-file: go.mod
           cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.route.outputs.mode != 'light'
         with:
           path: |
             ~/go/pkg/mod
@@ -34,23 +42,23 @@ jobs:
           key: go-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('go.mod', 'go.sum') }}
       # ops/test-pack-swipe.cjs relies on Node 26 EventTarget behaviour; the runner default (22) fails it.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.mode == 'standard'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
         with:
           node-version: '26'
       - name: Check formatting
-        if: matrix.mode == 'standard'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
         run: test -z "$(gofmt -l .)"
       - name: Check Go security advisories
-        if: matrix.mode == 'standard'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
       - name: Vet, test and build
-        if: matrix.mode == 'standard'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
         run: |
           go vet ./...
           go test ./...
           go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
       - name: Run ops tests
-        if: matrix.mode == 'standard'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
         run: |
           node --version
           failed=
@@ -75,7 +83,7 @@ jobs:
             exit 1
           fi
       - name: Run race tests
-        if: matrix.mode == 'race'
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'race'
         run: CGO_ENABLED=1 go test -race ./...
 
   go-ci:
