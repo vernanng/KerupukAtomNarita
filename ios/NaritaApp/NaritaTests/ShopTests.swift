@@ -3,6 +3,19 @@ import Testing
 @testable import Narita
 
 @MainActor struct ShopTests {
+    @Test func sessionChangeDiscardsDeliveryState() {
+        let shop = Shop()
+        let initialCart = shop.cart
+        defer { shop.cart = initialCart }
+        shop.token = "test-session"
+        shop.receiptID = 42
+        let checkout = shop.checkoutNavigationID
+        shop.token = nil
+        #expect(shop.checkoutNavigationID != checkout)
+        #expect(shop.receiptID == nil)
+        #expect(shop.cart.isEmpty)
+    }
+
     @Test func returnLinks() {
         let shop = Shop()
         let token = String(repeating: "a", count: 32)

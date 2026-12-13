@@ -112,7 +112,11 @@ func TestIOSAccountEmailProfileConsentAndDeletion(t *testing.T) {
 		VALUES(?,'pickup','',80000,0,80000,1,unixepoch(),0,'pickup_unpaid','ios-test','at_pickup')`, first.Account.ID)
 	accessCode(t, request("DELETE", "/account", first.Token, nil), 409, "orders_open")
 	accessExec(t, store, "UPDATE orders SET status='cancelled' WHERE account_id=?", first.Account.ID)
-	accessExec(t, store, "INSERT INTO bon_pickups(account_id,request_key,source,state,kg,total) VALUES(?,'ios','counter','reserved',1,80000)", first.Account.ID)
+	accessExec(t, store, "INSERT INTO bon_pickups(account_id,request_key,source,state,kg,total) VALUES(?,'ios','counter','requested',1,80000)", first.Account.ID)
+	accessExec(t, store, `INSERT INTO accounts(id,role) VALUES(99,'customer');
+		INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','test-owner',99);
+		INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,99);
+		UPDATE bon_pickups SET state='reserved',approved_by=99 WHERE id=1`)
 	accessCode(t, request("DELETE", "/account", first.Token, nil), 409, "orders_open")
 	accessExec(t, store, "UPDATE bon_pickups SET state='cancelled' WHERE account_id=?", first.Account.ID)
 	accessCode(t, request("DELETE", "/account", first.Token, nil), 204, "")
