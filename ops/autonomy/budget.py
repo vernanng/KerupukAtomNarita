@@ -71,13 +71,18 @@ class Budget:
             unknown = False
             # A confirmed journal row replaces its hold. Include pre-gate history once.
             rows = db.execute("""
+                WITH events AS (
+                    SELECT task_id, revision, event_id, sequence, attempt, model,
+                           replace(replace(stage, '_failed', ''), '_passed', '') AS stage,
+                           time_ms, charge_usd_micros FROM task_events
+                )
                 SELECT r.task_id, r.day, r.amount, e.charge_usd_micros
-                FROM reservations r LEFT JOIN task_events e
-                  USING (task_id, revision, event_id, sequence, attempt, model)
+                FROM reservations r LEFT JOIN events e
+                  USING (task_id, revision, event_id, sequence, attempt, model, stage)
                 UNION ALL
                 SELECT e.task_id, e.time_ms / 86400000, NULL, e.charge_usd_micros
-                FROM task_events e LEFT JOIN reservations r
-                  USING (task_id, revision, event_id, sequence, attempt, model)
+                FROM events e LEFT JOIN reservations r
+                  USING (task_id, revision, event_id, sequence, attempt, model, stage)
                 WHERE r.amount IS NULL
             """)
             for owner, booked, hold, actual in rows:
@@ -107,7 +112,7 @@ class Budget:
             if capability.available is not True:
                 return deny("unavailable")
             rates = capability.rates
-            if not rates or len(rates) != 3 or not all(map(valid_amount, rates)):
+            if not isinstance(rates, tuple) or len(rates) != 3 or not all(map(valid_amount, rates)):
                 return deny("unknown rates")
             if db.execute("""
                 SELECT 1 FROM reservations WHERE task_id=?1 AND
@@ -142,4 +147,7 @@ class Budget:
                   event.attempt, event.model)).fetchone()
         if not row or row[0] != event.stage.split("_")[0]:
             raise ValueError("no matching reservation")
+        # A NULL journal entry would prevent a late invoice from settling this key.
+        if event.charge_usd_micros is None:
+            return False
         return self.ledger.record(event)

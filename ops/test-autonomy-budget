@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 python3 -IB - <<'PY'
 import os
 import sqlite3
+import subprocess
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -63,7 +64,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(self.dispatch(tiny).reserved, 1)
 
     def test_race(self):
-        barrier = Barrier(2)
+        barrier = Barrier(2, timeout=5)
 
         def compete(event):
             gate = self.open(daily_limit=14)
@@ -110,10 +111,32 @@ class BudgetTest(unittest.TestCase):
         gate.set_stopped(False)
         self.assertEqual(self.dispatch(gate, retry).reason, "task exhausted")
         self.assertEqual(self.dispatch(gate, other).daily_remaining, 0)
-        gate.complete(other)
+        self.assertFalse(gate.complete(other))
         self.now *= 2
         self.assertEqual(self.dispatch(gate, replace(other, task_id=587)).reason, "daily exhausted")
         self.assertEqual(self.provider.call_count, 2)
+        reopened = self.open(daily_limit=14)
+        invoice = replace(other, charge_usd_micros=0)
+        self.assertTrue(reopened.complete(invoice))
+        self.assertFalse(reopened.complete(invoice))
+        self.assertEqual(self.dispatch(reopened, replace(other, task_id=587)).reserved, 14)
+
+    def test_process_exit(self):
+        subprocess.run([sys.executable, "-IB", "-c", f"""
+import os, sys
+sys.path.insert(0, os.getcwd())
+from autonomy.budget import Budget, Capability
+from autonomy.ledger import Event, Ledger
+gate = Budget(Ledger(sys.argv[1]), task_limit=24, daily_limit=28, approved=True,
+              allowlist={{{route!r}: {available!r}}}, clock=lambda: 5)
+os._exit(0 if gate.reserve("fake", {request!r}).allowed else 1)
+""", self.directory], check=True, timeout=10)
+        gate = self.open()
+        self.assertEqual(self.dispatch(gate).reason, "duplicate")
+        self.assertEqual(self.dispatch(gate, retry).reason, "task exhausted")
+        self.assertTrue(gate.complete(replace(request, charge_usd_micros=29)))
+        self.assertEqual(self.dispatch(gate, other), Decision(False, "daily exhausted", 24, 0))
+        self.provider.assert_not_called()
 
     def test_existing_journal(self):
         self.gate.ledger.record(replace(request, charge_usd_micros=16))

@@ -19,7 +19,9 @@ every worker. This fixture library contains no network client or real price list
 3. Call `complete(event)` even for failures. Keep the identity, model, stage
    prefix and attempt. Supply incremental usage (cached included in input)
    and the actual charge including any discounts. A confirmed zero releases
-   the hold. Exact completion replays return False. Conflicts fail. Use this
+   the hold. An unknown charge returns False and leaves the reservation open.
+   Retain the usage payload and resubmit it with the confirmed price, even
+   after a restart. Exact completion replays return False. Conflicts fail. Use this
    path exclusively for reserved events. The journal remains append-only.
 4. Call `set_stopped(True)` to block new grants across workers and restarts.
    Existing calls may finish. Preserve the database, inspect outstanding
@@ -28,8 +30,7 @@ every worker. This fixture library contains no network client or real price list
 
 The task cap spans revisions. Daily accounting uses UTC reservation days.
 Outstanding holds also reduce each subsequent day's available funds until
-settled. A recorded unknown charge retains its hold indefinitely. Leave
-completion pending for late invoices. Unreserved journal events count on their
+settled. Unreserved journal events count on their
 UTC event day and an unbounded unknown blocks all grants. Actual overruns
 count in full. Reopen the same database with the same policy after restart.
 The two additional tables are local to the controller and can stay in place
