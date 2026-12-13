@@ -299,7 +299,9 @@ SQLite upgrades validate all foreign keys once before committing any new migrati
 
 ## GitHub triage
 
-Triage runs on open, edit and reopen for issues and main-bound PRs, plus PR pushes. It reads the current title and up to 100 changed paths. Only trusted main code runs with the temporary repository token. No project or model credentials belong in Actions.
+Triage runs on open, edit and reopen for issues and main-bound PRs, plus PR pushes. It reads the current title and up to 100 changed paths. Only trusted main code runs with the temporary repository token. The labeling job has issue and PR write access. Board credentials stay on the Mac.
+
+When either type or area is missing after labeling, a separate read-only job requests advice on open, reopen, title change or manual rerun. Only human authors marked OWNER, MEMBER or COLLABORATOR qualify. OpenRouter receives up to 256 title characters and fixed questions. Keep private data out of titles. Set repository secrets `OPENROUTER_API_KEY` and `OPENROUTER_DECISION` (default `typesafe/jev-1.14`). Calls can cost money. Only the advice step receives the secrets. View its type, area and reviewer suggestions in the Actions summary. No fallback runs and missing credentials or provider errors leave labels intact.
 
 Create the seven `area:*` labels listed in [triage.py](triage.py) and `triage:manual` once. Existing type labels win. Labels are additive, so remove obsolete suggestions by hand. Apply `triage:manual` before correcting a persistent mismatch. Duplicate, invalid, wontfix and closed items are skipped. Retry from Actions → Triage → Run workflow on main with an issue or PR number. Disable Triage there to pause labeling.
 

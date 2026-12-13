@@ -1,5 +1,6 @@
 """Label from trusted Actions code, or preview/sync intake on the Mac."""
 import argparse
+import base64
 import json
 import os
 import re
@@ -23,6 +24,7 @@ AREAS = {
     "area:database": r"\b(db/schema|migrations?|sqlite)\b",
     "area:storefront": r"\b(storefront|homepage|catalog|web/templates)\b",
 }
+TYPE_LABELS = TYPES.keys() | {"question"}
 MANUAL = {"triage:manual", "duplicate", "invalid", "wontfix"}
 
 
@@ -43,7 +45,7 @@ def additions(item, paths):
     if item["state"] != "open" or current & MANUAL:
         return []
     kind, areas = classify(item["title"], paths)
-    if kind and not current.intersection(TYPES.keys() | {"question"}):
+    if kind and not current.intersection(TYPE_LABELS):
         areas.add(kind)
     return sorted(areas - current)
 
@@ -52,6 +54,22 @@ def gh(*args, payload=None):
     out = subprocess.check_output(["gh", *args], text=True,
                                   input=json.dumps(payload) if payload else None)
     return json.loads(out)
+
+
+def advice_title(item, add):
+    action = os.getenv("ACTION")
+    if action == "edited" and os.getenv("TITLE_CHANGED") != "true":
+        return
+    if action not in ("opened", "reopened", "edited") and os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        return
+    if item.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR"):
+        return
+    if item["user"]["type"] != "User":
+        return
+    current = labels(item) | set(add)
+    if current.intersection(TYPE_LABELS) and current.intersection(AREAS):
+        return
+    return base64.b64encode(item["title"][:256].encode()).decode()
 
 
 def event(number):
@@ -70,6 +88,10 @@ def event(number):
     if add:
         gh("api", url + "/labels", "--method", "POST", "--input", "-", payload={"labels": add})
     print(f"#{number} added {add}")
+    title = advice_title(item, add)
+    if title:
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"title64={title}", file=output)
 
 
 def destination(issue, duplicate):
