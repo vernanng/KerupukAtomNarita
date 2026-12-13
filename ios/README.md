@@ -47,6 +47,10 @@ The iOS 27 Figma kit informs the native controls and layout. The app still targe
 - **Pesanan** shows order history, receipts and order status. Guests can reopen their latest guest order on the same device. Returning from DOKU prompts a server status check. A return URL alone grants no receipt access.
 - **Akun** supports email and configured social providers, contact details, WhatsApp consent, Apple linking and account deletion. Signing out clears the local customer cart and delivery form. Transactions remain available to the store. Active orders and unsettled legacy balances block deletion.
 
+In **Pengiriman**, iOS can suggest the recipient name, phone number, street address and postcode when those details are available on the device. Signed-in shoppers can edit the name and WhatsApp number loaded from their Narita account. For Kantor Pos, choose the correct area from the search results before reviewing the order. Enter a port name manually for Karimun.
+
+`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. Run it with MobileBuildMCP `test_sim` and set `NARITA_TEST_POSTAL_CHECKOUT=1` in `testRunnerEnv`. The standard UI suite skips this case unless the test runner requests the postal fixture. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
+
 ## Provider setup
 
 Use [the account runbook](../docs/ios-accounts.md) for Apple, Google and Facebook. Register `com.kerupuknarita.app` or change it consistently in Xcode and Go. Select your development team, enable Sign in with Apple and Associated Domains, and check the entitlement host against the canonical HTTPS origin. With the team and bundle configured, Go serves `/.well-known/apple-app-site-association`. Keep the private key, encryption key and provider credentials on the server.

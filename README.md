@@ -154,6 +154,8 @@ Online and offline preflight each report three samples. A failed check or visibl
 
 For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
 
+On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.
+
 ## Request a UI design or preview
 
 Describe the screen, behavior, and what you need to compare. Open design questions use disposable previews before implementation. The [Narita Design workflow](.agents/skills/narita-design/SKILL.md) explains when a preview becomes a delivery task.
