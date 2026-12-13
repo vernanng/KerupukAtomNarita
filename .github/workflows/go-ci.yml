@@ -32,6 +32,11 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('go.mod', 'go.sum') }}
+      # ops/test-pack-swipe.cjs relies on Node 26 EventTarget behaviour; the runner default (22) fails it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.mode == 'standard'
+        with:
+          node-version: '26'
       - name: Check formatting
         if: matrix.mode == 'standard'
         run: test -z "$(gofmt -l .)"

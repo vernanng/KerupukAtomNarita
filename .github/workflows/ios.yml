@@ -27,6 +27,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Reuse module caches and intermediates; Logs and test results are left out of the cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/DerivedData
+            !${{ runner.temp }}/DerivedData/Logs
+          key: ios-dd-${{ runner.os }}-${{ runner.arch }}-xcode27.2-${{ hashFiles('ios/NaritaApp/**') }}
+          restore-keys: |
+            ios-dd-${{ runner.os }}-${{ runner.arch }}-xcode27.2-
       - name: Show toolchain
         run: |
           xcodebuild -version
