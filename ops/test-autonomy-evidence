@@ -63,10 +63,12 @@ from pathlib import Path
 
 name = sys.argv[1]
 head = Path("ops/test-case").exists()
-if name == "regression" and not head:
-    print("FAIL regression")
-    sys.exit(1)
-if name == "benchmark":
+if name == "regression":
+    if not head:
+        print("FAIL regression")
+        sys.exit(1)
+    print("PASS regression")
+elif name == "benchmark":
     print("PASS benchmark", 80 if head else 100)
 elif name.endswith("_expected"):
     print("PASS", name, 3*8 if name.startswith("money") else 10-3)
