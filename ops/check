@@ -1,0 +1,204 @@
+#!/bin/sh
+# Run the checks that match the changed paths: gofmt, go vet, go test, ops
+# tests, node tests, iOS and Android. Prints one line per step and the output
+# tail only for failures.
+set -eu
+umask 077
+
+usage() {
+	cat <<'EOF'
+Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
+
+  --affected   Default. Pick checks from paths changed in REF...HEAD plus
+               uncommitted and untracked files
+  --base REF   Compare against REF (default origin/main, then main)
+  --all        Run every check
+Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
+(ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS xcodebuild
+(ios/ changes, Xcode present); Android unit tests (android/ changes, Java and
+SDK present). Linux-only tests are skipped elsewhere.
+EOF
+}
+
+mode=affected
+base=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--affected) mode=affected ;;
+	--all) mode=all ;;
+	--base)
+		[ $# -ge 2 ] || {
+			usage >&2
+			exit 2
+		}
+		base=$2
+		shift
+		;;
+	-h|--help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+	printf 'check: not inside a git worktree\n' >&2
+	exit 2
+}
+cd "$root"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
+if [ "$mode" = affected ]; then
+	if [ -n "$base" ]; then
+		git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
+			printf 'check: base %s not found\n' "$base" >&2
+			exit 2
+		}
+	else
+		for candidate in origin/main main; do
+			if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
+				base=$candidate
+				break
+			fi
+		done
+		[ -n "$base" ] || {
+			printf 'note: no origin/main or main; running --all\n'
+			mode=all
+		}
+	fi
+fi
+if [ "$mode" = affected ]; then
+	{
+		git diff --name-only "$base...HEAD"
+		git diff --name-only HEAD
+		git ls-files --others --exclude-standard
+	} | sort -u >"$tmp/changed"
+	while IFS= read -r path; do
+		case "$path" in
+		*.go) go_changed=1 gofmt_needed=1 ;;
+		go.mod|go.sum|web/*|db/*|cmd/*|internal/*|tests/*) go_changed=1 ;;
+		esac
+		case "$path" in
+		ops/*) ops_changed=1 ;;
+		web/static/*.js|web/static/*.mjs) js_changed=1 ;;
+		ios/*) ios_changed=1 ;;
+		android/*) android_changed=1 ;;
+		esac
+	done <"$tmp/changed"
+else
+	go_changed=1 gofmt_needed=1 ops_changed=1 js_changed=1 ios_changed=1 android_changed=1
+fi
+
+fails=0
+steps=0
+now() { date +%s; }
+# step NAME COMMAND...: run quietly; show the last 30 lines when it fails.
+step() {
+	st_name=$1
+	shift
+	st_start=$(now)
+	steps=$((steps + 1))
+	if "$@" >"$tmp/log" 2>&1; then
+		printf 'PASS %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
+	else
+		printf 'FAIL %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
+		tail -n 30 "$tmp/log" | sed 's/^/  /'
+		fails=$((fails + 1))
+	fi
+}
+skip() {
+	steps=$((steps + 1))
+	printf 'SKIP %s (0s): %s\n' "$1" "$2"
+}
+
+run_gofmt() {
+	git ls-files --cached --others --exclude-standard -- '*.go' | while IFS= read -r f; do
+		[ -f "$f" ] && printf '%s\n' "$f"
+	done >"$tmp/gofiles"
+	[ -s "$tmp/gofiles" ] || return 0
+	unformatted=$(tr '\n' '\0' <"$tmp/gofiles" | xargs -0 gofmt -l)
+	[ -z "$unformatted" ] || {
+		printf 'gofmt needed:\n%s\n' "$unformatted"
+		return 1
+	}
+}
+
+run_ops_test() {
+	case "$1" in
+	*.cjs) node "$1" ;;
+	*)
+		if head -n 1 "$1" | grep -q bash; then bash "$1"; else sh "$1"; fi
+		;;
+	esac
+}
+
+if [ "$gofmt_needed" = 1 ]; then
+	if command -v gofmt >/dev/null 2>&1; then step gofmt run_gofmt; else skip gofmt 'gofmt not found'; fi
+fi
+if [ "$go_changed" = 1 ]; then
+	if command -v go >/dev/null 2>&1; then
+		step 'go vet' go vet ./...
+		step 'go test' go test ./...
+	else
+		skip 'go vet/test' 'go not found'
+	fi
+fi
+
+os=$(uname -s)
+for t in ops/test-*; do
+	[ -f "$t" ] || continue
+	case "$t" in
+	*.cjs) [ "$ops_changed" = 1 ] || [ "$js_changed" = 1 ] || continue ;;
+	*) [ "$ops_changed" = 1 ] || continue ;;
+	esac
+	if [ "$t" = ops/test-activate ] && [ "$os" != Linux ]; then
+		skip "$t" 'Linux-only (retired GTA activation)'
+	elif [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
+		skip "$t" 'node not found'
+	else
+		step "$t" run_ops_test "$t"
+	fi
+done
+
+if [ "$ios_changed" = 1 ]; then
+	if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
+		dest=${NARITA_IOS_DESTINATION:-platform=iOS Simulator,name=iPhone Air}
+		step 'ios build' xcodebuild build-for-testing -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest"
+		step 'ios test' xcodebuild test-without-building -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest" -only-testing:NaritaTests
+	else
+		skip ios 'Xcode (xcodebuild) not available'
+	fi
+fi
+
+if [ "$android_changed" = 1 ]; then
+	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+	if [ -z "$sdk" ] && [ -f android/local.properties ]; then
+		sdk=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
+	fi
+	if ! java -version >/dev/null 2>&1; then
+		skip android 'no usable Java (JAVA_HOME)'
+	elif [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+		skip android 'no Android SDK (ANDROID_HOME)'
+	else
+		step android sh -c 'cd android && ./gradlew :app:testDebugUnitTest --console=plain'
+	fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+	printf 'check: FAIL (%d)\n' "$fails"
+	exit 1
+fi
+if [ "$steps" = 0 ]; then
+	printf 'check: PASS (no affected checks vs %s)\n' "$base"
+else
+	printf 'check: PASS\n'
+fi

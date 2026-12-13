@@ -1,0 +1,158 @@
+#!/bin/sh
+# Exercise ops/check path selection and output with stubbed toolchains.
+set -eu
+umask 077
+unset CDPATH ANDROID_HOME ANDROID_SDK_ROOT NARITA_IOS_DESTINATION
+
+script=$(cd "$(dirname "$0")" && pwd)/check
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/repo/ops" "$tmp/repo/web/static" "$tmp/repo/internal" "$tmp/repo/ios" "$tmp/repo/android"
+export log="$tmp/calls"
+: >"$log"
+
+# Toolchain stubs log their arguments; *_rc variables force failures.
+for tool in go gofmt node xcodebuild java; do
+	cat >"$tmp/bin/$tool" <<STUB
+#!/bin/sh
+printf '%s %s\n' "$tool" "\$*" >>"\$log"
+case "$tool \$1" in
+"go test") [ -z "\${go_test_rc:-}" ] || { printf 'FAIL example\\nline two\\n'; exit "\$go_test_rc"; } ;;
+"gofmt -l") [ -z "\${gofmt_bad:-}" ] || printf 'internal/a.go\n' ;;
+"xcodebuild -version") exit "\${xcode_rc:-0}" ;;
+"java -version") exit "\${java_rc:-1}" ;;
+esac
+exit 0
+STUB
+done
+printf '#!/bin/sh\necho %s\n' "${uname_s:-Darwin}" >"$tmp/bin/uname"
+chmod 700 "$tmp/bin/"*
+export PATH="$tmp/bin:$PATH"
+
+cd "$tmp/repo"
+git init -q -b main
+git config user.name "Narita Test"
+git config user.email "test@example.test"
+printf '#!/bin/sh\nprintf "ran pass\\n" >>"$log"\n' >ops/test-pass
+printf '#!/bin/sh\necho "ops test broke"\nexit "${ops_rc:-0}"\n' >ops/test-maybe
+printf '#!/bin/bash\nprintf "ran activate\\n" >>"$log"\n' >ops/test-activate
+printf 'console.log(1)\n' >ops/test-ui.cjs
+printf 'package a\n' >internal/a.go
+printf 'x\n' >README.md
+git add .
+git commit -q -m init
+git switch -q -c feature
+
+expect_rc() {
+	want=$1
+	shift
+	rc=0
+	sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+	if [ "$rc" != "$want" ]; then
+		printf 'expected exit %s, got %s for: check %s\n' "$want" "$rc" "$*" >&2
+		cat "$tmp/out" "$tmp/err" >&2
+		exit 1
+	fi
+}
+has() {
+	grep -Eq -- "$1" "$tmp/out" || {
+		printf 'missing /%s/ in:\n' "$1" >&2
+		cat "$tmp/out" >&2
+		exit 1
+	}
+}
+hasnt() {
+	if grep -Eq -- "$1" "$tmp/out"; then
+		printf 'unexpected /%s/ in:\n' "$1" >&2
+		cat "$tmp/out" >&2
+		exit 1
+	fi
+}
+
+# No changes vs main: nothing runs.
+expect_rc 0
+has '^check: PASS \(no affected checks vs main\)$'
+[ ! -s "$log" ]
+
+# Docs-only change still runs nothing.
+printf 'y\n' >>README.md
+expect_rc 0
+has 'no affected checks'
+git checkout -q README.md
+
+# Committed Go change: gofmt, vet, test only.
+printf '// c\n' >>internal/a.go
+git commit -qam go
+expect_rc 0
+has '^PASS gofmt \([0-9]+s\)$'
+has '^PASS go vet \([0-9]+s\)$'
+has '^PASS go test \([0-9]+s\)$'
+hasnt 'ops/test-'
+has '^check: PASS$'
+grep -q '^go vet ./...$' "$log"
+grep -q '^go test ./...$' "$log"
+
+# Failing go test shows the tail and exits 1.
+(go_test_rc=1 expect_rc 1)
+has '^FAIL go test'
+has '^  FAIL example$'
+has '^check: FAIL \(1\)$'
+(gofmt_bad=1 expect_rc 1)
+has '^FAIL gofmt'
+has 'internal/a.go'
+
+# Untracked ops change runs every ops test; activate is skipped off Linux.
+git switch -q main
+: >"$log"
+printf 'new\n' >ops/new-helper
+expect_rc 0
+has '^PASS ops/test-pass'
+has '^PASS ops/test-maybe'
+has '^PASS ops/test-ui.cjs'
+has '^SKIP ops/test-activate \(0s\): Linux-only'
+hasnt 'go test'
+grep -q '^ran pass$' "$log"
+if grep -q 'ran activate' "$log"; then
+	printf 'test-activate should be skipped on Darwin\n' >&2
+	exit 1
+fi
+(ops_rc=1 expect_rc 1)
+has '^FAIL ops/test-maybe'
+has '^  ops test broke$'
+rm ops/new-helper
+
+# Web JS change runs node tests and Go tests (web/ is embedded), not ops shell tests.
+printf 'x\n' >web/static/app.js
+expect_rc 0
+has '^PASS ops/test-ui.cjs'
+has '^PASS go test'
+hasnt 'ops/test-pass'
+hasnt 'gofmt'
+grep -q '^node ops/test-ui.cjs$' "$log"
+rm web/static/app.js
+
+# iOS with Xcode: build + unit tests; without: SKIP. Android without Java: SKIP.
+printf 'x\n' >ios/file.swift
+printf 'x\n' >android/file.kt
+expect_rc 0
+has '^PASS ios build'
+has '^PASS ios test'
+grep -q 'xcodebuild test-without-building .*-only-testing:NaritaTests' "$log"
+has '^SKIP android \(0s\): no usable Java'
+(xcode_rc=1 expect_rc 0)
+has '^SKIP ios \(0s\): Xcode'
+(java_rc=0 expect_rc 0)
+has '^SKIP android \(0s\): no Android SDK'
+rm ios/file.swift android/file.kt
+
+# --all runs everything; explicit missing base and bad flags exit 2.
+(xcode_rc=1 expect_rc 0 --all)
+has '^PASS gofmt'
+has '^PASS go test'
+has '^PASS ops/test-pass'
+has '^SKIP ios'
+has '^SKIP android'
+expect_rc 2 --base nope
+expect_rc 2 --bogus
+grep -q 'Usage: sh ops/check' "$tmp/err"
+printf 'ok test-check\n'
