@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
@@ -62,7 +63,30 @@ func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
-func New(store *sqlite.Store) (http.Handler, error) {
+type Storefront struct {
+	http.Handler
+	analytics *storeAnalytics
+}
+
+func (s *Storefront) RunGooglePurchaseDelivery(ctx context.Context) {
+	a := s.analytics
+	if a == nil || a.endpoint == "" {
+		return
+	}
+	a.sweepPurchases(ctx)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.sweepPurchases(ctx)
+		}
+	}
+}
+
+func New(store *sqlite.Store) (*Storefront, error) {
 	provider, err := configuredGoogle()
 	if err != nil {
 		return nil, err
@@ -98,7 +122,7 @@ func newServer(store *sqlite.Store, provider *googleProvider, ownerEmail string)
 	return newServerWithAuth(store, provider, nil, ownerEmail)
 }
 
-func newServerWithAuth(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string) (http.Handler, error) {
+func newServerWithAuth(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string) (*Storefront, error) {
 	sandbox, err := configuredDoku(store)
 	if err != nil {
 		return nil, err
@@ -166,7 +190,7 @@ func loadServerViews(assets staticAssets, sandbox *dokuPayments, meta *metaEvent
 	}).ParseFS(web.Files, "templates/*.html"))
 }
 
-func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (http.Handler, error) {
+func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebook *facebookProvider, ownerEmail string, sandbox *dokuPayments) (*Storefront, error) {
 	if sandbox != nil {
 		mode := "sandbox"
 		if sandbox.client.Production {
@@ -214,7 +238,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	analytics := registerAnalyticsWithConfig(mux, store, googleCfg)
 	registerBlog(mux, store, views, journal, publicOrigin)
 	registerBon(mux, store, views, sandbox)
-	registerResolution(mux, store, views, sandbox)
+	registerResolution(mux, store, views, sandbox, analytics)
 	if sandbox != nil {
 		sandbox.analytics = analytics
 		sandbox.meta = meta
@@ -293,7 +317,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 		}
 		mux.ServeHTTP(w, r)
 	}))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return &Storefront{analytics: analytics, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		searchHeaders(w, r)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !strings.HasPrefix(r.URL.Path, "/webhooks/") && !strings.HasPrefix(r.URL.Path, "/static/") {
@@ -310,5 +334,5 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 			w.Header().Set("Referrer-Policy", "strict-origin")
 		}
 		protected.ServeHTTP(w, r)
-	}), nil
+	})}, nil
 }

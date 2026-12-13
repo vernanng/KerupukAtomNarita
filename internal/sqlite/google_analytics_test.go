@@ -48,7 +48,7 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 	}
 
 	// Pending order must not be claimed.
-	if claim, err := store.ClaimOrderGooglePurchase(ctx, 10); err != nil || claim != nil {
+	if claim, err := store.ClaimOrderGooglePurchase(ctx, 10, 100); err != nil || claim != nil {
 		t.Fatalf("pending order claimed: %+v err=%v", claim, err)
 	}
 	if claimed, err := store.ClaimOrderGoogleAdsPurchase(ctx, 10); err != nil || claimed {
@@ -59,7 +59,7 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 	if _, err := store.Exec(`UPDATE orders SET status='paid' WHERE id=10`); err != nil {
 		t.Fatal(err)
 	}
-	claim, err := store.ClaimOrderGooglePurchase(ctx, 10)
+	claim, err := store.ClaimOrderGooglePurchase(ctx, 10, 100)
 	if err != nil || claim == nil {
 		t.Fatalf("paid order not claimed: %+v err=%v", claim, err)
 	}
@@ -69,11 +69,55 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 	}
 
 	// Second claim must return nil (single-fire deduplication).
-	if second, err := store.ClaimOrderGooglePurchase(ctx, 10); err != nil || second != nil {
+	if second, err := store.ClaimOrderGooglePurchase(ctx, 10, 100); err != nil || second != nil {
 		t.Fatalf("duplicate claim succeeded: %+v err=%v", second, err)
 	}
 
-	if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, "sent"); err != nil {
+	// The interrupted first send becomes claimable only after the lease.
+	if ids, err := store.DueGooglePurchases(ctx, 159, 8); err != nil || len(ids) != 0 {
+		t.Fatalf("active lease returned %v, %v", ids, err)
+	}
+	if ids, err := store.DueGooglePurchases(ctx, 160, 8); err != nil || len(ids) != 1 || ids[0] != 10 {
+		t.Fatalf("expired lease returned %v, %v", ids, err)
+	}
+	retry, err := store.ClaimOrderGooglePurchase(ctx, 10, 160)
+	if err != nil || retry == nil || retry.PurchaseAttempt != 2 || retry.ClientID != claim.ClientID {
+		t.Fatalf("unexpected retry claim: %+v err=%v", retry, err)
+	}
+	// A stale sender must not overwrite a newer lease.
+	if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, 1, "sent", 161); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := store.QueryRow("SELECT last_status FROM order_google_analytics WHERE order_id=10").Scan(&status); err != nil || status != "sending" {
+		t.Fatalf("stale outcome changed status to %q: %v", status, err)
+	}
+	if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, 2, "failed:network", 163); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := store.DueGooglePurchases(ctx, 192, 8); err != nil || len(ids) != 0 {
+		t.Fatalf("retry before backoff returned %v, %v", ids, err)
+	}
+	for i, now := range []int64{193, 253} {
+		got, err := store.ClaimOrderGooglePurchase(ctx, 10, now)
+		if err != nil || got == nil || got.PurchaseAttempt != i+3 {
+			t.Fatalf("unexpected retry %d: %+v err=%v", i+3, got, err)
+		}
+		if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, i+3, "failed:network", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids, err := store.DueGooglePurchases(ctx, 500, 8); err != nil || len(ids) != 0 {
+		t.Fatalf("exhausted retry returned %v, %v", ids, err)
+	}
+	// Mark the successful delivery path independently of the exhausted attempts.
+	if _, err := store.Exec("UPDATE order_google_analytics SET last_status='',purchase_attempts=0 WHERE order_id=10"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.ClaimOrderGooglePurchase(ctx, 10, 501); err != nil || got == nil {
+		t.Fatalf("new attempt: %+v, %v", got, err)
+	}
+	if err := store.RecordOrderGooglePurchaseStatus(ctx, 10, 1, "sent", 502); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, err := store.ClaimOrderGoogleAdsPurchase(ctx, 10); err != nil || !claimed {

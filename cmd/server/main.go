@@ -62,6 +62,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	go handler.RunGooglePurchaseDelivery(context.Background())
 	if !sandbox {
 		go orderalerts.Run(context.Background(), store)
 	}
