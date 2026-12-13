@@ -85,7 +85,6 @@ fun CustomerHomeScreen(
     onStepPackVariant: (String, PackSize, Long) -> Unit,
     onQuickOrderBulat: () -> Unit,
     onOpenCart: () -> Unit,
-    onSwitchToOwner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val storefront = storefrontState.storefront
@@ -117,7 +116,6 @@ fun CustomerHomeScreen(
                 StorefrontHeaderBar(
                     isUsingLiveApi = storefrontState.isUsingLiveApi,
                     servedFromCache = storefrontState.servedFromCache,
-                    onSwitchToOwner = onSwitchToOwner,
                 )
             }
 
@@ -186,73 +184,35 @@ fun CustomerHomeScreen(
 private fun StorefrontHeaderBar(
     isUsingLiveApi: Boolean,
     servedFromCache: Boolean,
-    onSwitchToOwner: () -> Unit,
 ) {
-    val ownerInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_narita_mark),
-                contentDescription = "Logo Narita",
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp)),
-            )
-            Column {
-                Text(
-                    text = "Narita",
-                    fontWeight = FontWeight.Black,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = when {
-                        isUsingLiveApi && servedFromCache -> "Moro · Tersimpan lokal"
-                        isUsingLiveApi -> "Moro · Stok langsung"
-                        else -> "Pulau Moro"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Surface(
-            onClick = onSwitchToOwner,
-            interactionSource = ownerInteraction,
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        Image(
+            painter = painterResource(id = R.drawable.ic_narita_mark),
+            contentDescription = "Logo Narita",
             modifier = Modifier
-                .heightIn(min = 48.dp)
-                .higPressScale(ownerInteraction),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_admin),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Pemilik",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Column {
+            Text(
+                text = "Narita",
+                fontWeight = FontWeight.Black,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = when {
+                    isUsingLiveApi && servedFromCache -> "Moro · Tersimpan lokal"
+                    isUsingLiveApi -> "Moro · Stok langsung"
+                    else -> "Pulau Moro"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
