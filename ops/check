@@ -16,8 +16,8 @@ Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
   --base REF   Compare against REF (default origin/main, then main)
   --all        Run every check
 Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
-(ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS xcodebuild
-(ios/ changes, Xcode present); Android unit tests (android/ changes, Java and
+(ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS MobileBuildMCP CLI
+(ios/ changes, CLI and Xcode present); Android unit tests (android/ changes, Java and
 SDK present).
 EOF
 }
@@ -222,12 +222,10 @@ for t in ops/test-*; do
 done
 
 if [ "$ios_changed" = 1 ]; then
-	if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
-		dest=${NARITA_IOS_DESTINATION:-platform=iOS Simulator,name=iPhone Air}
-		step 'ios build' xcodebuild build-for-testing -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest"
-		step 'ios test' python3 ops/mobile-slot xcodebuild test-without-building -parallel-testing-enabled NO -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest" -only-testing:NaritaTests
+	if command -v mobilebuildmcp >/dev/null 2>&1 && command -v xcrun >/dev/null 2>&1; then
+		step 'ios test' python3 ops/mobile-slot --ios-unit
 	else
-		skip ios 'Xcode (xcodebuild) not available'
+		skip ios 'MobileBuildMCP CLI or Xcode not available'
 	fi
 fi
 
