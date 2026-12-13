@@ -1,0 +1,59 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - <<'PY'
+import runpy
+from unittest.mock import Mock, patch
+
+t = runpy.run_path("ops/triage.py")
+issue = dict(title="Fix Android checkout", number=7, state="open", labels=[{"name":"feature"}],
+             assignees=[], projectItems=[dict(title="Kerupuk Atom Narita", status=dict(name="Backlog"))],
+             body="## Acceptance Criteria\r\n- [ ] Handle empty address", updatedAt="today")
+add = t["additions"]
+assert add(issue, []) == ["area:android", "area:orders"]
+assert not add(dict(issue, labels=[dict(name="triage:manual")]), [])
+assert not add(dict(issue, state="closed"), [])
+assert not add(dict(issue, title="$(echo ::warning::)"), [])
+dest = t["destination"]
+assert dest(issue, []) == "Backlog Review"
+assert not dest(issue, [8])
+assert not dest(dict(issue, assignees=["owner"]), [])
+assert not dest(dict(issue, projectItems=[]), [])
+for name in ("Done", "In Progress", "Backlog Review"):
+    assert not dest(dict(issue, projectItems=[dict(title="Kerupuk Atom Narita", status=dict(name=name))]), [])
+assert not dest(dict(issue, body="```md\n" + issue["body"] + "\n```"), [])
+assert dest(dict(issue, projectItems=[dict(title="Kerupuk Atom Narita", status=None)], body=""), []) == "Backlog"
+for body in ("", "Blocked by #2\n", "Depends on: #2\n", "**Blocked by:** #2\n", "- **Owner / Tool / Model:** Codex / GPT-6\n",
+             "- **Branch / Worktree:** issue-7\n", "- **Status:** In Progress\n"):
+    assert not dest(dict(issue, body=body + issue["body"] if body else ""), [])
+event = t["event"]
+api = Mock(side_effect=[dict(issue, pull_request={}), ["ios/a.swift"], {},
+                        dict(issue, labels=issue["labels"]+[dict(name="area:android"),dict(name="area:orders")])])
+with patch.dict(event.__globals__, gh=api):
+    try:
+        event("7/../../other")
+        assert False
+    except SystemExit:
+        pass
+    event("7")
+    assert api.call_args.kwargs["payload"] == {"labels":["area:android","area:ios","area:orders"]}
+    event("7")
+    assert api.call_count == 4
+
+intake = t["intake"]
+with patch("subprocess.run") as run, patch.dict("os.environ", {}, clear=True):
+    for state, count in (("CLOSED",0), ("OPEN",1)):
+        api = Mock(side_effect=[[issue], dict(nameWithOwner=t["REPO"]), dict(title="Kerupuk Atom Narita"),
+                                dict(issue,state=state)])
+        with patch.dict(intake.__globals__, gh=api):
+            intake(True)
+            assert run.call_count == count
+    run.assert_called_once_with(["sh","ops/board-status","7","Backlog Review"], check=True)
+    with patch.dict(intake.__globals__, gh=Mock(side_effect=PermissionError)):
+        try:
+            intake(True)
+            assert False
+        except PermissionError:
+            pass
+        assert run.call_count == 1
+PY

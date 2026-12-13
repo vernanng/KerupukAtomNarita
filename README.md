@@ -122,6 +122,8 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 ## Request a feature
 
+[GitHub triage](ops/README.md#github-triage) adds labels automatically. Run `python3 -IB ops/triage.py` on the Mac to preview board sorting and review suggestions.
+
 Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
 
 Use `sh ops/check --plan internal/httpserver/checkout.go web/templates/home.html` to see the checks and review hints for proposed paths offline. Run `sh ops/check` on the actual changes before release. Missing tools for an affected target fail verification. [Optional model commands](docs/development.md#choosing-checks-and-models) can help with ambiguous tasks. Local planning and verification require no model credentials.
