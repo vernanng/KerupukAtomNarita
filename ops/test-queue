@@ -34,6 +34,10 @@ case "$1 $2" in
 		;;
 	esac
 	;;
+'api repos/'*/files) echo ios/example.swift; exit ;;
+'run list')
+	if [ "$8" = pull_request ] && [ "$4" = ios.yml ] && [ -e "$state/late-ios" ]; then exit 0; fi
+	;;
 'api repos/'*)
 	commits=${2##*/}
 	base=${commits%%...*}
@@ -122,6 +126,11 @@ run_queue 1 --execute "61=$first"
 grep -q 'must be open, ready for review' "$tmp/err"
 sed 's/^61 \(.*\) true -$/61 \1 false -/' "$FAKE_GH_STATE/prs" >"$tmp/prs"
 mv "$tmp/prs" "$FAKE_GH_STATE/prs"
+
+touch "$FAKE_GH_STATE/late-ios"
+run_queue 1 --execute "61=$first"
+grep -q 'no ios.yml pull_request run found' "$tmp/err"
+rm "$FAKE_GH_STATE/late-ios"
 
 touch "$FAKE_GH_STATE/advance-during-checks"
 run_queue 1 --execute "61=$first"

@@ -21,7 +21,11 @@ cp "$ops/testlib/fake-gh" "$tmp/bin/fake-gh"
 cat >"$tmp/bin/gh" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
+'api repos/'*/files)
+	if [ "$2" = 'repos/{owner}/{repo}/pulls/504/files' ]; then echo ios/example.swift; fi
+	exit 0 ;;
 'run list')
+	if [ "$8" = pull_request ] && [ "$4" = ios.yml ]; then echo 9004; exit 0; fi
 	case "$4" in
 	ios.yml|android.yml)
 		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
@@ -130,6 +134,7 @@ head_sha=$(git -C "$wt" rev-parse HEAD)
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; removed $wt, deleted branch issue-42-demo" "$tmp/out"
+grep -q "^run list --workflow go-ci.yml --branch issue-42-demo --event pull_request --commit $head_sha" "$state/gh.log"
 grep -q "^pr merge 500 --merge --match-head-commit $head_sha\$" "$state/gh.log"
 grep -qx 'pr checks 500 --watch' "$state/gh.log"
 [ "$(cat "$state/check-polls")" -ge 2 ] || fail 'checks were not retried'

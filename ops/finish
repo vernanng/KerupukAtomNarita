@@ -88,6 +88,40 @@ watch_checks() {
 	done
 }
 
+watch_run() {
+	workflow=$1
+	run=
+	i=0
+	while [ "$i" -lt "$tries" ]; do
+		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 1 \
+			--json databaseId --jq '.[0].databaseId // empty' 2>/dev/null) || run=
+		[ -z "$run" ] || break
+		i=$((i + 1))
+		[ "$i" -ge "$tries" ] || sleep "$pause"
+	done
+	[ -n "$run" ] || fail "no $workflow $event run found on $ref for $label"
+	if ! (cd "$root" && gh run watch "$run" --exit-status) >"$tmp/run" 2>&1; then
+		tail -n 30 "$tmp/run" >&2
+		fail "$event CI failed for $label in $workflow (gh run view $run)"
+	fi
+}
+
+watch_applicable() {
+	event=$1 ref=$2 revision=$3
+	label=$(printf '%.7s' "$revision")
+	watch_run go-ci.yml
+	for platform in ios android; do
+		if grep -Eq "^\"?($platform/|\.github/workflows/$platform\.yml$)" "$tmp/paths"; then
+			watch_run "$platform.yml"
+		fi
+	done
+}
+
+pr_paths() {
+	(cd "$root" && gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate \
+		--jq '.[] | .filename, (.previous_filename // empty)') || fail "cannot read changed paths in PR #$number"
+}
+
 queue_ready() {
 	queued=$(cd "$root" && gh pr view "$number" --json headRefOid,isDraft,state,baseRefName,mergeStateStatus \
 		--jq '[.headRefOid, .isDraft, .state, .baseRefName, .mergeStateStatus] | @tsv') ||
@@ -155,6 +189,9 @@ if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
+	# Triage can finish before the build checks even register.
+	pr_paths >"$tmp/paths"
+	watch_applicable pull_request "$branch" "$head"
 	# GitHub pins the head during merge. Other clones can advance main after this check.
 	[ "$queue" != execute ] || queue_ready
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
@@ -174,35 +211,10 @@ git -C "$root" diff --no-renames --name-only "$sha^" "$sha" >"$tmp/paths" ||
 	fail "cannot read changed paths for $short"
 # A rebase merge can push several commits. Its last commit may omit paths present in the PR.
 if ! git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
-	(cd "$root" && gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate \
-		--jq '.[] | .filename, (.previous_filename // empty)') >>"$tmp/paths" ||
-		fail "cannot read changed paths in PR #$number"
+	pr_paths >>"$tmp/paths"
 fi
 
-watch_push() {
-	workflow=$1
-	run=
-	i=0
-	while [ "$i" -lt "$tries" ]; do
-		run=$(cd "$root" && gh run list --workflow "$workflow" --branch main --event push --commit "$sha" --limit 1 \
-			--json databaseId --jq '.[0].databaseId // empty' 2>/dev/null) || run=
-		[ -z "$run" ] || break
-		i=$((i + 1))
-		[ "$i" -ge "$tries" ] || sleep "$pause"
-	done
-	[ -n "$run" ] || fail "no $workflow push run found on main for $short"
-	if ! (cd "$root" && gh run watch "$run" --exit-status) >"$tmp/run" 2>&1; then
-		tail -n 30 "$tmp/run" >&2
-		fail "push CI failed for $short in $workflow (gh run view $run)"
-	fi
-}
-
-watch_push go-ci.yml
-for platform in ios android; do
-	if grep -Eq "^\"?($platform/|\.github/workflows/$platform\.yml$)" "$tmp/paths"; then
-		watch_push "$platform.yml"
-	fi
-done
+watch_applicable push main "$sha"
 
 rc=0
 sh "$ops_dir/live-state" "$issue" status=Done checkpoint="Merged $short, push CI green" >/dev/null || rc=1
