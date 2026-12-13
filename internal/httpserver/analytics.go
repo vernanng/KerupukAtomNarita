@@ -327,28 +327,42 @@ func (a *storeAnalytics) sendPurchaseForOrder(ctx context.Context, orderID int64
 	if a == nil || a.store == nil || a.endpoint == "" || orderID <= 0 {
 		return
 	}
-	order, err := a.store.ClaimOrderGooglePurchase(ctx, orderID)
-	if err != nil {
-		log.Printf("claim Google Analytics purchase for order %d: %v", orderID, err)
-		return
-	}
-	if order == nil {
-		return
-	}
-	payload := buildPurchasePayload(order)
 	select {
 	case a.slots <- struct{}{}:
 	default:
-		_ = a.store.RecordOrderGooglePurchaseStatus(context.Background(), order.OrderID, "failed:queue_full")
+		// The sweep will find this order as soon as capacity is available.
+		return
+	}
+	order, err := a.store.ClaimOrderGooglePurchase(ctx, orderID, time.Now().Unix())
+	if err != nil || order == nil {
+		<-a.slots
+		if err != nil {
+			log.Printf("claim Google Analytics purchase for order %d: %v", orderID, err)
+		}
 		return
 	}
 	go func() {
 		defer func() { <-a.slots }()
-		a.deliverPurchasePayload(order.OrderID, payload)
+		a.deliverPurchasePayload(order.OrderID, order.PurchaseAttempt, buildPurchasePayload(order))
 	}()
 }
 
-func (a *storeAnalytics) deliverPurchasePayload(orderID int64, payload []byte) {
+func (a *storeAnalytics) sweepPurchases(ctx context.Context) {
+	capacity := cap(a.slots) - len(a.slots)
+	if capacity == 0 {
+		return
+	}
+	ids, err := a.store.DueGooglePurchases(ctx, time.Now().Unix(), capacity)
+	if err != nil {
+		log.Printf("find due Google Analytics purchases: %v", err)
+		return
+	}
+	for _, id := range ids {
+		a.sendPurchaseForOrder(ctx, id)
+	}
+}
+
+func (a *storeAnalytics) deliverPurchasePayload(orderID int64, attempt int, payload []byte) {
 	response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
 	status := "sent"
 	if err != nil {
@@ -361,7 +375,7 @@ func (a *storeAnalytics) deliverPurchasePayload(orderID int64, payload []byte) {
 			status = fmt.Sprintf("failed:http_%d", response.StatusCode)
 		}
 	}
-	if err := a.store.RecordOrderGooglePurchaseStatus(context.Background(), orderID, status); err != nil {
+	if err := a.store.RecordOrderGooglePurchaseStatus(context.Background(), orderID, attempt, status, time.Now().Unix()); err != nil {
 		log.Printf("record Google Analytics purchase status for order %d: %v", orderID, err)
 	}
 }

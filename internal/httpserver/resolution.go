@@ -19,12 +19,13 @@ type resolution struct {
 }
 
 type orderResolution struct {
-	store   *sqlite.Store
-	sandbox *dokuPayments
+	store     *sqlite.Store
+	sandbox   *dokuPayments
+	analytics *storeAnalytics
 }
 
-func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox *dokuPayments) {
-	p := orderResolution{store: store, sandbox: sandbox}
+func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template.Template, sandbox *dokuPayments, analytics *storeAnalytics) {
+	p := orderResolution{store: store, sandbox: sandbox, analytics: analytics}
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		b, _ := requestBuyer(p.store, r)
@@ -124,6 +125,7 @@ func (p orderResolution) applyResolution(r *http.Request, v resolution) error {
 		if p.sandbox != nil {
 			p.sandbox.meta.recordPaidOrder(ctx, v.ID)
 		}
+		p.analytics.sendPurchaseForOrder(ctx, v.ID)
 		return nil
 	case "refund":
 		if v.Staff {
