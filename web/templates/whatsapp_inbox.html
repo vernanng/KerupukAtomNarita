@@ -21,7 +21,7 @@
   <section class="wa-inbox-shell" data-selected="{{if .ActiveConversation}}true{{else}}false{{end}}" data-wa-inbox-poll="{{.RefreshHref}}" aria-label="WhatsApp conversations and thread">
     <aside class="desk-card du-card wa-inbox-list-pane" aria-label="Conversations">
       <div class="wa-filter-strip">
-        <nav class="desk-tabs wa-filter-tabs" aria-label="Conversation filter">
+        <nav id="wa-inbox-filter-tabs" class="desk-tabs wa-filter-tabs" aria-label="Conversation filter">
           <a href="{{.FilterAllHref}}" {{if ne .Filter "unread"}}aria-current="page"{{end}}>All</a>
           <a href="{{.FilterUnreadHref}}" {{if eq .Filter "unread"}}aria-current="page"{{end}}>Unread{{if gt .UnreadTotal 0}} <span class="desk-tab-count">{{.UnreadTotal}}</span>{{end}}</a>
         </nav>

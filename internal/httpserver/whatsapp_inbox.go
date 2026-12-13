@@ -308,7 +308,7 @@ func (h *whatsappHTTP) inboxPage(w http.ResponseWriter, r *http.Request) {
 	if rawPhone != "" && phone == "" {
 		page.Message = "Enter a valid WhatsApp phone number."
 	}
-	if phone != "" && r.Header.Get("X-Narita-Poll") != "1" {
+	if phone != "" && r.Header.Get("X-Narita-Poll") != "1" && noticeKey != "reply-sent" {
 		if _, found, err := h.store.GetWhatsAppConversation(r.Context(), phone); err == nil && found {
 			if _, err := h.store.MarkWhatsAppConversationRead(r.Context(), phone); err != nil {
 				log.Printf("whatsapp inbox clear unread: %v", err)
@@ -423,10 +423,12 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 		if err := h.store.MarkWhatsAppConversationReadUpTo(persistCtx, phone, seenMsgID); err != nil {
 			log.Printf("whatsapp inbox ack on reply: %v", err)
 		}
-	}
-	if conv.LastInboundProviderID != "" {
-		if err := client.MarkRead(persistCtx, conv.LastInboundProviderID); err != nil {
-			log.Printf("whatsapp mark read after reply: %v", err)
+		if markID, err := h.store.LatestInboundProviderIDUpTo(persistCtx, phone, seenMsgID); err != nil {
+			log.Printf("whatsapp lookup mark-read id: %v", err)
+		} else if markID != "" {
+			if err := client.MarkRead(persistCtx, markID); err != nil {
+				log.Printf("whatsapp mark read after reply: %v", err)
+			}
 		}
 	}
 	redirectPage(w, r, inboxURL(phone, filter, searchQuery, limit, msgLimit, "reply-sent"))

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"example.com/go-web-app/internal/sqlite"
 )
 
 func signWhatsAppPayload(secret string, body []byte) string {
@@ -659,7 +661,8 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	})
 	accessCode(t, emptyReply, http.StatusBadRequest, "between 1 and 4096 characters")
 
-	// Reply with seen_msg_id must preserve unread messages that arrive while composing.
+	// Reply with seen_msg_id must preserve unread messages that arrive while composing,
+	// mark read ONLY up to seen_msg_id, and preserve unread even after following the redirect.
 	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=1 WHERE phone='6281211112222'"); err != nil {
 		t.Fatal(err)
 	}
@@ -669,9 +672,12 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID-1)},
 		"body":        {"Siap Ibu Sari, pesanan #77 bisa diambil mulai pukul 10:00 WIB."},
 	})
-	expectRedirect(t, replyWithStaleSeen, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+	redirectTarget := "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222"
+	expectRedirect(t, replyWithStaleSeen, redirectTarget)
+	afterRedirect := owner.request(http.MethodGet, redirectTarget, nil)
+	accessCode(t, afterRedirect, http.StatusOK, "Reply sent via WhatsApp Cloud API.")
 	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 1 {
-		t.Fatalf("reply cleared unread message newer than seen_msg_id: unread=%d (%v)", unread, err)
+		t.Fatalf("reply redirect cleared unread message newer than seen_msg_id: unread=%d (%v)", unread, err)
 	}
 	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=0 WHERE phone='6281211112222'"); err != nil {
 		t.Fatal(err)
@@ -686,11 +692,20 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		mu.Unlock()
 		t.Fatalf("unexpected text reply payload: %+v", calls[0])
 	}
-	if calls[1]["status"] != "read" || calls[1]["message_id"] != "wamid.in.102" {
+	if calls[1]["status"] != "read" || calls[1]["message_id"] != "wamid.in.101" {
 		mu.Unlock()
-		t.Fatalf("unexpected mark-read payload: %+v", calls[1])
+		t.Fatalf("expected MarkRead for seen wamid.in.101 only, got %+v", calls[1])
 	}
 	mu.Unlock()
+
+	// A 4096-rune multi-byte Unicode reply passes URL-encoded form body limit and sends cleanly.
+	unicodeReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token":  {formToken},
+		"phone":       {"6281211112222"},
+		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID)},
+		"body":        {strings.Repeat("👍", 4096)},
+	})
+	expectRedirect(t, unicodeReply, redirectTarget)
 
 	var outboundProviderID, outboundStatus string
 	if err := store.QueryRow("SELECT provider_message_id,status FROM whatsapp_inbox_messages WHERE direction='outbound' ORDER BY id DESC LIMIT 1").
@@ -736,6 +751,52 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	if err := store.QueryRow("SELECT status FROM whatsapp_inbox_messages WHERE id=?", earlyMsgID).Scan(&reconciledStatus); err != nil || reconciledStatus != "delivered" {
 		t.Fatalf("expected early webhook status 'delivered' after reconciliation, got %q (%v)", reconciledStatus, err)
 	}
+
+	// Early template/order status webhook retains pricing_category across UpdateWhatsAppMessageOutcome.
+	earlyTmplStatusWebhook := []byte(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {"statuses": [
+			{"id": "wamid.tmpl.early.1", "status": "delivered", "recipient_id": "6281211112222", "pricing": {"category": "utility"}}
+		]}}]}]
+	}`)
+	postWebhook(earlyTmplStatusWebhook)
+	tmplMsgID, err := store.CreateWhatsAppMessage(t.Context(), sqlite.WhatsAppMessage{
+		Phone:            "6281211112222",
+		TemplateName:     "narita_order_paid",
+		TemplateLanguage: "id",
+		TemplateCategory: "utility",
+		APIEndpoint:      "messages",
+		Status:           "queued",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpdateWhatsAppMessageOutcome(t.Context(), tmplMsgID, "wamid.tmpl.early.1", "accepted", ""); err != nil {
+		t.Fatal(err)
+	}
+	var reconciledTmplStatus, reconciledPricing string
+	if err := store.QueryRow("SELECT status,pricing_category FROM whatsapp_messages WHERE id=?", tmplMsgID).Scan(&reconciledTmplStatus, &reconciledPricing); err != nil {
+		t.Fatal(err)
+	}
+	if reconciledTmplStatus != "delivered" || reconciledPricing != "utility" {
+		t.Fatalf("expected early template status='delivered' pricing='utility', got status=%q pricing=%q", reconciledTmplStatus, reconciledPricing)
+	}
+
+	// Inbound system notification with valid timestamp must NOT open a 24-hour service window.
+	sysPayload := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"messages": [{"id": "wamid.sys.1", "from": "628166667777", "timestamp": "%d", "type": "system", "system": {"body": "Customer changed number"}}]
+		}}]}]
+	}`, now-10))
+	postWebhook(sysPayload)
+	sysReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"628166667777"},
+		"body":       {"Should stay closed after system event"},
+	})
+	accessCode(t, sysReply, http.StatusBadRequest, "24-hour customer service window is closed")
 
 	// Delayed webhook with an older timestamp inserts with a higher row ID; data-wa-latest-msg-id must still reflect MAX(id).
 	delayedPayload := []byte(fmt.Sprintf(`{

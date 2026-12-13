@@ -32,6 +32,7 @@
   let pendingHtmxFulfill = null;
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
+  const boundInboxLogs = new WeakSet();
   let waInboxPollCleanup = null;
 
   function persistConsoleNotices() {
@@ -385,8 +386,8 @@
 
     function bindThreadScrollAck() {
       const logEl = shellEl.querySelector('.wa-thread-log');
-      if (!logEl || logEl.dataset.waScrollBound === '1') return;
-      logEl.dataset.waScrollBound = '1';
+      if (!logEl || boundInboxLogs.has(logEl)) return;
+      boundInboxLogs.add(logEl);
       logEl.addEventListener('scroll', () => {
         if (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 48) {
           acknowledgeDisplayedThread();
@@ -418,7 +419,7 @@
         const wasNearBottom = !currentLog || (currentLog.scrollHeight - currentLog.scrollTop - currentLog.clientHeight < 48);
         let threadSwapped = false;
 
-        for (const id of ['wa-inbox-workspace-tabs', 'wa-inbox-list-live', 'wa-inbox-thread-live', 'wa-inbox-window-live']) {
+        for (const id of ['wa-inbox-workspace-tabs', 'wa-inbox-filter-tabs', 'wa-inbox-list-live', 'wa-inbox-thread-live', 'wa-inbox-window-live']) {
           const cur = document.getElementById(id);
           const next = doc.getElementById(id);
           if (!cur || !next) continue;

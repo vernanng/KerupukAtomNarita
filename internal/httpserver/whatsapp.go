@@ -205,7 +205,7 @@ func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Sign in to continue.", http.StatusUnauthorized)
 		return 0, false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 32768)
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "The form is invalid.", http.StatusBadRequest)
 		return 0, false
