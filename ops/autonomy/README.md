@@ -8,7 +8,9 @@ disposable example. No worker, provider or scheduler runs.
 once per confirmed event, including failed attempts. Use the issue number as
 `task_id`, a lowercase Git SHA-1 as `revision`, a stable UUID hex string as
 `event_id`, Unix milliseconds as `time_ms` and a SHA-256 digest as the evidence
-reference. Only send trusted stage and model identifiers. Never pass user text,
+reference. Stages are build, test, review or verify with an optional
+_failed or _passed suffix. Models are limited to fixture-a through fixture-z
+until real provider identifiers are approved. Never pass user text,
 credentials, command output or evidence contents.
 
 The producer assigns a positive sequence across all revisions and attempts of

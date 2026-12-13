@@ -38,8 +38,8 @@ class Event:
         for value, pattern in (
             (self.revision, r"[0-9a-f]{40}"),
             (self.event_id, r"[0-9a-f]{32}"),
-            (self.stage, r"[a-z][a-z0-9_-]{0,31}"),
-            (self.model, r"[a-z0-9][a-z0-9.-]{0,63}"),
+            (self.stage, r"(?:build|test|review|verify)(?:_failed|_passed)?"),
+            (self.model, r"fixture-[a-z]"),
             (self.evidence_sha256, r"[0-9a-f]{64}"),
         ):
             if not isinstance(value, str) or not re.fullmatch(pattern, value):

@@ -15,11 +15,11 @@ from threading import Barrier
 sys.path.insert(0, os.getcwd())
 from autonomy.ledger import Event, Ledger
 
-failed = Event(581, "a"*40, "1"*32, 1, "failed", 1, 5000, "fixture-a",
+failed = Event(581, "a"*40, "1"*32, 1, "build_failed", 1, 5000, "fixture-a",
                120, 30, 9, 105, "e"*64)
 retry = replace(failed, sequence=2, event_id="2"*32, stage="review", attempt=2,
                 input_tokens=80, cached_tokens=40, output_tokens=6, charge_usd_micros=None)
-done = Event(581, "b"*40, "1"*32, 3, "verified", 2, 4000, "fixture-b",
+done = Event(581, "b"*40, "1"*32, 3, "verify_passed", 2, 4000, "fixture-b",
              11, 0, 2, 39, "f"*64)
 
 
@@ -60,7 +60,7 @@ os._exit(0)
         self.assertEqual(db.execute("""
             SELECT sequence, stage, attempt, charge_usd_micros FROM task_events
             WHERE task_id=581 ORDER BY sequence
-        """).fetchall(), [(1, "failed", 1, 105), (2, "review", 2, None), (3, "verified", 2, 39)])
+        """).fetchall(), [(1, "build_failed", 1, 105), (2, "review", 2, None), (3, "verify_passed", 2, 39)])
 
     def test_concurrent_delivery(self):
         barrier = Barrier(8, timeout=10)
@@ -81,6 +81,7 @@ os._exit(0)
         with self.assertRaises(sqlite3.IntegrityError):
             self.ledger.record(replace(retry, sequence=1))
         for change in (dict(stage="raw command log"), dict(model="Bearer secret"),
+                       dict(model="sk-test-abc123"), dict(stage="customer-alice"),
                        dict(evidence_sha256="https://user:pass@example.org"),
                        dict(revision="prompt"), dict(event_id="customer@example.org"),
                        dict(charge_usd_micros=-1), dict(cached_tokens=81), dict(sequence=0),
