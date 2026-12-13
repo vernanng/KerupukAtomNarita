@@ -238,7 +238,7 @@
 {{end}}
 
 {{define "cart-stepper"}}
-<div class="quantity-stepper quantity-edit" data-variety="{{.Key}}" data-pack-grams="{{.PackGrams}}" data-unit-price="{{.Price}}" data-stock-grams="{{.AvailableGrams}}">
+<div class="quantity-stepper quantity-edit" data-variety="{{.Key}}" data-pack-grams="{{.PackGrams}}" data-unit-price="{{.UnitPrice}}" data-stock-grams="{{.AvailableGrams}}">
 {{if eq .PackGrams 1000}}<button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-5" aria-label="Kurangi 5 × 1 kg {{.Name}}" {{if not .Qty}}disabled{{end}}>−5</button>{{end}}
 <button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-1" aria-label="Kurangi 1 × {{.PackLabel}} {{.Name}}" {{if not .Qty}}disabled{{end}}>−1</button>
 <input id="qty-{{.CartKey}}" form="edit-cart" aria-label="Jumlah {{.Name}} {{.PackLabel}}" type="number" inputmode="numeric" min="0" max="4294967295" step="1" required name="{{.CartKey}}" value="{{.Qty}}">
