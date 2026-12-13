@@ -352,7 +352,7 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 		`{"edits":[{"variant":"bulat","desiredGrams":5}]}`,
 		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":null}]}`,
 		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":5,"extra":1}]}`,
-		`{"edits":[{"variant":"warna-warni-bulat","previousGrams":0,"desiredGrams":2},{"variant":"warna-warna-bulat","previousGrams":0,"desiredGrams":3}]}`,
+		`{"edits":[{"variant":"warna-warni-bulat","previousGrams":0,"desiredGrams":2000},{"variant":"warna-warna-bulat","previousGrams":0,"desiredGrams":3000}]}`,
 		`{"edits":[{"variant":"bulat","previousGrams":0,"desiredGrams":5}]}{"extra":1}`,
 	} {
 		if got := postStock(ownerTok, badBody); got.Code != http.StatusBadRequest {
