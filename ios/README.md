@@ -6,6 +6,15 @@ Swipe the featured photo to browse varieties or tap it for details. The size pic
 
 ## Simulator
 
+Run from the repository root outside a manual [mobile slot](../README.md#mobile-test-slot) hold.
+
+- `python3 ops/mobile-slot --ios-unit` runs only NaritaTests. This is also the iOS step in `sh ops/check`.
+- `python3 ops/mobile-slot --ios-ui` uses port 28638 for a disposable storefront with seeded stock and dummy DOKU sandbox credentials. It runs shopping, recovery, launch and postal UI tests, including a pickup reservation. Apple sign-in has a separate fixture below.
+
+Both use the MobileBuildMCP CLI with this worktree’s project, Narita Debug, a fresh iPhone Air and parallel testing off. They default to full Xcode under /Applications for this process. Only creation and deletion use simctl because the CLI lacks those operations. Hosted CI uses its own Xcode toolchain.
+
+### Interactive preview
+
 Hold the [mobile slot](../README.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
 
 ```sh
@@ -73,7 +82,7 @@ The iOS 27 Figma kit informs the native controls and layout. The app still targe
 
 In **Pengiriman**, iOS can suggest the recipient name, phone number, street address and postcode when those details are available on the device. Signed-in shoppers can edit the name and WhatsApp number loaded from their Narita account. For Kantor Pos, choose the correct area from the search results before reviewing the order. Enter a port name manually for Karimun.
 
-`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. Use `mobilebuildmcp simulator test` with the preview target flags and `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/CheckoutAutoFillTests"],"testRunnerEnv":{"NARITA_TEST_POSTAL_CHECKOUT":"1"}}'`. The standard UI suite skips this case unless the test runner requests the postal fixture. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
+`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. The `--ios-ui` command supplies this fixture and enables `NARITA_TEST_POSTAL_CHECKOUT=1`. To run it alone under the manual hold, use a disposable sandbox server. Use `mobilebuildmcp simulator test` with the preview target flags and `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/CheckoutAutoFillTests"],"testRunnerEnv":{"NARITA_TEST_POSTAL_CHECKOUT":"1"}}'`. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
 
 ## Provider setup
 
