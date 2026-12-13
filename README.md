@@ -108,7 +108,7 @@ Use a dedicated directory under the Git-ignored `.preview/` with a disposable SQ
 
 ## Android app
 
-Start with [Android CLI and the Android skills](.agents/skills/android-skill/SKILL.md). The `$android-skill` workflow looks for `android-cli` and task-specific guides in this worktree and the primary checkout. From `android/`, use `android build` for the debug app and `android run` on a disposable emulator. Use the Gradle tasks below for specific test and release artifacts.
+Use the Android CLI plugin. From `android/`, use `android build` for the debug app and `android run` on a disposable emulator. Use the Gradle tasks below for specific test and release artifacts.
 
 The Android app always uses the light theme for shoppers, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders and account. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
 
@@ -177,7 +177,7 @@ The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile
 
 The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
-For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
+For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps.
 
 On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.
 
