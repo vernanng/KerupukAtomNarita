@@ -47,6 +47,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -349,6 +350,7 @@ fun CustomerCartScreen(
                                     interactionSource = cardInteraction,
                                     indication = null,
                                     enabled = eligible,
+                                    role = Role.RadioButton,
                                 ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectDelivery(option)
@@ -368,7 +370,7 @@ fun CustomerCartScreen(
                             ) {
                                 RadioButton(
                                     selected = selected,
-                                    onClick = if (eligible) ({ onSelectDelivery(option) }) else null,
+                                    onClick = null,
                                     enabled = eligible,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {

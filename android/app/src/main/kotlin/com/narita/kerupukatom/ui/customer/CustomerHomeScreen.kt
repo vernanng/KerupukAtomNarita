@@ -501,7 +501,9 @@ private fun VariantProductCard(
     val defaultPack = remember(variant.key, variant.inStock1Kg, variant.inStock500g) {
         if (!variant.inStock1Kg && variant.inStock500g) PackSize.PACK_500G else PackSize.PACK_1KG
     }
-    var selectedPack by remember(variant.key) { mutableStateOf(defaultPack) }
+    var selectedPack by remember(variant.key, variant.inStock1Kg, variant.inStock500g) {
+        mutableStateOf(defaultPack)
+    }
     val selectedCount = if (selectedPack == PackSize.PACK_500G) count500g else count1Kg
     val selectedInStock = variant.isPackInStock(selectedPack)
     val variantGrams = (count500g * PackSize.PACK_500G.grams) + (count1Kg * PackSize.PACK_1KG.grams)

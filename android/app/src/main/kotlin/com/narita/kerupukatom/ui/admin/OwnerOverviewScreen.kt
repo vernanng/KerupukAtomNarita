@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +50,7 @@ import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.state.OwnerUiState
+import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
@@ -258,7 +258,7 @@ fun OwnerOverviewScreen(
 
         if (overview.orders.isEmpty()) {
             item(key = "admin_empty") {
-                val emptyIconTint = if (isSystemInDarkTheme()) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
+                val emptyIconTint = if (LocalNaritaColors.current.isDark) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),

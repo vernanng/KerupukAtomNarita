@@ -59,8 +59,8 @@ Source: `android/app/build/compose_compiler/release/app-module.json` (`./gradlew
 | Metric | Measured Result |
 | :--- | :--- |
 | Feature flags | `StrongSkipping: true`, `IntrinsicRemember: true`, `OptimizeNonSkippingGroups: true`, `PausableComposition: true` |
-| Total composables | `257` (`256` restartable, `152` skippable) |
-| Non-skippable restartable composables | **`0`** |
+| Named `@Composable` functions (`app-composables.txt`) | `29` restartable, **`0` non-skippable** (`100%` skippable) |
+| Total compiler groups (`app-module.json`) | `257` composables (`256` restartable, `152` skippable; remaining `104` are compiler-generated inline/slot scopes optimized via `OptimizeNonSkippingGroups: true`) |
 | Unstable UI / theme / state classes (`ui.state`, `ui.theme`, `ui.components`, `ui.customer`, `ui.admin`) | **`0`** |
 | Marked `@Immutable` / `@Stable` classes | `22` (`27` effectively stable out of `48` total; remaining `21` are generated `$serializer` classes, `Activity`, `ViewModel`, `ApiClient`, `PreferencesStore`, `PreviewFixtures`, `StockSaveResult`) |
 | Memoized lambdas | `235 / 236` (`99.6%`) |
