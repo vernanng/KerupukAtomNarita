@@ -84,6 +84,7 @@ struct Storefront: View {
                         }
                     }
                     .font(.headline.monospacedDigit())
+                    .contentTransition(reduceMotion ? .identity : .numericText())
                     .padding(.horizontal, 8)
                     .frame(maxWidth: 500, minHeight: 26)
                     .foregroundStyle(.white)
@@ -93,6 +94,7 @@ struct Storefront: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .padding(.horizontal, 20)
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -107,8 +109,7 @@ struct Storefront: View {
     }
 
     private var hero: some View {
-        @Bindable var shop = shop
-        return VStack(spacing: 14) {
+        VStack(spacing: 14) {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     wordmark
@@ -121,86 +122,92 @@ struct Storefront: View {
                 }
             }
 
-            TabView(selection: $shop.featured) {
-                ForEach(variants) { product in
-                    Button { detail = product } label: {
-                        ProductImage(product: product, cornerRadius: 0, showBorder: false)
-                            .clipShape(Circle())
-                            .overlay { Circle().stroke(.white.opacity(0.85), lineWidth: 4) }
-                            .shadow(color: .brown.opacity(0.22), radius: 10, y: 8)
-                            .padding(10)
-                            .background {
-                                Ellipse()
-                                    .stroke(Brand.red.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [3, 5]))
-                                    .rotationEffect(.degrees(-26))
-                                    .scaleEffect(x: 1.08, y: 0.76)
-                            }
-                            .padding(.vertical, 12)
-                            .padding(.bottom, 32)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(NaritaPressStyle())
-                    .accessibilityLabel("Detail \(product.name)")
-                    .tag(product.slug)
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Text("Kerupuk Atom")
+                        .font(.custom("LilitaOne", size: 36, relativeTo: .largeTitle))
+                        .foregroundStyle(Brand.red)
+                    Text("Ikan Tenggiri Asli")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(Brand.ink)
+                    featuredGallery
+                }
+                .multilineTextAlignment(.center)
+                .padding(.top, 14)
+                .background { MoroSun() }
+                .environment(\.colorScheme, .light)
+                if let product = featuredProduct {
+                    featuredOrder(product)
+                        .padding(16)
                 }
             }
-            .tabViewStyle(.page)
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-            .frame(height: 238)
-            .padding(.leading, stacked ? 0 : 146)
-            .overlay(alignment: .leading) {
-                if !stacked {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Kerupuk\nAtom")
-                            .font(.custom("LilitaOne", size: 42, relativeTo: .title))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.65)
-                            .frame(width: 143, alignment: .leading)
-                            .foregroundStyle(Brand.red)
-                        Text("Ikan Tenggiri Asli")
-                            .font(.subheadline.bold())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .frame(width: 143, alignment: .leading)
-                            .foregroundStyle(Brand.ink)
-                    }
-                    .padding(.leading, 18)
-                    .allowsHitTesting(false)
-                }
-            }
-            .background { MoroSun() }
-            .clipShape(.rect(cornerRadius: 30))
-            .environment(\.colorScheme, .light)
+            .clipShape(.rect(cornerRadius: 28))
+            .naritaCard(cornerRadius: 28)
+        }
+    }
 
-            if stacked {
-                Text("Kerupuk Atom · Ikan Tenggiri Asli").font(.title2.bold())
-            }
-            if let product = featuredProduct {
-                let layout = stacked ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
-                layout {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(product.name).font(.title3.bold())
-                        PackAvailability(product: product)
-                        Text("\(rupiah(product.pricePerPack)) · \(product.packLabel)")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(Brand.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        withAnimation(reduceMotion ? nil : Brand.Motion.snappy) {
-                            shop.cart[product.id] = min((shop.cart[product.id] ?? 0) + 1, Int(UInt32.max))
+    private var featuredGallery: some View {
+        @Bindable var shop = shop
+        return TabView(selection: $shop.featured) {
+            ForEach(variants) { product in
+                Button { detail = product } label: {
+                    ProductImage(product: product, cornerRadius: 0, showBorder: false)
+                        .clipShape(Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.85), lineWidth: 4) }
+                        .shadow(color: .brown.opacity(0.22), radius: 10, y: 8)
+                        .padding(10)
+                        .background {
+                            Ellipse()
+                                .stroke(Brand.red.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [3, 5]))
+                                .rotationEffect(.degrees(-26))
+                                .scaleEffect(x: 1.08, y: 0.76)
                         }
-                    } label: {
-                        Label(product.inStock ? "Tambah" : "Stok habis", systemImage: "bag.badge.plus")
-                            .font(.headline)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(.white)
-                    .controlSize(.large)
-                    .disabled(!product.inStock)
-                    .accessibilityLabel(product.inStock ? "Tambah pilihan \(product.name), \(product.packLabel)" : "Stok habis")
+                        .scaleEffect(reduceMotion || shop.featured == product.slug ? 1 : 0.9)
+                        .animation(reduceMotion ? nil : Brand.Motion.standard, value: shop.featured)
+                        .padding(.vertical, 12)
+                        .padding(.bottom, 32)
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(NaritaPressStyle())
+                .accessibilityLabel("Detail \(product.name)")
+                .tag(product.slug)
             }
+        }
+        .tabViewStyle(.page)
+        .indexViewStyle(.page(backgroundDisplayMode: .always))
+        .frame(height: 238)
+    }
+
+    private func featuredOrder(_ product: Product) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+        return layout {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(product.name)
+                    .font(.custom("LilitaOne", size: 28, relativeTo: .title2))
+                    .foregroundStyle(Brand.red)
+                    .contentTransition(reduceMotion ? .identity : .opacity)
+                    .animation(reduceMotion ? nil : Brand.Motion.standard, value: product.slug)
+                PackAvailability(product: product)
+                Text("\(rupiah(product.pricePerPack)) · \(product.packLabel)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Brand.muted)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : Brand.Motion.standard, value: size)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                withAnimation(reduceMotion ? nil : Brand.Motion.snappy) {
+                    shop.cart[product.id] = min((shop.cart[product.id] ?? 0) + 1, Int(UInt32.max))
+                }
+            } label: {
+                Label(product.inStock ? "Tambah" : "Stok habis", systemImage: "bag.badge.plus")
+                    .font(.headline)
+            }
+            .buttonStyle(.borderedProminent)
+            .foregroundStyle(.white)
+            .controlSize(.large)
+            .disabled(!product.inStock)
+            .accessibilityLabel(product.inStock ? "Tambah pilihan \(product.name), \(product.packLabel)" : "Stok habis")
         }
     }
 
@@ -218,7 +225,6 @@ struct Storefront: View {
 
     private var variantsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Divider()
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 Text("Pilih varian")
@@ -233,7 +239,7 @@ struct Storefront: View {
             }
             LazyVGrid(columns: [GridItem(stacked ? .flexible() : .adaptive(minimum: 150), spacing: 16)],
                       alignment: .leading, spacing: 22) {
-                ForEach(variants) { product in
+                ForEach(variants, id: \.slug) { product in
                     card(product)
                 }
             }
@@ -261,6 +267,8 @@ struct Storefront: View {
                     Text(rupiah(product.pricePerPack))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(Brand.muted)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                        .animation(reduceMotion ? nil : Brand.Motion.standard, value: size)
                 }
                 .foregroundStyle(Brand.ink)
             }
@@ -268,6 +276,8 @@ struct Storefront: View {
             PackAvailability(product: product)
             cardQuantityControl(for: product, count: count)
         }
+        .padding(10)
+        .naritaCard(highlighted: count > 0, cornerRadius: 26)
     }
 
     @ViewBuilder
@@ -287,6 +297,7 @@ struct Storefront: View {
                 .accessibilityLabel("Kurangi 1 \(product.packLabel) \(product.name)")
 
                 Text("\(count)")
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(count)))
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .frame(maxWidth: .infinity)

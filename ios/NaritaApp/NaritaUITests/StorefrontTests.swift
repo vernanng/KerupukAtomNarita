@@ -9,6 +9,12 @@ final class StorefrontTests: XCTestCase {
         XCTAssertTrue(half.waitForExistence(timeout: 12))
         half.tap()
         app.buttons["Tambah pilihan Bulat, 500 g"].tap()
+        XCTAssertTrue(app.staticTexts["1 kemasan di keranjang"].waitForExistence(timeout: 4))
+        app.segmentedControls.buttons["1 kg"].tap()
+        XCTAssertTrue(app.buttons["Tambah pilihan Bulat, 1 kg"].waitForExistence(timeout: 4))
+        half.tap()
+        XCTAssertTrue(app.buttons["Tambah pilihan Bulat, 500 g"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["1 kemasan di keranjang"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["Pilih varian"].exists)
         app.buttons["open-cart"].tap()
         let subtotal = app.staticTexts["checkout-subtotal"]
