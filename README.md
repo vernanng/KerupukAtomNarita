@@ -12,6 +12,8 @@ The server uses Go and SQLite. Laravel Go routes product detail and shopper help
 
 Internal links and forms inherit HTMX navigation, including account completion, owner access and payment status checks. Quick pickup and the order popup use HTMX requests with separate queues so a late response cannot replace the page. The client checks the receipt or ticket before showing success. External sign-in, online payment launches and links to other sites use browser navigation. Swipe gestures and quantity previews run locally.
 
+On the homepage, browsers with WebMCP can call `list_narita_products` with `{}` to read product IDs, pack sizes, IDR prices, availability and current quantities. Use `stage_narita_quantities` with e.g. `{"bulat":2,"panjang":1}` to set pack counts on the visible quick order. Zero clears a product. Omitted products stay unchanged. Wait for stock to load first. An invalid batch changes nothing. Neither tool returns contact details, reserves stock, submits orders or pays. The shopper reviews the form and finishes checkout. Run `node ops/test-webmcp.cjs` to check the integration.
+
 | Guide | What it covers |
 | --- | --- |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
