@@ -1,0 +1,197 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - "$@" <<'PY'
+import json
+import os
+import sqlite3
+import sys
+import unittest
+from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+sys.path.insert(0, os.getcwd())
+from ops.autonomy.dispatch import DAY, REQUIRED, Observation, wake
+
+deps = Path(sys.argv.pop()).resolve() if len(sys.argv) == 2 else None
+if deps:
+    sys.path.insert(0, str(deps / "ops"))
+    from autonomy import intake, ledger, replay
+
+HEAD = "a" * 40
+
+
+def task(n, path, *needs):
+    return dict(number=n, packet=dict(allowed_paths=[path], dependencies=list(needs)))
+
+
+class Dispatch(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.events = {}
+        self.log = SimpleNamespace(checkpoint=self.events.get)
+        self.tasks = [task(1, "Web/A"), task(2, "web/a/file"), task(3, "web/ab"),
+                      task(4, "docs/b"), task(5, "docs/c", 1), task(6, "test", 9)]
+        self.github = {t["number"]: Observation("ready", HEAD) for t in self.tasks}
+
+    def tick(self, serial, **changes):
+        opts = dict(serial=serial, now=serial, capabilities=REQUIRED, external={})
+        return wake(self.root, self.tasks, self.github, self.log, **(opts | changes))
+
+    def done(self, n, revision=HEAD):
+        self.github[n] = Observation("done", HEAD)
+        self.events[n] = SimpleNamespace(task_id=n, revision=revision, stage="verify_passed", sequence=1)
+
+    def test_disjoint_and_dependencies(self):
+        for invalid in (0, 4, True):
+            with self.assertRaises(ValueError):
+                self.tick(1, slots=invalid)
+        result = self.tick(1, slots=3)
+        self.assertEqual(result["proposed"], [1, 3, 4])
+        self.assertEqual(set(result["blocked"]), {2, 5, 6})
+        self.done(1, "b"*40)
+        self.assertFalse(self.tick(2, slots=3)["proposed"])
+        self.done(1)
+        self.done(3)
+        self.assertEqual(self.tick(3, slots=3)["proposed"], [2, 5])
+
+    def test_duplicate_restart_and_concurrent(self):
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(self.tick, [1, 1]))
+        self.assertEqual([n for r in results for n in r["proposed"]], [1])
+        self.assertEqual(results[0]["outstanding"], results[1]["outstanding"])
+        with closing(sqlite3.connect(self.root / "dispatch.sqlite3")) as db:
+            data = json.loads(db.execute("SELECT data FROM controller").fetchone()[0])
+            self.assertEqual(data["leases"]["1"]["id"], "1:1")
+        self.assertFalse(self.tick(2)["proposed"])
+        self.assertFalse(self.tick(1, slots=3)["proposed"])
+
+    def test_crash_before_commit(self):
+        self.tick(1, control="pause")
+        with closing(sqlite3.connect(self.root / "dispatch.sqlite3")) as db:
+            db.execute("""CREATE TRIGGER crash AFTER INSERT ON controller
+                          BEGIN SELECT RAISE(ABORT, 'interrupted'); END""")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "interrupted"):
+                self.tick(2, control="resume")
+            db.execute("DROP TRIGGER crash")
+        self.assertTrue(self.tick(1)["paused"])
+        self.assertEqual(self.tick(2, control="resume")["proposed"], [1])
+        self.assertFalse(self.tick(2)["proposed"])
+
+    def test_pause_expiry_resume(self):
+        self.tick(1)
+        self.assertTrue(self.tick(2, control="pause")["paused"])
+        r = self.tick(DAY+1, control="resume", slots=3)
+        self.assertTrue(r["paused"])
+        self.assertTrue(r["outstanding"][1]["uncertain"])
+        self.assertFalse(r["proposed"])
+        self.assertTrue(self.tick(DAY+2, control="resume", release={1: ("wrong", 0)})["paused"])
+        r = self.tick(DAY+3, control="resume", release={1: ("1:1", 0)})
+        self.assertEqual(r["proposed"], [1])
+        self.assertNotEqual(r["outstanding"][1]["id"], "1:1")
+
+    def test_missing_snapshot_and_cli(self):
+        for i, missing in enumerate(sorted(REQUIRED), 1):
+            r = self.tick(i, capabilities=REQUIRED - {missing})
+            self.assertFalse(r["proposed"])
+            self.assertTrue(all(missing in b for b in r["blocked"].values()))
+        self.assertFalse(self.tick(8, external=None)["proposed"])
+        self.tick(9)
+        self.github.pop(1)
+        self.assertFalse(self.tick(10, slots=3)["proposed"])
+
+    def test_ownership(self):
+        self.github[1] = Observation("held", HEAD, 1)
+        r = self.tick(1, slots=3, external={90: ["docs/"]})
+        self.assertEqual(r["proposed"], [3])
+        self.assertEqual(r["blocked"][1], "active owner")
+        self.assertEqual(r["blocked"][4], "path collision")
+        self.assertIn("stale", self.tick(DAY+1)["blocked"][1])
+        self.github[1] = Observation("ready", HEAD)
+        self.assertFalse(self.tick(DAY+2)["proposed"])
+        self.assertFalse(self.tick(DAY+3, release={1: ("1:1", 0)}, external={1: ["other"]})["proposed"])
+
+    def test_retain_renames_until_handoff(self):
+        self.github[1] = Observation("held", HEAD, 1)
+        self.tick(1, slots=3, external={1: ["web/ab", "docs/b"]})
+        self.github[1] = Observation("ready", HEAD)
+        r = self.tick(DAY+1, slots=3)
+        self.assertFalse(r["proposed"])
+        self.assertEqual(r["blocked"][3], "path collision")
+        self.assertEqual(self.tick(DAY+2, slots=3, release={1: ("1:1", 0)})["proposed"], [1, 3, 4])
+
+    def test_completed_after_ledger_and_held(self):
+        self.done(1)
+        self.github[1] = Observation("held", HEAD, 1)
+        self.tick(1)
+        self.github[1] = Observation("done", HEAD)
+        self.assertEqual(self.tick(2, slots=3)["proposed"], [2, 3, 4])
+
+    def test_release_while_paused(self):
+        self.done(1)
+        self.events[1].stage = "test_failed"
+        self.github[1] = Observation("ready", HEAD)
+        self.tick(1, control="pause")
+        self.assertFalse(self.tick(2, release={1: ("1:1", 1)})["proposed"])
+        self.assertEqual(self.tick(3, control="resume")["proposed"], [1])
+
+    def test_fresh_owner_allows_resume(self):
+        self.github[1] = Observation("held", HEAD, 1)
+        self.tick(1, control="pause")
+        r = self.tick(2, control="resume", slots=2)
+        self.assertFalse(r["paused"])
+        self.assertEqual(r["proposed"], [3])
+        self.github[1] = Observation("ready", HEAD)
+        self.assertTrue(self.tick(3)["outstanding"][1]["uncertain"])
+
+    def test_checkpoint_rollback(self):
+        self.tick(1)
+        self.done(1)
+        self.events[1].sequence = 3
+        self.github[1] = Observation("ready", HEAD)
+        self.tick(2)
+        self.done(1)
+        self.assertFalse(self.tick(3)["proposed"])
+        self.assertIn("journal", self.tick(4)["blocked"][1])
+
+    if deps:
+        def test_intake_journal(self):
+            self.log = ledger.Ledger(self.root)
+            req = intake.Request("request", "work", (
+                intake.Task("a", "first", ("ok",), ("ops/a",), provides=("contract",)),
+                intake.Task("b", "second", ("ok",), ("ops/b",), consumes=("contract",))), False)
+            graph = intake.FakeGitHub().intake(req, owner_approved=True, allowed_paths=["ops/a", "ops/b"])
+            self.tasks = graph["issues"]
+            self.github = {n: Observation("ready", HEAD) for n in (2, 3)}
+            self.assertEqual(self.tick(1)["proposed"], [2])
+            self.github[2] = Observation("done", HEAD)
+            self.assertFalse(self.tick(2)["proposed"])
+            e = ledger.Event(2, HEAD, "a"*32, 1, "verify_passed", 1, 1, "fixture-a", 0, 0, 0, None, "0"*64)
+            self.assertTrue(self.log.record(e))
+            self.assertFalse(self.log.record(e))
+            self.log = ledger.Ledger(self.root)
+            self.assertEqual(self.tick(3)["proposed"], [3])
+
+        def test_frozen_replay(self):
+            raw = replay.FIXTURE.read_bytes()
+            report = replay.load_snapshot(raw)
+            self.tasks = [dict(number=t["pr"], packet=dict(allowed_paths=t["files"], dependencies=[]))
+                          for t in json.loads(raw)["tasks"]]
+            self.github = {t["number"]: Observation("ready", HEAD) for t in self.tasks}
+            batches = report["simulated"][3]["exclusive"]["batches"]
+            for serial, batch in enumerate(batches, 1):
+                self.assertEqual(self.tick(serial, slots=3)["proposed"], batch)
+                for n in batch:
+                    self.done(n)
+            self.assertEqual(len(self.events), 82)
+            self.assertFalse(self.tick(100)["outstanding"])
+            print("82 tasks in", len(batches), "exclusive batches")
+
+
+unittest.main(verbosity=2)
+PY
