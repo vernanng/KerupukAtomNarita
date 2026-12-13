@@ -54,16 +54,14 @@ fun OwnerStockScreen(
     modifier: Modifier = Modifier,
 ) {
     val baselineStock = ownerState.adminOverview.stock
-    val draftQuantities = ownerState.stockDraft
+    val drafts = ownerState.stockDraft
     val saving = ownerState.stockSaving
     val isDark = LocalNaritaColors.current.isDark
 
-    val draftTotalGrams = remember(baselineStock, draftQuantities) {
-        baselineStock.sumOf { line -> draftQuantities[line.key] ?: line.grams }
+    val draftTotalGrams = remember(baselineStock, drafts) {
+        baselineStock.sumOf { line -> drafts[line.key]?.desiredGrams ?: line.grams }
     }
-    val changedCount = remember(baselineStock, draftQuantities) {
-        baselineStock.count { line -> (draftQuantities[line.key] ?: line.grams) != line.grams }
-    }
+    val changedCount = drafts.size
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -161,8 +159,8 @@ fun OwnerStockScreen(
                 }
             } else {
                 items(baselineStock, key = { it.key }) { line ->
-                    val desiredGrams = draftQuantities[line.key] ?: line.grams
-                    val modified = desiredGrams != line.grams
+                    val desiredGrams = drafts[line.key]?.desiredGrams ?: line.grams
+                    val modified = line.key in drafts
                     val tone = when {
                         desiredGrams <= 0L -> PillTone.ERROR
                         desiredGrams <= 5000L -> PillTone.WARNING

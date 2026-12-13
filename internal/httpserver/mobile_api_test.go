@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -391,10 +392,19 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	}
 
 	// A half-kilogram reservation leaves the legacy whole-kilogram value unchanged.
-	if err := reopened.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
-		{Variant: catalog.Bulat, PreviousGrams: 10500, DesiredGrams: 10000},
-	}); err != nil {
-		t.Fatal(err)
+	buyer := &authBrowser{t: t, handler: handler, cookies: make(map[string]*http.Cookie)}
+	key := startQuickOrderFixture(t, buyer)
+	expectRedirect(t, buyer.request(http.MethodPost, "/pesan/cepat", url.Values{
+		"intent": {"place"}, "key": {key}, "total": {"60000"}, "bulat-500g": {"1"},
+		"method": {"pickup"}, "payment_method": {"at_pickup"},
+		"guest_name": {"Tamu Uji"}, "contact_phone": {"081234567890"},
+	}), "/orders/1")
+	var packGrams, gramsRemaining, kgRemaining int64
+	err = reopened.QueryRow(`SELECT l.pack_grams, s.grams, s.kg
+		FROM order_lines l JOIN online_stock s ON s.variant = l.variant
+		WHERE l.order_id = 1 AND l.variant = ?`, catalog.Bulat).Scan(&packGrams, &gramsRemaining, &kgRemaining)
+	if err != nil || packGrams != 500 || gramsRemaining != 10000 || kgRemaining != 10 {
+		t.Fatalf("reservation committed %d g pack, %d g / %d kg remaining (%v)", packGrams, gramsRemaining, kgRemaining, err)
 	}
 	legacy := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":10,"desiredKg":20}]}`)
 	if legacy.Code != http.StatusConflict || !strings.Contains(legacy.Body.String(), "Update the Narita app") {
