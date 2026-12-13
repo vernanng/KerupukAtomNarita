@@ -106,7 +106,13 @@ class CustomerSessionTest {
                 val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {
                     folder.root.resolve("session.preferences_pb")
                 })
+                store.saveCachedStorefront(PreviewFixtures.storefront)
                 store.saveConnection("https://owner.invalid", "owner")
+                assertNull(store.readInitialSnapshot().cachedStorefront)
+                store.saveConnection(NaritaApiClient.DEFAULT_BASE_URL, "owner")
+                assertNull(store.readInitialSnapshot().cachedStorefront)
+                store.saveCachedStorefront(PreviewFixtures.storefront)
+                assertNotNull(store.readInitialSnapshot().cachedStorefront)
                 val http = OkHttpClient()
                 fun session() = CustomerSession(scope, store, http, cipher, origin)
                 val first = session()

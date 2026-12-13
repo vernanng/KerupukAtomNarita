@@ -41,32 +41,20 @@ import com.narita.kerupukatom.R
 import com.narita.kerupukatom.data.NaritaApiClient
 import com.narita.kerupukatom.data.NaritaPreferencesStore
 import com.narita.kerupukatom.data.PreviewFixtures
-import com.narita.kerupukatom.data.StockSaveResult
-import com.narita.kerupukatom.data.TokenCipher
-import com.narita.kerupukatom.model.AdminOrderTicket
-import com.narita.kerupukatom.model.AdminOverviewResponse
-import com.narita.kerupukatom.model.AdminStockLine
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.CustomerOrderCard
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
-import com.narita.kerupukatom.model.OwnerTab
 import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.PostalDestination
-import com.narita.kerupukatom.ui.admin.OwnerOverviewScreen
-import com.narita.kerupukatom.ui.admin.OwnerStockScreen
 import com.narita.kerupukatom.ui.customer.CustomerCartScreen
 import com.narita.kerupukatom.ui.customer.CustomerHomeScreen
 import com.narita.kerupukatom.ui.customer.CustomerOrdersScreen
 import com.narita.kerupukatom.ui.state.CartUiState
 import com.narita.kerupukatom.ui.state.NavigationUiState
 import com.narita.kerupukatom.ui.state.OrdersUiState
-import com.narita.kerupukatom.ui.state.OwnerUiState
 import com.narita.kerupukatom.ui.state.StorefrontUiState
-import com.narita.kerupukatom.ui.theme.NaritaAdminTheme
 import com.narita.kerupukatom.ui.theme.NaritaStorefrontTheme
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
@@ -82,12 +70,11 @@ import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 
 class NaritaViewModel(
     private val preferencesStore: NaritaPreferencesStore? = null,
-    private val tokenCipher: TokenCipher? = null,
     private val httpClient: OkHttpClient = NaritaApiClient.defaultOkHttpClient(),
     initialClient: NaritaApiClient? = null,
 ) : ViewModel() {
     internal val customerSession = preferencesStore?.let { CustomerSession(viewModelScope, it, httpClient) }
-    private var apiClient: NaritaApiClient = initialClient ?: NaritaApiClient(httpClient = httpClient)
+    private val apiClient: NaritaApiClient = initialClient ?: NaritaApiClient(httpClient = httpClient)
 
     private val _navState = MutableStateFlow(NavigationUiState())
     val navState: StateFlow<NavigationUiState> = _navState.asStateFlow()
@@ -101,9 +88,6 @@ class NaritaViewModel(
     private val _ordersState = MutableStateFlow(OrdersUiState())
     val ordersState: StateFlow<OrdersUiState> = _ordersState.asStateFlow()
 
-    private val _ownerState = MutableStateFlow(OwnerUiState())
-    val ownerState: StateFlow<OwnerUiState> = _ownerState.asStateFlow()
-
     private val checkout = customerSession?.let { Checkout(it, checkNotNull(preferencesStore)) }
     internal var review by mutableStateOf<Review?>(null)
         private set
@@ -116,18 +100,12 @@ class NaritaViewModel(
 
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
-    private var overviewJob: Job? = null
     private var draftSaveJob: Job? = null
-    private var localAdminOrders: List<AdminOrderTicket> = PreviewFixtures.adminOrders
 
     init {
         if (preferencesStore != null) {
             viewModelScope.launch {
                 val snap = preferencesStore.readInitialSnapshot()
-                val decryptedToken = snap.encryptedOwnerToken?.let { tokenCipher?.decrypt(it) }.orEmpty()
-                if (snap.baseUrl != _ownerState.value.baseUrl) {
-                    apiClient = NaritaApiClient(snap.baseUrl, httpClient)
-                }
                 if (snap.cachedStorefront != null) {
                     _storefrontState.update {
                         it.copy(
@@ -148,12 +126,6 @@ class NaritaViewModel(
                         streetAddress = snap.streetAddress,
                         recipientName = snap.recipientName,
                         whatsappPhone = snap.whatsappPhone,
-                    )
-                }
-                _ownerState.update {
-                    it.copy(
-                        baseUrl = snap.baseUrl,
-                        ownerToken = decryptedToken,
                     )
                 }
                 refreshStorefront()
@@ -189,43 +161,10 @@ class NaritaViewModel(
         }
     }
 
-    fun connectOwnerSession(baseUrl: String, ownerToken: String) {
-        val cleanUrl = baseUrl.ifBlank { NaritaApiClient.DEFAULT_BASE_URL }
-        val cleanToken = ownerToken.trim()
-        apiClient = NaritaApiClient(cleanUrl, httpClient)
-        _ownerState.update {
-            it.copy(
-                baseUrl = cleanUrl,
-                ownerToken = cleanToken,
-                ownerFeedback = null,
-            )
-        }
-        viewModelScope.launch {
-            val encrypted = if (cleanToken.isNotBlank()) tokenCipher?.encrypt(cleanToken) else null
-            preferencesStore?.saveConnection(cleanUrl, encrypted)
-        }
-        refreshStorefront()
-        if (cleanToken.isNotBlank()) {
-            refreshAdminOverview(_ownerState.value.adminFilter)
-        }
-    }
-
-    fun setMode(mode: AppMode) {
-        _navState.update { it.copy(mode = mode) }
-        if (mode == AppMode.OWNER && _ownerState.value.ownerToken.isNotBlank()) {
-            refreshAdminOverview(_ownerState.value.adminFilter)
-        }
-    }
-
     fun selectCustomerTab(tab: CustomerTab) {
         _navState.update { it.copy(customerTab = tab) }
         _cartState.update { it.copy(checkoutBanner = null) }
         _ordersState.update { it.copy(orderFeedback = null) }
-    }
-
-    fun selectOwnerTab(tab: OwnerTab) {
-        _navState.update { it.copy(ownerTab = tab) }
-        _ownerState.update { it.copy(ownerFeedback = null) }
     }
 
     fun stepPackVariant(variantKey: String, packSize: PackSize, delta: Long) {
@@ -483,10 +422,6 @@ class NaritaViewModel(
     }
 
     fun submitCustomerOrder() = orderAction { owner, record ->
-        if (record.pending == null && ownerState.value.baseUrl.trimEnd('/') != NaritaApiClient.DEFAULT_BASE_URL) {
-            checkoutError = "Gunakan server toko bawaan untuk melanjutkan pesanan."
-            return@orderAction
-        }
         retryReservation = record.pending != null
         review = record.pending ?: quote(owner, cartState.value.basket())
     }
@@ -558,161 +493,6 @@ class NaritaViewModel(
         refreshLiveQuoteIfNeeded()
     }
 
-    fun selectAdminFilter(filter: String) {
-        _ownerState.update { it.copy(adminFilter = filter, ownerFeedback = null) }
-        if (_ownerState.value.ownerToken.isNotBlank() && _storefrontState.value.isUsingLiveApi) {
-            refreshAdminOverview(filter)
-        } else {
-            _ownerState.update { state ->
-                state.copy(
-                    adminOverview = buildLocalOverview(localAdminOrders, filter, state.adminOverview.stock),
-                )
-            }
-        }
-    }
-
-    private fun refreshAdminOverview(filter: String) {
-        val tok = _ownerState.value.ownerToken
-        if (tok.isBlank()) return
-        overviewJob?.cancel()
-        overviewJob = viewModelScope.launch {
-            apiClient.fetchAdminOverview(tok, filter)
-                .onSuccess { liveOverview ->
-                    _ownerState.update { it.copy(adminOverview = liveOverview) }
-                }
-                .onFailure { err ->
-                    _ownerState.update { state ->
-                        state.copy(ownerFeedback = err.message ?: "Could not load admin overview.")
-                    }
-                }
-        }
-    }
-
-    fun applyAdminTicketAction(orderId: Long, action: String) {
-        localAdminOrders = when (action) {
-            "pickup_ready" -> localAdminOrders.map {
-                if (it.id == orderId) it.copy(fulfillment = "pickup_ready") else it
-            }
-            else -> localAdminOrders.filterNot { it.id == orderId }
-        }
-        val label = when (action) {
-            "pickup_ready" -> "Order #$orderId marked Ready for pickup."
-            "pickup_paid" -> "Order #$orderId payment & pickup recorded."
-            "pickup_collected" -> "Order #$orderId pickup recorded."
-            "dispatched" -> "Order #$orderId marked Dispatched."
-            "pickup_cancel" -> "Order #$orderId cancelled and stock released."
-            else -> "Order #$orderId updated."
-        }
-        _ownerState.update { state ->
-            val updatedOverview = if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
-                buildLocalOverview(localAdminOrders, state.adminFilter, state.adminOverview.stock)
-            } else {
-                val updatedOrders = when (action) {
-                    "pickup_ready" -> state.adminOverview.orders.map {
-                        if (it.id == orderId) it.copy(fulfillment = "pickup_ready") else it
-                    }
-                    else -> state.adminOverview.orders.filterNot { it.id == orderId }
-                }
-                val removed = state.adminOverview.orders.firstOrNull { it.id == orderId }
-                val pickupDelta = if (action != "pickup_ready" && removed?.method == "pickup") 1 else 0
-                val shippingDelta = if (action != "pickup_ready" && removed != null && removed.method != "pickup") 1 else 0
-                state.adminOverview.copy(
-                    orders = updatedOrders,
-                    filteredTotal = updatedOrders.size,
-                    pickupCount = (state.adminOverview.pickupCount - pickupDelta).coerceAtLeast(0),
-                    shippingCount = (state.adminOverview.shippingCount - shippingDelta).coerceAtLeast(0),
-                    totalActionable = (state.adminOverview.totalActionable - pickupDelta - shippingDelta).coerceAtLeast(0),
-                )
-            }
-            state.copy(
-                ownerFeedback = label,
-                adminOverview = updatedOverview,
-            )
-        }
-    }
-
-    fun stepAdminStock(variantKey: String, delta: Long) {
-        _ownerState.update { it.withStockStep(variantKey, delta) }
-    }
-
-    fun resetAdminStockDraft() {
-        _ownerState.update { it.resetStockDraft() }
-    }
-
-    fun saveAdminStock() {
-        val state = _ownerState.value
-        if (!state.canSaveStockDraft) return
-        val edits = state.stockDraft.values.toList()
-
-        if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
-            val updatedLines = state.adminOverview.stock.map { line ->
-                val nextGrams = state.stockDraft[line.key]?.desiredGrams ?: line.grams
-                val level = when {
-                    nextGrams <= 0L -> "sold_out"
-                    nextGrams <= 5000L -> "low"
-                    else -> "ok"
-                }
-                line.copy(kg = nextGrams / 1000L, grams = nextGrams, level = level)
-            }
-            _ownerState.update {
-                it.copy(
-                    adminOverview = withUpdatedStock(it.adminOverview, updatedLines),
-                    stockDraft = persistentMapOf(),
-                    stockBannerMessage = "Online stock saved (local preview).",
-                    stockBannerIsError = false,
-                )
-            }
-            return
-        }
-
-        _ownerState.update { it.copy(stockSaving = true, stockBannerMessage = null) }
-        viewModelScope.launch {
-            when (val res = apiClient.saveOnlineStock(state.ownerToken, edits)) {
-                is StockSaveResult.Success -> {
-                    _ownerState.update { current ->
-                        current.copy(
-                            stockSaving = false,
-                            adminOverview = withUpdatedStock(current.adminOverview, res.stock),
-                            stockDraft = persistentMapOf(),
-                            stockBannerMessage = "Online stock saved.",
-                            stockBannerIsError = false,
-                        )
-                    }
-                }
-                is StockSaveResult.Conflict -> {
-                    _ownerState.update { current ->
-                        val refreshed = if (res.latestStock.isNotEmpty()) res.latestStock else current.adminOverview.stock
-                        current.copy(
-                            stockSaving = false,
-                            adminOverview = withUpdatedStock(current.adminOverview, refreshed),
-                            stockDraft = persistentMapOf(),
-                            stockBannerMessage = res.message,
-                            stockBannerIsError = true,
-                        )
-                    }
-                }
-                is StockSaveResult.Unauthorized -> {
-                    _ownerState.update {
-                        it.copy(
-                            stockSaving = false,
-                            stockBannerMessage = res.message,
-                            stockBannerIsError = true,
-                        )
-                    }
-                }
-                is StockSaveResult.Error -> {
-                    _ownerState.update {
-                        it.copy(
-                            stockSaving = false,
-                            stockBannerMessage = res.message,
-                            stockBannerIsError = true,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     private fun persistCart() {
         val store = preferencesStore ?: return
         val cart = _cartState.value
@@ -731,46 +511,6 @@ class NaritaViewModel(
         }
     }
 
-    private fun withUpdatedStock(
-        overview: AdminOverviewResponse,
-        stock: List<AdminStockLine>,
-    ): AdminOverviewResponse =
-        overview.copy(
-            stock = stock,
-            totalStockKg = stock.sumOf { it.grams } / 1000L,
-            totalStockGrams = stock.sumOf { it.grams },
-            lowStockCount = stock.count { it.grams in 1L..5000L },
-            soldOutCount = stock.count { it.grams == 0L },
-        )
-
-    private fun buildLocalOverview(
-        allOrders: List<AdminOrderTicket>,
-        filter: String,
-        stock: List<AdminStockLine>,
-    ): AdminOverviewResponse {
-        val pickupCount = allOrders.count { it.method == "pickup" }
-        val shippingCount = allOrders.count { it.method != "pickup" }
-        val filtered = when (filter) {
-            "pickup" -> allOrders.filter { it.method == "pickup" }
-            "shipping" -> allOrders.filter { it.method != "pickup" }
-            else -> allOrders
-        }
-        return AdminOverviewResponse(
-            ordersReady = true,
-            filter = filter,
-            totalActionable = allOrders.size,
-            pickupCount = pickupCount,
-            shippingCount = shippingCount,
-            filteredTotal = filtered.size,
-            totalStockKg = stock.sumOf { it.grams } / 1000L,
-            totalStockGrams = stock.sumOf { it.grams },
-            lowStockCount = stock.count { it.grams in 1L..5000L },
-            soldOutCount = stock.count { it.grams == 0L },
-            orders = filtered,
-            stock = stock,
-        )
-    }
-
     private fun reconcileDelivery(current: DeliveryOption, totalGrams: Long): DeliveryOption =
         when (current) {
             DeliveryOption.KANTOR_POS -> if (CartCalculator.isKantorPosEligibleGrams(totalGrams)) current else DeliveryOption.PICKUP
@@ -784,14 +524,12 @@ class NaritaViewModel(
 
 class NaritaViewModelFactory(
     private val preferencesStore: NaritaPreferencesStore,
-    private val tokenCipher: TokenCipher,
     private val httpClient: OkHttpClient,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
         NaritaViewModel(
             preferencesStore = preferencesStore,
-            tokenCipher = tokenCipher,
             httpClient = httpClient,
         ) as T
 }
@@ -804,12 +542,11 @@ fun NaritaApp(
     val storefrontState by viewModel.storefrontState.collectAsStateWithLifecycle()
     val cartState by viewModel.cartState.collectAsStateWithLifecycle()
     val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
-    val ownerState by viewModel.ownerState.collectAsStateWithLifecycle()
 
     val uri = LocalUriHandler.current
     val account = viewModel.customerSession?.state?.collectAsStateWithLifecycle()?.value
     val buyer = account?.takeUnless { it.busy || it.retryRestore }?.profile?.id
-    if (buyer != null && navState.mode == AppMode.CUSTOMER && navState.customerTab == CustomerTab.ORDERS) {
+    if (buyer != null && navState.customerTab == CustomerTab.ORDERS) {
         LaunchedEffect(buyer) {
             snapshotFlow { viewModel.checkoutBusy }.first { !it }
             viewModel.refreshHistory(viewModel.ordersState.value.orderFeedback)
@@ -822,16 +559,13 @@ fun NaritaApp(
         storefrontState = storefrontState,
         cartState = cartState,
         ordersState = ordersState,
-        ownerState = ownerState,
         accountScreen = {
             viewModel.customerSession?.let { session ->
                 val account by session.state.collectAsStateWithLifecycle()
                 CustomerAccountScreen(account, session::authenticate, session::restore, session::logout, session)
             }
         },
-        onSwitchMode = viewModel::setMode,
         onSelectCustomerTab = viewModel::selectCustomerTab,
-        onSelectOwnerTab = viewModel::selectOwnerTab,
         onStepPackVariant = viewModel::stepPackVariant,
         onQuickOrderBulat = viewModel::quickOrderBulat,
         onClearCart = viewModel::clearCart,
@@ -846,12 +580,6 @@ fun NaritaApp(
         onRefreshHistory = { viewModel.refreshHistory() },
         signedIn = buyer != null,
         onRepeatOrder = viewModel::repeatCustomerOrder,
-        onSelectAdminFilter = viewModel::selectAdminFilter,
-        onTicketAction = viewModel::applyAdminTicketAction,
-        onSaveConnection = viewModel::connectOwnerSession,
-        onStepAdminStock = viewModel::stepAdminStock,
-        onResetAdminStock = viewModel::resetAdminStockDraft,
-        onSaveAdminStock = viewModel::saveAdminStock,
     )
 }
 
@@ -868,11 +596,8 @@ fun NaritaAppShell(
     storefrontState: StorefrontUiState = StorefrontUiState(),
     cartState: CartUiState = CartUiState(),
     ordersState: OrdersUiState = OrdersUiState(),
-    ownerState: OwnerUiState = OwnerUiState(),
     accountScreen: @Composable () -> Unit = {},
-    onSwitchMode: (AppMode) -> Unit = {},
     onSelectCustomerTab: (CustomerTab) -> Unit = {},
-    onSelectOwnerTab: (OwnerTab) -> Unit = {},
     onStepPackVariant: (String, PackSize, Long) -> Unit = { _, _, _ -> },
     onQuickOrderBulat: () -> Unit = {},
     onClearCart: () -> Unit = {},
@@ -889,195 +614,120 @@ fun NaritaAppShell(
     onRefreshHistory: () -> Unit = {},
     signedIn: Boolean = false,
     onRepeatOrder: (CustomerOrderCard) -> Unit = {},
-    onSelectAdminFilter: (String) -> Unit = {},
-    onTicketAction: (Long, String) -> Unit = { _, _ -> },
-    onSaveConnection: (String, String) -> Unit = { _, _ -> },
-    onStepAdminStock: (String, Long) -> Unit = { _, _ -> },
-    onResetAdminStock: () -> Unit = {},
-    onSaveAdminStock: () -> Unit = {},
 ) {
-    when (navState.mode) {
-        AppMode.CUSTOMER -> {
-            NaritaStorefrontTheme {
-                checkoutDialog()
-                val totalGrams = CartCalculator.totalWeightGrams(cartState.packQuantities)
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        val navigationColors = naritaNavigationColors()
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.customerTab == CustomerTab.HOME,
-                                onClick = { onSelectCustomerTab(CustomerTab.HOME) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_storefront),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                label = { Text("Beranda") },
+    NaritaStorefrontTheme {
+        checkoutDialog()
+        val totalGrams = CartCalculator.totalWeightGrams(cartState.packQuantities)
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                val navigationColors = naritaNavigationColors()
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    NavigationBarItem(
+                        colors = navigationColors,
+                        selected = navState.customerTab == CustomerTab.HOME,
+                        onClick = { onSelectCustomerTab(CustomerTab.HOME) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_storefront),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
                             )
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.customerTab == CustomerTab.CART,
-                                onClick = { onSelectCustomerTab(CustomerTab.CART) },
-                                icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (totalGrams > 0L) {
-                                                Badge(
-                                                    containerColor = MaterialTheme.colorScheme.onSurface,
-                                                    contentColor = MaterialTheme.colorScheme.surface,
-                                                ) {
-                                                    Text(CartCalculator.formatWeightId(totalGrams))
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_shopping_bag),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
+                        },
+                        label = { Text("Beranda") },
+                    )
+                    NavigationBarItem(
+                        colors = navigationColors,
+                        selected = navState.customerTab == CustomerTab.CART,
+                        onClick = { onSelectCustomerTab(CustomerTab.CART) },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (totalGrams > 0L) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.onSurface,
+                                            contentColor = MaterialTheme.colorScheme.surface,
+                                        ) {
+                                            Text(CartCalculator.formatWeightId(totalGrams))
+                                        }
                                     }
                                 },
-                                label = { Text("Keranjang") },
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_shopping_bag),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        },
+                        label = { Text("Keranjang") },
+                    )
+                    NavigationBarItem(
+                        colors = navigationColors,
+                        selected = navState.customerTab == CustomerTab.ORDERS,
+                        onClick = { onSelectCustomerTab(CustomerTab.ORDERS) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_receipt),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
                             )
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.customerTab == CustomerTab.ORDERS,
-                                onClick = { onSelectCustomerTab(CustomerTab.ORDERS) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_receipt),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                label = { Text("Pesanan") },
-                            )
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.customerTab == CustomerTab.ACCOUNT,
-                                onClick = { onSelectCustomerTab(CustomerTab.ACCOUNT) },
-                                icon = { Icon(painterResource(R.drawable.ic_account), contentDescription = null) },
-                                label = { Text("Akun") },
-                            )
-                        }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .imePadding(),
-                    ) {
-                        when (navState.customerTab) {
-                            CustomerTab.ACCOUNT -> accountScreen()
-                            CustomerTab.HOME -> CustomerHomeScreen(
-                                storefrontState = storefrontState,
-                                packQuantities = cartState.packQuantities,
-                                onStepPackVariant = onStepPackVariant,
-                                onQuickOrderBulat = onQuickOrderBulat,
-                                onOpenCart = { onSelectCustomerTab(CustomerTab.CART) },
-                                onSwitchToOwner = { onSwitchMode(AppMode.OWNER) },
-                            )
-                            CustomerTab.CART -> CustomerCartScreen(
-                                variants = storefrontState.storefront.variants,
-                                pricePerKg = storefrontState.storefront.pricePerKg,
-                                pricePer500g = storefrontState.storefront.pricePer500g,
-                                onlinePaymentReady = storefrontState.storefront.onlinePaymentReady,
-                                cartState = cartState,
-                                onStepPackVariant = onStepPackVariant,
-                                onClearCart = onClearCart,
-                                onBrowseProducts = { onSelectCustomerTab(CustomerTab.HOME) },
-                                onSelectDelivery = onSelectDelivery,
-                                onPostalQueryChange = onPostalQueryChange,
-                                onSelectDestination = onSelectDestination,
-                                onStreetChange = onStreetChange,
-                                onRecipientChange = onRecipientChange,
-                                onPhoneChange = onPhoneChange,
-                                onSubmitOrder = onSubmitOrder,
-                            )
-                            CustomerTab.ORDERS -> CustomerOrdersScreen(
-                                onRefreshHistory = if (signedIn) onRefreshHistory else null,
-                                ordersState = ordersState,
-                                shopInfo = storefrontState.storefront.shop,
-                                onResumeCheckout = onSubmitOrder,
-                                onPay = onPay,
-                                onRecheckPayment = onRecheckOrder,
-                                onRepeatOrder = onRepeatOrder,
-                            )
-                        }
-                    }
+                        },
+                        label = { Text("Pesanan") },
+                    )
+                    NavigationBarItem(
+                        colors = navigationColors,
+                        selected = navState.customerTab == CustomerTab.ACCOUNT,
+                        onClick = { onSelectCustomerTab(CustomerTab.ACCOUNT) },
+                        icon = { Icon(painterResource(R.drawable.ic_account), contentDescription = null) },
+                        label = { Text("Akun") },
+                    )
                 }
-            }
-        }
-        AppMode.OWNER -> {
-            NaritaAdminTheme {
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        val navigationColors = naritaNavigationColors()
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.ownerTab == OwnerTab.OVERVIEW,
-                                onClick = { onSelectOwnerTab(OwnerTab.OVERVIEW) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_dashboard),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                label = { Text("Overview") },
-                            )
-                            NavigationBarItem(
-                                colors = navigationColors,
-                                selected = navState.ownerTab == OwnerTab.STOCK,
-                                onClick = { onSelectOwnerTab(OwnerTab.STOCK) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_inventory),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                label = { Text("Stock") },
-                            )
-                        }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .imePadding(),
-                    ) {
-                        when (navState.ownerTab) {
-                            OwnerTab.OVERVIEW -> OwnerOverviewScreen(
-                                ownerState = ownerState,
-                                onSelectFilter = onSelectAdminFilter,
-                                onTicketAction = onTicketAction,
-                                onSaveConnection = onSaveConnection,
-                                onOpenStockTab = { onSelectOwnerTab(OwnerTab.STOCK) },
-                                onSwitchToStorefront = { onSwitchMode(AppMode.CUSTOMER) },
-                            )
-                            OwnerTab.STOCK -> OwnerStockScreen(
-                                ownerState = ownerState,
-                                onStepStock = onStepAdminStock,
-                                onResetDraft = onResetAdminStock,
-                                onSaveStock = onSaveAdminStock,
-                            )
-                        }
-                    }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .imePadding(),
+            ) {
+                when (navState.customerTab) {
+                    CustomerTab.ACCOUNT -> accountScreen()
+                    CustomerTab.HOME -> CustomerHomeScreen(
+                        storefrontState = storefrontState,
+                        packQuantities = cartState.packQuantities,
+                        onStepPackVariant = onStepPackVariant,
+                        onQuickOrderBulat = onQuickOrderBulat,
+                        onOpenCart = { onSelectCustomerTab(CustomerTab.CART) },
+                    )
+                    CustomerTab.CART -> CustomerCartScreen(
+                        variants = storefrontState.storefront.variants,
+                        pricePerKg = storefrontState.storefront.pricePerKg,
+                        pricePer500g = storefrontState.storefront.pricePer500g,
+                        onlinePaymentReady = storefrontState.storefront.onlinePaymentReady,
+                        cartState = cartState,
+                        onStepPackVariant = onStepPackVariant,
+                        onClearCart = onClearCart,
+                        onBrowseProducts = { onSelectCustomerTab(CustomerTab.HOME) },
+                        onSelectDelivery = onSelectDelivery,
+                        onPostalQueryChange = onPostalQueryChange,
+                        onSelectDestination = onSelectDestination,
+                        onStreetChange = onStreetChange,
+                        onRecipientChange = onRecipientChange,
+                        onPhoneChange = onPhoneChange,
+                        onSubmitOrder = onSubmitOrder,
+                    )
+                    CustomerTab.ORDERS -> CustomerOrdersScreen(
+                        onRefreshHistory = if (signedIn) onRefreshHistory else null,
+                        ordersState = ordersState,
+                        shopInfo = storefrontState.storefront.shop,
+                        onResumeCheckout = onSubmitOrder,
+                        onPay = onPay,
+                        onRecheckPayment = onRecheckOrder,
+                        onRepeatOrder = onRepeatOrder,
+                    )
                 }
             }
         }

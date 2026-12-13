@@ -4,12 +4,10 @@ import androidx.compose.runtime.Immutable
 import com.narita.kerupukatom.data.NaritaApiClient
 import com.narita.kerupukatom.data.PreviewFixtures
 import com.narita.kerupukatom.model.AdminOverviewResponse
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.CustomerOrderCard
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
-import com.narita.kerupukatom.model.OwnerTab
 import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.PostalDestination
 import com.narita.kerupukatom.model.ShippingQuote
@@ -24,9 +22,7 @@ import kotlinx.collections.immutable.toImmutableList
 
 @Immutable
 data class NavigationUiState(
-    val mode: AppMode = AppMode.CUSTOMER,
     val customerTab: CustomerTab = CustomerTab.HOME,
-    val ownerTab: OwnerTab = OwnerTab.OVERVIEW,
 )
 
 @Immutable
