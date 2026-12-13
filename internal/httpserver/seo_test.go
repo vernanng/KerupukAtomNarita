@@ -240,6 +240,16 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if res := get("/pesan/cepat/fixture"); res.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(res.Body.String(), `<link rel="canonical"`) {
 		t.Errorf("private quote route leaked indexing metadata: %d %v", res.Code, res.Header())
 	}
+	postQuickReq := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader("bulat=1&method=batam&payment_method=online"))
+	postQuickReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	postQuickRes := httptest.NewRecorder()
+	handler.ServeHTTP(postQuickRes, postQuickReq)
+	if postQuickRes.Header().Get("X-Robots-Tag") != "noindex" ||
+		!strings.Contains(postQuickRes.Body.String(), `<meta name="robots" content="noindex, nofollow">`) ||
+		strings.Contains(postQuickRes.Body.String(), "data-store-statistics") ||
+		strings.Contains(postQuickRes.Body.String(), "data-meta-statistics") {
+		t.Errorf("POST /pesan/cepat error leaked indexing or analytics controls: status=%d", postQuickRes.Code)
+	}
 	if res := get("/feeds/missing"); res.Code != http.StatusNotFound || res.Header().Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("missing feed route returned %d X-Robots-Tag=%q, want 404 noindex", res.Code, res.Header().Get("X-Robots-Tag"))
 	}
