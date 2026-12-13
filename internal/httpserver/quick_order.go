@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,9 +24,10 @@ const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
 
 type quickOrderPage struct {
 	checkoutPage
-	Review   bool
-	Grosir   bool
-	Locality string
+	Review    bool
+	Grosir    bool
+	Locality  string
+	HasLookup bool
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
@@ -308,8 +310,15 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			c.meta.beginCheckout(w, r, q.ID, basket, "/")
 		}
 		reviewPath := "/pesan/cepat/" + q.ID
+		params := url.Values{}
 		if p.Grosir && method == "kantor_pos" {
-			reviewPath += "?from=grosir"
+			params.Set("from", "grosir")
+		}
+		if locality != "" {
+			params.Set("lookup", "1")
+		}
+		if len(params) > 0 {
+			reviewPath += "?" + params.Encode()
 		}
 		redirectPage(w, r, reviewPath+"#quick-order")
 		return

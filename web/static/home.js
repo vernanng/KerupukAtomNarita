@@ -257,7 +257,7 @@ function setupStorePicker() {
   if (provinceSelect && address) {
     const street = form.elements.address;
     address.prepend(area);
-    if (method.value === 'kantor_pos' && !locality.value) {
+    if (method.value === 'kantor_pos' && locality.hasAttribute('data-lookup')) {
       const saved = street.value.match(/\n(Desa\/Kel\. .+, Kec\. .+)$/);
       if (saved && street.value.slice(0, saved.index).trim().length >= 5) {
         locality.value = saved[1];
@@ -439,7 +439,8 @@ function setupStorePicker() {
         shortcut.setAttribute('href', available ? '/?' + variant.name + '=1#quick-order' : '#produk');
         shortcut.firstElementChild.textContent = available ? 'Pesan 1 kg ' + name : 'Lihat varian tersedia';
         shortcut.lastElementChild.hidden = !available;
-        shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
+        const rate = isKantorPos ? Number(provinceSelect.selectedOptions[0]?.dataset.rate) : 0;
+        shortcut.lastElementChild.textContent = isKantorPos && !rate ? 'Cek ongkir' : money(Number(form.dataset.price) + rate);
       }
     }
     jump.hidden = !kg;

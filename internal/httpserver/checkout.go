@@ -537,7 +537,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	w.Header().Set("Cache-Control", "private, no-store")
 	queryValues, err := url.ParseQuery(r.URL.RawQuery)
 	from := queryValues.Get("from")
-	if err != nil || !hasOnlyFields(queryValues, "ubah", "from", "lang") || (from != "" && (!quick || from != "grosir")) {
+	lookup := queryValues.Has("lookup")
+	if err != nil || !hasOnlyFields(queryValues, "ubah", "from", "lang", "lookup") || (from != "" && (!quick || from != "grosir")) ||
+		(lookup && (!quick || queryValues.Get("lookup") != "1" || len(queryValues["lookup"]) != 1)) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
@@ -635,7 +637,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 				p.EditPath += "&from=grosir"
 			}
 			p.EditPath += "#quick-order"
-			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Grosir: grosir})
+			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Grosir: grosir, HasLookup: lookup})
 		} else {
 			c.renderDelivery(w, r, http.StatusOK, p)
 		}
@@ -644,7 +646,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	p.Error = deliveryIssue
 	if quick {
 		grosir := from == "grosir" || q.Method == "batam" || portShippingRate(q.Method) > 0
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, Grosir: grosir})
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, Grosir: grosir, HasLookup: lookup})
 		return
 	}
 	c.render(w, http.StatusOK, p)

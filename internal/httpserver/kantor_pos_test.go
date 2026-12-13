@@ -703,6 +703,30 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 
 	// Tampered total is rejected on quick place.
 	const area = "Desa/Kel. Gambir, Kec. Gambir"
+	for _, picked := range []bool{false, true} {
+		form := reviewForm.Clone()
+		if picked {
+			form.Set("locality", area)
+		} else {
+			form.Set("address", "Gang!\n"+area)
+		}
+		res := guest.request(http.MethodPost, "/pesan/cepat", form)
+		path, _, _ := strings.Cut(res.Header().Get("Location"), "#")
+		key, _, _ := strings.Cut(path, "?")
+		edit := key + "?ubah=1"
+		if picked {
+			edit += "&lookup=1"
+		}
+		if strings.Contains(path, "lookup=1") != picked {
+			t.Fatalf("unexpected lookup flag in %q", path)
+		}
+		expectCheckoutPage(t, guest.request(http.MethodGet, path, nil), http.StatusOK, area, strings.ReplaceAll(edit, "&", "&amp;"))
+		page := guest.request(http.MethodGet, edit, nil)
+		expectCheckoutPage(t, page, http.StatusOK, area)
+		if strings.Contains(page.Body.String(), "data-lookup") != picked {
+			t.Fatalf("wrong locality source for picked=%v", picked)
+		}
+	}
 	placeForm := url.Values{
 		"bulat":          {"3"},
 		"method":         {"kantor_pos"},
