@@ -32,6 +32,7 @@ printf '#!/bin/sh\necho Linux\n' > "$tmp/bin/uname"
 chmod 700 "$tmp/bin/uname"
 
 cd "$tmp/repo"
+sed "s|/tmp/narita-mobile-|$tmp/narita-mobile-|" "$(dirname "$script")/mobile-slot" >ops/mobile-slot
 git init -q -b main
 git config user.name "Narita Test"
 git config user.email "test@example.test"
@@ -161,7 +162,7 @@ printf 'x\n' >android/file.kt
 expect_rc 1
 has '^PASS ios build'
 has '^PASS ios test'
-grep -q 'xcodebuild test-without-building .*-only-testing:NaritaTests' "$log"
+grep -q 'xcodebuild test-without-building -parallel-testing-enabled NO .*-only-testing:NaritaTests' "$log"
 has '^FAIL android \(0s\): no usable Java'
 (xcode_rc=1 expect_rc 1)
 has '^FAIL ios \(0s\): Xcode'
