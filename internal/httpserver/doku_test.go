@@ -90,7 +90,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	link := "https://staging.doku.com/checkout-link-v2/fixture"
 	apiHost := "api-sandbox.doku.com"
 	if production {
-		link = "https://jokul.doku.com/checkout/link/fixture"
+		link = "https://checkout.doku.com/checkout-link-v2/fixture"
 		apiHost = "api.doku.com"
 	}
 	var creations, statusChecks int
@@ -516,8 +516,15 @@ func TestDokuProductionSettingsAndLinks(t *testing.T) {
 			t.Errorf("accepted unexpected production link %q", link)
 		}
 	}
-	if (doku.Client{}).CheckoutURL("https://jokul.doku.com/checkout/link/fixture") {
-		t.Fatal("sandbox accepted a production checkout link")
+	for _, link := range []string{"https://jokul.doku.com/checkout/link/fixture", "https://checkout.doku.com/checkout-link-v2/fixture"} {
+		if !p.client.CheckoutURL(link) || (doku.Client{}).CheckoutURL(link) {
+			t.Errorf("expected production-only checkout link %q", link)
+		}
+	}
+	for _, link := range []string{"https://checkout.doku.com/checkout/link/abc", "https://checkout.doku.com.example.test/checkout-link-v2/abc", "https://checkout.doku.com/checkout-link-v2/abc?next=elsewhere"} {
+		if p.client.CheckoutURL(link) {
+			t.Errorf("accepted unexpected checkout link %q", link)
+		}
 	}
 }
 
@@ -559,7 +566,7 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 			Merchant: "fixture-merchant",
 			Secret:   "fixture-secret",
 			Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: http.StatusBadGateway, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("bad gateway"))}, nil
+				return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"invalid_signature","message":"provider-only"}}`))}, nil
 			}),
 		},
 	}
@@ -653,6 +660,14 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 	expectRedirect(t, reqHTML(customer, http.MethodPost, "/orders/1/pay", nil), "/orders/1?pembayaran=gagal")
 	failedOrder := customer.request(http.MethodGet, "/orders/1?pembayaran=gagal", nil)
 	accessCode(t, failedOrder, http.StatusOK, dokuLinkFailure)
+	if strings.Contains(failedOrder.Body.String(), "provider-only") || strings.Contains(failedOrder.Body.String(), "invalid_signature") {
+		t.Fatal("provider rejection leaked to shopper")
+	}
+	var pending bool
+	if err := s.QueryRow(`SELECT o.status='pending' AND a.state='pending' AND a.checkout_url=''
+		FROM orders o JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=1`).Scan(&pending); err != nil || !pending {
+		t.Fatalf("expected unpaid order without link, pending=%v err=%v", pending, err)
+	}
 	accessCode(t, failedOrder, http.StatusOK, `<a class="checkout-home-link" href="/orders">‹ Semua pesanan saya</a>`)
 	if strings.Contains(failedOrder.Body.String(), "Waktu pembayaran") || strings.Contains(failedOrder.Body.String(), "Belum diketahui") {
 		t.Fatalf("pending order payment details should not display unknown payment time")

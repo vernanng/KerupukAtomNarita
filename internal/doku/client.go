@@ -135,6 +135,7 @@ type Event struct {
 }
 
 var errResponse = errors.New("DOKU response could not be verified")
+var errInvalidSignature = errors.New("DOKU reported invalid_signature")
 
 func (c Client) request(ctx context.Context, method, path, id string, body []byte) ([]byte, error) {
 	raw, _, err := c.requestWithStatus(ctx, method, path, id, body)
@@ -165,6 +166,16 @@ func (c Client) requestWithStatus(ctx context.Context, method, path, id string, 
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err == nil && len(raw) <= 1<<20 && resp.StatusCode == http.StatusBadRequest {
+		// An unsigned rejection can suppress a retry, never authorize a payment.
+		var rejection struct {
+			Error struct{ Code string }
+		}
+		if json.Unmarshal(raw, &rejection) == nil && rejection.Error.Code == "invalid_signature" {
+			log.Print(errInvalidSignature)
+			return nil, resp.StatusCode, errInvalidSignature
+		}
+	}
 	if err != nil || len(raw) > 1<<20 || resp.StatusCode != http.StatusOK ||
 		resp.Header.Get("Client-Id") != c.Merchant || resp.Header.Get("Request-Id") != id {
 		return nil, resp.StatusCode, errResponse
@@ -355,7 +366,7 @@ func (c Client) Checkout(ctx context.Context, order Order, id, returnURL string,
 		return "", errResponse
 	}
 	raw, status, err := c.requestWithStatus(ctx, http.MethodPost, checkoutPath, id, body)
-	if err != nil && status == http.StatusBadRequest && (len(lineItems) > 0 || customer != nil) {
+	if err == errResponse && status == http.StatusBadRequest && (len(lineItems) > 0 || customer != nil) {
 		log.Printf("doku checkout %s rejected enriched payload with HTTP 400; retrying minimal payload", order.Reference)
 		body, err = marshalCheckout(nil, nil)
 		if err != nil {
@@ -387,6 +398,9 @@ func (c Client) CheckoutURL(raw string) bool {
 	}
 	path := u.EscapedPath()
 	if c.Production {
+		if u.Host == "checkout.doku.com" {
+			return checkoutToken(path, "/checkout-link-v2/")
+		}
 		return u.Host == "jokul.doku.com" && (checkoutToken(path, "/checkout/link/") || checkoutToken(path, "/checkout-link-v2/"))
 	}
 	return (u.Host == "sandbox.doku.com" || u.Host == "staging.doku.com") && checkoutToken(path, "/checkout-link-v2/")

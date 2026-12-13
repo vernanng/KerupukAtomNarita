@@ -224,6 +224,19 @@ func TestSanitizeCustomer(t *testing.T) {
 	}
 }
 
+func TestCheckoutInvalidSignatureStopsRetry(t *testing.T) {
+	calls := 0
+	client := Client{Merchant: "MCH-test", Secret: "test", Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"invalid_signature","message":"Invalid Header Signature"}}`))}, nil
+	})}
+	link, err := client.Checkout(context.Background(), Order{"N7", 60000, "IDR"}, "req7", "https://example.test/return", 15,
+		CheckoutDetails{Customer: &Customer{Phone: "628123456789"}})
+	if calls != 1 || link != "" || err != errInvalidSignature {
+		t.Fatalf("calls=%d link=%q error=%v", calls, link, err)
+	}
+}
+
 func TestCheckoutFallsBackToMinimalPayloadOnHTTP400(t *testing.T) {
 	const merchant, secret = "MCH-TEST-1", "SK-TEST-SECRET"
 	const checkoutLink = "https://sandbox.doku.com/checkout-link-v2/fallback123"
