@@ -355,3 +355,62 @@ func TestIOSGoogleOAuthCodeRequiresVerifierAndBrowser(t *testing.T) {
 		t.Fatalf("unexpected OAuth result: %+v", signedIn.Account)
 	}
 }
+
+func TestIOSPasswordRecovery(t *testing.T) {
+	store, mux, _ := iosAccountFixture(t)
+	const email = "recovery@example.test"
+	const replacement = "a new long password"
+	post := func(action, address, password string) *httptest.ResponseRecorder {
+		return iosAccountRequest(t, mux, "POST", "/api/v1/auth/email/"+action, "", map[string]string{
+			"email": address, "password": password, "customer_name": "Rika", "whatsapp": "08123456789",
+		})
+	}
+	first := iosAccountDecode[iosSessionResponse](t, post("register", email, samplePassword), 200)
+	id := first.Account.ID
+	accessCode(t, post("recover", email, "short"), 400, "invalid_credentials")
+	request := func(address string) string {
+		t.Helper()
+		res := post("recover", address, replacement)
+		body := iosAccountDecode[map[string]string](t, res, 202)
+		if res.Header().Get("Cache-Control") != "no-store" || len(body) != 1 || len(body["reference"]) != 24 {
+			t.Fatal("unexpected recovery receipt")
+		}
+		return body["reference"]
+	}
+	now := time.Now().Unix()
+	deny := func(ref string, account, when int64) {
+		t.Helper()
+		if !errors.Is(store.ApprovePasswordReset(t.Context(), ref, account, when), sqlite.ErrAccountRecoveryDenied) {
+			t.Fatal("expected denial")
+		}
+	}
+	deny(request("missing@example.test"), id, now)
+	other := request(email)
+	ref := request(" RECOVERY@example.test ")
+	deny(ref, id+1, now)
+	deny(ref, id, now+86460)
+	accessCode(t, post("login", email, replacement), 401, "invalid_credentials")
+	second := iosAccountDecode[iosSessionResponse](t, post("login", email, samplePassword), 200)
+	if _, err := store.Exec("INSERT INTO exclusive_admin_access(email,subject,account_id) VALUES(?,?,?)", email, "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	deny(ref, id, now)
+	privileged := request(email)
+	if _, err := store.Exec("DELETE FROM exclusive_admin_access"); err != nil {
+		t.Fatal(err)
+	}
+	deny(privileged, id, now)
+	if err := store.ApprovePasswordReset(t.Context(), ref, id, now); err != nil {
+		t.Fatal(err)
+	}
+	deny(ref, id, now)
+	deny(other, id, now)
+	for _, session := range []string{first.Token, second.Token} {
+		accessCode(t, iosAccountRequest(t, mux, "GET", "/api/v1/account", session, nil), 401, "unauthorized")
+	}
+	accessCode(t, post("login", email, samplePassword), 401, "invalid_credentials")
+	if iosAccountDecode[iosSessionResponse](t, post("login", email, replacement), 200).Account.ID != id {
+		t.Fatal("account changed")
+	}
+	accessCode(t, post("recover", email, replacement), 429, "rate_limited")
+}

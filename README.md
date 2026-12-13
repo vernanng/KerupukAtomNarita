@@ -1,5 +1,7 @@
 # Kerupuk Atom Narita
 
+**iOS password recovery.** From **Akun → Lupa kata sandi?**, customers with email sign-in can propose a new password. Staff must [verify ownership and approve the reference](ops/README.md#ios-password-recovery) within 24 hours. Approval signs out all sessions.
+
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
 Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (500 g–50 kg across all 38 provinces, billed rounded up to the next whole kilogram) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`+62 812 6841 5522`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
