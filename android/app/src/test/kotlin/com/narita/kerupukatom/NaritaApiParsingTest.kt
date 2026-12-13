@@ -27,7 +27,7 @@ class NaritaApiParsingTest {
                 "mapsUrl": "https://maps.google.com/?q=narita"
               },
               "pricePerKg": 120000,
-              "pricePer500g": 60000,
+              "pricePer500g": 65000,
               "onlinePaymentReady": true,
               "kantorPosMinRatePerKg": 19800,
               "variants": [
@@ -48,7 +48,7 @@ class NaritaApiParsingTest {
 
         val parsed = parseStorefrontJson(raw)
         assertEquals(120_000L, parsed.pricePerKg)
-        assertEquals(60_000L, parsed.pricePer500g)
+        assertEquals(65_000L, parsed.pricePer500g)
         assertTrue(parsed.onlinePaymentReady)
         assertEquals(1, parsed.variants.size)
         assertTrue(parsed.variants[0].inStock)

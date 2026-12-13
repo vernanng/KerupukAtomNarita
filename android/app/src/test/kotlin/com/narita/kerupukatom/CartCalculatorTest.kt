@@ -24,13 +24,13 @@ class CartCalculatorTest {
 
         assertEquals(2_000L, CartCalculator.totalWeightGrams(cart))
         assertEquals(2L, CartCalculator.billableKg(2_000L))
-        assertEquals(240_000L, CartCalculator.productSubtotal(cart))
+        assertEquals(250_000L, CartCalculator.productSubtotal(cart, 120_000L, 65_000L))
         assertEquals("2 kg", CartCalculator.formatWeightId(2_000L))
 
         cart = CartCalculator.withQuantity(cart, CartCalculator.packKey("panjang", PackSize.PACK_500G), 0L)
         assertEquals(1_500L, CartCalculator.totalWeightGrams(cart))
         assertEquals(2L, CartCalculator.billableKg(1_500L))
-        assertEquals(180_000L, CartCalculator.productSubtotal(cart))
+        assertEquals(185_000L, CartCalculator.productSubtotal(cart, 120_000L, 65_000L))
         assertEquals("1,5 kg", CartCalculator.formatWeightId(1_500L))
         assertEquals("1.5 kg", CartCalculator.formatWeightEn(1_500L))
     }
@@ -49,11 +49,11 @@ class CartCalculatorTest {
         assertNull(CartCalculator.shippingFeeGrams(DeliveryOption.KANTOR_POS, 1_500L, null))
         assertNull(CartCalculator.shippingFeeGrams(DeliveryOption.BATAM, 1_500L))
         assertEquals(
-            267_300L,
+            272_300L,
             CartCalculator.grandTotalGrams(
                 quantities = qty1500g,
                 pricePerKg = 120_000L,
-                pricePer500g = 60_000L,
+                pricePer500g = 65_000L,
                 method = DeliveryOption.KANTOR_POS,
                 kantorPosRatePerKg = 43_650L,
             ),

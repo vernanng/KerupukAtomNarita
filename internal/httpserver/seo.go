@@ -226,7 +226,7 @@ func variantSEO(origin string, item product, packGrams, availableGrams int64) se
 		PublicOrigin:  origin,
 		CanonicalPath: "/produk/" + packKey,
 		Title:         "Kerupuk Atom " + item.Name + " " + packLabel + " · Narita",
-		Description:   item.Description,
+		Description:   item.Description(),
 		OGType:        "product",
 		ImagePath:     "/static/" + item.FeedImage,
 		ImageAlt:      item.Alt,

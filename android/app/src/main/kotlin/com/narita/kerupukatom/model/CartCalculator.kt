@@ -1,8 +1,6 @@
 package com.narita.kerupukatom.model
 
 object CartCalculator {
-    const val DEFAULT_PRICE_PER_KG = 120_000L
-    const val DEFAULT_PRICE_PER_500G = 60_000L
     const val KANTOR_POS_MIN_GRAMS = 500L
     const val KANTOR_POS_MAX_GRAMS = 50_000L
     const val KANTOR_POS_MIN_KG = 1L
@@ -67,8 +65,8 @@ object CartCalculator {
 
     fun productSubtotal(
         quantities: Map<String, Long>,
-        pricePerKg: Long = DEFAULT_PRICE_PER_KG,
-        pricePer500g: Long = DEFAULT_PRICE_PER_500G,
+        pricePerKg: Long,
+        pricePer500g: Long,
     ): Long {
         var total = 0L
         for ((rawKey, count) in quantities) {
@@ -143,19 +141,6 @@ object CartCalculator {
         val shipping = shippingFeeGrams(method, grams, kantorPosRatePerKg) ?: return null
         return subtotal + shipping
     }
-
-    fun grandTotal(
-        quantities: Map<String, Long>,
-        pricePerKg: Long,
-        method: DeliveryOption,
-        kantorPosRatePerKg: Long? = null,
-    ): Long? = grandTotalGrams(
-        quantities = quantities,
-        pricePerKg = pricePerKg,
-        pricePer500g = pricePerKg / 2L,
-        method = method,
-        kantorPosRatePerKg = kantorPosRatePerKg,
-    )
 
     fun formatWeightId(grams: Long): String {
         if (grams <= 0L) return "0 kg"

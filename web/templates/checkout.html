@@ -7,7 +7,7 @@
 <div class="checkout-heading__copy">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
 <h1>{{if eq .Step "shop"}}Pilih kerupuk{{else}}{{.Title}}{{end}}</h1>
-{{if eq .Step "shop"}}<p>Pilih kemasan 500 g (Rp 60.000) atau 1 kg (Rp 120.000) dari stok varian yang sama.</p>{{end}}
+{{if eq .Step "shop"}}<p>Pilih kemasan 500 g ({{rupiah .Price500g}}) atau 1 kg ({{rupiah .Price}}) dari stok varian yang sama.</p>{{end}}
 </div>
 {{if eq .Step "shop"}}<img class="checkout-heading__pack" src="{{staticAsset "static/etalase-bulat.webp"}}" alt="" width="288" height="288">{{end}}
 </header>
@@ -45,7 +45,7 @@
 {{if and .Ready .Last.Payable}}<button class="button" name="action" value="pay">Lanjutkan pembayaran</button>{{end}}
 <button name="action" value="repeat">Pesan lagi</button><p>Pesan lagi membuka keranjang baru.</p></form></section>{{end}}
 {{if .ResumeGuest}}<section class="basket-recovery"><p>Keranjang tamu tersimpan tersedia untuk dilanjutkan.</p><button form="edit-cart" name="action" value="resume">Lanjutkan keranjang tamu</button> <button form="edit-cart" name="action" value="fresh">Mulai baru</button></section>{{end}}
-<div data-basket="shop" data-price="{{.UnitPrice}}" data-price-500g="{{.UnitPrice500g}}">
+<div data-basket="shop" data-price="{{.Price}}" data-price-500g="{{.Price500g}}">
 <div class="checkout-products">
 {{range .Cart.Varieties}}
 <div class="checkout-product du-card" data-variety="{{.Key}}" data-stock-grams="{{.AvailableGrams}}">
@@ -56,25 +56,25 @@
 {{if lt .AvailableGrams 500}}<p class="checkout-product__stock">Stok habis</p>{{else if .IsShort}}<p class="checkout-product__stock">Tersedia {{.AvailableLabel}}</p>{{end}}
 <div class="checkout-size-rows">
   <div class="checkout-size-row">
-    <p><label for="qty-{{.Pack500g.CartKey}}">500 g</label> · <strong>{{rupiah $.UnitPrice500g}}</strong></p>
+    <p><label for="qty-{{.Pack500g.CartKey}}">500 g</label> · <strong>{{rupiah $.Price500g}}</strong></p>
     {{template "cart-stepper" .Pack500g}}
   </div>
   <div class="checkout-size-row">
-    <p><label for="qty-{{.Pack1Kg.CartKey}}">1 kg</label> · <strong>{{rupiah $.UnitPrice}}</strong></p>
+    <p><label for="qty-{{.Pack1Kg.CartKey}}">1 kg</label> · <strong>{{rupiah $.Price}}</strong></p>
     {{template "cart-stepper" .Pack1Kg}}
   </div>
 </div>
 </div></div>
 {{end}}
 </div>
-{{template "product-image-note"}}
+{{template "product-image-note" .}}
 <div class="basket-bar">
 <div><small>Subtotal produk · <span data-weight>{{.Cart.WeightLabel}}</span></small><strong data-subtotal>{{rupiah .Cart.Total}}</strong></div>
 <button class="button du-btn du-btn-primary" form="edit-cart" name="action" value="cart">Lihat keranjang</button></div>
 </div>
 {{else if eq .Step "cart"}}
 {{if or .Cart.WeightGrams .Error}}
-<div class="checkout-layout" data-basket="cart" data-price="{{.UnitPrice}}" data-price-500g="{{.UnitPrice500g}}">
+<div class="checkout-layout" data-basket="cart" data-price="{{.Price}}" data-price-500g="{{.Price500g}}">
 <section class="checkout-panel">
 <h2>Produk dipilih</h2>
 {{range .Cart.Lines}}{{if .Entered}}
@@ -238,7 +238,7 @@
 {{end}}
 
 {{define "cart-stepper"}}
-<div class="quantity-stepper quantity-edit" data-variety="{{.Key}}" data-pack-grams="{{.PackGrams}}" data-unit-price="{{.UnitPrice}}" data-stock-grams="{{.AvailableGrams}}">
+<div class="quantity-stepper quantity-edit" data-variety="{{.Key}}" data-pack-grams="{{.PackGrams}}" data-unit-price="{{.Price}}" data-stock-grams="{{.AvailableGrams}}">
 {{if eq .PackGrams 1000}}<button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-5" aria-label="Kurangi 5 × 1 kg {{.Name}}" {{if not .Qty}}disabled{{end}}>−5</button>{{end}}
 <button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-1" aria-label="Kurangi 1 × {{.PackLabel}} {{.Name}}" {{if not .Qty}}disabled{{end}}>−1</button>
 <input id="qty-{{.CartKey}}" form="edit-cart" aria-label="Jumlah {{.Name}} {{.PackLabel}}" type="number" inputmode="numeric" min="0" max="4294967295" step="1" required name="{{.CartKey}}" value="{{.Qty}}">

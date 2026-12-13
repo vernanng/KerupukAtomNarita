@@ -27,6 +27,8 @@ To verify discovery in Codex @Browser, open the site port directly at the top of
 | [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
+Change pack prices in `internal/httpserver/storefront.go`. Catalog pages and current carts use those prices. Existing orders keep their saved prices.
+
 ## Order from the storefront
 
 Customer footers open [Facebook](https://www.facebook.com/kerupukatomnarita) and [Instagram](https://www.instagram.com/kerupukatomnarita/) in a new tab.

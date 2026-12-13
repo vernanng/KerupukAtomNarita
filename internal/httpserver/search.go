@@ -70,7 +70,7 @@ func buildXMLSitemap(origin string) ([]byte, error) {
 				Images: []sitemapImage{{
 					Loc:     origin + "/static/" + item.FeedImage,
 					Title:   item.PackTitle(packGrams),
-					Caption: item.Description,
+					Caption: item.Description(),
 				}},
 			})
 		}
