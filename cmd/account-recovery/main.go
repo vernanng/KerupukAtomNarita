@@ -15,10 +15,11 @@ import (
 func main() {
 	db := flag.String("db", "", "existing Narita SQLite file")
 	request := flag.Int64("request", 0, "reference from the verified claimant's recovery page")
-	account := flag.Int64("account", 0, "verified legacy Narita account ID")
+	reset := flag.String("reset", "", "password reset reference shown in the verified customer's app")
+	account := flag.Int64("account", 0, "independently verified Narita account ID")
 	flag.Parse()
-	if *db == "" || *request <= 0 || *account <= 0 || flag.NArg() != 0 {
-		log.Fatal("provide -db, -request and -account after verifying legacy account ownership")
+	if *db == "" || *account <= 0 || *request < 0 || (*request > 0) == (*reset != "") || flag.NArg() != 0 {
+		log.Fatal("after verifying ownership provide -db, -account and either -request (legacy) or -reset (password)")
 	}
 	path, err := filepath.Abs(*db)
 	if err != nil {
@@ -30,6 +31,13 @@ func main() {
 		log.Fatal("could not open the existing database")
 	}
 	defer s.Close()
+	if *reset != "" {
+		if err := s.ApprovePasswordReset(context.Background(), *reset, *account, time.Now().Unix()); err != nil {
+			log.Fatal("password reset failed; check reference, expiry and customer account ID")
+		}
+		fmt.Printf("Password reset approved for account %d. Sessions revoked.\n", *account)
+		return
+	}
 	if err := s.ApproveAccountRecovery(context.Background(), *request, *account, time.Now().Unix()); err != nil {
 		log.Fatal("recovery could not be approved; check expiry, account ID and existing links")
 	}

@@ -28,7 +28,6 @@ import com.narita.kerupukatom.ui.state.OrdersUiState
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertTrue
 import com.narita.kerupukatom.data.AccountState
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 import com.narita.kerupukatom.ui.NaritaApp
@@ -101,11 +100,12 @@ class NaritaAppTest {
     @Test
     fun customerHomeShowsBrandAndCatalog() {
         composeTestRule.setContent {
-            NaritaAppShell(navState = NavigationUiState(mode = AppMode.CUSTOMER))
+            NaritaAppShell()
         }
         composeTestRule.onNodeWithText("Kerupuk Atom").assertIsDisplayed()
         composeTestRule.onNodeWithText("Pesan 1 kg Bulat").assertExists()
-        composeTestRule.onNodeWithText("Pemilik").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText("Pemilik").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Admin Console").assertDoesNotExist()
         val list = composeTestRule.onNodeWithTag("storefront")
         list.performScrollToNode(hasText("Produk Kami"))
         list.performScrollToNode(hasText("Chat WhatsApp Grosir · +62 812 6841 5522"))
@@ -178,17 +178,5 @@ class NaritaAppTest {
         }
         composeTestRule.onNodeWithText("Koneksi gagal").assertIsDisplayed()
         composeTestRule.onNodeWithText("Coba lagi").assertHeightIsAtLeast(48.dp)
-    }
-
-    @Test
-    fun ownerModeShowsEnglishAdminConsoleAndStock() {
-        composeTestRule.setContent {
-            NaritaApp(viewModel = androidx.compose.runtime.remember { NaritaViewModel().apply { setMode(AppMode.OWNER) } })
-        }
-        composeTestRule.onNodeWithText("Admin Console").assertExists()
-        composeTestRule.onNodeWithText("Needs attention").assertExists()
-        composeTestRule.onNodeWithText("Storefront").assertHeightIsAtLeast(48.dp)
-        composeTestRule.onNodeWithText("Stock").performClick()
-        composeTestRule.onNodeWithText("Online Stock").assertIsDisplayed()
     }
 }
