@@ -290,8 +290,20 @@ func (a *authHTTP) render(w http.ResponseWriter, r *http.Request, status int, da
 	if data.Invalid {
 		w.Header().Set("HX-Push-Url", "false")
 	}
+	view := "login"
+	if r.Method == http.MethodGet && status == http.StatusOK && data.SignedIn && data.Mode != "complete-profile" && data.Message == "" {
+		switch {
+		case data.AccessAdmin && r.URL.Path == adminPath && wantsFragment(r, "owner-orders", account):
+			view = "owner-orders"
+		case !data.AccessAdmin && r.URL.Path == "/masuk" && wantsFragment(r, "customer-orders", account):
+			view = "customer-orders"
+		}
+		if view != "login" {
+			fragmentTarget(w, view)
+		}
+	}
 	w.WriteHeader(status)
-	_ = a.views.ExecuteTemplate(w, "login", data)
+	_ = a.views.ExecuteTemplate(w, view, data)
 }
 
 func authFormToken(w http.ResponseWriter, r *http.Request, name, path string) (string, error) {

@@ -36,7 +36,7 @@
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
 {{if .PaymentHeld}}<p>{{if $.Staff}}Review the earlier installment before proceeding.{{else}}Hubungi toko untuk memeriksa cicilan sebelumnya.{{end}}</p>{{end}}
 {{if and .DokuReady (not .Staff) (not .PaymentHeld)}}<form method="post" action="/bon/{{.Pickup.ID}}/bayar" target="_top" hx-boost="false"><label>Cicilan lewat {{dokuName}} (Rp) <input type="number" name="amount" min="1" max="{{.Pickup.Due}}" value="{{if .PendingDoku.Reference}}{{.PendingDoku.Amount}}{{else}}{{.Pickup.Due}}{{end}}" required></label> <button>Bayar lewat {{dokuName}}</button></form>{{end}}
-{{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa" hx-boost="false"><button>{{if $.Staff}}Check DOKU payment{{else}}Periksa pembayaran DOKU{{end}}</button></form>{{end}}
+{{if .PendingDoku.Reference}}<form method="post" action="/bon/{{.Pickup.ID}}/periksa"><button>{{if $.Staff}}Check DOKU payment{{else}}Periksa pembayaran DOKU{{end}}</button></form>{{end}}
 {{end}}
 {{range .Doku}}{{if $.Staff}}{{template "admin-payment-details" .}}{{else}}{{template "payment-details" .}}{{end}}{{end}}
 {{if .Receipts}}<h2>{{if $.Staff}}Payments received{{else}}Pembayaran diterima{{end}}</h2><ul class="ledger">{{range .Receipts}}<li>{{rupiah .Amount}} · {{if eq .Channel "cash"}}{{if $.Staff}}Cash{{else}}Tunai{{end}}{{else if eq .Channel "transfer"}}{{if $.Staff}}Direct transfer{{else}}Transfer langsung{{end}}{{else if eq .Channel "doku"}}DOKU · {{.Reference}}{{else}}{{if $.Staff}}Earlier online payment{{else}}Pembayaran online terdahulu{{end}}{{end}} · {{wibPaymentTime .CreatedAt.Unix}}</li>{{end}}</ul>{{end}}
