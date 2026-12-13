@@ -159,16 +159,13 @@ if [ "$go_changed" = 1 ]; then
 	fi
 fi
 
-os=$(uname -s)
 for t in ops/test-*; do
 	[ -f "$t" ] || continue
 	case "$t" in
 	*.cjs) [ "$ops_changed" = 1 ] || [ "$js_changed" = 1 ] || continue ;;
 	*) [ "$ops_changed" = 1 ] || continue ;;
 	esac
-	if [ "$t" = ops/test-activate ] && [ "$os" != Linux ]; then
-		skip "$t" 'Linux-only (retired GTA activation)'
-	elif [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
+	if [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
 		skip "$t" 'node not found'
 	else
 		step "$t" run_ops_test "$t"

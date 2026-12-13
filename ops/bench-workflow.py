@@ -86,9 +86,6 @@ def checks():
             fmt = dict(ok=False, error="gofmt listed files", samples=fmt["samples"])
         results.update(gofmt=fmt, go_vet=timed(["go", "vet", "./..."]))
         for test in sorted(Path("ops").glob("test-*")):
-            if test.name == "test-activate" and sys.platform != "linux":
-                results[test.name] = {"skipped": "Linux only"}
-                continue
             runner = "node" if test.suffix == ".cjs" else "sh"
             if b"bash" in test.read_bytes().splitlines()[0]:
                 runner = "bash"

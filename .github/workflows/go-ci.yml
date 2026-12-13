@@ -58,7 +58,6 @@ jobs:
             [ -f "$t" ] || continue
             case $t in
               *.cjs) runner=node ;;
-              ops/test-activate) runner=bash ;;
               *) runner=sh ;;
             esac
             echo "::group::$runner $t"

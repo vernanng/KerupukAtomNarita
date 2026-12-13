@@ -25,7 +25,6 @@ esac
 exit 0
 STUB
 done
-printf '#!/bin/sh\necho %s\n' "${uname_s:-Darwin}" >"$tmp/bin/uname"
 chmod 700 "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
 
@@ -35,7 +34,6 @@ git config user.name "Narita Test"
 git config user.email "test@example.test"
 printf '#!/bin/sh\nprintf "ran pass\\n" >>"$log"\n' >ops/test-pass
 printf '#!/bin/sh\necho "ops test broke"\nexit "${ops_rc:-0}"\n' >ops/test-maybe
-printf '#!/bin/bash\nprintf "ran activate\\n" >>"$log"\n' >ops/test-activate
 printf 'console.log(1)\n' >ops/test-ui.cjs
 printf 'package a\n' >internal/a.go
 printf 'x\n' >README.md
@@ -101,7 +99,7 @@ has '^check: FAIL \(1\)$'
 has '^FAIL gofmt'
 has 'internal/a.go'
 
-# Untracked ops change runs every ops test; activate is skipped off Linux.
+# Untracked ops change runs every ops test.
 git switch -q main
 : >"$log"
 printf 'new\n' >ops/new-helper
@@ -109,13 +107,8 @@ expect_rc 0
 has '^PASS ops/test-pass'
 has '^PASS ops/test-maybe'
 has '^PASS ops/test-ui.cjs'
-has '^SKIP ops/test-activate \(0s\): Linux-only'
 hasnt 'go test'
 grep -q '^ran pass$' "$log"
-if grep -q 'ran activate' "$log"; then
-	printf 'test-activate should be skipped on Darwin\n' >&2
-	exit 1
-fi
 (ops_rc=1 expect_rc 1)
 has '^FAIL ops/test-maybe'
 has '^  ops test broke$'
