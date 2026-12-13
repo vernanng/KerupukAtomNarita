@@ -5,6 +5,8 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ISSUE_BRANCH = re.compile(r"issue-([1-9][0-9]*)-")
 PATH = r"[^\s,`*?\[\]#(){}\\]+"
@@ -45,9 +47,7 @@ def legacy_paths(scope):
 
 def overlap(first, second):
     a, b = first.rstrip("/"), second.rstrip("/")
-    return a == b or (first.endswith("/") and b.startswith(a + "/")) or (
-        second.endswith("/") and a.startswith(b + "/")
-    )
+    return a == b or b.startswith(a + "/") or a.startswith(b + "/")
 
 
 def dependencies(issue):
@@ -59,8 +59,10 @@ def dependencies(issue):
     return set(map(int, re.findall(r"#(\d+)", value)))
 
 
-def owner_number(branch):
-    match = ISSUE_BRANCH.match(branch)
+def owner_number(pull):
+    if pull.get("isCrossRepository"):
+        return None
+    match = ISSUE_BRANCH.match(pull["headRefName"])
     return int(match[1]) if match else None
 
 
@@ -72,12 +74,27 @@ def conflicts(wanted, shared, scopes, issue_number):
         shared_with_owner = shared & other_shared
         for a in ordered:
             for b in held:
-                if overlap(a, b) and {a, b}.isdisjoint(shared_with_owner):
+                if overlap(a, b) and not (a == b and a in shared_with_owner):
                     yield f"{a} overlaps {label} ({b})"
 
 
 def matching_activation(issue, pulls):
-    return [pull for pull in pulls if owner_number(pull["headRefName"]) == issue["number"]]
+    return [pull for pull in pulls if owner_number(pull) == issue["number"]]
+
+
+def completed(dependency):
+    fields = live_fields(dependency)
+    tracked = re.search(r"(?m)^## Live State\s*$", dependency.get("body") or "")
+    return (dependency.get("state", "").upper() == "CLOSED"
+            and dependency.get("stateReason", "COMPLETED") == "COMPLETED"
+            and (not tracked or fields.get("Status", "").strip() == "Done"))
+
+
+def shared_paths(issue):
+    shared, invalid = paths(directive(issue, "Shared files"))
+    if invalid or any(path.endswith("/") or Path(path).is_dir() for path in shared):
+        return None
+    return shared
 
 
 def blockers(issue, wanted, issues, scopes):
@@ -85,19 +102,18 @@ def blockers(issue, wanted, issues, scopes):
     try:
         blocked = [
             f"dependency #{dep} is not completed" for dep in sorted(dependencies(issue))
-            if issues.get(dep, {}).get("state", "").upper() != "CLOSED"
-            or issues[dep].get("stateReason", "COMPLETED") != "COMPLETED"
+            if not completed(issues.get(dep, {}))
         ]
     except ValueError as error:
         blocked = [str(error)]
-    shared, invalid_shared = paths(directive(issue, "Shared files"))
-    if invalid_shared or any(path.endswith("/") for path in shared):
+    shared = shared_paths(issue)
+    if shared is None:
         blocked.append("Shared files must list exact repository file paths")
-    return blocked + list(dict.fromkeys(conflicts(wanted, shared, scopes, number)))
+    return blocked + list(dict.fromkeys(conflicts(wanted, shared or set(), scopes, number)))
 
 
 def ownership(issues, fields, pulls):
-    shared = {n: paths(directive(issue, "Shared files"))[0] for n, issue in issues.items()}
+    shared = {n: shared_paths(issue) or set() for n, issue in issues.items()}
     scopes = []
     for number, data in fields.items():
         if issues[number]["state"].upper() == "OPEN" and data.get("Status", "").strip() == "In Progress":
@@ -105,7 +121,7 @@ def ownership(issues, fields, pulls):
             if held:
                 scopes.append((number, f"claim #{number}", sorted(held), shared[number]))
     for pull in pulls:
-        owner = owner_number(pull["headRefName"])
+        owner = owner_number(pull)
         scopes.append((owner, f"PR #{pull['number']}", sorted(f["path"] for f in pull["files"]),
                        shared.get(owner, set())))
     return shared, scopes
@@ -116,7 +132,7 @@ def schedule(issues, pulls, limit=3):
     by_number = {issue["number"]: issue for issue in issues}
     issue_fields = {number: live_fields(issue) for number, issue in by_number.items()}
     shared_files, scopes = ownership(by_number, issue_fields, pulls)
-    owners = {owner_number(pull["headRefName"]) for pull in pulls}
+    owners = {owner_number(pull) for pull in pulls}
     batch = []
     rows = []
     for issue in sorted(issues, key=lambda row: row["number"]):
@@ -154,27 +170,32 @@ def schedule(issues, pulls, limit=3):
 
 
 def gh(*args):
-    return json.loads(subprocess.check_output(["gh", *args], text=True))
+    return json.loads(subprocess.check_output(["gh", *args], text=True, stderr=subprocess.PIPE))
+
+
+def read_pull_paths(pull):
+    if not pull["changedFiles"]:
+        return []
+    pages = gh("api", "--paginate", "--slurp",
+               f"repos/{{owner}}/{{repo}}/pulls/{pull['number']}/files?per_page=100")
+    files = [file for page in pages for file in page]
+    if len(files) != pull["changedFiles"]:
+        raise ValueError(f"incomplete or changed files for PR #{pull['number']}")
+    return [{"path": file[key]} for file in files
+            for key in ("filename", "previous_filename") if key in file]
 
 
 def snapshot(target=None):
     issues = gh("issue", "list", "--state", "open", "--limit", "1001", "--json",
                 "number,title,state,body")
     pulls = gh("pr", "list", "--state", "open", "--limit", "1001", "--json",
-               "number,title,headRefName,changedFiles,files")
+               "number,title,headRefName,changedFiles,isCrossRepository")
     if len(issues) > 1000 or len(pulls) > 1000:
         raise ValueError("over 1,000 open issues or PRs; narrow the workload before claiming")
-    for pull in pulls:
-        # shortcut: GraphQL paths cover current names. Read previous names via REST
-        # for all PRs if review experience shows rename collisions.
-        if pull["changedFiles"] != len(pull["files"]):
-            pages = gh("api", "--paginate", "--slurp",
-                       f"repos/{{owner}}/{{repo}}/pulls/{pull['number']}/files?per_page=100")
-            files = [file for page in pages for file in page]
-            if len(files) != pull["changedFiles"]:
-                raise ValueError(f"incomplete files for PR #{pull['number']}")
-            pull["files"] = [{"path": file[key]} for file in files
-                             for key in ("filename", "previous_filename") if key in file]
+    # Use the REST file list to reserve both names when a PR renames a file.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for pull, paths_from_pr in zip(pulls, pool.map(read_pull_paths, pulls)):
+            pull["files"] = paths_from_pr
     missing = set()
     for issue in issues:
         if target is not None and issue["number"] != target:
@@ -185,7 +206,7 @@ def snapshot(target=None):
             pass  # The dashboard or claim displays the syntax error for that issue.
     for dependency in sorted(missing - {issue["number"] for issue in issues}):
         try:
-            issues.append(gh("issue", "view", str(dependency), "--json", "number,state,stateReason"))
+            issues.append(gh("issue", "view", str(dependency), "--json", "number,state,stateReason,body"))
         except subprocess.CalledProcessError:
             continue  # The affected row stays blocked by the unresolved dependency.
     return issues, pulls
@@ -249,7 +270,8 @@ def main():
             if row["scope_warning"]:
                 print(terminal_line("  ambiguous scope: " + ", ".join(row["scope_warning"])))
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as error:
-        print(terminal_line(f"team: {error}"), file=sys.stderr)
+        detail = getattr(error, "stderr", None) or str(error)
+        print(terminal_line(f"team: {detail.strip()}"), file=sys.stderr)
         raise SystemExit(1)
 
 

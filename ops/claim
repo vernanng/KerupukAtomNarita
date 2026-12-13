@@ -140,6 +140,12 @@ else
 	fi
 fi
 
+# Publish ownership before exposing the branch or draft. A retry can resume the reservation.
+set -- status='In Progress' owner="$NARITA_AGENT" branch="\`$branch\` @ \`$wt\`"
+[ "$files_set" = 0 ] || set -- "$@" files="$files"
+[ -z "$port" ] || set -- "$@" port="$port"
+sh "$ops_dir/live-state" "$issue" "$@" >/dev/null || fail "could not reserve file scope on issue #$issue"
+
 if [ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 0 ]; then
 	# Build the empty start commit from HEAD's tree so staged changes stay staged.
 	start=$(git -C "$wt" commit-tree -p HEAD -m "Start $branch" "HEAD^{tree}")
@@ -147,8 +153,8 @@ if [ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 0 ]; then
 fi
 git -C "$wt" push -q -u origin "$branch" 2>"$tmp/err" || fail "git push failed: $(head -n 1 "$tmp/err")"
 
-pr=$(cd "$wt" && gh pr list --head "$branch" --state open --json number,isDraft,url \
-	--jq '.[0] | select(. != null) | "\(.number) \(.isDraft) \(.url)"' 2>/dev/null) ||
+pr=$(cd "$wt" && gh pr list --head "$branch" --base main --state open --json number,isDraft,url,isCrossRepository \
+	--jq '.[] | select(.isCrossRepository | not) | "\(.number) \(.isDraft) \(.url)"' 2>/dev/null) ||
 	fail 'cannot list pull requests'
 if [ -z "$pr" ]; then
 	template=$wt/.github/PULL_REQUEST_TEMPLATE.md
@@ -183,10 +189,7 @@ url=$3
 
 rc=0
 sh "$ops_dir/board-status" "$issue" 'In Progress' >/dev/null || rc=1
-set -- status='In Progress' owner="$NARITA_AGENT" branch="\`$branch\` @ \`$wt\`" pr="#$pr_number ($pr_state)"
-[ "$files_set" = 0 ] || set -- "$@" files="$files"
-[ -z "$port" ] || set -- "$@" port="$port"
-sh "$ops_dir/live-state" "$issue" "$@" >/dev/null || rc=1
+sh "$ops_dir/live-state" "$issue" pr="#$pr_number ($pr_state)" >/dev/null || rc=1
 
 printf 'claim: %s @ %s PR %s' "$branch" "$wt" "$url"
 [ "$rc" = 0 ] || printf ' (board or Live State update failed; re-run to retry)'
