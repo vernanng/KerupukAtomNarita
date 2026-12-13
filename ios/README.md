@@ -1,6 +1,6 @@
 # Narita for iPhone and iPad
 
-Use **MobileBuildMCP** on the MacBook with Xcode 27.2 and the shared **Narita** scheme. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
+Start with **MobileBuildMCP** on the MacBook using the shared **Narita** scheme and the Xcode 27.2 toolchain. Use **Xcode** directly only as a [fallback](../.agents/skills/ios-skill/SKILL.md#xcode-fallback) for a blocked step. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
 
 ## Simulator
 
@@ -22,7 +22,7 @@ sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"
 2. If the defaults are missing or stale, use `list_schemes` and `list_sims` to confirm the targets. Set the project path, scheme and simulator ID with `session_set_defaults`.
 3. Use `build_run_sim` for a preview or `test_sim` for the test suite. Inspect the UI with `snapshot_ui` and save any screenshots under `.preview/ios/`.
 
-If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to full Xcode (for example, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). Retry `list_schemes` and report any checks that remain blocked.
+If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to full Xcode (for example, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). Retry `list_schemes`. If discovery still fails, use the Xcode fallback for the affected operation. Report any checks that remain blocked.
 
 ### Test coverage
 
