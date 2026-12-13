@@ -133,8 +133,9 @@ R["ritual_commands"] = {
                          "git branch -d", "kill preview"],
                "scripted": os.path.exists("ops/finish")},
 }
-for v in R["ritual_commands"].values():
-    v["agent_commands"] = 1 if v["scripted"] else len(v["steps"])
+# Scripted claim still needs the preflight and the issue lookup or creation before ops/claim.
+R["ritual_commands"]["claim"]["agent_commands"] = 3 if R["ritual_commands"]["claim"]["scripted"] else 11
+R["ritual_commands"]["finish"]["agent_commands"] = 1 if R["ritual_commands"]["finish"]["scripted"] else 11
 
 if out:
     json.dump(R, open(out, "w"), indent=2)

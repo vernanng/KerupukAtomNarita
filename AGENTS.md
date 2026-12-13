@@ -1,6 +1,6 @@
 # Working on Kerupuk Atom Narita
 
-Develop, test and preview on the MacBook. Releasing means merging to `main` with green push CI on the merged revision. GTA deployment is retired.
+Develop, test, retry and preview on the MacBook. Releasing means merging to `main` with green push CI on the merged revision. GTA deployment is retired.
 
 - **Deliver work** with the [Feature workflow](.agents/skills/feature/SKILL.md): issue-first claim, Draft PR, checks, peer review, release and cleanup, using the `ops/` helpers. Follow narrower requests (plan, backlog, check, local or preview only) to the point the user asked for.
 - **Interfaces:** use the [Narita design workflow](.agents/skills/narita-design/SKILL.md). Customer screens are in Bahasa Indonesia and owner tools in English. Build with Go templates, typed view data and scoped CSS tokens. Ordinary links and forms keep working when HTMX enhances them.
