@@ -118,7 +118,7 @@ func TestStaffStock(t *testing.T) {
 	}
 	accessCode(t, post("owner", url.Values{"variant": {"bulat"}, "previous": {"10"}, "kg": {"12"}}), 400, "The stock form is incomplete")
 	accessCode(t, call("owner", http.MethodPost, stockPath+"?bulat=12", testOrigin, stockForm(first, first)), 400, "The stock form is incomplete")
-	for _, invalid := range []string{"", "-1", "1.3", "4294967296"} {
+	for _, invalid := range []string{"", "-1", "1.3", "4294967296", "9223372036854776"} {
 		rec := post("owner", stockForm(first, [4]string{"12", "8", "6", invalid}))
 		accessCode(t, rec, 400, `aria-invalid="true" aria-describedby="stock-error-warna-warni-bulat"`)
 		if !strings.Contains(rec.Body.String(), `value="12"`) || rec.Header().Get("HX-Push-Url") != "false" {
@@ -166,4 +166,36 @@ func TestStaffStock(t *testing.T) {
 	halfPage := call("owner", http.MethodGet, stockSavedPath, "", nil)
 	accessCode(t, halfPage, 200, `<output data-stock-total>30.5</output> kg`)
 	accessCode(t, halfPage, 200, `value="9.5"`)
+}
+
+func TestStockEditorAfterExpiredHoldAboveLimit(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	owner := browser()
+	legacySession(t, store, owner, 1, "owner")
+	grantOwnerFixture(t, store, 1, owner.cookies[sessionCookie].Value)
+	accessExec(t, store, `UPDATE online_stock SET kg=4294967295 WHERE variant='bulat';
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,total_grams,created_at,expires_at,request_key,status)
+		VALUES(1,1,'pickup','',180000,0,180000,2,1500,1000,1900,'expired','pending');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price,pack_grams,quantity) VALUES(1,'bulat',0,60000,500,3)`)
+	if err := store.ExpireOrders(t.Context(), 1900); err != nil {
+		t.Fatal(err)
+	}
+	// 4,294,967,295 kg + three returned half-kilo packs.
+	previous := [4]string{"4294967296.5", "0", "0", "0"}
+	accessCode(t, owner.request("GET", stockPath, nil), 200, `<output data-stock-total>4294967296.5</output>`)
+	post := func(next [4]string) *httptest.ResponseRecorder {
+		return owner.request("POST", stockPath, stockForm(previous, next))
+	}
+	rejected := post([4]string{"4294967297", "1", "0", "0"})
+	accessCode(t, rejected, 400, `aria-invalid="true"`)
+	accessCode(t, rejected, 400, `<output data-stock-total>4294967297.5</output>`)
+	expectRedirect(t, post([4]string{"4294967296.5", "0.5", "0", "0"}), stockSavedPath)
+	previous[1] = "0.5"
+	expectRedirect(t, post([4]string{"4294967296", "0.5", "0", "0"}), stockSavedPath)
+	accessCode(t, post([4]string{"10", "1", "0", "0"}), 409, conflictStockForm)
+	var grams, kg, other int64
+	err := store.QueryRow(`SELECT grams,kg,(SELECT grams FROM online_stock WHERE variant='panjang') FROM online_stock WHERE variant='bulat'`).Scan(&grams, &kg, &other)
+	if err != nil || grams != 4294967296000 || kg != 4294967296 || other != 500 {
+		t.Fatalf("after reduction and stale retry: %d g (%d kg), other %d g: %v", grams, kg, other, err)
+	}
 }

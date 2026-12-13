@@ -18,7 +18,7 @@ For an uncollected, unpaid pickup, use **Cancel order** to release stock. Repeat
 
 ## Update online stock
 
-Open **Online stock** in the navigation bar or **Edit stock** from the overview. Enter the unreserved kilograms available for new online orders in `0.5 kg` steps (shared by 500 g and 1 kg packs; or use the `+0.5`, `−0.5`, `+1`, `−1`, `+5`, `−5` steppers when JavaScript is active) and choose **Save**. Changes you make save together. If a different edit or order reservation has changed one of those stock quantities in the meantime, the page displays the current values so you can review and try again.
+Open **Online stock** in the navigation bar or **Edit stock** from the overview. Enter the unreserved kilograms available for new online orders in `0.5 kg` steps (shared by 500 g and 1 kg packs; or use the `+0.5`, `−0.5`, `+1`, `−1`, `+5`, `−5` steppers when JavaScript is active) and choose **Save**. Changes you make save together. If an expired hold returns stock above the normal input limit, you can keep or reduce that balance, but not increase it. If a different edit or order reservation has changed one of those stock quantities in the meantime, the page displays the current values so you can review and try again.
 
 In the Android owner console, stock adjustments count 500 g packs. Update older Android versions or use the web console to save stock. Older apps can still read stock in whole kilograms.
 
