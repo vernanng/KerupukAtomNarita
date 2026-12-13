@@ -66,7 +66,7 @@
 
     <section class="desk-card du-card wa-inbox-thread-pane" aria-label="Active conversation">
       {{with .ActiveConversation}}
-      <div id="wa-inbox-thread-live">
+      <div id="wa-inbox-thread-live" data-wa-phone="{{.Phone}}" data-wa-unread="{{.UnreadCount}}" data-wa-latest-msg-id="{{$.LatestMessageID}}" data-wa-form-token="{{$.FormToken}}">
         <header class="wa-thread-head">
           <div class="wa-thread-identity">
             <a class="wa-back-link" href="{{$.BackHref}}">← All conversations</a>
@@ -146,7 +146,7 @@
           {{if not $.SenderReady}}
           <p class="wa-window-note" role="alert">WhatsApp Cloud API sender credentials (<code>WHATSAPP_ACCESS_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code>) are not configured.</p>
           {{else if not $.WindowOpen}}
-          <p class="wa-window-note" role="status">Meta's 24-hour customer service window is closed because no inbound message was received in the last 24 hours. Send an approved template from <a href="/admin/whatsapp">API &amp; Campaigns</a> to reopen the conversation.</p>
+          <p class="wa-window-note" role="status">Meta's 24-hour customer service window is closed because no inbound message was received in the last 24 hours. A free-form reply cannot be sent until the customer sends a new message (you can send an approved template from <a href="/admin/whatsapp">API &amp; Campaigns</a> to invite a reply).</p>
           {{end}}
         </div>
         <form class="desk-form wa-reply-form" method="post" action="/admin/whatsapp/inbox/reply">

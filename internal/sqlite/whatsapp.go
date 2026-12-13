@@ -571,9 +571,15 @@ func (s *Store) RecordInboundWhatsAppMessage(ctx context.Context, phone, profile
 		body = "[" + messageType + "]"
 	}
 	mediaID = strings.TrimSpace(mediaID)
-	msgTime := sentAt
-	if msgTime <= 0 {
-		msgTime = time.Now().Unix()
+	now := time.Now().Unix()
+	msgTime := now
+	var inboundAt int64
+	if sentAt > 0 {
+		inboundAt = sentAt
+		if inboundAt > now {
+			inboundAt = now
+		}
+		msgTime = inboundAt
 	}
 	preview := truncatePreview(body, 140)
 
@@ -605,11 +611,11 @@ func (s *Store) RecordInboundWhatsAppMessage(ctx context.Context, phone, profile
 			last_message_preview=CASE WHEN excluded.last_message_at>=whatsapp_conversations.last_message_at THEN excluded.last_message_preview ELSE whatsapp_conversations.last_message_preview END,
 			last_message_direction=CASE WHEN excluded.last_message_at>=whatsapp_conversations.last_message_at THEN 'inbound' ELSE whatsapp_conversations.last_message_direction END,
 			last_message_at=MAX(whatsapp_conversations.last_message_at, excluded.last_message_at),
-			last_inbound_provider_id=CASE WHEN excluded.last_inbound_at>=whatsapp_conversations.last_inbound_at AND excluded.last_inbound_provider_id<>'' THEN excluded.last_inbound_provider_id ELSE whatsapp_conversations.last_inbound_provider_id END,
+			last_inbound_provider_id=CASE WHEN excluded.last_inbound_at>0 AND excluded.last_inbound_at>=whatsapp_conversations.last_inbound_at AND excluded.last_inbound_provider_id<>'' THEN excluded.last_inbound_provider_id ELSE whatsapp_conversations.last_inbound_provider_id END,
 			last_inbound_at=MAX(whatsapp_conversations.last_inbound_at, excluded.last_inbound_at),
 			unread_count=whatsapp_conversations.unread_count+1,
 			updated_at=unixepoch()`,
-		phone, profileName, preview, msgTime, msgTime, providerMessageID); err != nil {
+		phone, profileName, preview, msgTime, inboundAt, providerMessageID); err != nil {
 		return false, err
 	}
 
@@ -767,6 +773,19 @@ func (s *Store) MarkWhatsAppConversationRead(ctx context.Context, phone string) 
 		return "", nil
 	}
 	return lastInboundID, err
+}
+
+func (s *Store) MarkWhatsAppConversationReadUpTo(ctx context.Context, phone string, maxSeenID int64) error {
+	phone = strings.TrimSpace(phone)
+	if phone == "" || maxSeenID <= 0 {
+		return nil
+	}
+	_, err := s.ExecContext(ctx, `UPDATE whatsapp_conversations
+		SET unread_count=0, updated_at=unixepoch()
+		WHERE phone=?
+			AND (SELECT COALESCE(MAX(id),0) FROM whatsapp_inbox_messages WHERE phone=?)<=?`,
+		phone, phone, maxSeenID)
+	return err
 }
 
 func (s *Store) ListWhatsAppInboxMessages(ctx context.Context, phone string, limit int) ([]WhatsAppInboxMessage, error) {

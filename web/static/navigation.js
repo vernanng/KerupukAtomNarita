@@ -368,8 +368,9 @@
         if (fetchedPill) fetchedPill.hidden = false;
 
         const currentLog = shellEl.querySelector('.wa-thread-log');
+        const prevScrollTop = currentLog ? currentLog.scrollTop : 0;
         const wasNearBottom = !currentLog || (currentLog.scrollHeight - currentLog.scrollTop - currentLog.clientHeight < 48);
-        const prevCount = currentLog ? currentLog.querySelectorAll('.wa-msg').length : 0;
+        let threadSwapped = false;
 
         for (const id of ['wa-inbox-workspace-tabs', 'wa-inbox-list-live', 'wa-inbox-thread-live', 'wa-inbox-window-live']) {
           const cur = document.getElementById(id);
@@ -379,17 +380,37 @@
             continue;
           }
           if (cur.innerHTML !== next.innerHTML) {
+            for (const attr of Array.from(next.attributes)) {
+              if (attr.name.startsWith('data-wa-')) cur.setAttribute(attr.name, attr.value);
+            }
             cur.innerHTML = next.innerHTML;
+            if (id === 'wa-inbox-thread-live') threadSwapped = true;
           }
         }
 
         const livePill = shellEl.querySelector('[data-wa-poll-status]');
         if (livePill) livePill.hidden = false;
 
-        const updatedLog = shellEl.querySelector('.wa-thread-log');
-        const nextCount = updatedLog ? updatedLog.querySelectorAll('.wa-msg').length : 0;
-        if (updatedLog && wasNearBottom && nextCount > prevCount) {
-          scrollInboxThreadToBottom(updatedLog);
+        if (threadSwapped) {
+          const updatedLog = shellEl.querySelector('.wa-thread-log');
+          if (updatedLog) {
+            if (wasNearBottom) scrollInboxThreadToBottom(updatedLog);
+            else updatedLog.scrollTop = prevScrollTop;
+          }
+          const threadEl = document.getElementById('wa-inbox-thread-live');
+          if (threadEl && Number(threadEl.dataset.waUnread) > 0 && Number(threadEl.dataset.waLatestMsgId) > 0 && threadEl.dataset.waPhone && threadEl.dataset.waFormToken) {
+            const ackBody = new URLSearchParams({
+              form_token: threadEl.dataset.waFormToken,
+              phone: threadEl.dataset.waPhone,
+              local_only: '1',
+              seen_msg_id: threadEl.dataset.waLatestMsgId
+            });
+            fetch('/admin/whatsapp/inbox/read', {
+              method: 'POST',
+              credentials: 'same-origin',
+              body: ackBody
+            }).catch(() => {});
+          }
         }
       } catch {
         // Ignore transient network errors; next 5s poll will retry.

@@ -1,11 +1,14 @@
 package httpserver
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,6 +52,7 @@ type whatsappInboxPage struct {
 	ActiveConversation *whatsappConversationView
 	Conversations      []whatsappConversationView
 	Messages           []whatsappInboxMessageView
+	LatestMessageID    int64
 	CustomerOrders     []whatsappCustomerOrderView
 	WindowOpen         bool
 	WindowExpiresAt    string
@@ -173,6 +177,9 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 					Latest:               i == len(msgs)-1,
 				})
 			}
+			if len(msgs) > 0 {
+				page.LatestMessageID = msgs[len(msgs)-1].ID
+			}
 			orders, _ := h.store.ListOrdersForWhatsAppPhone(ctx, page.SelectedPhone, 5)
 			for _, o := range orders {
 				page.CustomerOrders = append(page.CustomerOrders, whatsappCustomerOrderView{
@@ -222,7 +229,7 @@ func (h *whatsappHTTP) inboxPage(w http.ResponseWriter, r *http.Request) {
 	if rawPhone != "" && phone == "" {
 		page.Message = "Enter a valid WhatsApp phone number."
 	}
-	if phone != "" {
+	if phone != "" && r.Header.Get("X-Narita-Poll") != "1" {
 		if _, found, err := h.store.GetWhatsAppConversation(r.Context(), phone); err == nil && found {
 			if _, err := h.store.MarkWhatsAppConversationRead(r.Context(), phone); err != nil {
 				log.Printf("whatsapp inbox clear unread: %v", err)
@@ -275,8 +282,9 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not load conversation.", http.StatusInternalServerError)
 		return
 	}
-	if !found || conv.LastInboundAt <= 0 || time.Now().Unix()-conv.LastInboundAt >= whatsappServiceWindowSeconds {
-		fail(http.StatusBadRequest, "Meta's 24-hour customer service window is closed for this contact. Send an approved template from API & Campaigns to reopen the conversation.")
+	now := time.Now().Unix()
+	if !found || conv.LastInboundAt <= 0 || now-conv.LastInboundAt < 0 || now-conv.LastInboundAt >= whatsappServiceWindowSeconds {
+		fail(http.StatusBadRequest, "Meta's 24-hour customer service window is closed because no inbound message was received in the last 24 hours. A free-form reply cannot be sent until the customer sends a new message (you can send an approved template from API & Campaigns to invite a reply).")
 		return
 	}
 
@@ -291,14 +299,33 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 		To:   phone,
 		Body: body,
 	})
+	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancelPersist()
+
 	if sendErr != nil {
-		_ = h.store.UpdateWhatsAppInboxMessageOutcome(ctx, msgID, "", "failed", sendErr.Error())
-		fail(http.StatusBadGateway, sendErr.Error())
+		var apiErr *whatsapp.APIError
+		if errors.As(sendErr, &apiErr) {
+			if err := h.store.UpdateWhatsAppInboxMessageOutcome(persistCtx, msgID, "", "failed", sendErr.Error()); err != nil {
+				log.Printf("whatsapp inbox save failed outcome: %v", err)
+			}
+			fail(http.StatusBadGateway, sendErr.Error())
+			return
+		}
+		if err := h.store.UpdateWhatsAppInboxMessageOutcome(persistCtx, msgID, "", "unknown", sendErr.Error()); err != nil {
+			log.Printf("whatsapp inbox save unknown outcome: %v", err)
+		}
+		page.ReplyDraft = ""
+		fail(http.StatusBadGateway, "Delivery outcome is uncertain ("+sendErr.Error()+"). Check the message status below before retrying to avoid duplicate messages.")
 		return
 	}
-	_ = h.store.UpdateWhatsAppInboxMessageOutcome(ctx, msgID, res.MessageID, "accepted", "")
+	if err := h.store.UpdateWhatsAppInboxMessageOutcome(persistCtx, msgID, res.MessageID, "accepted", ""); err != nil {
+		log.Printf("whatsapp inbox save accepted outcome (message %s): %v", res.MessageID, err)
+		page.ReplyDraft = ""
+		fail(http.StatusInternalServerError, "Reply was accepted by WhatsApp (ID "+res.MessageID+"), but saving its delivery record failed. Refresh the thread before retrying.")
+		return
+	}
 	if conv.LastInboundProviderID != "" {
-		if err := client.MarkRead(ctx, conv.LastInboundProviderID); err != nil {
+		if err := client.MarkRead(persistCtx, conv.LastInboundProviderID); err != nil {
 			log.Printf("whatsapp mark read after reply: %v", err)
 		}
 	}
@@ -323,6 +350,20 @@ func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+	if r.PostForm.Get("local_only") == "1" {
+		seenMsgID, err := strconv.ParseInt(strings.TrimSpace(r.PostForm.Get("seen_msg_id")), 10, 64)
+		if err != nil || seenMsgID <= 0 {
+			http.Error(w, "Invalid seen message ID.", http.StatusBadRequest)
+			return
+		}
+		if err := h.store.MarkWhatsAppConversationReadUpTo(ctx, phone, seenMsgID); err != nil {
+			http.Error(w, "Could not acknowledge unread messages.", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	lastInboundID, err := h.store.MarkWhatsAppConversationRead(ctx, phone)
 	if err != nil {
 		http.Error(w, "Could not mark conversation as read.", http.StatusInternalServerError)

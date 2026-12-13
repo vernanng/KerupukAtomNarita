@@ -23,6 +23,7 @@ const (
 
 type WebhookEvent struct {
 	Kind              WebhookEventKind
+	PhoneNumberID     string
 	ProviderMessageID string
 	Status            string
 	RecipientPhone    string
@@ -124,6 +125,9 @@ func ParseWebhook(body []byte) ([]WebhookEvent, error) {
 
 func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 	var value struct {
+		Metadata struct {
+			PhoneNumberID string `json:"phone_number_id"`
+		} `json:"metadata"`
 		Contacts []struct {
 			WaID    string `json:"wa_id"`
 			Profile struct {
@@ -240,6 +244,7 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 		}
 		events = append(events, WebhookEvent{
 			Kind:              WebhookEventStatus,
+			PhoneNumberID:     strings.TrimSpace(value.Metadata.PhoneNumberID),
 			ProviderMessageID: s.ID,
 			Status:            status,
 			RecipientPhone:    strings.TrimSpace(s.RecipientID),
@@ -310,6 +315,7 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 		}
 		events = append(events, WebhookEvent{
 			Kind:              WebhookEventInboundMessage,
+			PhoneNumberID:     strings.TrimSpace(value.Metadata.PhoneNumberID),
 			ProviderMessageID: strings.TrimSpace(m.ID),
 			RecipientPhone:    from,
 			ContactName:       contactNames[from],
@@ -323,6 +329,7 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 			if kw, ok := isOptOutText(m.Text.Body); ok {
 				events = append(events, WebhookEvent{
 					Kind:              WebhookEventOptOut,
+					PhoneNumberID:     strings.TrimSpace(value.Metadata.PhoneNumberID),
 					ProviderMessageID: strings.TrimSpace(m.ID),
 					RecipientPhone:    from,
 					OptOutKeyword:     kw,

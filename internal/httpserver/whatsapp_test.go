@@ -405,6 +405,7 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 
 	var mu sync.Mutex
 	var failSend bool
+	var breakTransport bool
 	var mediaMime = "image/jpeg"
 	var calls []map[string]any
 	var mockMeta *httptest.Server
@@ -431,9 +432,18 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		_ = json.Unmarshal(raw, &body)
 		mu.Lock()
 		shouldFail := failSend
+		shouldBreak := breakTransport
 		calls = append(calls, body)
 		idx := len(calls)
 		mu.Unlock()
+		if shouldBreak {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if shouldFail {
 			w.WriteHeader(http.StatusBadRequest)
@@ -484,6 +494,7 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 			"changes": [{
 				"field": "messages",
 				"value": {
+					"metadata": {"phone_number_id": "1495408460319290"},
 					"contacts": [{"wa_id": "6281211112222", "profile": {"name": "Sari WA"}}],
 					"messages": [
 						{"id": "wamid.in.101", "from": "6281211112222", "timestamp": "%d", "type": "text", "text": {"body": "Halo, pesanan #77 bisa diambil jam berapa?"}},
@@ -498,6 +509,20 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	// Duplicate webhook retry with identical message IDs must not duplicate rows or inflate unread_count.
 	postWebhook(inboundPayload)
 
+	// Webhooks destined for another business phone_number_id must be ignored by this inbox.
+	otherNumberPayload := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "999999999"},
+			"messages": [{"id": "wamid.other.1", "from": "6281999998888", "timestamp": "%d", "type": "text", "text": {"body": "Wrong number"}}]
+		}}]}]
+	}`, now-30))
+	postWebhook(otherNumberPayload)
+	var otherCount int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_conversations WHERE phone='6281999998888'").Scan(&otherCount); err != nil || otherCount != 0 {
+		t.Fatalf("expected foreign phone_number_id webhook to be ignored, got %d (%v)", otherCount, err)
+	}
+
 	var msgCount, unread int
 	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_inbox_messages WHERE phone='6281211112222'").Scan(&msgCount); err != nil || msgCount != 2 {
 		t.Fatalf("expected 2 deduplicated inbox messages, got %d (%v)", msgCount, err)
@@ -511,6 +536,50 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	accessCode(t, staff.request(http.MethodGet, "/admin/whatsapp/inbox", nil), http.StatusForbidden, "Verified owner access is required")
 	accessCode(t, shopper.request(http.MethodGet, "/admin/whatsapp/inbox", nil), http.StatusForbidden, "Verified owner access is required")
 	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{"phone": {"6281211112222"}, "body": {"No token"}}), http.StatusForbidden, "")
+
+	// Background poll GET (X-Narita-Poll: 1) must NOT clear unread_count before the client renders it.
+	pollReq := httptest.NewRequest(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
+	pollReq.Header.Set("X-Narita-Poll", "1")
+	pollReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: owner.cookies[sessionCookie].Value})
+	pollRec := httptest.NewRecorder()
+	handler.ServeHTTP(pollRec, pollReq)
+	if pollRec.Code != http.StatusOK {
+		t.Fatalf("poll GET failed: HTTP %d", pollRec.Code)
+	}
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 2 {
+		t.Fatalf("poll GET cleared unread_count prematurely: %d (%v)", unread, err)
+	}
+
+	formToken := whatsappFormToken(owner.cookies[sessionCookie].Value)
+
+	// Local-only read acknowledgment clears unread only up to seen_msg_id.
+	var maxMsgID int64
+	if err := store.QueryRow("SELECT MAX(id) FROM whatsapp_inbox_messages WHERE phone='6281211112222'").Scan(&maxMsgID); err != nil || maxMsgID == 0 {
+		t.Fatalf("missing maxMsgID: %v", err)
+	}
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/read", url.Values{
+		"form_token":  {formToken},
+		"phone":       {"6281211112222"},
+		"local_only":  {"1"},
+		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID-1)},
+	}), http.StatusNoContent, "")
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 2 {
+		t.Fatalf("stale seen_msg_id cleared newer unread message: %d (%v)", unread, err)
+	}
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/read", url.Values{
+		"form_token":  {formToken},
+		"phone":       {"6281211112222"},
+		"local_only":  {"1"},
+		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID)},
+	}), http.StatusNoContent, "")
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 0 {
+		t.Fatalf("matching seen_msg_id did not clear unread_count: %d (%v)", unread, err)
+	}
+
+	// Re-bump unread_count=2 to verify normal user GET still clears unread_count.
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=2 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Unread filter shows the conversation before viewing it.
 	unreadPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?filter=unread", nil)
@@ -567,8 +636,6 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		t.Fatalf("expected unsafe SVG forced to attachment, got %q", cd)
 	}
 	mediaMime = "image/jpeg"
-
-	formToken := whatsappFormToken(owner.cookies[sessionCookie].Value)
 
 	// Empty reply returns 400 without calling Meta.
 	emptyReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
@@ -643,6 +710,41 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		t.Fatalf("expected persisted failed error detail, got %q (%v)", failedDetail, err)
 	}
 
+	// Transport failure after request dispatch records uncertain 'unknown' status and warns before retrying.
+	mu.Lock()
+	failSend = false
+	breakTransport = true
+	mu.Unlock()
+	uncertainReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"Might have arrived"},
+	})
+	accessCode(t, uncertainReply, http.StatusBadGateway, "Delivery outcome is uncertain")
+	var unknownStatus string
+	if err := store.QueryRow("SELECT status FROM whatsapp_inbox_messages ORDER BY id DESC LIMIT 1").Scan(&unknownStatus); err != nil || unknownStatus != "unknown" {
+		t.Fatalf("expected unknown status on transport failure, got %q (%v)", unknownStatus, err)
+	}
+	mu.Lock()
+	breakTransport = false
+	mu.Unlock()
+
+	// Inbound message without a valid timestamp must NOT open a 24-hour service window.
+	noTsPayload := []byte(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"messages": [{"id": "wamid.nots.1", "from": "628144445555", "type": "text", "text": {"body": "No timestamp message"}}]
+		}}]}]
+	}`)
+	postWebhook(noTsPayload)
+	noTsReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"628144445555"},
+		"body":       {"Should remain closed"},
+	})
+	accessCode(t, noTsReply, http.StatusBadRequest, "24-hour customer service window is closed")
+
 	// Closed 24-hour window blocks free-form reply with 400 without calling Meta.
 	oldTime := now - (25 * 60 * 60)
 	if _, err := store.Exec(`INSERT INTO whatsapp_conversations(phone,profile_name,last_message_preview,last_message_direction,last_message_at,last_inbound_at,unread_count)
@@ -677,4 +779,16 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	})
 	accessCode(t, unconfiguredReply, http.StatusServiceUnavailable, "WhatsApp Cloud API credentials")
 	accessCode(t, unconfiguredReply, http.StatusServiceUnavailable, "Draft when unconfigured")
+
+	// Transient SQLite failure during inbound webhook returns 500 so Meta can retry.
+	if _, err := store.Exec("ALTER TABLE whatsapp_inbox_messages RENAME TO broken_inbox_messages"); err != nil {
+		t.Fatal(err)
+	}
+	failWebhook := httptest.NewRequest(http.MethodPost, "/webhooks/whatsapp", strings.NewReader(string(noTsPayload)))
+	failWebhook.Header.Set("X-Hub-Signature-256", signWhatsAppPayload("app-secret-narita", noTsPayload))
+	failRec := httptest.NewRecorder()
+	handler.ServeHTTP(failRec, failWebhook)
+	if failRec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 on webhook persistence failure, got %d", failRec.Code)
+	}
 }

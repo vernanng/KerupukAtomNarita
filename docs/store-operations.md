@@ -36,7 +36,7 @@ Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access
 
 ## WhatsApp Inbox and API
 
-Open **WhatsApp Inbox** (`/admin/whatsapp/inbox`) from **Admin Console** (or switch between **Inbox** and **API & Campaigns** inside **WhatsApp API**) to read customer messages and inline attachments sent to Narita's Cloud API number, filter **Unread** threads, inspect linked Narita orders, send read receipts, and reply with free-form text while Meta's 24-hour customer service window is open. The inbox refreshes automatically every 5 seconds while open without interrupting your reply draft. Once 24 hours have passed since the customer's last inbound message, send an approved template from **API & Campaigns** (`/admin/whatsapp`) to reopen the thread.
+Open **WhatsApp Inbox** (`/admin/whatsapp/inbox`) from **Admin Console** (or switch between **Inbox** and **API & Campaigns** inside **WhatsApp API**) to read customer messages and inline attachments sent to Narita's Cloud API number, filter **Unread** threads, inspect linked Narita orders, send read receipts, and reply with free-form text while Meta's 24-hour customer service window is open. The inbox refreshes automatically every 5 seconds while open without interrupting your reply draft. Once 24 hours have passed since the customer's last inbound message, free-form replies are blocked until the customer messages you again (you can send an approved template from **API & Campaigns** at `/admin/whatsapp` to invite a reply).
 
 ## Manage owner access and Google Products
 

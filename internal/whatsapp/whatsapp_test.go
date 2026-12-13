@@ -347,6 +347,7 @@ func TestParseWebhookRichInboundMessages(t *testing.T) {
 			"changes": [{
 				"field": "messages",
 				"value": {
+					"metadata": {"phone_number_id": "1495408460319290"},
 					"contacts": [{"wa_id": "628123456789", "profile": {"name": "Ibu Siti"}}],
 					"messages": [
 						{"id": "wamid.txt", "from": "628123456789", "timestamp": "1760711400", "type": "text", "text": {"body": "Apakah stok bulat ready?"}},
@@ -366,7 +367,7 @@ func TestParseWebhookRichInboundMessages(t *testing.T) {
 	if len(events) != 5 {
 		t.Fatalf("expected 5 inbound events, got %d", len(events))
 	}
-	if events[0].ContactName != "Ibu Siti" || events[0].Timestamp != 1760711400 || events[0].MessageBody != "Apakah stok bulat ready?" {
+	if events[0].PhoneNumberID != "1495408460319290" || events[0].ContactName != "Ibu Siti" || events[0].Timestamp != 1760711400 || events[0].MessageBody != "Apakah stok bulat ready?" {
 		t.Fatalf("unexpected text event: %+v", events[0])
 	}
 	if events[1].MediaID != "media-img-1" || events[1].MessageBody != "[Image] Bukti transfer" {

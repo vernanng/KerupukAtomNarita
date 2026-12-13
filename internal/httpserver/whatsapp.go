@@ -169,11 +169,17 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		case whatsapp.WebhookEventTemplateStatus:
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
 		case whatsapp.WebhookEventInboundMessage:
+			if cfg.PhoneNumberID != "" && ev.PhoneNumberID != cfg.PhoneNumberID {
+				continue
+			}
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
 				inserted, err := h.store.RecordInboundWhatsAppMessage(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.Timestamp)
 				if err != nil {
 					log.Printf("whatsapp webhook inbound: %v", err)
-				} else if inserted {
+					http.Error(w, "Could not store inbound message.", http.StatusInternalServerError)
+					return
+				}
+				if inserted {
 					_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), ev.ProviderMessageID, "", ev.Summary)
 				}
 			}
