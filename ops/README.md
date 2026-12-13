@@ -296,3 +296,13 @@ This heading identifies the archived Sandbox configuration. The historical `zz-d
 The former activation wrapper recorded a rejected release under `/opt/go-web-app/releases/failed` after a failed health check and attempted to start the preceding binary when available. Read the marker and app log to diagnose that pinned history. If schema migration 021 ran and the preceding binary predates it, use the schema compatibility guidance for an offline recovery drill. Current release retries fix the feature branch, rerun Go CI and rebuild the MacBook preview.
 
 SQLite upgrades validate all foreign keys once before committing any new migrations. Invalid historical payment holds roll back the upgrade. Correct the source records before retrying.
+
+## GitHub triage
+
+Triage runs on open, edit and reopen for issues and main-bound PRs, plus PR pushes. It reads the current title and up to 100 changed paths. Only trusted main code runs with the temporary repository token. No project or model credentials belong in Actions.
+
+Create the seven `area:*` labels listed in [triage.py](triage.py) and `triage:manual` once. Existing type labels win. Labels are additive, so remove obsolete suggestions by hand. Apply `triage:manual` before correcting a persistent mismatch. Duplicate, invalid, wontfix and closed items are skipped. Retry from Actions → Triage → Run workflow on main with an issue or PR number. Disable Triage there to pause labeling.
+
+From the repository root with local `gh` project access, run `python3 -IB ops/triage.py`, then repeat with `--sync` to apply moves. This is on demand. The board must already have added the issue. Unassigned cards without status start in Backlog. A checklist moves intake straight to Backlog Review unless it looks like the template, names a blocking issue or repeats another open title. Assigned, claimed, reviewed and active cards stay put. Review duplicate hints manually. Restore a card with `sh ops/board-status N Backlog` and apply `triage:manual` to hold it. If access fails, fix local project access and preview again. Avoid concurrent board edits as GitHub reads and writes are separate.
+
+Priority and Codex model hints are advisory. For ambiguous cases only, send an approved sanitized summary with `sh ops/decide-run --preset route --model typesafe/jev-1.14 --no-fallback "approved summary"`. This contacts OpenRouter. Never pipe issue bodies or secrets. Neither command starts coding, changes priorities, closes work or waives checks.
