@@ -179,8 +179,8 @@ internal class CustomerSession(
             store.saveOAuthFlow(null)
             onMatched()
             val result = match.groupValues[1]
-            if (result == "error=canceled") return@runAction AccountState(error = "Masuk dibatalkan.")
-            if (result == "error=unavailable") return@runAction AccountState(error = "Layanan masuk tidak tersedia.")
+            if (result == "error=canceled") return@runAction account.copy(error = "Masuk dibatalkan.")
+            if (result == "error=unavailable") return@runAction account.copy(error = "Layanan masuk tidak tersedia.")
             val raw = request("auth/oauth/exchange", naritaJson.encodeToString(mapOf(
                 "code" to result.removePrefix("code="), "code_verifier" to flow.verifier)))
             val next = naritaJson.decodeFromString<Registration>(raw)
