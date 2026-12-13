@@ -186,7 +186,9 @@ func TestStockEditorAfterExpiredHoldAboveLimit(t *testing.T) {
 	post := func(next [4]string) *httptest.ResponseRecorder {
 		return owner.request("POST", stockPath, stockForm(previous, next))
 	}
-	accessCode(t, post([4]string{"4294967297", "1", "0", "0"}), 400, `aria-invalid="true"`)
+	rejected := post([4]string{"4294967297", "1", "0", "0"})
+	accessCode(t, rejected, 400, `aria-invalid="true"`)
+	accessCode(t, rejected, 400, `<output data-stock-total>4294967297.5</output>`)
 	expectRedirect(t, post([4]string{"4294967296.5", "0.5", "0", "0"}), stockSavedPath)
 	previous[1] = "0.5"
 	expectRedirect(t, post([4]string{"4294967296", "0.5", "0", "0"}), stockSavedPath)

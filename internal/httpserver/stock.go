@@ -149,7 +149,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		}
 		var totalGrams int64
 		for _, line := range lines {
-			if grams, ok := parseStockGrams(line.Value); ok {
+			if grams, ok := parseStockGrams(line.Value); ok && line.Error == "" {
 				totalGrams += grams
 			} else {
 				totalGrams += line.PreviousGrams
