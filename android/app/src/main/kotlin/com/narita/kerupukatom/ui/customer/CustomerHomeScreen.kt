@@ -129,7 +129,6 @@ fun CustomerHomeScreen(
                     bulatInStock = bulatInStock,
                     bulatPrefer1Kg = bulatVariant?.inStock1Kg == true,
                     onQuickOrder = onQuickOrderBulat,
-                    onOpenCart = onOpenCart,
                     onShowVariant = { index ->
                         scope.launch {
                             // Header, hero and catalog heading precede the product rows.
@@ -266,7 +265,6 @@ private fun StorefrontHero(
     bulatInStock: Boolean,
     bulatPrefer1Kg: Boolean,
     onQuickOrder: () -> Unit,
-    onOpenCart: () -> Unit,
     onShowVariant: (Int) -> Unit,
 ) {
     val variants = storefront.variants
@@ -274,8 +272,8 @@ private fun StorefrontHero(
     val scope = rememberCoroutineScope()
     val reducedMotion = LocalReducedMotion.current
     val current = variants.getOrNull(pager.currentPage)
-    val quick = current?.key == "bulat"
-    val enabled = hasCartItems || (current != null && (!quick || bulatInStock))
+    val quick = !hasCartItems && current?.key == "bulat"
+    val enabled = current != null && (!quick || bulatInStock)
     val price = if (bulatPrefer1Kg) storefront.pricePerKg else storefront.pricePer500g
 
     Column(
@@ -354,11 +352,7 @@ private fun StorefrontHero(
         }
         Button(
             onClick = {
-                when {
-                    hasCartItems -> onOpenCart()
-                    quick -> onQuickOrder()
-                    else -> onShowVariant(pager.currentPage)
-                }
+                if (quick) onQuickOrder() else onShowVariant(pager.currentPage)
             },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -371,7 +365,6 @@ private fun StorefrontHero(
         ) {
             Text(
                 when {
-                    hasCartItems -> "Lanjutkan pesanan"
                     current == null -> "Produk belum tersedia"
                     !quick -> "Lihat pilihan kemasan"
                     !bulatInStock -> "Bulat stok habis"
@@ -383,7 +376,7 @@ private fun StorefrontHero(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (!hasCartItems && quick && bulatInStock) {
+            if (quick && bulatInStock) {
                 Text(
                     formatRupiah(price),
                     modifier = Modifier.padding(start = 12.dp),

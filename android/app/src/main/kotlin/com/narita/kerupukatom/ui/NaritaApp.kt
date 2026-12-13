@@ -901,7 +901,10 @@ fun NaritaAppShell(
                                     BadgedBox(
                                         badge = {
                                             if (totalGrams > 0L) {
-                                                Badge {
+                                                Badge(
+                                                    containerColor = MaterialTheme.colorScheme.onSurface,
+                                                    contentColor = MaterialTheme.colorScheme.surface,
+                                                ) {
                                                     Text(CartCalculator.formatWeightId(totalGrams))
                                                 }
                                             }

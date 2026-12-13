@@ -80,7 +80,11 @@ class NaritaAppTest {
         composeTestRule.waitUntil(5000) { vm.cartState.value.packQuantities["bulat-500g"] == 1L }
         composeTestRule.onNodeWithText("500 g dipilih").assertExists()
         composeTestRule.onNode(hasText("Rp 60.000") and hasAnyAncestor(hasTestTag("basket"))).assertExists()
-        composeTestRule.onNodeWithText("Lihat keranjang").assertExists()
+        composeTestRule.onNodeWithText("Lihat keranjang").assertIsDisplayed()
+        list.performScrollToNode(hasText("Lihat pilihan kemasan"))
+        composeTestRule.onNodeWithText("Lihat pilihan kemasan").performClick()
+        composeTestRule.onNodeWithText("Lihat keranjang").performClick()
+        composeTestRule.onNodeWithText("Metode Pengiriman").assertExists()
     }
 
     @Test
