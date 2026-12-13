@@ -40,7 +40,7 @@ func TestStoreEvents(t *testing.T) {
 		params := event["params"].(map[string]any)
 		items := params["items"].([]any)
 		consent := body["consent"].(map[string]any)
-		if body["client_id"] != "123.456" || event["name"] != "view_cart" || params["value"] != float64(240000) || len(items) != 2 || items[0].(map[string]any)["item_id"] != products[0].ShopifyVariant {
+		if body["client_id"] != "123.456" || event["name"] != "view_cart" || params["value"] != float64(360000) || len(items) != 2 || items[0].(map[string]any)["item_id"] != products[0].ShopifyVariant {
 			t.Fatalf("unexpected event %#v", body)
 		}
 		if params["session_id"] != float64(1734000000) || params["engagement_time_msec"] != float64(1) || consent["ad_user_data"] != "DENIED" || consent["ad_personalization"] != "DENIED" {

@@ -54,9 +54,9 @@ func TestRegionalCheckoutPersistsShipping(t *testing.T) {
 		method, address, weight, label, displayTotal string
 		subtotal, fee                                int
 	}{
-		{"karimun", "Pelabuhan tujuan uji", "18", "Ambil di pelabuhan tujuan, Kabupaten Karimun", "Rp 1.630.000", 1_600_000, 30_000},
-		{"tanjung_batu", "", "38", "Ambil di pelabuhan Tanjung Batu", "Rp 3.240.000", 3_200_000, 40_000},
-		{"batam", "Alamat lengkap uji", "38", "Antar ke alamat di Batam", "Rp 3.280.000", 3_200_000, 80_000},
+		{"karimun", "Pelabuhan tujuan uji", "18", "Ambil di pelabuhan tujuan, Kabupaten Karimun", "Rp 2.430.000", 2_400_000, 30_000},
+		{"tanjung_batu", "", "38", "Ambil di pelabuhan Tanjung Batu", "Rp 4.840.000", 4_800_000, 40_000},
+		{"batam", "Alamat lengkap uji", "38", "Antar ke alamat di Batam", "Rp 4.880.000", 4_800_000, 80_000},
 	} {
 		t.Run(tc.method, func(t *testing.T) {
 			form := regionalForm(t, shopper, url.Values{"bulat": {tc.weight}, "panjang": {"2"}}, tc.method, tc.address, "online")
@@ -74,7 +74,7 @@ func TestRegionalCheckoutPersistsShipping(t *testing.T) {
 			err := store.QueryRow("SELECT method,address,payment_method,status,subtotal,total_kg,shipping_fee,total FROM orders WHERE id=?", i+1).
 				Scan(&method, &address, &payment, &status, &subtotal, &weight, &fee, &total)
 			if err != nil || method != tc.method || address != tc.address || payment != "online" || status != "pending" ||
-				subtotal != tc.subtotal || weight != tc.subtotal/80_000 || fee != tc.fee || total != tc.subtotal+tc.fee {
+				subtotal != tc.subtotal || weight != tc.subtotal/120_000 || fee != tc.fee || total != tc.subtotal+tc.fee {
 				t.Fatalf("saved %q/%q/%q/%q at %d kg subtotal %d, fee %d, total %d: %v", method, address, payment, status, weight, subtotal, fee, total, err)
 			}
 			if tc.method != "batam" {
@@ -142,7 +142,7 @@ func TestMoroPayAtPickup(t *testing.T) {
 		}
 	}
 	makeOrder(shopper, 1, 3)
-	checkNumber("SELECT COUNT(*) FROM orders WHERE total=240000 AND subtotal=240000 AND shipping_fee=0 AND address='' AND payment_method='at_pickup' AND status='pickup_unpaid'", 1)
+	checkNumber("SELECT COUNT(*) FROM orders WHERE total=360000 AND subtotal=360000 AND shipping_fee=0 AND address='' AND payment_method='at_pickup' AND status='pickup_unpaid'", 1)
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 7)
 	checkNumber("SELECT COUNT(*) FROM buku_order_events", 0)
 	checkNumber("SELECT COUNT(*) FROM moro_paid_weights", 0)
@@ -152,7 +152,7 @@ func TestMoroPayAtPickup(t *testing.T) {
 	}
 	checkNumber("SELECT COUNT(*) FROM doku_attempts", 0)
 	view := shopper.request("GET", "/orders/1", nil)
-	expectCheckoutPage(t, view, http.StatusOK, "Belum dibayar", "Rp 240.000")
+	expectCheckoutPage(t, view, http.StatusOK, "Belum dibayar", "Rp 360.000")
 	if strings.Contains(view.Body.String(), `action="/orders/1/pay"`) {
 		t.Fatal("pickup order exposes a hosted payment form")
 	}
@@ -174,7 +174,7 @@ func TestMoroPayAtPickup(t *testing.T) {
 	action.Set("action", "pickup_cancel")
 	expectCheckoutPage(t, staff.request("POST", fulfill, action), http.StatusConflict, "This action is unavailable")
 	makeOrder(guest, 2, 2)
-	checkNumber("SELECT COUNT(*) FROM orders WHERE id=2 AND account_id IS NULL AND length(guest_browser_hash)=32 AND status='pickup_unpaid' AND total=160000", 1)
+	checkNumber("SELECT COUNT(*) FROM orders WHERE id=2 AND account_id IS NULL AND length(guest_browser_hash)=32 AND status='pickup_unpaid' AND total=240000", 1)
 	expectCheckoutPage(t, shopper.request("GET", "/orders/2", nil), http.StatusNotFound)
 	expectCheckoutPage(t, staff.request("GET", "/admin/orders", nil), http.StatusOK, "Tamu Uji", "Unpaid")
 	checkNumber("SELECT kg FROM online_stock WHERE variant='bulat'", 5)

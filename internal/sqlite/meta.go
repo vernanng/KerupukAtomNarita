@@ -20,9 +20,9 @@ type MetaOrderAttribution struct {
 
 // MetaOrderLine describes one paid order line used for Meta Purchase custom data.
 type MetaOrderLine struct {
-	Variant   string
-	Kg        int64
-	UnitPrice int64
+	Variant             string
+	Kg, UnitPrice       int64
+	PackGrams, Quantity int64
 }
 
 // MetaCAPIEvent records one Meta Conversions API dispatch result for diagnostics.
@@ -140,7 +140,7 @@ type metaLineQuerier interface {
 }
 
 func loadMetaOrderLines(ctx context.Context, q metaLineQuerier, orderID int64) ([]MetaOrderLine, error) {
-	rows, err := q.QueryContext(ctx, `SELECT variant,kg,unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	rows, err := q.QueryContext(ctx, `SELECT variant,kg,pack_grams,quantity,unit_price FROM order_lines WHERE order_id=? ORDER BY variant,pack_grams`, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func loadMetaOrderLines(ctx context.Context, q metaLineQuerier, orderID int64) (
 	var lines []MetaOrderLine
 	for rows.Next() {
 		var line MetaOrderLine
-		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
+		if err := rows.Scan(&line.Variant, &line.Kg, &line.PackGrams, &line.Quantity, &line.UnitPrice); err != nil {
 			return nil, err
 		}
 		lines = append(lines, line)

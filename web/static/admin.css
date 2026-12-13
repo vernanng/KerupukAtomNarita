@@ -1031,6 +1031,7 @@
 #narita-page[lang="en"] .stock-field {
   display: grid;
   gap: .9rem;
+  min-inline-size: 0;
   padding: 1.25rem;
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
@@ -1497,17 +1498,23 @@ dialog.admin-dialog::backdrop {
   }
 
   .stock-control {
-    gap: .3rem;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .35rem;
   }
 
   #narita-page[lang="en"] .stock-control input[type="number"] {
-    min-inline-size: 3.5rem;
-    padding-inline: .35rem;
+    grid-column: 1 / -1;
+    order: -1;
+    min-inline-size: 0;
+    padding-inline: .6rem;
   }
 
   #narita-page[lang="en"] .stock-step {
-    min-inline-size: 2.35rem;
-    padding-inline: .35rem;
+    min-inline-size: 0;
+    inline-size: 100%;
+    padding-inline: .25rem;
+    font-size: .88rem;
   }
 }
 

@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/posdir"
 )
 
@@ -45,7 +46,9 @@ const (
 	kantorPosOriginPostalCode       = "29663"
 	kantorPosMinKg            int64 = 1
 	kantorPosMaxKg            int64 = 50
-	kantorPosWeightError            = "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan."
+	kantorPosMinGrams         int64 = 500
+	kantorPosMaxGrams         int64 = 50_000
+	kantorPosWeightError            = "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 500 g–50 kg. Kurangi berat atau bagi menjadi beberapa pesanan."
 	kantorPosProvinceError          = "Pilih provinsi tujuan untuk pengiriman Kantor Pos."
 	kantorPosCityError              = "Isi kota atau kabupaten tujuan untuk pengiriman Kantor Pos (maksimal 100 karakter, tanpa koma)."
 	kantorPosPostalCodeError        = "Isi kode pos 5 digit tujuan untuk pengiriman Kantor Pos (contoh: 10110)."
@@ -241,6 +244,13 @@ func kantorPosShippingFee(provinceCode string, kg int64) (int64, bool) {
 		return 0, false
 	}
 	return kg * p.RatePerKg, true
+}
+
+func kantorPosShippingFeeGrams(provinceCode string, grams int64) (int64, bool) {
+	if grams < kantorPosMinGrams || grams > kantorPosMaxGrams {
+		return 0, false
+	}
+	return kantorPosShippingFee(provinceCode, catalog.BillableKg(grams))
 }
 
 func kantorPosMinRatePerKg() int64 {

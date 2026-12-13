@@ -95,7 +95,7 @@ func TestDokuLatePaidStockRollback(t *testing.T) {
 		UPDATE online_stock SET kg=7 WHERE variant='panjang';
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'pickup','',400000,0,400000,5,1000,1900,'doku-late','expired');
-		INSERT INTO order_lines VALUES(1,'bulat',3,80000),(1,'panjang',2,80000);
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',3,80000),(1,'panjang',2,80000);
 		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency)
 		VALUES('late-fixture','late-request',1,400000,'IDR');
 		CREATE TRIGGER fail_event_log BEFORE INSERT ON doku_events

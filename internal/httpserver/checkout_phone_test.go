@@ -89,7 +89,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 				checkState(0, 0, stock)
 			}
 
-			subtotal := tc.kg * 80000
+			subtotal := tc.kg * 120000
 			const oldQuote = formPath + "/old"
 			exec(`INSERT INTO delivery_quotes(id,account_id,guest_browser_hash,guest_name,cart,method,address,subtotal,shipping_fee,total_kg,contact_phone,created_at)
 				VALUES('old',?,?,?,?,?,?,?,?,?,'',unixepoch())`, account, guestHash, guestName, "bulat="+kg, tc.method, address, subtotal, tc.fee, tc.kg)

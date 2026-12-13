@@ -8,25 +8,58 @@
     return Array.from(form.elements).find(el => el.name === 'action' && el.value === value);
   }
 
+  function formatGramsID(grams) {
+    if (grams <= 0) return '0 kg';
+    if (grams < 1000) return grams + ' g';
+    const whole = Math.floor(grams / 1000);
+    const rem = grams % 1000;
+    if (rem === 0) return whole + ' kg';
+    if (rem === 500) return whole + ',5 kg';
+    return whole + ',' + String(rem).padStart(3, '0') + ' kg';
+  }
+
   document.addEventListener('input', event => {
     const basket = event.target.closest('[data-basket]');
     if (!basket) return;
-    const price = Number(basket.dataset.price);
-    const amount = kg => 'Rp ' + (kg * price).toLocaleString('id-ID');
-    let weight = 0;
-    for (const group of basket.querySelectorAll('.quantity-edit')) {
+    const defaultPrice = Number(basket.dataset.price);
+    const rupiah = value => 'Rp ' + value.toLocaleString('id-ID');
+    const groups = Array.from(basket.querySelectorAll('.quantity-edit'));
+    const usedByVariety = new Map();
+    let totalGrams = 0;
+    let totalSubtotal = 0;
+    for (const group of groups) {
       const field = group.querySelector('input');
-      const kg = field.validity.valid ? field.valueAsNumber : 0;
-      weight += kg;
+      const qty = field.validity.valid ? field.valueAsNumber : 0;
+      const packGrams = Number(group.dataset.packGrams || 1000);
+      const unitPrice = Number(group.dataset.unitPrice || defaultPrice);
+      const variety = group.dataset.variety || field.name;
+      const grams = qty * packGrams;
+      usedByVariety.set(variety, (usedByVariety.get(variety) || 0) + grams);
+      totalGrams += grams;
+      totalSubtotal += qty * unitPrice;
       const line = group.closest('[data-item]')?.querySelector('[data-line-total]');
-      if (line) line.textContent = amount(kg);
+      if (line) line.textContent = rupiah(qty * unitPrice);
+    }
+    for (const group of groups) {
+      const field = group.querySelector('input');
+      const qty = field.validity.valid ? field.valueAsNumber : 0;
+      const packGrams = Number(group.dataset.packGrams || 1000);
+      const variety = group.dataset.variety || field.name;
+      const stockGrams = group.dataset.stockGrams !== undefined
+        ? Number(group.dataset.stockGrams)
+        : Number(group.dataset.stock) * 1000;
+      const otherGrams = (usedByVariety.get(variety) || 0) - qty * packGrams;
+      const remainingGrams = Math.max(stockGrams - otherGrams, 0);
+      const maxField = Number(field.max || 4294967295);
       for (const button of group.querySelectorAll('button')) {
         const step = Number(button.value.split(':')[1]);
-        button.disabled = step < 0 ? !kg : kg + step > Math.min(group.dataset.stock, field.max);
+        button.disabled = step < 0
+          ? !qty
+          : (qty + step > maxField || (qty + step) * packGrams > remainingGrams);
       }
     }
-    basket.querySelector('[data-weight]').textContent = weight + ' kg';
-    basket.querySelector('[data-subtotal]').textContent = amount(weight);
+    basket.querySelector('[data-weight]').textContent = formatGramsID(totalGrams);
+    basket.querySelector('[data-subtotal]').textContent = rupiah(totalSubtotal);
   });
 
   document.addEventListener('htmx:before:request', event => {
@@ -72,7 +105,8 @@
     }
     const form = document.getElementById('edit-cart');
     const button = restoreFocus && form && actionButton(form, value);
-    const item = document.getElementById('product-' + key);
+    const baseKey = key.endsWith('-500g') ? key.slice(0, -5) : key;
+    const item = document.getElementById('product-' + key) || document.getElementById('product-' + baseKey);
     if (button && !button.disabled) button.focus({ preventScroll: true });
     if (item) {
       if (!button || button.disabled) {
@@ -80,8 +114,10 @@
         item.focus({ preventScroll: true });
       }
       const row = item.closest('.checkout-product, .checkout-item');
-      const field = row?.querySelector('.quantity-edit input');
-      const quantity = field && field.value + ' kg';
+      const group = row?.querySelector(`.quantity-edit:has(input[name="${CSS.escape(key)}"])`) || row?.querySelector('.quantity-edit');
+      const field = group?.querySelector('input');
+      const packGrams = Number(group?.dataset.packGrams || 1000);
+      const quantity = field && (packGrams === 500 ? field.value + ' × 500 g' : field.value + ' kg');
       const subtotal = document.querySelector('[data-subtotal]')?.textContent;
       if (quantity && subtotal) {
         status.dataset.cartUpdate = '';
@@ -183,6 +219,7 @@ function syncDeliveryForm(form, fromMethodChange = false) {
   if (selected && total && feeOutput) {
     if (isKantorPos) {
       const weight = Number(selected.dataset.weight || 0);
+      const weightGrams = Number(selected.dataset.weightGrams || weight * 1000);
       const option = provinceSelect?.selectedOptions?.[0];
       const rate = Number(option?.dataset.rate || 0);
       const eta = option?.dataset.eta || '';
@@ -191,7 +228,10 @@ function syncDeliveryForm(form, fromMethodChange = false) {
         feeOutput.textContent = rupiah(fee);
         total.textContent = rupiah(Number(total.dataset.subtotalValue) + fee);
         if (provinceNote) {
-          provinceNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + rupiah(rate) + '/kg · estimasi ' + eta + ' hari.';
+          const ceilingNote = weightGrams > 0 && weightGrams % 1000 !== 0
+            ? ' (dihitung ' + weight + ' kg)'
+            : '';
+          provinceNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + rupiah(rate) + '/kg' + ceilingNote + ' · estimasi ' + eta + ' hari.';
         }
       } else {
         feeOutput.textContent = 'Pilih provinsi tujuan';

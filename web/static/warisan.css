@@ -120,6 +120,39 @@
   max-width: 36ch;
   font-size: clamp(.98rem, 1.5vw, 1.12rem);
 }
+.variant-sheet__sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+}
+.variant-sheet__sizes a {
+  display: grid;
+  gap: .15rem;
+  min-block-size: 48px;
+  padding: .65rem .9rem;
+  border: 1.5px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+}
+.variant-sheet__sizes a:hover {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.variant-sheet__sizes a[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.variant-sheet__sizes strong {
+  font-size: 1rem;
+  font-weight: 760;
+}
+.variant-sheet__sizes span {
+  font-size: .88rem;
+  color: var(--muted);
+}
 .variant-sheet__offer {
   display: flex;
   flex-wrap: wrap;
