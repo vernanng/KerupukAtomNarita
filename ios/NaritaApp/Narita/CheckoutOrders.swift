@@ -54,12 +54,19 @@ struct OrdersView: View {
                 }
                 Section {
                     ContentUnavailableView {
-                        Label("Riwayat pesanan", systemImage: "list.bullet.clipboard")
+                        Label {
+                            Text("Riwayat pesanan")
+                        } icon: {
+                            Image(systemName: "receipt.fill")
+                                .foregroundStyle(Brand.red)
+                                .padding(20)
+                                .background(Brand.goldSoft, in: Circle())
+                        }
                     } description: {
                         Text("Masuk ke akun Anda untuk melihat semua pesanan dan status pembayaran.")
                     } actions: {
-                        Button("Masuk untuk melihat riwayat pesanan") { shop.tab = 3 }
-                            .buttonStyle(.borderedProminent)
+                        Button("Masuk") { shop.tab = 3 }
+                            .buttonStyle(.glassProminent)
                             .controlSize(.large)
                     }
                     .listRowBackground(Color.clear)

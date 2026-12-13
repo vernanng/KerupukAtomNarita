@@ -8,6 +8,8 @@ struct Storefront: View {
     @State private var wholesale = false
     @State private var size = 1000
 
+    private var stacked: Bool { type >= .xxLarge }
+
     private var variants: [Product] {
         shop.varieties.compactMap { $0.pack(grams: size) }
     }
@@ -59,12 +61,40 @@ struct Storefront: View {
                     editorialSection
                 }
             }
-            .foregroundStyle(Brand.ink)
-            .padding(.horizontal)
+            .frame(maxWidth: 820)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
         .background(Brand.cream)
+        .safeAreaInset(edge: .bottom) {
+            if shop.totalCartPacks > 0 && !shop.products.isEmpty {
+                Button { shop.tab = 1 } label: {
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Label("\(shop.totalCartPacks) kemasan", systemImage: "bag.fill")
+                            Spacer()
+                            Text(rupiah(shop.estimatedCartSubtotal))
+                            Image(systemName: "chevron.right")
+                        }
+                        VStack {
+                            Text("\(shop.totalCartPacks) kemasan")
+                            Text(rupiah(shop.estimatedCartSubtotal))
+                        }
+                    }
+                    .font(.headline.monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: 500, minHeight: 26)
+                    .foregroundStyle(.white)
+                }
+                .accessibilityIdentifier("open-cart")
+                .accessibilityHint("Buka keranjang")
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .padding(.horizontal, 20)
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await shop.refresh() }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: shop.totalCartPacks)
@@ -78,160 +108,129 @@ struct Storefront: View {
 
     private var hero: some View {
         @Bindable var shop = shop
-        return VStack(spacing: 10) {
-            Text("MORO · KEPULAUAN RIAU")
-                .font(.caption.weight(.bold))
-                .tracking(1.4)
-                .foregroundStyle(Color(red: 0.48, green: 0.13, blue: 0.06))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.48), in: Capsule())
-
-            Text("Narita.")
-                .font(.custom("LilitaOne", size: 48, relativeTo: .largeTitle))
-                .foregroundStyle(Color(red: 0.62, green: 0.09, blue: 0.05))
-
-            Text("Kerupuk atom ikan tenggiri asli")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(red: 0.30, green: 0.14, blue: 0.08))
+        return VStack(spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    wordmark
+                    Spacer()
+                    origin
+                }
+                VStack {
+                    wordmark
+                    origin
+                }
+            }
 
             TabView(selection: $shop.featured) {
                 ForEach(variants) { product in
-                    ProductImage(product: product, cornerRadius: 20, showBorder: true)
-                        .frame(width: 192, height: 192)
-                        .shadow(color: Color.brown.opacity(0.24), radius: 12, y: 7)
-                        .padding(.bottom, 26)
-                        .accessibilityLabel(product.name)
-                        .tag(product.slug)
+                    Button { detail = product } label: {
+                        ProductImage(product: product, cornerRadius: 0, showBorder: false)
+                            .rotationEffect(.degrees(9))
+                            .clipShape(Circle())
+                            .overlay { Circle().stroke(.white.opacity(0.65), lineWidth: 3) }
+                            .padding(7)
+                            .overlay {
+                                Circle().stroke(Brand.red.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [3, 5]))
+                            }
+                            .padding(.vertical, 16)
+                            .padding(.bottom, 32)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(NaritaPressStyle())
+                    .accessibilityLabel("Detail \(product.name)")
+                    .tag(product.slug)
                 }
             }
             .tabViewStyle(.page)
-            .frame(height: 230)
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .frame(height: 238)
+            .padding(.leading, stacked ? 0 : 160)
+            .overlay(alignment: .leading) {
+                if !stacked {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Kerupuk\nAtom")
+                            .font(.custom("LilitaOne", size: 37, relativeTo: .title))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.65)
+                            .frame(width: 143, alignment: .leading)
+                            .foregroundStyle(Brand.red)
+                        Text("Ikan Tenggiri Asli")
+                            .font(.subheadline.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(width: 143, alignment: .leading)
+                            .foregroundStyle(Brand.ink)
+                    }
+                    .padding(.leading, 18)
+                    .allowsHitTesting(false)
+                }
+            }
+            .background(LinearGradient(colors: [Brand.sun, Color(red: 1, green: 0.9, blue: 0.55)],
+                                       startPoint: .bottomLeading, endPoint: .topTrailing))
+            .clipShape(.rect(cornerRadius: 30))
+            .environment(\.colorScheme, .light)
 
+            if stacked {
+                Text("Kerupuk Atom · Ikan Tenggiri Asli").font(.title2.bold())
+            }
             if let product = featuredProduct {
-                VStack(spacing: 4) {
-                    Text(product.name)
-                        .font(.title2.bold())
-                        .foregroundStyle(Color(red: 0.25, green: 0.11, blue: 0.07))
-                    if let color = product.color, !color.isEmpty {
-                        Text(color)
-                            .font(.caption)
-                            .foregroundStyle(Color(red: 0.42, green: 0.21, blue: 0.12))
+                let layout = stacked ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                layout {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(product.name).font(.title3.bold())
+                        PackAvailability(product: product)
+                        Text("\(rupiah(product.pricePerPack)) · \(product.packLabel)")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(Brand.muted)
                     }
-                }
-
-                Picker("Kemasan", selection: $size) {
-                    ForEach(shop.varieties.first(where: { $0.slug == product.slug })?.packs ?? [product]) { pack in
-                        Text(pack.packLabel).tag(pack.packGrams)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-
-                Text("\(rupiah(product.pricePerPack)) / \(product.packLabel)")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(Color(red: 0.25, green: 0.11, blue: 0.07))
-                    .padding(.top, 2)
-
-                VStack(spacing: 8) {
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
-                        withAnimation(reduceMotion ? nil : Brand.Motion.standard) {
-                            shop.cart[product.id, default: 0] += 1
-                            if shop.totalCartPacks == 1 {
-                                shop.tab = 1
-                            }
+                        withAnimation(reduceMotion ? nil : Brand.Motion.snappy) {
+                            shop.cart[product.id] = min((shop.cart[product.id] ?? 0) + 1, Int(UInt32.max))
                         }
                     } label: {
-                        Text(heroActionTitle(for: product))
+                        Label(product.inStock ? "Tambah" : "Stok habis", systemImage: "bag.badge.plus")
                             .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 26)
-                            .foregroundStyle(.white)
                     }
-                    .disabled(!product.inStock)
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(.white)
                     .controlSize(.large)
-
-                    if !shop.cart.isEmpty {
-                        Button {
-                            shop.tab = 1
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "bag.fill")
-                                Text("Lanjutkan pesanan (\(shop.totalCartPacks) kemasan · \(rupiah(shop.estimatedCartSubtotal)))")
-                                    .monospacedDigit()
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .foregroundStyle(Color(red: 0.48, green: 0.10, blue: 0.05))
-                            .background(Color.white.opacity(0.62), in: Capsule())
-                        }
-                        .buttonStyle(NaritaPressStyle())
-                    }
+                    .disabled(!product.inStock)
+                    .accessibilityLabel(product.inStock ? "Tambah pilihan \(product.name), \(product.packLabel)" : "Stok habis")
                 }
-                .padding(.top, 4)
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(18)
-        .background(
-            RadialGradient(
-                colors: [
-                    Color(red: 1, green: 0.94, blue: 0.72),
-                    Color(red: 1, green: 0.81, blue: 0.28),
-                    Color(red: 0.96, green: 0.69, blue: 0.11)
-                ],
-                center: .center,
-                startRadius: 10,
-                endRadius: 270
-            ),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
-        }
-        .environment(\.colorScheme, .light)
     }
 
-    private func heroActionTitle(for product: Product) -> String {
-        guard product.inStock else { return "Stok habis" }
-        if shop.cart.isEmpty {
-            return "Pesan \(product.packLabel) \(product.name)"
-        }
-        return "Tambah \(product.packLabel) \(product.name)"
+    private var wordmark: some View {
+        Text("Narita.")
+            .font(.custom("LilitaOne", size: 38, relativeTo: .largeTitle))
+            .foregroundStyle(Brand.red)
+    }
+
+    private var origin: some View {
+        Label("Moro · Kepulauan Riau", systemImage: "fish.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Brand.muted)
     }
 
     private var variantsSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pilih varian")
-                        .font(.title2.bold())
-                    Text("Kemasan \(size == 500 ? "500 g" : "1 kg")")
-                        .font(.caption)
-                        .foregroundStyle(Brand.muted)
-                }
-                Spacer()
-                Picker("Ukuran", selection: $size) {
+        VStack(alignment: .leading, spacing: 16) {
+            Divider()
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
+                Text("Pilih varian")
+                    .font(.title2.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Picker("Kemasan", selection: $size) {
                     Text("1 kg").tag(1000)
                     Text("500 g").tag(500)
                 }
                 .pickerStyle(.segmented)
-                .fixedSize()
+                .frame(maxWidth: 158)
             }
-
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: 14),
-                    count: type.isAccessibilitySize ? 1 : 2
-                ),
-                spacing: 14
-            ) {
+            LazyVGrid(columns: [GridItem(stacked ? .flexible() : .adaptive(minimum: 150), spacing: 16)],
+                      alignment: .leading, spacing: 22) {
                 ForEach(variants) { product in
                     card(product)
                 }
@@ -241,39 +240,32 @@ struct Storefront: View {
 
     private func card(_ product: Product) -> some View {
         let count = shop.cart[product.id] ?? 0
-        return VStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: 10) {
             Button { detail = product } label: {
-                VStack(spacing: 8) {
-                    ProductImage(product: product, cornerRadius: 14)
-                        .frame(height: 118)
+                VStack(alignment: .leading, spacing: 8) {
+                    ProductImage(product: product, cornerRadius: 22, showBorder: false)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption.bold())
+                                .padding(9)
+                                .glassEffect()
+                                .padding(8)
+                        }
+                        .accessibilityHidden(true)
                     Text(product.name)
                         .font(.headline)
-                        .foregroundStyle(Brand.ink)
-                        .lineLimit(2, reservesSpace: true)
-                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                    Text(rupiah(product.pricePerPack))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Brand.muted)
                 }
+                .foregroundStyle(Brand.ink)
             }
             .buttonStyle(NaritaPressStyle())
-
-            Text(rupiah(product.pricePerPack))
-                .font(.subheadline.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(Brand.red)
-
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(product.inStock ? Brand.whatsapp : Brand.muted)
-                    .frame(width: 7, height: 7)
-                Text(product.inStock ? "Tersedia" : "Stok habis")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(product.inStock ? Brand.ink : Brand.muted)
-            }
-
+            PackAvailability(product: product)
             cardQuantityControl(for: product, count: count)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .naritaCard(highlighted: count > 0, cornerRadius: 20)
     }
 
     @ViewBuilder
@@ -288,7 +280,7 @@ struct Storefront: View {
                 } label: {
                     Image(systemName: count == 1 ? "trash" : "minus")
                         .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 40)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Kurangi 1 \(product.packLabel) \(product.name)")
 
@@ -296,6 +288,8 @@ struct Storefront: View {
                     .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .frame(maxWidth: .infinity)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .accessibilityLabel("\(count) kemasan di keranjang")
 
                 Button {
@@ -305,7 +299,7 @@ struct Storefront: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.subheadline.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 40)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .disabled(!product.inStock)
                 .accessibilityLabel("Tambah 1 \(product.packLabel) \(product.name)")
@@ -320,10 +314,12 @@ struct Storefront: View {
             } label: {
                 Label(product.packLabel, systemImage: "plus")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .tint(Brand.red)
+            .buttonStyle(.plain)
+            .foregroundStyle(Brand.red)
+            .background(Brand.red.opacity(0.10), in: Capsule())
             .disabled(!product.inStock)
             .accessibilityLabel("Tambah \(product.packLabel) \(product.name)")
         }
