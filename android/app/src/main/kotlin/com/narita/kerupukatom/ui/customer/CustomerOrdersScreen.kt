@@ -1,0 +1,232 @@
+package com.narita.kerupukatom.ui.customer
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.model.CustomerOrderCard
+import com.narita.kerupukatom.model.ShopInfo
+import com.narita.kerupukatom.model.formatRupiah
+import com.narita.kerupukatom.ui.components.PillTone
+import com.narita.kerupukatom.ui.components.StatusPill
+import com.narita.kerupukatom.ui.theme.tabular
+
+@Composable
+fun CustomerOrdersScreen(
+    orders: List<CustomerOrderCard>,
+    shopInfo: ShopInfo,
+    orderFeedback: String?,
+    onRecheckPayment: (Long) -> Unit,
+    onRepeatOrder: (CustomerOrderCard) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var unpaidOnly by remember { mutableStateOf(false) }
+    val visibleOrders = remember(orders, unpaidOnly) {
+        if (unpaidOnly) orders.filter { it.status == "pending" || it.status == "pickup_unpaid" } else orders
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "Pesanan Saya",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Pantau status pembayaran dan pesan ulang dalam satu ketukan",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !unpaidOnly,
+                    onClick = { unpaidOnly = false },
+                    label = { Text("Terbaru (${orders.size})") },
+                )
+                FilterChip(
+                    selected = unpaidOnly,
+                    onClick = { unpaidOnly = true },
+                    label = { Text("Belum dibayar") },
+                )
+            }
+        }
+
+        if (orderFeedback != null) {
+            item {
+                StatusPill(text = orderFeedback, tone = PillTone.SUCCESS)
+            }
+        }
+
+        items(visibleOrders, key = { it.id }) { order ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "Pesanan #${order.id}",
+                                style = MaterialTheme.typography.titleMedium.tabular(),
+                            )
+                            Text(
+                                text = order.createdLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        StatusPill(
+                            text = order.statusLabel,
+                            tone = when (order.status) {
+                                "paid" -> PillTone.SUCCESS
+                                "pending", "pickup_unpaid" -> PillTone.WARNING
+                                else -> PillTone.NEUTRAL
+                            },
+                        )
+                    }
+
+                    Text(
+                        text = order.itemsSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = order.methodLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatRupiah(order.totalAmount),
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (order.canRecheckPayment) {
+                                OutlinedButton(
+                                    onClick = { onRecheckPayment(order.id) },
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(" Periksa status", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            Button(
+                                onClick = { onRepeatOrder(order) },
+                                modifier = Modifier.heightIn(min = 40.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Replay,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(" Pesan lagi", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Bantuan & Grosir Narita",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = "WhatsApp resmi: +62 812 6841 5522 · store@kerupuknarita.com",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            text = "${shopInfo.street}, ${shopInfo.area}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

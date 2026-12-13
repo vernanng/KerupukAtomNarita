@@ -241,6 +241,7 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	}
 	registerCheckout(mux, store, views, ready, auth, analytics, sandbox, meta, publicOrigin)
 	registerStaffOrders(mux, store, views, includePending, analytics, meta)
+	registerMobileAPI(mux, store, ready, includePending)
 	protected := protectBrowserWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if path == "/staff" || path == "/staf" || strings.HasPrefix(path, "/staff/") || strings.HasPrefix(path, "/staf/") {

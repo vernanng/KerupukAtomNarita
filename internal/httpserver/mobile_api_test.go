@@ -1,0 +1,325 @@
+package httpserver
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/go-web-app/internal/catalog"
+	"example.com/go-web-app/internal/sqlite"
+)
+
+func TestMobileStorefrontAPI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "storefront.db")
+	store, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	if err := store.SaveStock(t.Context(), []sqlite.StockEdit{
+		{Variant: catalog.Bulat, Previous: 0, Desired: 47},
+		{Variant: catalog.StorageKey(catalog.WarnaWarniBulat), Previous: 0, Desired: 3},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Header().Get("Content-Type"), "application/json") || res.Header().Get("Content-Language") != "id" {
+		t.Fatalf("unexpected headers: %v", res.Header())
+	}
+	rawBody := res.Body.String()
+	// Storefront JSON must never expose exact online stock kg counts.
+	if strings.Contains(rawBody, "47") || strings.Contains(rawBody, "stockKg") {
+		t.Fatalf("storefront payload leaked exact stock count: %s", rawBody)
+	}
+
+	var payload apiStorefrontResponse
+	if err := json.Unmarshal([]byte(rawBody), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.PricePerKg != pricePerKg || payload.KantorPosMinRateKg != 19800 {
+		t.Fatalf("unexpected pricing metadata: %+v", payload)
+	}
+	if len(payload.Variants) != len(products) {
+		t.Fatalf("variants = %d, want %d", len(payload.Variants), len(products))
+	}
+	stockBySlug := make(map[string]bool, len(payload.Variants))
+	for _, v := range payload.Variants {
+		stockBySlug[v.Key] = v.InStock
+		if !strings.HasPrefix(v.ImagePath, "/static/varian-") {
+			t.Fatalf("unexpected image path %q for %s", v.ImagePath, v.Key)
+		}
+	}
+	if !stockBySlug[catalog.Bulat] || !stockBySlug[catalog.WarnaWarniBulat] || stockBySlug[catalog.Panjang] || stockBySlug[catalog.WarnaWarniPanjang] {
+		t.Fatalf("unexpected availability map: %+v", stockBySlug)
+	}
+}
+
+func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	destRes := httptest.NewRecorder()
+	handler.ServeHTTP(destRes, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q=jakarta", nil))
+	if destRes.Code != http.StatusOK {
+		t.Fatalf("destinations status = %d, body = %s", destRes.Code, destRes.Body.String())
+	}
+	var destinations []apiPostalDestination
+	if err := json.Unmarshal(destRes.Body.Bytes(), &destinations); err != nil {
+		t.Fatal(err)
+	}
+	if len(destinations) == 0 || !destinations[0].Selectable || destinations[0].RatePerKg <= 0 || destinations[0].ETADays <= 0 {
+		t.Fatalf("unexpected destinations payload: %+v", destinations)
+	}
+
+	tooLong := strings.Repeat("a", 81)
+	badDest := httptest.NewRecorder()
+	handler.ServeHTTP(badDest, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q="+tooLong, nil))
+	if badDest.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >80 rune query, got %d", badDest.Code)
+	}
+
+	quoteRes := httptest.NewRecorder()
+	handler.ServeHTTP(quoteRes, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/quote?province=dki_jakarta&weight=2", nil))
+	if quoteRes.Code != http.StatusOK {
+		t.Fatalf("quote status = %d, body = %s", quoteRes.Code, quoteRes.Body.String())
+	}
+	var quote apiShippingQuoteResponse
+	if err := json.Unmarshal(quoteRes.Body.Bytes(), &quote); err != nil {
+		t.Fatal(err)
+	}
+	if quote.ProvinceCode != "dki_jakarta" || quote.WeightKg != 2 || quote.ShippingCost != 87300 || quote.RatePerKg != 43650 {
+		t.Fatalf("unexpected quote: %+v", quote)
+	}
+
+	for _, badURL := range []string{
+		"/api/v1/shipping/quote?province=dki_jakarta&weight=0",
+		"/api/v1/shipping/quote?province=dki_jakarta&weight=51",
+		"/api/v1/shipping/quote?province=unknown_place&weight=2",
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, testOrigin+badURL, nil))
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400 (%s)", badURL, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin.db")
+	store, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	sessions := make(map[string]string)
+	for i, role := range []string{"customer", "owner", "staff"} {
+		id := int64(i + 1)
+		if _, err := store.Exec("INSERT INTO accounts(id,phone,customer_name,role) VALUES(?,?,?,?)", id, "62812000000"+string(rune('1'+i)), role+" name", role); err != nil {
+			t.Fatal(err)
+		}
+		tok, err := token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions[role] = tok
+		if _, err := store.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(tok), id, time.Now().Add(time.Hour).Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grantOwnerFixture(t, store, 2, sessions["owner"])
+
+	if err := store.SaveStock(t.Context(), []sqlite.StockEdit{
+		{Variant: catalog.Bulat, Previous: 0, Desired: 12},
+		{Variant: catalog.Panjang, Previous: 0, Desired: 4},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accessExec(t, store, `
+		INSERT INTO orders(id,account_id,method,shipping_province,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+		(101,1,'pickup','','',160000,0,160000,2,1000,0,'req-101','pickup_unpaid','at_pickup'),
+		(102,1,'kantor_pos','dki_jakarta','Jl Merdeka 1, Jakarta 10110',160000,87300,247300,2,1001,1900,'req-102','paid','online');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES
+		(101,'bulat',2,80000),
+		(102,'panjang',2,80000);
+		INSERT INTO order_alerts(order_id,kind) VALUES(101,'pickup_ready');
+	`)
+
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	call := func(authz, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, testOrigin+path, nil)
+		if authz != "" {
+			req.Header.Set("Authorization", authz)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w
+	}
+
+	if got := call("", "/api/v1/admin/overview"); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", got.Code)
+	}
+	if got := call("Bearer "+strings.Repeat("0", 64), "/api/v1/admin/overview"); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unknown token status = %d, want 401", got.Code)
+	}
+	if got := call("Bearer "+sessions["customer"], "/api/v1/admin/overview"); got.Code != http.StatusForbidden {
+		t.Fatalf("customer status = %d, want 403", got.Code)
+	}
+	if got := call("Bearer "+sessions["staff"], "/api/v1/admin/overview"); got.Code != http.StatusForbidden {
+		t.Fatalf("staff status = %d, want 403", got.Code)
+	}
+
+	if got := call("Bearer "+sessions["owner"], "/api/v1/admin/overview?filter=bogus"); got.Code != http.StatusBadRequest {
+		t.Fatalf("bad filter status = %d, want 400", got.Code)
+	}
+
+	okRes := call("Bearer "+sessions["owner"], "/api/v1/admin/overview?filter=pickup")
+	if okRes.Code != http.StatusOK || okRes.Header().Get("Content-Language") != "en" {
+		t.Fatalf("owner overview status = %d, headers = %v, body = %s", okRes.Code, okRes.Header(), okRes.Body.String())
+	}
+	var overview apiAdminOverviewResponse
+	if err := json.Unmarshal(okRes.Body.Bytes(), &overview); err != nil {
+		t.Fatal(err)
+	}
+	if !overview.OrdersReady || overview.Filter != "pickup" || overview.TotalActionable != 2 ||
+		overview.PickupCount != 1 || overview.ShippingCount != 1 || overview.FilteredTotal != 1 ||
+		overview.TotalStockKg != 16 || overview.LowStockCount != 1 || overview.SoldOutCount != 2 {
+		t.Fatalf("unexpected overview summary: %+v", overview)
+	}
+	if len(overview.Orders) != 1 || overview.Orders[0].ID != 101 || overview.Orders[0].Fulfillment != "pickup_ready" {
+		t.Fatalf("unexpected filtered orders: %+v", overview.Orders)
+	}
+	if len(overview.Stock) != len(products) {
+		t.Fatalf("unexpected stock slice: %+v", overview.Stock)
+	}
+}
+
+func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin_stock.db")
+	store, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES(1,'62811000011','customer'),(2,'62811000022','owner')"); err != nil {
+		t.Fatal(err)
+	}
+	custTok, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerTok, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec("INSERT INTO sessions VALUES(?,?,?),(?,?,?)",
+		hash(custTok), 1, time.Now().Add(time.Hour).Unix(),
+		hash(ownerTok), 2, time.Now().Add(time.Hour).Unix(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	grantOwnerFixture(t, store, 2, ownerTok)
+
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	postStock := func(tok, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, testOrigin+"/api/v1/admin/stock", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w
+	}
+
+	if got := postStock("", `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated post = %d, want 401", got.Code)
+	}
+	if got := postStock(custTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusForbidden {
+		t.Fatalf("customer post = %d, want 403", got.Code)
+	}
+	if got := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":-1}]}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("negative kg post = %d, want 400", got.Code)
+	}
+	if got := postStock(ownerTok, `{"edits":[{"variant":"unknown","previousKg":0,"desiredKg":5}]}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("unknown variant post = %d, want 400", got.Code)
+	}
+
+	// Valid stock update commits atomically to SQLite.
+	okRes := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":15},{"variant":"warna-warni-bulat","previousKg":0,"desiredKg":4}]}`)
+	if okRes.Code != http.StatusOK {
+		t.Fatalf("valid post = %d, body = %s", okRes.Code, okRes.Body.String())
+	}
+	var updated apiStockUpdateResponse
+	if err := json.Unmarshal(okRes.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if !updated.Saved || len(updated.Stock) != len(products) {
+		t.Fatalf("unexpected update response: %+v", updated)
+	}
+
+	// Independently verify committed SQLite rows.
+	reopened, err := sqlite.OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	for variant, wantKg := range map[string]int64{
+		catalog.Bulat: 15,
+		catalog.StorageKey(catalog.WarnaWarniBulat): 4,
+		catalog.Panjang: 0,
+	} {
+		var gotKg int64
+		if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", variant).Scan(&gotKg); err != nil || gotKg != wantKg {
+			t.Fatalf("sqlite online_stock[%s] = %d (err=%v), want %d", variant, gotKg, err, wantKg)
+		}
+	}
+
+	// Stale previousKg triggers 409 Conflict with latest server stock and zero partial writes.
+	conflictRes := postStock(ownerTok, `{"edits":[{"variant":"panjang","previousKg":0,"desiredKg":9},{"variant":"bulat","previousKg":0,"desiredKg":20}]}`)
+	if conflictRes.Code != http.StatusConflict {
+		t.Fatalf("stale baseline post = %d, want 409 (%s)", conflictRes.Code, conflictRes.Body.String())
+	}
+	var conflict apiStockConflictResponse
+	if err := json.Unmarshal(conflictRes.Body.Bytes(), &conflict); err != nil {
+		t.Fatal(err)
+	}
+	if conflict.Error != conflictStockForm || len(conflict.Stock) != len(products) {
+		t.Fatalf("unexpected conflict response: %+v", conflict)
+	}
+	var panjangKg int64
+	if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", catalog.Panjang).Scan(&panjangKg); err != nil || panjangKg != 0 {
+		t.Fatalf("conflict rolled back check: panjang = %d, want 0 (%v)", panjangKg, err)
+	}
+}

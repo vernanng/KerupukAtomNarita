@@ -87,6 +87,20 @@ Storefront and staff tabs use [the Narita mark](web/static/narita-mark.svg). Whe
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
 
+## Android app
+
+The native Android app lives in [android/](android) (`com.narita.kerupukatom`) using Kotlin and Jetpack Compose Material 3. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`) and the English **Owner Console** (`NaritaAdminTheme`), reusing the product WebP assets and Narita mark alongside Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `Tersedia` / `Stok habis` availability while keeping exact kilogram counts in the owner console.
+
+Run Android JVM unit tests, build the debug APK, and render Compose `@Preview` screens from `android/`:
+
+```sh
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+cd android
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+android preview render gradle://.?:app@debug --fqn com.narita.kerupukatom.ui.previews.NaritaVisualPreviewsKt.CustomerHomePreview
+```
+
 ## Local preview toolbar
 
 Open the storefront through Codex’s built-in @Browser and use **Lebar pratinjau** to check ordering at desktop and phone widths. Leave the requested preview available. See [toolbar setup and browser checks](docs/development.md#local-preview-toolbar).
