@@ -158,12 +158,12 @@ fun CustomerOrdersScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column {
                                 Text(
                                     text = "Pesanan #${order.id}",
                                     style = MaterialTheme.typography.titleMedium.tabular(),
@@ -174,7 +174,6 @@ fun CustomerOrdersScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Spacer(modifier = Modifier.size(8.dp))
                             StatusPill(
                                 text = order.statusLabel,
                                 tone = when (order.status) {
@@ -208,7 +207,7 @@ fun CustomerOrdersScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (order.canRecheckPayment) {
                                     OutlinedButton(
                                         onClick = { onRecheckPayment(order.id) },

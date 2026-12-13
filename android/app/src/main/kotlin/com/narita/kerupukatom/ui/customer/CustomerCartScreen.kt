@@ -147,13 +147,13 @@ fun CustomerCartScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "cart_header") {
+            ScreenTitle("Keranjang", R.drawable.ic_shopping_bag)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    ScreenTitle("Keranjang", R.drawable.ic_shopping_bag)
                     Text(
                         text = if (totalGrams > 0L) {
                             "${CartCalculator.formatWeightId(totalGrams)} dipilih" +
@@ -432,7 +432,7 @@ fun CustomerCartScreen(
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Icon(
@@ -734,7 +734,7 @@ fun CustomerCartScreen(
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),

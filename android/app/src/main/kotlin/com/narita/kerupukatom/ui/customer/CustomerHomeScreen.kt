@@ -310,19 +310,19 @@ private fun StorefrontHero(
                     state = pager,
                     snapAnimationSpec = naritaMomentumSpring(),
                 ),
-                contentPadding = PaddingValues(horizontal = 48.dp),
                 pageSpacing = 12.dp,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { page ->
-                Image(
-                    painter = painterResource(naritaVariantDrawable(variants[page].key)),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(204.dp)
-                        .clip(RoundedCornerShape(if (page == pager.currentPage) 40.dp else 16.dp)),
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(naritaVariantDrawable(variants[page].key)),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(204.dp)
+                            .clip(RoundedCornerShape(48.dp)),
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 @Composable
