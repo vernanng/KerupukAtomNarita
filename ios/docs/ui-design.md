@@ -18,22 +18,22 @@ Narita should **not** look like a generic white-and-blue e-commerce template, no
 
 ### Color Palette (mapped from `web/static/brand.css` & `home.css`)
 
-Define semantic color sets in `Assets.xcassets` with Light Mode as the signature Warisan look and a warm espresso Dark Mode adaptation (never cold pure-black):
+Use the light Warisan palette across all screens and sheets, regardless of the device appearance.
 
-| Token | Light Mode | Dark Mode (Warm Adaptation) | Usage |
-| :--- | :--- | :--- | :--- |
-| `naritaPaper` | `#FFF9EC` | `#1C1512` | Primary scroll canvas background |
-| `naritaSurface` | `#FFFDF9` | `#271E1A` | Product cards, order cards, form cards |
-| `naritaSoft` | `#EFE4CC` | `#332721` | Highlight callouts, Grosir card, badges |
-| `naritaLine` | `#DACDB4` | `#4A3A31` | Hairline strokes and subtle dividers |
-| `naritaInk` | `#411C13` | `#F8EFE2` | Primary text and headings |
-| `naritaMuted` | `#735D4E` | `#B8A596` | Secondary labels, helper copy, metadata |
-| `naritaRed` | `#AC2015` | `#D93B2B` | Primary CTA tint, active accents, prices |
-| `naritaRedPressed` | `#90271E` | `#B82D20` | Pressed CTA state |
-| `naritaSun` | `#FFBE27` | `#E0A31A` | Hero sunlit backdrop & featured tags |
-| `naritaGoldSoft` | `#F4D675` | `#5C4716` | Subtle promotional / Moro origin accents |
-| `naritaWhatsApp` | `#087548` | `#129A61` | WhatsApp inquiry & support buttons |
-| `naritaFocus` | `#225A91` | `#5FA0DC` | Info / in-progress payment states |
+| Token | Light Mode | Usage |
+| :--- | :--- | :--- |
+| `naritaPaper` | `#FFF9EC` | Primary scroll canvas background |
+| `naritaSurface` | `#FFFDF9` | Product cards, order cards, form cards |
+| `naritaSoft` | `#EFE4CC` | Highlight callouts, Grosir card, badges |
+| `naritaLine` | `#DACDB4` | Hairline strokes and subtle dividers |
+| `naritaInk` | `#411C13` | Primary text and headings |
+| `naritaMuted` | `#735D4E` | Secondary labels, helper copy, metadata |
+| `naritaRed` | `#AC2015` | Primary CTA tint, active accents, prices |
+| `naritaAmber` | `#8A4B00` | Pending orders and payment notices |
+| `naritaSun` | `#FFBE27` | Hero sunlit backdrop & featured tags |
+| `naritaGoldSoft` | `#F4D675` | Subtle promotional / Moro origin accents |
+| `naritaWhatsApp` | `#087548` | WhatsApp inquiry & support buttons |
+| `naritaFocus` | `#225A91` | Info / in-progress payment states |
 
 ### Typography
 
@@ -101,7 +101,7 @@ Use a native SwiftUI `TabView` (4 focused destinations—every core buyer task i
 
 ### E. Akun & Sign-In (`Masuk`)
 - **Signed-out state:** Clean centered card with Narita mark, brief value prop (track orders, saved cart, faster checkout), and stacked authentication buttons in Apple-compliant hierarchy:
-  1. **Sign in with Apple** (native `SignInWithAppleButton` — black in Light Mode, white in Dark Mode, minimum 44–50 pt height, matching HIG)
+  1. **Sign in with Apple** (native `SignInWithAppleButton` — black on the light surface, minimum 44–50 pt height, matching HIG)
   2. **Lanjutkan dengan Google** (via `ASWebAuthenticationSession`)
   3. **Lanjutkan dengan Facebook** (via `ASWebAuthenticationSession`)
   4. Divider (`atau`) → **Masuk / Daftar dengan Email**
