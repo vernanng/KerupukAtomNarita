@@ -16,7 +16,7 @@ Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
 Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
 (ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS xcodebuild
 (ios/ changes, Xcode present); Android unit tests (android/ changes, Java and
-SDK present). Linux-only tests are skipped elsewhere.
+SDK present).
 EOF
 }
 
@@ -159,16 +159,13 @@ if [ "$go_changed" = 1 ]; then
 	fi
 fi
 
-os=$(uname -s)
 for t in ops/test-*; do
 	[ -f "$t" ] || continue
 	case "$t" in
 	*.cjs) [ "$ops_changed" = 1 ] || [ "$js_changed" = 1 ] || continue ;;
 	*) [ "$ops_changed" = 1 ] || continue ;;
 	esac
-	if [ "$t" = ops/test-activate ] && [ "$os" != Linux ]; then
-		skip "$t" 'Linux-only (retired GTA activation)'
-	elif [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
+	if [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
 		skip "$t" 'node not found'
 	else
 		step "$t" run_ops_test "$t"
