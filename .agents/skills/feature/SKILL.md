@@ -26,11 +26,12 @@ This file is the single source for delivery rules. Other skills link here and do
 
 ## 2. Build and self-verify
 
+- For known files, use `sh ops/check --plan PATH...` for offline routing. Confirm the hints against the code. Resolve unclear scope in this session. Model suggestions are advisory and cannot waive verification.
 - Start from uncommitted work. Trace the existing route, template, storage and response before changing them.
 - Preview on loopback, using a project-local `.preview/<name>` directory and a disposable database ([MacBook setup](../../../docs/development.md#run-a-macbook-preview)).
 - Exercise normal navigation, HTMX (where it applies), the no-JS fallback and the failure path.
 - For stock and money, calculate the expected result independently and inspect the committed SQLite rows. For migrations, upgrade an old copy and run the previous binary against it. When checkout or payment changes, read the [order brief](references/narita-orders.md).
-- Run `sh ops/check` (affected checks, quiet output) and fix every `FAIL`.
+- Run `sh ops/check` on the final changes. Run independent review concurrently on that same diff when possible. Fix every failure, including missing affected tools, before release. A plan or a diagnostic run with skipped checks cannot substitute for verification.
 - Document the behavior in `README.md` and in the affected guides.
 - Refer consequential new business decisions to the owner.
 - **Status changes and pauses:** run `sh ops/live-state <N> status=… checkpoint="…" next="…"`. Before a pause or handoff, also push a WIP commit. Use issue comments for handoff logs and decisions, and PR reviews for feedback on the diff.

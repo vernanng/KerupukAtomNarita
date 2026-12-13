@@ -8,7 +8,9 @@ umask 077
 usage() {
 	cat <<'EOF'
 Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
+       sh ops/check --plan PATH...
 
+  --plan       Show checks and review hints for proposed repo paths offline. Runs no tests.
   --affected   Default. Pick checks from paths changed in REF...HEAD plus
                uncommitted and untracked files
   --base REF   Compare against REF (default origin/main, then main)
@@ -19,6 +21,53 @@ Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
 SDK present).
 EOF
 }
+
+go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
+orders= migration= design=
+classify() {
+	path=${1#./}
+	case "$path" in
+	# A quoted Git path can hide an extension or directory. Check every target.
+	\"*) go_changed=1 gofmt_needed=1 ops_changed=1 ios_changed=1 android_changed=1
+		orders=" orders" migration=" migration" design=" design" ;;
+	*.go) go_changed=1 gofmt_needed=1 ;;
+	go.mod|go.sum|web/*|db/*|cmd/*|internal/*|tests/*) go_changed=1 ;;
+	esac
+	case "$path" in
+	ops/*) ops_changed=1 ;;
+	web/static/*.js|web/static/*.mjs) js_changed=1 ;;
+	ios/*) ios_changed=1 ;;
+	android/*) android_changed=1 ;;
+	esac
+	case "$path" in
+	internal/httpserver/storefront.go|*/orders/*|*/order.go|*/orders.go|*/order_*.go|*_order*.go|*preorder*.go|*Order*|*checkout*|*stock*|*price*|*pricing*|*payment*|*doku*|*bon/*|*catalog*|*purchase*|*Cart*|*Stock*|*mobile_api*|*google_analytics*) orders=" orders" ;;
+	esac
+	case "$path" in db/migrations/*|db/schema.go) migration=" migration" ;; esac
+	case "$path" in web/templates/*|web/static/*|android/*/ui/*|ios/*.swift) design=" design" ;; esac
+}
+
+review_hints() {
+	printf 'Review hints:%s%s%s (confirm scope manually)\n' "$orders" "$migration" "$design"
+}
+
+if [ "${1:-}" = --plan ]; then
+	shift
+	[ "$#" -gt 0 ] || { usage >&2; exit 2; }
+	for file do
+		case "$file" in ''|-*|/*|../*|*/../*) usage >&2; exit 2 ;; esac
+		classify "$file"
+	done
+	printf 'Planned checks:'
+	[ "$gofmt_needed" = 0 ] || printf ' gofmt'
+	[ "$go_changed" = 0 ] || printf ' vet go-test'
+	[ "$ops_changed" = 0 ] || printf ' ops'
+	[ "$js_changed" = 0 ] || [ "$ops_changed" = 1 ] || printf ' node'
+	[ "$ios_changed" = 0 ] || printf ' ios'
+	[ "$android_changed" = 0 ] || printf ' android'
+	printf '\n'
+	review_hints
+	exit 0
+fi
 
 mode=affected
 base=
@@ -46,6 +95,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
+requested=$mode
 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 	printf 'check: not inside a git worktree\n' >&2
 	exit 2
@@ -56,7 +106,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' INT TERM
 
-go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
 if [ "$mode" = affected ]; then
 	if [ -n "$base" ]; then
 		git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
@@ -78,9 +127,9 @@ if [ "$mode" = affected ]; then
 fi
 if [ "$mode" = affected ]; then
 	# Each discovery command must succeed (e.g. a shallow clone may lack the merge base).
-	if git diff --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
-		git diff --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
-		git ls-files --others --exclude-standard >"$tmp/untracked" 2>/dev/null; then
+	if git -c core.quotePath=false diff --no-renames --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
+		git -c core.quotePath=false diff --no-renames --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
+		git -c core.quotePath=false ls-files --others --exclude-standard >"$tmp/untracked" 2>/dev/null; then
 		sort -u "$tmp/committed" "$tmp/uncommitted" "$tmp/untracked" >"$tmp/changed"
 	else
 		printf 'note: cannot list changes against %s; running --all\n' "$base"
@@ -88,18 +137,8 @@ if [ "$mode" = affected ]; then
 	fi
 fi
 if [ "$mode" = affected ]; then
-	while IFS= read -r path; do
-		case "$path" in
-		*.go) go_changed=1 gofmt_needed=1 ;;
-		go.mod|go.sum|web/*|db/*|cmd/*|internal/*|tests/*) go_changed=1 ;;
-		esac
-		case "$path" in
-		ops/*) ops_changed=1 ;;
-		web/static/*.js|web/static/*.mjs) js_changed=1 ;;
-		ios/*) ios_changed=1 ;;
-		android/*) android_changed=1 ;;
-		esac
-	done <"$tmp/changed"
+	while IFS= read -r path; do classify "$path"; done <"$tmp/changed"
+	review_hints
 else
 	go_changed=1 gofmt_needed=1 ops_changed=1 js_changed=1 ios_changed=1 android_changed=1
 fi
@@ -123,15 +162,25 @@ step() {
 }
 skip() {
 	steps=$((steps + 1))
-	printf 'SKIP %s (0s): %s\n' "$1" "$2"
+	if [ "$requested" = affected ]; then
+		printf 'FAIL %s (0s): %s\n' "$1" "$2"
+		fails=$((fails + 1))
+	else
+		printf 'SKIP %s (0s): %s\n' "$1" "$2"
+	fi
 }
 
 run_gofmt() {
-	git ls-files --cached --others --exclude-standard -- '*.go' | while IFS= read -r f; do
-		[ -f "$f" ] && printf '%s\n' "$f"
-	done >"$tmp/gofiles"
+	git ls-files -z --cached --others --exclude-standard -- '*.go' >"$tmp/gofiles" || return 1
 	[ -s "$tmp/gofiles" ] || return 0
-	unformatted=$(tr '\n' '\0' <"$tmp/gofiles" | xargs -0 gofmt -l)
+	# Keep NUL-delimited names intact and omit locally deleted files.
+	unformatted=$(xargs -0 sh -c '
+		for file do
+			shift
+			if [ -f "$file" ]; then set -- "$@" "./$file"; fi
+		done
+		[ "$#" -eq 0 ] || gofmt -l "$@"
+	' sh <"$tmp/gofiles") || return 1
 	[ -z "$unformatted" ] || {
 		printf 'gofmt needed:\n%s\n' "$unformatted"
 		return 1
@@ -183,6 +232,15 @@ if [ "$ios_changed" = 1 ]; then
 fi
 
 if [ "$android_changed" = 1 ]; then
+	if [ "$(uname -s)" = Darwin ]; then
+		jbr="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+		if [ -z "${JAVA_HOME:-}" ] && [ -x "$jbr/bin/java" ]; then
+			export JAVA_HOME="$jbr" PATH="$jbr/bin:$PATH"
+		fi
+		if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ ! -f android/local.properties ] && [ -d "$HOME/Library/Android/sdk" ]; then
+			export ANDROID_HOME="$HOME/Library/Android/sdk"
+		fi
+	fi
 	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 	if [ -z "$sdk" ] && [ -f android/local.properties ]; then
 		sdk=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
