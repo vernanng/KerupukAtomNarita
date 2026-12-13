@@ -24,9 +24,46 @@ arg_after() {
 
 touch "$state/prs"
 case "$1 $2" in
+"issue list"|"pr list")
+	case "$*" in
+	*'--json number,title,state,body'*|*'--json number,title,headRefName,changedFiles,files'*)
+		[ -z "${fake_precheck_delay:-}" ] || sleep "$fake_precheck_delay"
+		python3 - "$state" "$1" <<'PYJSON'
+import json
+import sys
+from pathlib import Path
+
+state = Path(sys.argv[1])
+if sys.argv[2] == "issue":
+    print(json.dumps([
+        dict(number=int(path.name.split("-")[1]), title=f"Fake issue {path.name.split('-')[1]}",
+             state="OPEN", body=path.read_text())
+        for path in sorted(state.glob("body-*"))
+    ]))
+else:
+    rows = []
+    for line in (state / "prs").read_text().splitlines():
+        number, branch, status, _, _ = line.split()
+        if status == "OPEN":
+            paths = state / f"pr-files-{number}"
+            files = [{"path": path} for path in paths.read_text().splitlines()] if paths.exists() else []
+            rows.append(dict(number=int(number), title=f"Fake PR {number}", headRefName=branch,
+                             changedFiles=len(files), files=files))
+    print(json.dumps(rows))
+PYJSON
+		exit 0
+		;;
+	esac
+	;;
+esac
+case "$1 $2" in
 "issue view")
 	case "$*" in
 	*'--json state,title'*) printf 'OPEN Fake issue %s\n' "$3" ;;
+	*'--json number,state,stateReason'*)
+		[ -f "$state/closed-$3" ] || exit 1
+		printf '{"number":%s,"state":"CLOSED","stateReason":"%s"}\n' "$3" "$(cat "$state/closed-$3")"
+		;;
 	*'--json url'*) printf '%s/issues/%s\n' "$url_base" "$3" ;;
 	*'--json body'*) cat "$state/body-$3" ;;
 	*) exit 1 ;;

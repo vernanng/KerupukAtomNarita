@@ -57,7 +57,7 @@ grep_line() {
 $(cat "$2")"
 }
 claim_with_change() {
-	sh "$ops/claim" "$1" "$2" >/dev/null
+	sh "$ops/claim" "$1" "$2" --files "$2.txt" >/dev/null
 	w=$tmp/home/KerupukAtomNarita-worktrees/issue-$1-$2
 	printf '%s\n' "$2" >"$w/$2.txt"
 	git -C "$w" add "$2.txt"
