@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+python3 - <<'PY'
+import signal, subprocess, sys, tempfile
+from pathlib import Path
+
+signal.alarm(20)
+with tempfile.TemporaryDirectory() as home:
+    copy = Path(home) / "mobile-slot"
+    copy.write_text(Path("ops/mobile-slot").read_text().replace("/tmp/narita-mobile-", home + "/narita-mobile-"))
+    slot = [sys.executable, str(copy)]
+    def start(*args, cwd=None):
+        return subprocess.Popen(slot + list(args), cwd=cwd, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
+
+    with start("--hold") as android:
+        assert android.stdout.readline().startswith("ACQUIRED")
+        with start("sh", "-c", "echo running; read line; exit 7", cwd=home) as ios:
+            assert ios.stdout.readline().startswith("WAITING")
+            android.communicate("\n")
+            assert ios.stdout.readline().strip() == "running"
+            with start("--hold") as retry:
+                assert retry.stdout.readline().startswith("WAITING")
+                ios.communicate("\n")
+                assert ios.returncode == 7
+                assert retry.stdout.readline().startswith("ACQUIRED")
+                retry.kill()
+    with start("sh", "-c", "echo running; read line") as runner:
+        assert runner.stdout.readline().strip() == "running"
+        with start("true") as next_run:
+            assert next_run.stdout.readline().startswith("WAITING")
+            runner.terminate()
+            runner.wait(timeout=3)
+            assert next_run.wait(timeout=3) == 0
+PY
