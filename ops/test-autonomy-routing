@@ -29,7 +29,8 @@ class Event:
 
 
 class Gate:
-    allowed = True
+    allowed = settled = True
+    reserved = 10000
 
     def __init__(self):
         self.rows = []
@@ -37,11 +38,11 @@ class Gate:
     def reserve(self, provider, event):
         assert provider == "fake" and event.stage == "review"
         assert event.charge_usd_micros is None
-        return SimpleNamespace(allowed=self.allowed, reason="stopped")
+        return SimpleNamespace(allowed=self.allowed, reason="stopped", reserved=self.reserved)
 
     def complete(self, event):
         self.rows.append(event)
-        return True
+        return self.settled
 
 
 def packet(path="ops/task", objective="Improve workflow", failure="", head="b"*40):
@@ -97,8 +98,11 @@ for i, policy in enumerate((Policy(prompt="v2"), Policy(version="v2"), Policy(je
     router.decide(p, replace(event, sequence=i), policy=policy, **args)
     assert len(fake.calls) == i
 assert router.log[-1] == ("failed", "uncertain")
-router.decide(packet("misc/new", failure="PRIVATE"), event, **args)
-router.decide(packet("misc/new", failure="PRIVATE", head="c"*40),
+assert router.decide(packet("misc/new", "OTHER", failure="PRIVATE"), event, **args) == result
+assert len(fake.calls) == 5
+router.decide(packet("misc/new", "Delivery", failure="PRIVATE"), event, **args)
+assert len(fake.calls) == 6
+router.decide(packet("misc/new", "Delivery", failure="PRIVATE", head="c"*40),
               replace(event, revision="c"*40), **args)
 assert len(fake.calls) == 7
 for value, reason in [(TimeoutError(), "timeout"), (PermissionError(), "missing-key"),
@@ -115,6 +119,16 @@ for value, reason in [(TimeoutError(), "timeout"), (PermissionError(), "missing-
     fake.reply = reply(route="design")
     assert r.decide(packet("misc/a"), replace(event, attempt=2, sequence=2, event_id="2"*32),
                     trusted=True)["next"] == "check"
+gate.reserved = 1
+before = len(fake.calls)
+assert Router(gate, fake).decide(packet("misc/a"), event, trusted=True)["reason"] == "budget"
+assert len(fake.calls) == before and gate.rows[-1].charge_usd_micros == 0
+gate.reserved = 10000
+gate.settled = False
+r = Router(gate, fake)
+assert r.decide(packet("misc/a"), event, trusted=True)["reason"] == "settlement"
+assert r.log[-1] == ("failed", "settlement")
+gate.settled = True
 for obj in ("money", "stock", "migrations"):
     assert router.decide(packet(objective=obj), event, trusted=True,
                          policy=Policy(reviewer="Sol"))["candidate"] == "Sol"
@@ -122,20 +136,29 @@ assert router.decide(packet(), event, trusted=True, policy=Policy(worker="Luna")
 assert router.decide(packet(), event, trusted=True, collision="overlap")["next"] == "inspect"
 
 # Expected decisions are separate from the scripted responses.
+def expected(route, candidate="Terra", action="check", **labels):
+    return dict(next=action, candidate=candidate, advice=dict(route=route, **labels))
+
+
 cases = [
-    (packet(), {}, ("workflow", "Terra"), reply(route="workflow")),
-    (packet("web/a"), {}, ("design", "Terra"), reply(route="design")),
-    (packet("internal/stock.go"), {}, ("backend", "Astra"), reply(route="backend")),
-    (packet("db/migrate.go"), {}, ("backend", "Astra"), reply(route="backend")),
-    (packet(failure="no such table"), {}, ("workflow", "Terra", "database"),
+    (packet(), {}, expected("workflow"), reply(route="workflow")),
+    (packet("web/a"), {}, expected("design"), reply(route="design")),
+    (packet("internal/stock.go"), {}, expected("backend", "Astra"), reply(route="backend")),
+    (packet("db/migrate.go"), {}, expected("backend", "Astra"), reply(route="backend")),
+    (packet(failure="no such table"), {}, expected("workflow", action="inspect", failure="database"),
      reply(route="workflow", failure="database")),
-    (packet(failure="AssertionError"), {}, ("workflow", "Terra", "assertion"),
+    (packet(failure="AssertionError"), {}, expected("workflow", action="inspect", failure="assertion"),
      reply(route="workflow", failure="assertion")),
-    (packet("ops/a web/b", "Template style"), {}, ("design", "Terra"), reply(route="design")),
-    (packet("other/b", "Delivery"), {}, ("orders", "Astra"), reply(route="orders")),
-    (packet("other/c", "Database"), {}, ("backend", "Terra"), reply(.65, route="backend")),
-    (packet("other/d"), {}, ("workflow", "Terra"), TimeoutError()),
-    (packet("other/e"), {"trusted": False}, ("unapproved",), None),
+    (packet("ops/a web/b", "Template style"), {}, expected("design"), reply(route="design")),
+    (packet("other/b", "Delivery"), {}, expected("orders", "Astra"), reply(route="orders")),
+    (packet("other/c", "Database"), {}, expected("backend"), reply(.65, route="backend")),
+    (packet("other/d"), {}, expected("workflow"), TimeoutError()),
+    (packet(), dict(collision="overlap"), expected("workflow", action="inspect", collision="overlap"),
+     reply(route="workflow", collision="overlap")),
+    (packet(), dict(collision="unknown", completion="unknown"),
+     expected("workflow", action="inspect", collision="duplicate", completion="missing"),
+     reply(route="workflow", collision="duplicate", completion="missing")),
+    (packet("other/e"), {"trusted": False}, dict(next="inspect", reason="unapproved"), None),
 ]
 
 
@@ -143,28 +166,27 @@ def benchmark(mode):
     gate, fake = Gate(), Fake()
     router = Router(gate, fake)
     correct = failed = 0
-    for i, (task, opts, expected, response) in enumerate(cases, 1):
+    for i, (task, opts, target, response) in enumerate(cases, 1):
         fake.reply = response
+        if mode == "hybrid" and opts.get("completion") == "unknown":
+            fake.reply = reply(collision="duplicate", completion="missing")
         e = replace(event, task_id=i)
-        result = router.decide(task, e, mode=mode, trusted=opts.get("trusted", True))
-        assert result == router.decide(task, replace(e, event_id="3"*32), mode=mode,
-                                       trusted=opts.get("trusted", True))
-        if "advice" in result:
-            a = result["advice"]
-            actual = (a["route"], result["candidate"]) + ((a["failure"],) if "failure" in a else ())
-        else:
-            actual = (result["reason"],)
-        correct += actual == expected
-        failed += "reason" in result and actual != ("unapproved",)
+        args = {"mode": mode, "trusted": True, **opts}
+        result = router.decide(task, e, **args)
+        assert result == router.decide(task, replace(e, event_id="3"*32), **args)
+        correct += result == target
+        if result != target:
+            assert result["next"] == "inspect" and result["reason"] in ("unresolved", "timeout", "uncertain")
+            failed += 1
     calls = len(fake.calls)
-    assert calls == len(gate.rows) == dict(strong=10, deterministic=0, hybrid=4)[mode]
-    assert correct == (7 if mode == "deterministic" else 9)
+    assert calls == len(gate.rows) == dict(strong=12, deterministic=0, hybrid=5)[mode]
+    assert correct == (8 if mode == "deterministic" else 11)
     assert failed == len(cases) - correct
     print(mode, "correct", correct, "/", len(cases), "calls", calls,
           "tokens", sum(e.input_tokens + e.output_tokens for e in gate.rows),
           "USD micros", sum(e.charge_usd_micros for e in gate.rows),
           "unresolved", failed, "failed calls", sum(k == "failed" for k, _ in router.log),
-          "calls avoided/verified", round((10-calls)/correct, 3))
+          "calls avoided/verified", round((12-calls)/correct, 3))
 
 
 for mode in ("strong", "deterministic", "hybrid"):
@@ -189,7 +211,7 @@ if sys.argv[1:] == ["--integration"]:
         e = RealEvent(**vars(event))
         assert router.decide(p, e, trusted=True)["candidate"] == "Terra"
         row = ledger.checkpoint(586)
-        assert row.stage == "review_passed" and row.model == "fixture-a"
+        assert row.stage == "review" and row.model == "fixture-a"
         assert row.charge_usd_micros == tokens(encode(fake.calls[0][1])) + 2*tokens(encode(fake.reply))
         budget.set_stopped(True)
         assert router.decide(p, replace(e, event_id="3"*32, sequence=2), trusted=True,

@@ -8,7 +8,8 @@ roots of drafts #596 and #597 (including the #581 journal) and append
 Use one Router per serial fixture run. Supply a #585 Budget and a scripted
 callable accepting a model name and JSON string. The callable returns #534
 choice and confidence pairs under `answers`. No provider client is included.
-Use a disposable journal. Configure allowlist keys ("fake", alias, "review")
+Use a separate disposable journal. Successful advice records bare review,
+never review_passed. Configure allowlist keys ("fake", alias, "review")
 using MODELS input and output rates multiplied by one million, cached rate zero.
 The fake meters serialized bytes divided by four rounded up per message,
 truncating output at 256 tokens and rejecting oversized replies. Simulated
@@ -33,16 +34,16 @@ validated complete batch. Judge correctness separately against fixture labels.
 
 ## Scripted benchmark
 
-Each mode sees the same 11 tasks twice (issue and PR). Ten are trusted.
-Accuracy counts exact routing, candidate and failure labels or correct refusal
+Each mode sees the same 13 tasks twice (issue and PR). Twelve are trusted.
+Accuracy counts the exact next action, candidate and all advice labels or correct refusal
 of the untrusted task. Abstentions count as misses. Calls saved per verified
-task divide the difference from ten calls by exact matches, including refusal.
+task divide the difference from twelve calls by exact matches, including refusal.
 
 | Mode | Correct | Calls | Estimated tokens | Estimated USD micros | Unresolved | Failed calls | Saved/verified |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Strong only | 9/11 | 10 | 592 | 6032 | 2 | 2 | 0 |
-| Deterministic | 7/11 | 0 | 0 | 0 | 4 | 0 | 1.429 |
-| Hybrid JEV | 9/11 | 4 | 197 | 242 | 2 | 2 | 0.667 |
+| Strong only | 11/13 | 12 | 800 | 8256 | 2 | 2 | 0 |
+| Deterministic | 8/13 | 0 | 0 | 0 | 5 | 0 | 1.500 |
+| Hybrid JEV | 11/13 | 5 | 292 | 367 | 2 | 2 | 0.636 |
 
 One low-confidence reply and one timeout require inspection in both scripted
 model runs. This measures controller behavior under supplied responses.

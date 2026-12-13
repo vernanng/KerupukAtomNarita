@@ -120,7 +120,7 @@ class Router:
             hints = [word for word in ("style", "template", "delivery", "workflow", "database")
                      if word in data["objective"].lower()]
             payload = encode(dict(questions=pending, evidence=facts, sensitive=bool(risk), hints=hints))
-            key = sha256(encode([event.task_id, packet.text, payload, policy.prompt,
+            key = sha256(encode([event.task_id, event.revision, payload, policy.prompt,
                                  model, policy.version, policy.threshold]).encode()).hexdigest()
             if key in self.cache or (key, event.attempt) in self.cache:
                 self.log.append(("cached", model))
@@ -149,6 +149,11 @@ class Router:
         if grant.allowed is not True:
             self.log.append(("skipped", grant.reason))
             return {}, "budget"
+        if grant.reserved < request.input_tokens * price_in + request.output_tokens * price_out:
+            self.budget.complete(replace(request, stage="review_failed", input_tokens=0,
+                                         output_tokens=0, charge_usd_micros=0))
+            self.log.append(("skipped", "underfunded"))
+            return {}, "budget"
         self.log.append(("requested", model))
         output = 0
         try:
@@ -166,8 +171,10 @@ class Router:
             answers, error = {}, "unavailable"
         except (TypeError, KeyError, ValueError):
             answers, error = {}, "invalid"
-        self.budget.complete(replace(request, stage="review_failed" if error else "review_passed",
-                                     output_tokens=output, charge_usd_micros=(
-                                         request.input_tokens * price_in + output * price_out)))
+        settlement = replace(request, stage="review_failed" if error else "review",
+                             output_tokens=output,
+                             charge_usd_micros=request.input_tokens * price_in + output * price_out)
+        if self.budget.complete(settlement) is not True:
+            answers, error = {}, "settlement"
         self.log.append(("failed", error) if error else ("useful", model))
         return answers, error
