@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,7 +23,45 @@ func TestIOSCatalog(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	for path, part := range map[string]string{"/.well-known/apple-app-site-association": "A123456789.com.example.test", "/api/v1/bootstrap": `"email":true`, "/api/v1/blog": "markdown"} {
+	const associationPath = "/.well-known/apple-app-site-association"
+	var association struct {
+		AppLinks struct {
+			Details []struct {
+				AppIDs     []string
+				Components []map[string]string
+			}
+		}
+		WebCredentials struct{ Apps []string }
+	}
+	appIDs := []string{"A123456789.com.example.test"}
+	if err := json.Unmarshal([]byte(get(associationPath, 200)), &association); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(association.WebCredentials.Apps, appIDs) ||
+		len(association.AppLinks.Details) != 1 ||
+		!slices.Equal(association.AppLinks.Details[0].AppIDs, appIDs) {
+		t.Fatalf("unexpected association: %+v", association)
+	}
+	components := association.AppLinks.Details[0].Components
+	if len(components) != 3 || components[0]["/"] != "/orders/*/terima-kasih/*" ||
+		components[1]["/"] != "/produk/*" || components[2]["/"] != "/orders/*" {
+		t.Fatalf("unexpected universal links: %+v", components)
+	}
+
+	for _, setting := range []string{"NARITA_APPLE_TEAM_ID", "NARITA_APPLE_BUNDLE_ID"} {
+		t.Run("missing "+setting, func(t *testing.T) {
+			t.Setenv(setting, "")
+			mux := http.NewServeMux()
+			registerIOSCatalog(mux, store, false, nil)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, associationPath, nil))
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("unexpected status: %d", w.Code)
+			}
+		})
+	}
+
+	for path, part := range map[string]string{"/api/v1/bootstrap": `"email":true`, "/api/v1/blog": "markdown"} {
 		if !strings.Contains(get(path, 200), part) {
 			t.Error(path)
 		}

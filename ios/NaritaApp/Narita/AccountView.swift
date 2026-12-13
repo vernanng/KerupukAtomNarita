@@ -16,6 +16,10 @@ private struct AccountAuthResponse: Decodable {
     let suggested_name: String?
 }
 
+private struct RecoveryReceipt: Decodable {
+    let reference: String
+}
+
 private struct AccountRegistration: Identifiable {
     let ticket: String
     let provider: String
@@ -38,6 +42,8 @@ struct AccountView: View {
     @State private var rawNonce: String?
     @State private var busy = false
     @State private var emailRegistration = false
+    @State private var recovering = false
+    @State private var receipt: RecoveryReceipt?
     @State private var confirmDeletion = false
     @State private var wholesale = false
     @State private var errorMessage: String?
@@ -61,7 +67,7 @@ struct AccountView: View {
                 ProgressView("Mohon tunggu…")
             }
             if shop.token == nil {
-                signIn
+                if recovering { recovery } else { signIn }
             } else if let profile {
                 signedIn(profile)
             } else if !busy {
@@ -74,7 +80,7 @@ struct AccountView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
-        .navigationTitle(shop.token == nil ? "Masuk" : "Akun")
+        .navigationTitle(recovering ? "Pulihkan akun" : (shop.token == nil ? "Masuk" : "Akun"))
         .tint(Brand.red)
         .naritaKeyboardDone(focused: $fieldFocused)
         .sheet(isPresented: $wholesale) {
@@ -167,12 +173,7 @@ struct AccountView: View {
             }
             if config.email {
                 Section(emailRegistration ? "Daftar dengan email" : "Masuk dengan email") {
-                    TextField("Alamat email", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($fieldFocused)
+                    emailField
                     SecureField("Kata sandi", text: $password)
                         .textContentType(emailRegistration ? .newPassword : .password)
                         .focused($fieldFocused)
@@ -188,6 +189,15 @@ struct AccountView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(email.isEmpty || password.isEmpty || (emailRegistration && !contactComplete))
+                    if !emailRegistration {
+                        Button("Lupa kata sandi?") {
+                            fieldFocused = false
+                            password = ""
+                            errorMessage = nil
+                            notice = nil
+                            recovering = true
+                        }
+                    }
                     Button(emailRegistration ? "Sudah punya akun? Masuk" : "Daftar akun baru") {
                         emailRegistration.toggle()
                         password = ""
@@ -208,6 +218,56 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var emailField: some View {
+        TextField("Alamat email", text: $email)
+            .keyboardType(.emailAddress)
+            .textContentType(.username)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($fieldFocused)
+    }
+
+    private var recovery: some View {
+        Section {
+            if let receipt {
+                Text("Nomor referensi")
+                    .font(.headline)
+                Text(verbatim: receipt.reference)
+                    .monospaced()
+                    .textSelection(.enabled)
+                Text("Simpan nomor ini dan tunjukkan kepada petugas Narita dalam 24 jam. Jangan bagikan kata sandi atau gunakan nomor dari orang lain.")
+                Text("Jika email terdaftar, petugas akan memeriksa kepemilikan akun. Setelah disetujui, semua perangkat akan keluar. Masuk lagi dengan kata sandi baru.")
+            } else {
+                Text("Masukkan email akun Anda dan buat kata sandi baru. Kata sandi lama tetap berlaku sampai petugas Narita memverifikasi Anda dan menyetujui permintaan.")
+                emailField
+                SecureField("Kata sandi baru", text: $password)
+                    .textContentType(.newPassword)
+                    .focused($fieldFocused)
+                Text("Gunakan minimal 15 karakter.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Ajukan pemulihan") {
+                    fieldFocused = false
+                    run {
+                        receipt = try await shop.request("/api/v1/auth/email/recover", method: "POST",
+                            body: ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password])
+                        password = ""
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.unicodeScalars.count < 15)
+            }
+            Button("Kembali ke Masuk") {
+                fieldFocused = false
+                password = ""
+                receipt = nil
+                errorMessage = nil
+                recovering = false
+            }
+        }
+        .disabled(busy)
     }
 
     private func signedIn(_ customer: CustomerProfile) -> some View {

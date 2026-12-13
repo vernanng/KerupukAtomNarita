@@ -1,6 +1,36 @@
 import XCTest
 
 final class StorefrontTests: XCTestCase {
+    @MainActor func testPasswordRecovery() {
+        let app = XCUIApplication()
+        app.launch()
+        let account = app.descendants(matching: .any)["Akun"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 12))
+        account.tap()
+        let forgot = app.buttons["Lupa kata sandi?"]
+        XCTAssertTrue(forgot.waitForExistence(timeout: 12))
+        forgot.tap()
+        let submit = app.buttons["Ajukan pemulihan"]
+        XCTAssertFalse(submit.isEnabled)
+        let email = app.textFields["Alamat email"]
+        email.tap()
+        email.typeText("recovery@example.test")
+        let password = app.secureTextFields["Kata sandi baru"]
+        password.tap()
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
+            app.buttons["xmark"].tap()
+        }
+        password.typeText("short")
+        XCTAssertFalse(submit.isEnabled)
+        password.typeText("test-password")
+        if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["Nomor referensi"].waitForExistence(timeout: 8))
+        app.buttons["Kembali ke Masuk"].tap()
+        XCTAssertTrue(forgot.waitForExistence(timeout: 4))
+    }
+
     @MainActor func testFeaturedPackAndCartShortcut() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset-cart"]
