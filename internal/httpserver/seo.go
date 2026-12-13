@@ -12,6 +12,8 @@ const (
 	storePhoneE164    = "+6281268415522"
 	storeEmail        = "kerupukatomnarita@gmail.com"
 	storeWhatsAppURL  = "https://wa.me/628983703325"
+	storeFacebookURL  = "https://www.facebook.com/kerupukatomnarita"
+	storeInstagramURL = "https://www.instagram.com/kerupukatomnarita/"
 	storeCategory     = "Food, Beverages & Tobacco > Food Items > Snack Foods"
 	storeProductType  = "Makanan Ringan > Kerupuk Ikan > Kerupuk Atom"
 )
@@ -82,7 +84,7 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 			"email":             storeEmail,
 			"availableLanguage": []string{"id"},
 		},
-		"sameAs": []string{storeWhatsAppURL, shop.MapsURL},
+		"sameAs": []string{storeWhatsAppURL, shop.MapsURL, storeFacebookURL, storeInstagramURL},
 	}
 	if gcfg.StoreCode != "" {
 		node["branchCode"] = gcfg.StoreCode
@@ -178,7 +180,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana cara memesan grosir?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.",
+				"text":  "Buka menu Grosir untuk memilih varian dan tujuan pengiriman. Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.",
 			},
 		},
 	}
@@ -245,6 +247,44 @@ func variantSEO(origin string, item product, available int64) seoMeta {
 	seo.Schemas = []any{
 		productGroupSchema(origin, item, available),
 		breadcrumb,
+	}
+	return seo
+}
+
+func grosirSEO(origin string, shop sqlite.Shop) seoMeta {
+	seo := seoMeta{
+		PublicOrigin:  origin,
+		CanonicalPath: "/grosir",
+		Title:         "Grosir & Kirim Seluruh Indonesia · Kerupuk Atom Narita",
+		Description:   "Pesan Kerupuk Atom Narita grosir atau kirim via Kantor Pos (Pos Reguler) 1–50 kg ke 38 provinsi di Indonesia, serta pengiriman kelipatan 20 kg ke Batam, Karimun, dan Tanjung Batu.",
+		OGType:        "website",
+		ImagePath:     "/static/" + products[0].FeedImage,
+		ImageAlt:      products[0].Alt,
+		ImageWidth:    640,
+		ImageHeight:   640,
+	}
+	if origin == "" {
+		return seo
+	}
+	seo.Schemas = []any{
+		map[string]any{
+			"@context": "https://schema.org",
+			"@graph": []any{
+				map[string]any{
+					"@type":       "CollectionPage",
+					"url":         origin + "/grosir",
+					"name":        "Pesanan Grosir Kerupuk Atom Narita",
+					"description": seo.Description,
+					"inLanguage":  "id-ID",
+					"mainEntity":  catalogItemListSchema(origin, origin+"/grosir#catalog"),
+					"publisher":   map[string]string{"@id": origin + "/#store"},
+				},
+				breadcrumbListSchema(
+					[2]string{"Beranda", origin + "/"},
+					[2]string{"Grosir", origin + "/grosir"},
+				),
+			},
+		},
 	}
 	return seo
 }

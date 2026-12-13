@@ -112,7 +112,7 @@
 </div>
 {{end}}
 </main>{{end}}
-<footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "meta-statistics"}}{{end}}</footer>
+<footer class="design">{{template "storefront-information-links"}}{{if and (eq .Step "shop") .SEO.CanonicalPath}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}</footer>
 {{template "page-end"}}</body></html>{{end}}
 
 {{define "postal-search"}}<div class="postal-search" hidden>

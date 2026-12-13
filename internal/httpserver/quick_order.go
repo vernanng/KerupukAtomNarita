@@ -86,8 +86,12 @@ func (c shopperCheckout) renderQuickOrder(w http.ResponseWriter, r *http.Request
 	}
 	w.WriteHeader(status)
 	var seo seoMeta
-	if r.Method == http.MethodGet && r.URL.Path == "/" {
-		seo = homeSEO(c.publicOrigin, shop)
+	if r.Method == http.MethodGet {
+		if r.URL.Path == "/" {
+			seo = homeSEO(c.publicOrigin, shop)
+		} else if r.URL.Path == "/grosir" && !p.Review {
+			seo = grosirSEO(c.publicOrigin, shop)
+		}
 	}
 	if err := c.views.ExecuteTemplate(w, "home-page", storefrontPage{
 		Shop: shop, SignedIn: p.SignedIn, OnlineReady: c.ready, Products: products, Quick: &p, SEO: seo,

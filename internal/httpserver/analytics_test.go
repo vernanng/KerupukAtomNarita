@@ -68,6 +68,12 @@ func TestShopifyLandingPages(t *testing.T) {
 	if !strings.Contains(page.Body.String(), `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(page.Body.String(), "data-store-statistics") || !strings.Contains(page.Body.String(), "Stok online 7 kg") || !strings.Contains(page.Body.String(), `"availability":"https://schema.org/InStock"`) {
 		t.Fatalf("missing visible or structured inventory: %s", page.Body)
 	}
+	for _, path := range []string{"/grosir", "/pesan", "/blog", "/policies/shipping-policy"} {
+		res := guest.request("GET", path, nil)
+		if res.Code != 200 || !strings.Contains(res.Body.String(), "data-store-statistics") {
+			t.Errorf("%s missing data-store-statistics (status=%d)", path, res.Code)
+		}
+	}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 204 {
 		t.Fatalf("analytics without consent %d", w.Code)
 	}

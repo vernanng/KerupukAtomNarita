@@ -156,7 +156,7 @@
 </div>
 </section>
 {{template "storefront-information-links"}}
-{{if not .Quick}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}
+{{if and (or (not .Quick) (and .Grosir (not .Quick.Review))) .SEO.CanonicalPath}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}
 </footer>
 </div>
 {{template "page-end"}}</body>

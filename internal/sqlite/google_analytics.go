@@ -13,13 +13,15 @@ type GooglePurchaseLine struct {
 }
 
 type GooglePurchaseOrder struct {
-	OrderID     int64
-	Subtotal    int64
-	ShippingFee int64
-	Total       int64
-	ClientID    string
-	SessionID   int64
-	Lines       []GooglePurchaseLine
+	OrderID       int64
+	Subtotal      int64
+	ShippingFee   int64
+	Total         int64
+	Method        string
+	PaymentMethod string
+	ClientID      string
+	SessionID     int64
+	Lines         []GooglePurchaseLine
 }
 
 type GoogleAnalyticsStats struct {
@@ -72,8 +74,8 @@ func (s *Store) ClaimOrderGooglePurchase(ctx context.Context, orderID int64) (*G
 	var status string
 	var order GooglePurchaseOrder
 	order.OrderID = orderID
-	err = tx.QueryRowContext(ctx, `SELECT status, subtotal, shipping_fee, total FROM orders WHERE id=?`, orderID).
-		Scan(&status, &order.Subtotal, &order.ShippingFee, &order.Total)
+	err = tx.QueryRowContext(ctx, `SELECT status, subtotal, shipping_fee, total, method, payment_method FROM orders WHERE id=?`, orderID).
+		Scan(&status, &order.Subtotal, &order.ShippingFee, &order.Total, &order.Method, &order.PaymentMethod)
 	if errors.Is(err, sql.ErrNoRows) || status != "paid" {
 		return nil, nil
 	}
@@ -100,26 +102,64 @@ func (s *Store) ClaimOrderGooglePurchase(ctx context.Context, orderID int64) (*G
 		return nil, err
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	lines, err := loadGoogleOrderLines(ctx, tx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	order.Lines = lines
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &order, nil
+}
+
+type googleOrderLineQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func loadGoogleOrderLines(ctx context.Context, q googleOrderLineQueryer, orderID int64) ([]GooglePurchaseLine, error) {
+	rows, err := q.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var lines []GooglePurchaseLine
 	for rows.Next() {
 		var line GooglePurchaseLine
 		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
 			return nil, err
 		}
-		order.Lines = append(order.Lines, line)
+		lines = append(lines, line)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows.Close()
+	return lines, nil
+}
 
-	if err := tx.Commit(); err != nil {
+// OrderForGooglePaymentInfo returns non-PII order totals, shipping/payment method, and lines for GA4 add_payment_info.
+func (s *Store) OrderForGooglePaymentInfo(ctx context.Context, orderID int64) (*GooglePurchaseOrder, error) {
+	if orderID <= 0 {
+		return nil, nil
+	}
+	order := GooglePurchaseOrder{OrderID: orderID}
+	err := s.QueryRowContext(ctx, `SELECT subtotal, shipping_fee, total, method, payment_method FROM orders WHERE id=?`, orderID).
+		Scan(&order.Subtotal, &order.ShippingFee, &order.Total, &order.Method, &order.PaymentMethod)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
+	lines, err := loadGoogleOrderLines(ctx, s, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	order.Lines = lines
 	return &order, nil
 }
 

@@ -55,11 +55,15 @@ function setupStoreStatistics() {
   const host = document.querySelector('[data-store-statistics]');
   const input = document.querySelector('[data-google-preference]');
   const enabled = measurementEnabled('narita_statistik', 15552000, host, input, active => {
-    if (!active) {
-      for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
-        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
-      }
+    if (active) {
+      setupStoreStatistics();
+      return;
     }
+    for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
+      document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+    }
+    document.querySelectorAll('iframe[title="Statistik toko"]').forEach(frame => frame.remove());
+    if (host) delete host.dataset.googleMeasured;
   });
   const parent = host || document.querySelector('[data-google-purchase]');
   if (!enabled || !parent || parent.dataset.googleMeasured) return;
