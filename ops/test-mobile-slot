@@ -70,7 +70,7 @@ PY
 
 # Terminating the lock holder must delete its own simulator before exit.
 python3 -B - <<'PY'
-import os, signal, subprocess, sys, tempfile
+import os, select, signal, subprocess, sys, tempfile
 from pathlib import Path
 
 signal.alarm(15)
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as home:
     (root / "mobile_tests.py").write_text(Path("ops/mobile_tests.py").read_text())
     for tool, body in [
         ("xcrun", 'if [ "$2" = create ]; then echo ours; else echo "$*" > cleanup; fi'),
-        ("mobilebuildmcp", "echo ready; exec sleep 10"),
+        ("mobilebuildmcp", "sleep 10 & echo ready; wait"),
     ]:
         path = root / tool
         path.write_text("#!/bin/sh\n" + body + "\n")
@@ -92,5 +92,7 @@ with tempfile.TemporaryDirectory() as home:
         assert runner.stdout.readline().strip() == "ready"
         runner.terminate()
         assert runner.wait(timeout=5) == 128 + signal.SIGTERM
+        # An orphaned grandchild keeps the pipe open.
+        assert select.select([runner.stdout], [], [], 1)[0] and not runner.stdout.read()
         assert (root / "cleanup").read_text().strip() == "simctl delete ours"
 PY

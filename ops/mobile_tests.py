@@ -9,7 +9,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 
 @contextmanager
@@ -96,9 +96,18 @@ def ios(ui):
             options["testRunnerEnv"] = {"NARITA_TEST_POSTAL_CHECKOUT": "1"}
         else:
             args.append("-only-testing:NaritaTests")
-        sp.check_call(["mobilebuildmcp", "simulator", "test", "--project-path",
-                       str(Path("ios/NaritaApp/Narita.xcodeproj").resolve()), "--scheme", "Narita",
-                       "--configuration", "Debug", "--simulator-id", udid, "--json", json.dumps(options)])
+        cmd = ["mobilebuildmcp", "simulator", "test", "--project-path",
+               str(Path("ios/NaritaApp/Narita.xcodeproj").resolve()), "--scheme", "Narita",
+               "--configuration", "Debug", "--simulator-id", udid, "--json", json.dumps(options)]
+        with sp.Popen(cmd, start_new_session=True) as runner:
+            try:
+                if runner.wait(timeout=1800):
+                    raise sp.CalledProcessError(runner.returncode, cmd)
+            except BaseException:
+                # Include xcodebuild descendants when a run is cancelled.
+                with suppress(ProcessLookupError):
+                    os.killpg(runner.pid, signal.SIGKILL)
+                raise
     finally:
         sp.check_call(sim + ["delete", udid])
 
