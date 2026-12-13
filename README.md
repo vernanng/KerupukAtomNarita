@@ -177,7 +177,7 @@ The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile
 
 The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
-For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps.
+For Codex on the MacBook, run `mobilebuildmcp init --skill cli --client agents` once to install the official CLI skill in `~/.agents/skills/mobilebuildmcp-cli/`. Follow the [simulator setup](ios/README.md#simulator) and try `$mobilebuildmcp-cli preview the cart on iPad`. For Android, try `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`.
 
 On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.
 
