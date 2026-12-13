@@ -101,8 +101,7 @@ enum KeychainStore {
     }
 
     static func saveCustomerSession(_ token: String, appleUserID: String?) throws {
-        try remove(account: protectedAccount)
-        try store(Session(token: token, appleUserID: appleUserID), account: customerAccount)
+        try unprotectCustomerSession(Session(token: token, appleUserID: appleUserID))
     }
 
     static func clearCustomerSession() throws {
