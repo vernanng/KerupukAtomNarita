@@ -195,6 +195,7 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 		for _, want := range []string{
 			"Ingin informasi lebih lanjut tentang pesanan grosir?",
 			`href="` + strings.ReplaceAll(grosirWhatsAppURL, "+", "&#43;") + `" target="_blank" rel="noopener noreferrer" hx-boost="false"`,
+			`href="https://wa.me/6281268415522?text=`,
 			"Hubungi via WhatsApp",
 			`href="/#produk"`,
 			`href="/grosir" aria-current="page">Grosir</a>`,
@@ -202,7 +203,7 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 			accessCode(t, res, http.StatusOK, want)
 		}
 		body := res.Body.String()
-		for _, forbidden := range []string{`<form`, `action="/pesan/cepat"`, `id="delivery-method"`, `value="batam"`, `Pembayaran online`} {
+		for _, forbidden := range []string{`<form`, `action="/pesan/cepat"`, `id="delivery-method"`, `value="batam"`, `Pembayaran online`, "628983703325"} {
 			if strings.Contains(body, forbidden) {
 				t.Errorf("/grosir leaked buying UI fragment %s", forbidden)
 			}

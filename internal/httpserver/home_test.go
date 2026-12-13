@@ -34,6 +34,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
 				`inputmode="tel" placeholder="Contoh 081234567890"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
+				`href="https://wa.me/6281268415522?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp`,
 			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {
@@ -58,7 +59,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				}
 				rest = after
 			}
-			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled"} {
+			for _, removed := range []string{`class="toggle"`, `language-switch`, `lang="en"`, `?lang=`, `Cracker varieties`, `href="/checkout`, "/static/home-pack-labelled", "628983703325"} {
 				if strings.Contains(body, removed) {
 					t.Errorf("unexpected %q", removed)
 				}

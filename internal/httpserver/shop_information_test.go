@@ -18,6 +18,9 @@ func TestShopInformationNavigation(t *testing.T) {
 		"/policies/privacy-policy":  {`class="shop-policy__back" href="/">‹ Kembali ke toko</a>`, "DOKU", "Google Maps", "kontrol statistik"},
 	} {
 		res := guest.request(http.MethodGet, path, nil)
+		if path == contactPagePath && strings.Contains(res.Body.String(), "628983703325") {
+			t.Errorf("%s unexpectedly contains old WhatsApp number", path)
+		}
 		for _, want := range wants {
 			accessCode(t, res, http.StatusOK, want)
 		}
@@ -30,6 +33,9 @@ func TestShopInformationNavigation(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/pesan/keranjang"} {
 		res := guest.request(http.MethodGet, path, nil)
+		if path == "/" && strings.Contains(res.Body.String(), "628983703325") {
+			t.Errorf("%s unexpectedly contains old WhatsApp number", path)
+		}
 		for _, info := range shopInformationPages {
 			accessCode(t, res, http.StatusOK, `href="`+info.Path+`"`)
 		}

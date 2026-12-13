@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,55 @@ func extractJSONLDScripts(t *testing.T, body string) []string {
 		out = append(out, m[1])
 	}
 	return out
+}
+
+func assertStoreSameAsWhatsApp(t *testing.T, body, wantURL, oldDigits string) {
+	t.Helper()
+	var storeNodes []map[string]any
+	var collect func(any)
+	collect = func(v any) {
+		switch node := v.(type) {
+		case map[string]any:
+			if typ, _ := node["@type"].(string); typ == "Store" {
+				storeNodes = append(storeNodes, node)
+			}
+			for _, child := range node {
+				collect(child)
+			}
+		case []any:
+			for _, child := range node {
+				collect(child)
+			}
+		}
+	}
+	for i, raw := range extractJSONLDScripts(t, body) {
+		var decoded any
+		if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+			t.Fatalf("JSON-LD #%d invalid JSON: %v", i, err)
+		}
+		collect(decoded)
+	}
+	if len(storeNodes) == 0 {
+		t.Fatal("expected Store node in JSON-LD")
+	}
+	for _, store := range storeNodes {
+		sameAsRaw, ok := store["sameAs"].([]any)
+		if !ok {
+			t.Fatalf("Store JSON-LD missing sameAs slice: %+v", store)
+		}
+		var sameAs []string
+		for _, item := range sameAsRaw {
+			if s, ok := item.(string); ok {
+				if strings.Contains(s, oldDigits) {
+					t.Errorf("Store JSON-LD sameAs contains old WhatsApp digits %q: %q", oldDigits, s)
+				}
+				sameAs = append(sameAs, s)
+			}
+		}
+		if !slices.Contains(sameAs, wantURL) {
+			t.Errorf("Store JSON-LD sameAs=%v missing %q", sameAs, wantURL)
+		}
+	}
 }
 
 func TestSEODisabledInPrivatePreview(t *testing.T) {
@@ -199,12 +249,17 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		`"email":"store@kerupuknarita.com"`,
 		"Bisa pesan beberapa varian sekaligus?",
 		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
+		"https://wa.me/6281268415522",
 		storeFacebookURL, storeInstagramURL,
 	} {
 		if !strings.Contains(homeBody, want) {
 			t.Errorf("homepage JSON-LD missing %q", want)
 		}
 	}
+	if strings.Contains(homeBody, "628983703325") {
+		t.Error("homepage unexpectedly contains old WhatsApp number")
+	}
+	assertStoreSameAsWhatsApp(t, homeBody, "https://wa.me/6281268415522", "628983703325")
 	if strings.Contains(homeBody, "kerupukatomnarita@gmail.com") {
 		t.Error("homepage JSON-LD still contains old email")
 	}
@@ -227,9 +282,13 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 
 	// Contact policy JSON-LD
 	contactBody := get(contactPagePath).Body.String()
-	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) {
-		t.Error("contact page missing ContactPage or Store JSON-LD")
+	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) || !strings.Contains(contactBody, "https://wa.me/6281268415522") {
+		t.Error("contact page missing ContactPage, Store JSON-LD, or WhatsApp URL")
 	}
+	if strings.Contains(contactBody, "628983703325") {
+		t.Error("contact page unexpectedly contains old WhatsApp number")
+	}
+	assertStoreSameAsWhatsApp(t, contactBody, "https://wa.me/6281268415522", "628983703325")
 	if !strings.Contains(contactBody, `"email":"store@kerupuknarita.com"`) || strings.Contains(contactBody, "kerupukatomnarita@gmail.com") {
 		t.Error("contact page JSON-LD has wrong email")
 	}
@@ -375,7 +434,12 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	var parsedJSON struct {
 		ProductGroupID string `json:"productGroupID"`
-		HasVariant     []struct {
+		Store          struct {
+			Phone    string   `json:"phone"`
+			WhatsApp string   `json:"whatsapp"`
+			SameAs   []string `json:"sameAs"`
+		} `json:"store"`
+		HasVariant []struct {
 			ProductID    string `json:"productID"`
 			SKU          string `json:"sku"`
 			Image        string `json:"image"`
@@ -391,6 +455,12 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if parsedJSON.HasVariant[0].InventoryKg != 12 || parsedJSON.HasVariant[2].InventoryKg != 0 || parsedJSON.HasVariant[2].Availability != "https://schema.org/OutOfStock" {
 		t.Fatalf("JSON catalog stock mismatch: %+v", parsedJSON.HasVariant)
 	}
+	if parsedJSON.Store.Phone != "+6281268415522" || parsedJSON.Store.WhatsApp != "https://wa.me/6281268415522" || !slices.Contains(parsedJSON.Store.SameAs, "https://wa.me/6281268415522") {
+		t.Fatalf("JSON catalog store contact mismatch: %+v", parsedJSON.Store)
+	}
+	if strings.Contains(jsonRes.Body.String(), "628983703325") {
+		t.Error("/feeds/products.json unexpectedly contains old WhatsApp number")
+	}
 
 	llmsRes := get("/llms.txt")
 	if llmsRes.Code != http.StatusOK {
@@ -398,6 +468,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# Kerupuk Atom Narita",
+		"WhatsApp: https://wa.me/6281268415522",
 		origin + "/produk/bulat",
 		origin + "/grosir",
 		"Tersedia (12 kg)",
@@ -410,6 +481,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		if !strings.Contains(llmsRes.Body.String(), want) {
 			t.Errorf("/llms.txt missing %q", want)
 		}
+	}
+	if strings.Contains(llmsRes.Body.String(), "628983703325") {
+		t.Error("/llms.txt unexpectedly contains old WhatsApp number")
 	}
 
 	// 7. Meta ViewContent enriches catalog content_name and content_category

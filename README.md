@@ -2,7 +2,7 @@
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
-Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (1–50 kg across all 38 provinces) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`628983703325`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
+Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (1–50 kg across all 38 provinces) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`+62 812 6841 5522`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
 
 Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
 
@@ -34,7 +34,7 @@ Select **Pesan 1 kg Bulat** on the homepage for Rp 80.000 before shipping. For f
 
 Choose the kilograms for each variety under **Produk**. In **Pesanan Anda**, enter your order contact and choose free store pickup or—when online payment is available—nationwide **Kantor Pos (Pos Reguler)** shipping across all 38 Indonesian provinces (1–50 kg, dispatched from Kantor Pos Moro `29663`). Selecting Kantor Pos automatically sets payment to **Bayar online**, and submitting **Bayar online** reserves stock and redirects straight to the DOKU payment page. Open full cart checkout (`/pesan/checkout`) for regional 20 kg routes (Batam, Karimun, Tanjung Batu) as well as Kantor Pos, or open **Grosir** (`/grosir`) to contact Narita on WhatsApp for wholesale inquiries. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
-Open **Kontak → Hubungi Kami** to chat with customer support on WhatsApp at +62 812 6841 5522 or email `store@kerupuknarita.com`. The homepage wholesale link remains separate.
+Open **Kontak → Hubungi Kami**, **Grosir**, or the homepage **Chat WhatsApp** link to message Narita on WhatsApp at +62 812 6841 5522, or email `store@kerupuknarita.com`.
 
 ## Continue after sign-in
 
