@@ -35,6 +35,41 @@ class CheckoutTest {
         assertNotEquals(cart.basket(), cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket())
     }
 
+    @Test fun accountHistoryCommitsOnlyCompletePagesAndKeepsPendingQuote() = runBlocking {
+        MockWebServer().use { server ->
+            val token = "a".repeat(64)
+            store.saveCustomerToken(cipher.encrypt(token))
+            server.enqueue(MockResponse().setBody("""{"id":7,"customer_name":"Rika","whatsapp":"081234567890"}"""))
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            server.takeRequest()
+            val checkout = Checkout(session, store, cipher)
+            val review = Review(7, cart.basket(), OrderQuote("key", 180000, 0, 180000, listOf("pay_at_store")), "pay_at_store")
+            fun page(id: Long, next: Int?) = MockResponse().setBody("""{"orders":[{"id":$id,"status":"paid",
+                "total":180000,"delivery_method":"moro_pickup","items":[],"fulfillment_status":"",
+                "created_at":"2026-12-13"}],"next_offset":$next}""")
+            server.enqueue(page(12, 1))
+            server.enqueue(page(9, null))
+            checkout.history(7, CheckoutRecord(review))
+            repeat(2) {
+                val request = server.takeRequest()
+                assertEquals("/api/v1/orders?limit=50&offset=$it", request.path)
+                assertEquals("Bearer $token", request.getHeader("Authorization"))
+            }
+            server.enqueue(page(13, 1))
+            server.enqueue(MockResponse().setResponseCode(503))
+            try {
+                checkout.history(7, checkout.load(7))
+                fail("Incomplete history")
+            } catch (_: CustomerSession.Rejected) {}
+            val cached = checkout.load(7)
+            assertEquals(listOf(12L, 9L), cached.receipts.map { it.id })
+            assertEquals("key", cached.pending?.quote?.quote_key)
+            assertTrue(checkout.load(0).receipts.isEmpty())
+            assertTrue(checkout.load(8).receipts.isEmpty())
+        }
+    }
+
     @Test fun firstCheckAfterOpeningPaymentAsksServerForStatus() = runBlocking {
         MockWebServer().use { server ->
             val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))

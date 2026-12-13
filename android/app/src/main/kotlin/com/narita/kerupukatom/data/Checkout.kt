@@ -79,6 +79,9 @@ internal data class Receipt(
 }
 
 @Serializable
+private class OrderPage(val orders: List<Receipt>, val next_offset: Int?)
+
+@Serializable
 internal class CheckoutRecord(val pending: Review? = null, val receipts: List<Receipt> = emptyList())
 
 internal class Checkout(
@@ -124,6 +127,29 @@ internal class Checkout(
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
         save(owner, record, clear)
         return record
+    }
+
+    suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {
+        require(owner > 0)
+        val orders = linkedMapOf<Long, Receipt>()
+        var offset = 0
+        while (true) {
+            val raw = session.orderRequest(owner, "orders?limit=50&offset=$offset", null)
+            val page = naritaJson.decodeFromString<OrderPage>(raw)
+            val previousSize = orders.size
+            for (order in page.orders) {
+                require(order.id > 0 && order.order_access_token == null)
+                order.card()
+                orders[order.id] = order
+            }
+            val next = page.next_offset ?: break
+            require(next > offset && next == offset + page.orders.size && orders.size > previousSize)
+            offset = next
+        }
+        check(session.buyer() == owner)
+        val updated = CheckoutRecord(record.pending, orders.values.toList())
+        save(owner, updated)
+        updated
     }
 
     suspend fun refresh(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
