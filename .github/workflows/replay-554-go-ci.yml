@@ -1,0 +1,100 @@
+name: replay-554-go-ci
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [standard, race]
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          path: sample
+          ref: a38442427d8fff5ca05df1fd2167f2eed61c5eb3
+      - name: Classify the complete change
+        working-directory: sample
+        id: route
+        env:
+          BASE: f87ea59afff44857ce828605eb7ccf63a2ef3702
+        run: |
+          mode=$(sh ../ops/check --ci "$BASE")
+          echo "$mode" >> "$GITHUB_OUTPUT"
+          test "$mode" = mode=light
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.route.outputs.mode != 'light'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.route.outputs.mode != 'light'
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('go.mod', 'go.sum') }}
+      # ops/test-pack-swipe.cjs relies on Node 26 EventTarget behaviour; the runner default (22) fails it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
+        with:
+          node-version: '26'
+      - name: Check formatting
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
+        run: test -z "$(gofmt -l .)"
+      - name: Check Go security advisories
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
+      - name: Vet, test and build
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
+        run: |
+          go vet ./...
+          go test ./...
+          go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
+      - name: Run ops tests
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'standard'
+        run: |
+          node --version
+          failed=
+          for t in ops/test-*; do
+            [ -f "$t" ] || continue
+            case $t in
+              *.cjs) runner=node ;;
+              *) runner=sh ;;
+            esac
+            echo "::group::$runner $t"
+            if "$runner" "$t"; then
+              echo "::endgroup::"
+              echo "ok   $t"
+            else
+              echo "::endgroup::"
+              echo "::error title=ops test failed::$t"
+              failed="$failed $t"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed ops tests:$failed"
+            exit 1
+          fi
+      - name: Run race tests
+        if: steps.route.outputs.mode != 'light' && matrix.mode == 'race'
+        run: CGO_ENABLED=1 go test -race ./...
+
+  go-ci:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require both checks
+        run: test "${{ needs.checks.result }}" = success
