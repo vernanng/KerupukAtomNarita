@@ -838,6 +838,23 @@ func escapeLikePattern(s string) string {
 	return r.Replace(s)
 }
 
+func normalizePhoneSearchDigits(q string) string {
+	s := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimSpace(q))
+	s = strings.TrimPrefix(s, "+")
+	if strings.HasPrefix(s, "0") && len(s) > 1 {
+		s = "62" + s[1:]
+	}
+	if s == "" {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return ""
+		}
+	}
+	return s
+}
+
 func (s *Store) ListWhatsAppConversations(ctx context.Context, onlyUnread bool, query string, limit int) ([]WhatsAppConversation, bool, error) {
 	if limit <= 0 {
 		limit = 50
@@ -849,8 +866,13 @@ func (s *Store) ListWhatsAppConversations(ctx context.Context, onlyUnread bool, 
 	}
 	if q := strings.TrimSpace(query); q != "" {
 		like := "%" + escapeLikePattern(strings.ToLower(q)) + "%"
-		clauses = append(clauses, `(
-			LOWER(c.phone) LIKE ? ESCAPE '\'
+		phoneClause := `LOWER(c.phone) LIKE ? ESCAPE '\'`
+		phoneArgs := []any{like}
+		if digits := normalizePhoneSearchDigits(q); digits != "" && digits != strings.ToLower(q) {
+			phoneClause = `(LOWER(c.phone) LIKE ? ESCAPE '\' OR c.phone LIKE ? ESCAPE '\')`
+			phoneArgs = append(phoneArgs, "%"+escapeLikePattern(digits)+"%")
+		}
+		clauses = append(clauses, `(`+phoneClause+`
 			OR LOWER(c.profile_name) LIKE ? ESCAPE '\'
 			OR LOWER(c.last_message_preview) LIKE ? ESCAPE '\'
 			OR LOWER(COALESCE((SELECT a.customer_name FROM accounts a WHERE a.phone=c.phone ORDER BY a.id DESC LIMIT 1),'')) LIKE ? ESCAPE '\'
@@ -858,7 +880,8 @@ func (s *Store) ListWhatsAppConversations(ctx context.Context, onlyUnread bool, 
 			OR LOWER(COALESCE((SELECT mc.customer_name FROM whatsapp_marketing_consents mc WHERE mc.phone=c.phone),'')) LIKE ? ESCAPE '\'
 			OR LOWER(COALESCE((SELECT o.guest_name FROM orders o WHERE o.contact_phone=c.phone AND COALESCE(o.guest_name,'')<>'' ORDER BY o.id DESC LIMIT 1),'')) LIKE ? ESCAPE '\'
 		)`)
-		for i := 0; i < 7; i++ {
+		args = append(args, phoneArgs...)
+		for i := 0; i < 6; i++ {
 			args = append(args, like)
 		}
 	}
@@ -943,7 +966,7 @@ func (s *Store) MarkWhatsAppConversationReadUpTo(ctx context.Context, phone stri
 	_, err := s.ExecContext(ctx, `UPDATE whatsapp_conversations
 		SET unread_count=0, updated_at=unixepoch()
 		WHERE phone=?
-			AND (SELECT COALESCE(MAX(id),0) FROM whatsapp_inbox_messages WHERE phone=?)<=?`,
+			AND (SELECT COALESCE(MAX(id),0) FROM whatsapp_inbox_messages WHERE phone=? AND direction='inbound')<=?`,
 		phone, phone, maxSeenID)
 	return err
 }

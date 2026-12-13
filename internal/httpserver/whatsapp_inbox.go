@@ -175,7 +175,7 @@ func (h *whatsappHTTP) toConversationView(c sqlite.WhatsAppConversation, selecte
 	}
 }
 
-func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) whatsappInboxPage {
+func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) (whatsappInboxPage, error) {
 	cfg := whatsapp.ConfigFromEnv()
 	session := readCookieToken(r, sessionCookie)
 	now := time.Now().Unix()
@@ -203,11 +203,17 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 	page.ClearSearchHref = inboxURL("", page.Filter, "", page.Limit, defaultInboxMessageLimit, "")
 
 	ctx := r.Context()
-	stats, _ := h.store.ReadWhatsAppStats(ctx)
+	stats, err := h.store.ReadWhatsAppStats(ctx)
+	if err != nil {
+		return page, err
+	}
 	page.TotalConversations = stats.ConversationCount
 	page.UnreadTotal = stats.UnreadMessagesCount
 
-	convs, hasMore, _ := h.store.ListWhatsAppConversations(ctx, page.Filter == "unread", page.SearchQuery, page.Limit)
+	convs, hasMore, err := h.store.ListWhatsAppConversations(ctx, page.Filter == "unread", page.SearchQuery, page.Limit)
+	if err != nil {
+		return page, err
+	}
 	page.HasMore = hasMore && page.Limit < maxInboxConversationLimit
 	if page.HasMore {
 		nextLimit := page.Limit + defaultInboxConversationLimit
@@ -222,14 +228,20 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 
 	if page.SelectedPhone != "" {
 		conv, found, err := h.store.GetWhatsAppConversation(ctx, page.SelectedPhone)
-		if err == nil && found {
+		if err != nil {
+			return page, err
+		}
+		if found {
 			view := h.toConversationView(conv, page.SelectedPhone, page.Filter, page.SearchQuery, page.Limit, now)
 			page.ActiveConversation = &view
 			page.WindowOpen = view.WindowOpen
 			if conv.LastInboundAt > 0 {
 				page.WindowExpiresAt = formatWhatsAppTimestamp(conv.LastInboundAt + whatsappServiceWindowSeconds)
 			}
-			msgs, hasOlder, _ := h.store.ListWhatsAppInboxMessages(ctx, page.SelectedPhone, page.MessageLimit)
+			msgs, hasOlder, err := h.store.ListWhatsAppInboxMessages(ctx, page.SelectedPhone, page.MessageLimit)
+			if err != nil {
+				return page, err
+			}
 			page.HasOlderMessages = hasOlder && page.MessageLimit < maxInboxMessageLimit
 			if page.HasOlderMessages {
 				nextMsgLimit := page.MessageLimit + defaultInboxMessageLimit
@@ -248,7 +260,10 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 					Latest:               i == len(msgs)-1,
 				})
 			}
-			orders, _ := h.store.ListOrdersForWhatsAppPhone(ctx, page.SelectedPhone, 5)
+			orders, err := h.store.ListOrdersForWhatsAppPhone(ctx, page.SelectedPhone, 5)
+			if err != nil {
+				return page, err
+			}
 			for _, o := range orders {
 				var staffURL string
 				if o.StaffSupported {
@@ -260,7 +275,7 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 					StaffURL:              staffURL,
 				})
 			}
-		} else if err == nil && !found {
+		} else {
 			page.SelectedPhone = ""
 			if page.Message == "" {
 				page.Message = "No WhatsApp conversation found for that phone number yet."
@@ -268,11 +283,16 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 		}
 	}
 	page.RefreshHref = inboxURL(page.SelectedPhone, page.Filter, page.SearchQuery, page.Limit, page.MessageLimit, "")
-	return page
+	return page, nil
 }
 
 func (h *whatsappHTTP) renderInbox(w http.ResponseWriter, r *http.Request, status int, page whatsappInboxPage) {
-	data := h.buildInboxPage(r, page)
+	data, err := h.buildInboxPage(r, page)
+	if err != nil {
+		log.Printf("whatsapp inbox load: %v", err)
+		http.Error(w, "WhatsApp inbox is temporarily unavailable.", http.StatusInternalServerError)
+		return
+	}
 	data.Invalid = status >= 400
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if data.Invalid {
@@ -308,8 +328,14 @@ func (h *whatsappHTTP) inboxPage(w http.ResponseWriter, r *http.Request) {
 	if rawPhone != "" && phone == "" {
 		page.Message = "Enter a valid WhatsApp phone number."
 	}
-	if phone != "" && r.Header.Get("X-Narita-Poll") != "1" && noticeKey != "reply-sent" {
-		if _, found, err := h.store.GetWhatsAppConversation(r.Context(), phone); err == nil && found {
+	if phone != "" && r.Header.Get("X-Narita-Poll") != "1" && noticeKey != "reply-sent" && noticeKey != "marked-read" {
+		_, found, err := h.store.GetWhatsAppConversation(r.Context(), phone)
+		if err != nil {
+			log.Printf("whatsapp inbox check conversation: %v", err)
+			http.Error(w, "WhatsApp inbox is temporarily unavailable.", http.StatusInternalServerError)
+			return
+		}
+		if found {
 			if _, err := h.store.MarkWhatsAppConversationRead(r.Context(), phone); err != nil {
 				log.Printf("whatsapp inbox clear unread: %v", err)
 			}
@@ -458,9 +484,9 @@ func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+	seenMsgID, seenErr := strconv.ParseInt(strings.TrimSpace(r.PostForm.Get("seen_msg_id")), 10, 64)
 	if r.PostForm.Get("local_only") == "1" {
-		seenMsgID, err := strconv.ParseInt(strings.TrimSpace(r.PostForm.Get("seen_msg_id")), 10, 64)
-		if err != nil || seenMsgID <= 0 {
+		if seenErr != nil || seenMsgID <= 0 {
 			http.Error(w, "Invalid seen message ID.", http.StatusBadRequest)
 			return
 		}
@@ -472,7 +498,17 @@ func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lastInboundID, err := h.store.MarkWhatsAppConversationRead(ctx, phone)
+	var lastInboundID string
+	var err error
+	if seenErr == nil && seenMsgID > 0 {
+		if err := h.store.MarkWhatsAppConversationReadUpTo(ctx, phone, seenMsgID); err != nil {
+			http.Error(w, "Could not mark conversation as read.", http.StatusInternalServerError)
+			return
+		}
+		lastInboundID, err = h.store.LatestInboundProviderIDUpTo(ctx, phone, seenMsgID)
+	} else {
+		lastInboundID, err = h.store.MarkWhatsAppConversationRead(ctx, phone)
+	}
 	if err != nil {
 		http.Error(w, "Could not mark conversation as read.", http.StatusInternalServerError)
 		return

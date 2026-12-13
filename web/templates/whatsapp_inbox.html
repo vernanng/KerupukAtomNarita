@@ -101,6 +101,7 @@
             <input type="hidden" name="q" value="{{$.SearchQuery}}">
             <input type="hidden" name="limit" value="{{$.Limit}}">
             <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+            <input type="hidden" name="seen_msg_id" value="{{$.LatestMessageID}}">
             <button type="submit" class="desk-btn-secondary du-btn">Send read receipt</button>
           </form>
           {{end}}

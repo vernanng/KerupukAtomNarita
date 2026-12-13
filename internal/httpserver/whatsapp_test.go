@@ -698,14 +698,25 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// A 4096-rune multi-byte Unicode reply passes URL-encoded form body limit and sends cleanly.
+	// A 4096-rune multi-byte Unicode reply passes URL-encoded form body limit and sends cleanly,
+	// and when seen_msg_id matches the latest inbound message it clears unread_count despite the new outbound row ID.
+	var latestInboundID int64
+	if err := store.QueryRow("SELECT MAX(id) FROM whatsapp_inbox_messages WHERE phone='6281211112222' AND direction='inbound'").Scan(&latestInboundID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=1 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
 	unicodeReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
 		"form_token":  {formToken},
 		"phone":       {"6281211112222"},
-		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID)},
+		"seen_msg_id": {fmt.Sprintf("%d", latestInboundID)},
 		"body":        {strings.Repeat("👍", 4096)},
 	})
 	expectRedirect(t, unicodeReply, redirectTarget)
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 0 {
+		t.Fatalf("expected reply with current seen_msg_id to clear unread_count, got %d (%v)", unread, err)
+	}
 
 	var outboundProviderID, outboundStatus string
 	if err := store.QueryRow("SELECT provider_message_id,status FROM whatsapp_inbox_messages WHERE direction='outbound' ORDER BY id DESC LIMIT 1").
@@ -726,11 +737,24 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		t.Fatalf("expected outbound status to advance to read, got %q (%v)", outboundStatus, err)
 	}
 
-	// Explicit mark-read endpoint works and redirects.
-	expectRedirect(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/read", url.Values{
-		"form_token": {formToken},
-		"phone":      {"6281211112222"},
-	}), "/admin/whatsapp/inbox?notice=marked-read&phone=6281211112222")
+	// Explicit mark-read endpoint respects seen_msg_id and preserves unseen messages across redirect.
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=1 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
+	markReadRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/read", url.Values{
+		"form_token":  {formToken},
+		"phone":       {"6281211112222"},
+		"seen_msg_id": {fmt.Sprintf("%d", maxMsgID-1)},
+	})
+	markRedirect := "/admin/whatsapp/inbox?notice=marked-read&phone=6281211112222"
+	expectRedirect(t, markReadRes, markRedirect)
+	accessCode(t, owner.request(http.MethodGet, markRedirect, nil), http.StatusOK, "Read receipt sent to WhatsApp.")
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 1 {
+		t.Fatalf("explicit read receipt with stale seen_msg_id cleared newer unread message: %d (%v)", unread, err)
+	}
+	if _, err := store.Exec("UPDATE whatsapp_conversations SET unread_count=0 WHERE phone='6281211112222'"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Pre-response status webhook arriving before UpdateWhatsAppInboxMessageOutcome reconciles cleanly.
 	earlyStatusWebhook := []byte(`{
@@ -828,6 +852,8 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	accessCode(t, page100, http.StatusOK, "Pelanggan 51")
 	searchPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?q=Pelanggan+51", nil)
 	accessCode(t, searchPage, http.StatusOK, "Pelanggan 51")
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox?q=%2B6281211112222", nil), http.StatusOK, "Ibu Sari")
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox?q=0812-1111-2222", nil), http.StatusOK, "Ibu Sari")
 
 	// Meta API error marks the failed message and preserves the draft.
 	mu.Lock()

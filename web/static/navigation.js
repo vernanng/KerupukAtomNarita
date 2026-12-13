@@ -352,7 +352,7 @@
     let disposed = false;
 
     async function acknowledgeDisplayedThread() {
-      if (ackInFlight || disposed || !shellEl.isConnected) return;
+      if (ackInFlight || disposed || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
       const threadEl = document.getElementById('wa-inbox-thread-live');
       if (!threadEl) return;
       if (Array.from(threadEl.querySelectorAll('audio, video')).some(m => !m.paused)) return;
@@ -407,7 +407,7 @@
         });
         if (!res.ok || res.redirected || disposed || !shellEl.isConnected) return;
         const html = await res.text();
-        if (disposed || !shellEl.isConnected) return;
+        if (disposed || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
         const doc = new DOMParser().parseFromString(html, 'text/html');
         if (!doc.querySelector('.wa-inbox-shell')) return;
 
@@ -445,6 +445,11 @@
             else updatedLog.scrollTop = prevScrollTop;
           }
           bindThreadScrollAck();
+          const threadEl = document.getElementById('wa-inbox-thread-live');
+          const replySeenInput = shellEl.querySelector('.wa-reply-form input[name="seen_msg_id"]');
+          if (threadEl && replySeenInput && threadEl.dataset.waLatestMsgId) {
+            replySeenInput.value = threadEl.dataset.waLatestMsgId;
+          }
         }
         await acknowledgeDisplayedThread();
       } catch {
