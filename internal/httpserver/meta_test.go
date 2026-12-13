@@ -861,12 +861,15 @@ func TestMetaSiteWidePublicPagesAndExternalID(t *testing.T) {
 
 	store, browser := authFixture(t, nil)
 	guest := browser()
-	// Every public storefront page renders the Meta consent control.
+	// Only Privasi exposes preferences. Other public pages have a hidden frame host.
 	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/privacy-policy", "/policies/contact-information"} {
 		res := guest.request(http.MethodGet, path, nil)
 		accessCode(t, res, http.StatusOK, "data-meta-statistics")
+		if strings.Contains(res.Body.String(), "Izinkan Meta") || strings.Contains(res.Body.String(), "data-meta-preference") != (path == "/policies/privacy-policy") {
+			t.Fatalf("unexpected Meta preference on %s", path)
+		}
 	}
-	// Private paths (and legacy empty /checkout) never render the public consent control.
+	// Private paths (and legacy empty /checkout) never render the public measurement host.
 	for _, path := range []string{"/masuk", "/pesan/keranjang", "/checkout"} {
 		res := guest.request(http.MethodGet, path, nil)
 		if strings.Contains(res.Body.String(), "data-meta-statistics") {

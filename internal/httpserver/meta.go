@@ -95,7 +95,7 @@ func configuredMeta(store *sqlite.Store) *metaEvents {
 
 func metaConsent(r *http.Request) bool {
 	cookie, err := r.Cookie(metaConsentCookie)
-	return err == nil && cookie.Value == "yes"
+	return err == nil && (cookie.Value == "auto" || cookie.Value == "yes")
 }
 
 type metaEvent struct {

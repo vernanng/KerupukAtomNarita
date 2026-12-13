@@ -82,11 +82,13 @@
 <h2>Akun, pesanan, dan pembayaran</h2>
 <p>Cookie toko menjaga sesi akun dan mengaitkan keranjang serta pesanan tamu dengan browser yang sama. Jika Anda memilih masuk dengan Google atau Facebook, Narita memakai identitas terverifikasi dari penyedia tersebut (dan nama profil untuk membantu pengisian nama pelanggan saat mendaftar) hanya untuk masuk ke akun Anda. Untuk meminta penghapusan akun atau data masuk Facebook Anda, <a href="/policies/contact-information">hubungi Narita</a>. Pembayaran online yang tersedia dilakukan di DOKU. Narita menyimpan informasi pesanan dan status pembayaran.</p>
 <h2>Pengukuran Google dan Meta</h2>
-<p>Jika fitur pengukuran tersedia, Anda dapat mengaktifkannya atau mematikannya dari kontrol statistik di halaman toko. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Kontrol Meta yang terpisah mengizinkan Meta menerima data kunjungan halaman toko, produk, penambahan keranjang, permulaan checkout, permulaan pembayaran, pembelian yang telah lunas, pendaftaran akun, harga produk, jumlah, alamat IP, identitas akun acak terhash, identitas browser untuk pengukuran, serta pengenal klik iklan jika tersedia. Nama, nomor kontak, email, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
+<p>Jika tersedia, pengukuran aktif secara otomatis. Gunakan kontrol statistik di bawah ini untuk mematikannya di browser ini. Jika cookie dihapus atau kedaluwarsa, pengukuran kembali aktif. Ketika aktif, Google menerima data kunjungan, informasi produk dan keranjang, serta pengenal analitik dan atribusi iklan. Jika aktif, Meta menerima data kunjungan halaman toko, produk, penambahan keranjang, permulaan checkout, permulaan pembayaran, pembelian yang telah lunas, pendaftaran akun, harga produk, jumlah, alamat IP, identitas akun acak terhash, identitas browser untuk pengukuran, serta pengenal klik iklan jika tersedia. Nama, nomor kontak, email, dan alamat pesanan dikecualikan dari pengukuran ini. Google Maps dan WhatsApp menjalankan layanan masing-masing saat peta dimuat atau Anda menggunakan tautan mereka.</p>
+{{if googleEvents}}<p hidden><label><input type="checkbox" data-google-preference> Pengukuran Google aktif</label></p>{{end}}
+{{if metaEvents}}<p hidden><label><input type="checkbox" data-meta-preference> Pengukuran Meta aktif</label></p>{{end}}
 <p>Untuk pertanyaan privasi atau permintaan terkait data Anda, <a href="/policies/contact-information">hubungi Narita</a>.</p>
 {{end}}
     </article>
   </div>
 </main>
-{{if metaEvents}}<footer class="wrap">{{template "meta-statistics"}}</footer>{{end}}
+{{template "meta-statistics"}}
 {{template "page-end"}}</body></html>{{end}}

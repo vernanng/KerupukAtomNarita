@@ -71,7 +71,13 @@ func TestShopifyLandingPages(t *testing.T) {
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 204 {
 		t.Fatalf("analytics without consent %d", w.Code)
 	}
-	guest.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "yes"}
+	for _, path := range []string{"/", "/produk/bulat", "/policies/privacy-policy"} {
+		body := guest.request("GET", path, nil).Body.String()
+		if strings.Contains(body, "Izinkan Google") || strings.Contains(body, "data-google-preference") != (path == "/policies/privacy-policy") {
+			t.Fatalf("unexpected Google preference on %s", path)
+		}
+	}
+	guest.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "auto"}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 200 || !strings.Contains(w.Body.String(), measurementID) || strings.Contains(w.Body.String(), "api_secret") {
 		t.Fatal("invalid browser tag configuration")
 	}
