@@ -107,3 +107,81 @@ func (s *Store) ClaimDokuAttempt(ctx context.Context, account sql.NullInt64, gue
 	}
 	return a, tx.Commit()
 }
+
+type DokuOrderLine struct {
+	Variant       string
+	Kg, UnitPrice int64
+}
+
+type DokuOrderDetails struct {
+	OrderID, AccountID                int64
+	Method, Address, ShippingProvince string
+	Subtotal, ShippingFee, Total      int64
+	CustomerName, ContactPhone, Email string
+	Lines                             []DokuOrderLine
+}
+
+type DokuBonDetails struct {
+	PickupID, AccountID               int64
+	CustomerName, ContactPhone, Email string
+}
+
+// DokuOrderDetails loads customer contact details and line items for an order
+// without mutating order or attempt state.
+func (s *Store) DokuOrderDetails(ctx context.Context, orderID int64) (DokuOrderDetails, error) {
+	d := DokuOrderDetails{OrderID: orderID}
+	err := s.QueryRowContext(ctx, `SELECT
+		COALESCE(o.account_id, 0),
+		o.method, o.address, o.shipping_province, o.subtotal, o.shipping_fee, o.total,
+		COALESCE(NULLIF(TRIM(o.guest_name), ''), a.customer_name, ''),
+		COALESCE(NULLIF(TRIM(o.contact_phone), ''), NULLIF(TRIM(rc.whatsapp), ''), a.phone, ''),
+		COALESCE(ec.email, '')
+		FROM orders o
+		LEFT JOIN accounts a ON a.id=o.account_id
+		LEFT JOIN registration_contacts rc ON rc.account_id=o.account_id
+		LEFT JOIN email_credentials ec ON ec.account_id=o.account_id
+		WHERE o.id=?`, orderID).
+		Scan(&d.AccountID, &d.Method, &d.Address, &d.ShippingProvince, &d.Subtotal, &d.ShippingFee, &d.Total, &d.CustomerName, &d.ContactPhone, &d.Email)
+	if err != nil {
+		return DokuOrderDetails{}, err
+	}
+	rows, err := s.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	if err != nil {
+		return DokuOrderDetails{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var line DokuOrderLine
+		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
+			return DokuOrderDetails{}, err
+		}
+		d.Lines = append(d.Lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		return DokuOrderDetails{}, err
+	}
+	return d, nil
+}
+
+// DokuBonDetails loads customer contact details for a Bon installment pickup.
+func (s *Store) DokuBonDetails(ctx context.Context, pickupID int64) (DokuBonDetails, error) {
+	d := DokuBonDetails{PickupID: pickupID}
+	err := s.QueryRowContext(ctx, `SELECT
+		a.id, a.customer_name,
+		COALESCE(NULLIF(TRIM(rc.whatsapp), ''), NULLIF(TRIM(a.phone), ''), NULLIF(TRIM((
+			SELECT o.contact_phone FROM orders o
+			WHERE o.account_id=a.id AND COALESCE(o.contact_phone,'')<>''
+			ORDER BY o.id DESC LIMIT 1
+		)), ''), ''),
+		COALESCE(ec.email, '')
+		FROM bon_pickups b
+		JOIN accounts a ON a.id=b.account_id
+		LEFT JOIN registration_contacts rc ON rc.account_id=a.id
+		LEFT JOIN email_credentials ec ON ec.account_id=a.id
+		WHERE b.id=?`, pickupID).
+		Scan(&d.AccountID, &d.CustomerName, &d.ContactPhone, &d.Email)
+	if err != nil {
+		return DokuBonDetails{}, err
+	}
+	return d, nil
+}

@@ -930,3 +930,273 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 		t.Fatalf("unexpected persisted state after verified status check: order=%s attempt=%s activity=%d", orderState, attemptState, activityCount)
 	}
 }
+
+func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
+	s, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-details.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	unix := time.Now().Unix()
+	guestToken, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []struct {
+		q    string
+		args []any
+	}{
+		{`INSERT INTO accounts(id,phone,role,customer_name) VALUES
+			(1,NULL,'customer','Dewi Pelanggan'),
+			(2,'62822222222','customer',''),
+			(3,'62833333333','customer','Pemilik')`, nil},
+		{`INSERT INTO owner_access(id,email,subject,account_id) VALUES(1,'owner@example.test','fixture-owner',3)`, nil},
+		{`INSERT INTO registration_contacts(account_id,whatsapp) VALUES(1,'+628111111111')`, nil},
+		{`INSERT INTO email_credentials(email,account_id,password_hash) VALUES('dewi@example.com',1,x'01')`, nil},
+		{`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'bon-1','counter','requested',3,240000)`, nil},
+		{`INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,3)`, nil},
+		{`UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=1`, nil},
+		{`UPDATE bon_pickups SET state='collected' WHERE id=1`, nil},
+		{`INSERT INTO bon_lines VALUES(1,'bulat',3,80000)`, nil},
+		{`INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
+			(1,1,NULL,'','+628111111111','kantor_pos',?,'kepulauan_riau',240000,35000,275000,3,?,?,'acct-pos','pending','online'),
+			(2,NULL,?,'Tamu Rahasia','081234567890','pickup','','',80000,0,80000,1,?,?,'guest-pickup','pending','online'),
+			(3,2,NULL,NULL,NULL,'pickup','','',80000,0,80000,1,?,?,'legacy-acct','pending','online'),
+			(4,1,NULL,'','+628111111111','kantor_pos','Jl. Sudirman No. 1, Jakarta Pusat, DKI Jakarta 10220','dki_jakarta',80000,20000,100000,1,?,?,'acct-jkt','pending','online')`,
+			[]any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", unix, unix + 900, hash(guestToken), unix, unix + 900, unix, unix + 900, unix, unix + 900}},
+		{`INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES
+			(1,'bulat',2,80000),
+			(1,'warna-warni-panjang',1,80000),
+			(2,'bulat',1,80000),
+			(3,'panjang',1,80000),
+			(4,'bulat',1,80000)`, nil},
+	} {
+		if _, err := s.Exec(stmt.q, stmt.args...); err != nil {
+			t.Fatalf("exec %q: %v", stmt.q, err)
+		}
+	}
+
+	const merchant, secret = "fixture-merchant", "fixture-details-secret"
+	const payURL = "https://sandbox.doku.com/checkout-link-v2/details-fixture"
+	captured := map[string]map[string]any{}
+	p := &dokuPayments{
+		store:  s,
+		origin: testOrigin,
+		ready:  true,
+		client: doku.Client{
+			Merchant: merchant,
+			Secret:   secret,
+			Transport: dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+				id, stamp := r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp")
+				input, _ := io.ReadAll(r.Body)
+				var payload map[string]any
+				if err := json.Unmarshal(input, &payload); err != nil {
+					t.Fatal(err)
+				}
+				orderMap := payload["order"].(map[string]any)
+				cb := orderMap["callback_url"].(string)
+				captured[cb] = payload
+				var echoed doku.Order
+				orderBytes, _ := json.Marshal(orderMap)
+				if err := json.Unmarshal(orderBytes, &echoed); err != nil {
+					t.Fatal(err)
+				}
+				raw, _ := json.Marshal(map[string]any{"response": map[string]any{"order": echoed, "payment": map[string]string{"url": payURL}}})
+				h := make(http.Header)
+				h.Set("Client-Id", merchant)
+				h.Set("Request-Id", id)
+				h.Set("Response-Timestamp", stamp)
+				h.Set("Signature", fixtureDokuSign(secret, merchant, id, stamp, r.URL.Path, raw, true))
+				return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+			}),
+		},
+	}
+	handler, err := serverWithDoku(s, nil, "", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeBrowser := func(accountID int64, guest string) *authBrowser {
+		b := &authBrowser{t: t, handler: handler, cookies: map[string]*http.Cookie{}}
+		if accountID > 0 {
+			cookie, err := token()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(cookie), accountID, unix+3600); err != nil {
+				t.Fatal(err)
+			}
+			b.cookies[sessionCookie] = &http.Cookie{Name: sessionCookie, Value: cookie}
+		}
+		if guest != "" {
+			b.cookies[guestCheckoutCookie] = &http.Cookie{Name: guestCheckoutCookie, Value: guest}
+		}
+		return b
+	}
+
+	acct1 := makeBrowser(1, "")
+	acct2 := makeBrowser(2, "")
+	guest := makeBrowser(0, guestToken)
+
+	expectRedirect(t, acct1.request(http.MethodPost, "/orders/1/pay", nil), payURL)
+	expectRedirect(t, guest.request(http.MethodPost, "/orders/2/pay", nil), payURL)
+	expectRedirect(t, acct2.request(http.MethodPost, "/orders/3/pay", nil), payURL)
+	expectRedirect(t, acct1.request(http.MethodPost, "/orders/4/pay", nil), payURL)
+	expectRedirect(t, acct1.request(http.MethodPost, "/bon/1/bayar", url.Values{"amount": {"100000"}}), payURL)
+
+	payloadForOrder := func(orderID int64) map[string]any {
+		t.Helper()
+		var ref, reqID string
+		if err := s.QueryRow("SELECT reference, request_id FROM doku_attempts WHERE order_id=?", orderID).Scan(&ref, &reqID); err != nil {
+			t.Fatal(err)
+		}
+		cb := fmt.Sprintf("%s/orders/%d/terima-kasih/%s", testOrigin, orderID, dokuReturnToken(secret, orderID, ref, reqID))
+		got, ok := captured[cb]
+		if !ok {
+			t.Fatalf("missing captured payload for order %d (%s)", orderID, cb)
+		}
+		return got
+	}
+
+	// 1. Account order with Kantor Pos shipping and multiple items.
+	p1 := payloadForOrder(1)
+	if _, hasCollect := p1["collect_customer"]; hasCollect {
+		t.Fatalf("collect_customer must not be set on order 1")
+	}
+	o1 := p1["order"].(map[string]any)
+	items1 := o1["line_items"].([]any)
+	if len(items1) != 3 {
+		t.Fatalf("order 1 line_items len = %d, want 3: %#v", len(items1), items1)
+	}
+	var sum1 int64
+	for _, rawItem := range items1 {
+		it := rawItem.(map[string]any)
+		sum1 += int64(it["price"].(float64)) * int64(it["quantity"].(float64))
+	}
+	if sum1 != 275000 {
+		t.Fatalf("order 1 line_items sum = %d, want 275000", sum1)
+	}
+	if items1[0].(map[string]any)["name"] != "Kerupuk Atom Narita Bulat 1 kg" ||
+		items1[1].(map[string]any)["name"] != "Kerupuk Atom Narita Warna Warni Panjang 1 kg" ||
+		items1[2].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos Kepulauan Riau" {
+		t.Fatalf("unexpected order 1 item names: %#v", items1)
+	}
+	c1 := p1["customer"].(map[string]any)
+	if c1["id"] != "acct-1" || c1["name"] != "Dewi Pelanggan" || c1["email"] != "dewi@example.com" ||
+		c1["phone"] != "628111111111" || c1["address"] != "Jl. Melati No. 10, Kec. Lubuk Baja, Kota Batam, Kepulauan Riau" || c1["country"] != "ID" {
+		t.Fatalf("unexpected order 1 customer: %#v", c1)
+	}
+
+	// 2. Guest pickup order: normalized 628... phone, guest_name, no email/address.
+	p2 := payloadForOrder(2)
+	o2 := p2["order"].(map[string]any)
+	if len(o2["line_items"].([]any)) != 1 {
+		t.Fatalf("order 2 line_items len = %d, want 1", len(o2["line_items"].([]any)))
+	}
+	c2 := p2["customer"].(map[string]any)
+	if c2["id"] != "guest-order-2" || c2["name"] != "Tamu Rahasia" || c2["phone"] != "6281234567890" || c2["country"] != "ID" {
+		t.Fatalf("unexpected order 2 customer: %#v", c2)
+	}
+	if _, ok := c2["email"]; ok {
+		t.Fatalf("guest order should omit email: %#v", c2)
+	}
+	if _, ok := c2["address"]; ok {
+		t.Fatalf("pickup order should omit address: %#v", c2)
+	}
+
+	// 3. Legacy phone-only account with blank name and no email.
+	p3 := payloadForOrder(3)
+	c3 := p3["customer"].(map[string]any)
+	if c3["id"] != "acct-2" || c3["phone"] != "62822222222" || c3["country"] != "ID" {
+		t.Fatalf("unexpected order 3 customer: %#v", c3)
+	}
+	if _, ok := c3["name"]; ok {
+		t.Fatalf("blank account name should be omitted: %#v", c3)
+	}
+	if _, ok := c3["email"]; ok {
+		t.Fatalf("missing email should be omitted: %#v", c3)
+	}
+
+	// 4. Bon installment payment.
+	pBon, ok := captured[testOrigin+"/bon/1"]
+	if !ok {
+		t.Fatalf("missing captured payload for bon 1")
+	}
+	oBon := pBon["order"].(map[string]any)
+	bonItems := oBon["line_items"].([]any)
+	if len(bonItems) != 1 {
+		t.Fatalf("bon line_items len = %d, want 1", len(bonItems))
+	}
+	b0 := bonItems[0].(map[string]any)
+	if b0["name"] != "Cicilan Bon Narita 1" || b0["price"] != float64(100000) || b0["quantity"] != float64(1) {
+		t.Fatalf("unexpected bon line item: %#v", b0)
+	}
+	cBon := pBon["customer"].(map[string]any)
+	if cBon["id"] != "acct-1" || cBon["name"] != "Dewi Pelanggan" || cBon["email"] != "dewi@example.com" || cBon["phone"] != "628111111111" {
+		t.Fatalf("unexpected bon customer: %#v", cBon)
+	}
+	if _, ok := cBon["address"]; ok {
+		t.Fatalf("bon checkout should omit address: %#v", cBon)
+	}
+
+	// 5. Order with dki_jakarta province code resolves to DKI Jakarta without duplicating it in address.
+	p4 := payloadForOrder(4)
+	o4 := p4["order"].(map[string]any)
+	items4 := o4["line_items"].([]any)
+	if items4[1].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" {
+		t.Fatalf("unexpected order 4 shipping item: %#v", items4[1])
+	}
+	c4 := p4["customer"].(map[string]any)
+	if c4["address"] != "Jl. Sudirman No. 1, Jakarta Pusat, DKI Jakarta 10220" {
+		t.Fatalf("unexpected order 4 address (must not duplicate DKI Jakarta): %#v", c4)
+	}
+
+	// 6. End-to-end Quick Pay Kantor Pos submission (POST /pesan/cepat -> ReserveQuote -> DOKU Checkout).
+	if _, err := s.Exec("UPDATE online_stock SET kg=20"); err != nil {
+		t.Fatal(err)
+	}
+	startRes := guest.request(http.MethodGet, "/pesan/cepat/start", nil)
+	accessCode(t, startRes, http.StatusOK, "")
+	var started struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal(startRes.Body.Bytes(), &started); err != nil || started.Key == "" {
+		t.Fatalf("startQuickOrder decode: %v (%q)", err, startRes.Body.String())
+	}
+	shippingFee, ok := kantorPosShippingFee("dki_jakarta", 2)
+	if !ok {
+		t.Fatal("missing kantorPosShippingFee for dki_jakarta")
+	}
+	totalAmt := 2*pricePerKg + shippingFee
+	quickForm := url.Values{
+		"intent":         {"place"},
+		"key":            {started.Key},
+		"bulat":          {"2"},
+		"method":         {"kantor_pos"},
+		"province":       {"dki_jakarta"},
+		"city":           {"Jakarta Selatan"},
+		"postal_code":    {"12190"},
+		"address":        {"Jl. Gatot Subroto Kav. 10"},
+		"locality":       {"Kuningan Timur, Setiabudi"},
+		"guest_name":     {"Siti Pembeli"},
+		"contact_phone":  {"081311223344"},
+		"payment_method": {"online"},
+		"total":          {fmt.Sprintf("%d", totalAmt)},
+	}
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", quickForm), payURL)
+	var quickOrderID int64
+	if err := s.QueryRow("SELECT MAX(id) FROM orders").Scan(&quickOrderID); err != nil {
+		t.Fatal(err)
+	}
+	pQuick := payloadForOrder(quickOrderID)
+	oQuick := pQuick["order"].(map[string]any)
+	quickItems := oQuick["line_items"].([]any)
+	if len(quickItems) != 2 || quickItems[1].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" {
+		t.Fatalf("unexpected quick order line_items: %#v", quickItems)
+	}
+	cQuick := pQuick["customer"].(map[string]any)
+	if cQuick["name"] != "Siti Pembeli" || cQuick["phone"] != "6281311223344" ||
+		cQuick["address"] != "Jl. Gatot Subroto Kav. 10, Kuningan Timur, Setiabudi, Jakarta Selatan 12190, DKI Jakarta" ||
+		cQuick["country"] != "ID" {
+		t.Fatalf("unexpected quick order customer: %#v", cQuick)
+	}
+}
