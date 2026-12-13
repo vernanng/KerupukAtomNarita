@@ -60,6 +60,7 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 		t.Fatalf("invalid PUT changed saved cart: %+v", saved)
 	}
 	var quote iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"Dian"`, `""`, 1), account, 400, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, account, 201, &quote)
 	if quote.Total != 240000 || quote.ShippingFee != 0 || quote.GuestToken != "" || len(quote.PaymentMethods) != 1 || quote.PaymentMethods[0] != "pay_at_store" {
 		t.Fatalf("pickup quote: %+v", quote)
@@ -79,8 +80,9 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	wg.Wait()
 	order := confirmed[0]
+	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, account, 409, nil)
 	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 240000 ||
-		order.CanPay || order.ExpiresAt != nil || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
+		order.CanPay || order.ExpiresAt != nil || order.RecipientName != "Dian" || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
 		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
 	}
 	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)
@@ -220,6 +222,14 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	if attempts != 1 || pay.PaymentURL != payLink || pay.ReturnURL != returnURL ||
 		!strings.HasPrefix(pay.ReturnURL, origin+path+"/terima-kasih/") || !pay.ExpiresAt.Equal(*o.ExpiresAt) {
 		t.Fatalf("provider checkout: %+v with %d attempts", pay, attempts)
+	}
+	// A returned payment can finish after its reservation deadline.
+	if _, err := s.Exec("UPDATE orders SET expires_at=? WHERE id=?", time.Now().Add(-time.Second).Unix(), o.ID); err != nil {
+		t.Fatal(err)
+	}
+	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &o)
+	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
+		t.Fatalf("expired unpaid order should still allow inquiry for its pending provider attempt: %+v", o)
 	}
 	iosOrderRequest(t, mux, "POST", path+"/check-payment", "", headers, 200, &o)
 	if o.Status != "paid" || o.CanPay || o.CanCheckPayment {

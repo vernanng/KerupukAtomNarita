@@ -34,7 +34,7 @@ type iosOrder struct {
 	CanCheckPayment   bool           `json:"can_check_payment"`
 	AccessToken       string         `json:"order_access_token,omitempty"`
 
-	attemptRef, attemptState string
+	attemptRef, attemptState, storedStatus string
 }
 
 const iosOrderColumns = `o.id,o.status,o.method,o.payment_method,o.subtotal,o.shipping_fee,o.total,o.created_at,o.expires_at,
@@ -78,6 +78,7 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 				expiry := time.Unix(expires, 0).UTC()
 				o.ExpiresAt = &expiry
 			}
+			o.storedStatus = o.Status
 			if o.Status == "pending" && expires <= now {
 				o.Status = "expired"
 			}
@@ -92,7 +93,7 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 			}
 			payable := a.checkout.ready && o.Status == "pending"
 			o.CanPay = payable && !held
-			o.CanCheckPayment = payable && o.attemptRef != "" && o.attemptState == "pending"
+			o.CanCheckPayment = a.checkout.ready && o.storedStatus == "pending" && o.attemptRef != "" && o.attemptState == "pending"
 			o.Items = make([]iosOrderItem, 0)
 			orders = append(orders, o)
 		}
@@ -235,7 +236,7 @@ func (a iosOrderAPI) checkPayment(w http.ResponseWriter, r *http.Request) {
 		iosOrderJSON(w, http.StatusOK, o)
 		return
 	}
-	result, err := a.payments.performOrderStatusCheck(r.Context(), id, o.Status, o.attemptRef, o.attemptState)
+	result, err := a.payments.performOrderStatusCheck(r.Context(), id, o.storedStatus, o.attemptRef, o.attemptState)
 	if err != nil {
 		iosOrderFault(w, err)
 		return

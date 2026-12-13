@@ -235,7 +235,7 @@ func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := quoteWithContact(basket, method, strings.TrimSpace(input.Province), input.City, input.PostalCode,
-		input.Address, payment, input.RecipientName, input.WhatsApp, b.account > 0, a.checkout.ready)
+		input.Address, payment, input.RecipientName, input.WhatsApp, false, a.checkout.ready)
 	if err != nil {
 		var fields map[string]string
 		var field *deliveryError
@@ -335,6 +335,8 @@ func (a iosOrderAPI) reserve(w http.ResponseWriter, r *http.Request) {
 		iosOrderError(w, http.StatusConflict, "stale_quote", "Tinjau ulang pesanan sebelum melanjutkan.", nil)
 	case errors.Is(err, errOnlinePaymentUnavailable):
 		iosOrderError(w, http.StatusServiceUnavailable, "payment_unavailable", "Pembayaran online sementara tidak tersedia.", nil)
+	case errors.Is(err, sqlite.ErrReservationPaymentConflict):
+		iosOrderError(w, http.StatusConflict, "payment_method_conflict", "Pesanan sudah dibuat dengan cara pembayaran lain.", nil)
 	case errors.Is(err, sqlite.ErrReservationPaymentMethod):
 		iosOrderError(w, http.StatusBadRequest, "invalid_payment_method", "Pilih cara pembayaran yang tersedia.", nil)
 	case errors.Is(err, sql.ErrNoRows):
