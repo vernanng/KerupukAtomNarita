@@ -1,5 +1,7 @@
 # Kerupuk Atom Narita
 
+**iOS Password AutoFill.** Akun can suggest saved Narita credentials from Apple Passwords after the signed app and website are associated. See [the iOS account guide](docs/ios-accounts.md#password-autofill).
+
 **iOS password recovery.** From **Akun → Lupa kata sandi?**, customers with email sign-in can propose a new password. Staff must [verify ownership and approve the reference](ops/README.md#ios-password-recovery) within 24 hours. Approval signs out all sessions.
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.

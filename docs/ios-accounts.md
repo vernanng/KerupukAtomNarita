@@ -17,6 +17,28 @@ details kept with them remain available for order and accounting operations.
 An Apple-linked account is only cleared after Apple accepts token revocation.
 If revocation is temporarily unavailable, the shopper can retry deletion.
 
+## Password AutoFill
+
+Akun uses the email address as the username. With Password AutoFill enabled on
+the device, iOS can suggest existing credentials during sign-in and offer a
+strong new password during registration or recovery. Recovery still requires
+staff approval. Customers can type credentials directly, and configured
+social sign-in options remain available.
+
+Enable Associated Domains for the signed app and include
+`webcredentials:kerupukatomnarita.com` in its entitlements. Set
+`NARITA_APPLE_TEAM_ID` and `NARITA_APPLE_BUNDLE_ID` for the website. Its
+`/.well-known/apple-app-site-association` response must list the app identifier
+in `webcredentials.apps` and retain its existing universal links. The
+configuration also works when Sign in with Apple is disabled.
+
+On a signed iPhone or iPad, confirm Password AutoFill is enabled and save a
+disposable credential for the canonical HTTPS site in Apple Passwords. Open
+Akun, focus the email or password field, select the saved suggestion, and
+check that sign-in succeeds. Then check registration and recovery for the
+strong password offer and confirm manual entry still works. The simulator
+uses loopback and cannot verify the signed app's website association.
+
 ## Sign in with Apple
 
 Enable the Xcode target's Sign in with Apple capability for the app identifier
