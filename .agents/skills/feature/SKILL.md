@@ -15,13 +15,14 @@ This file is the single source for delivery rules. Other skills link here and do
 | backlog only | issue in `Backlog` or `Backlog Review` plus a linked Draft PR; work already underway keeps its status |
 | check only | the requested observation |
 | local only | checkout, revision and `ops/check` result |
+| draft only | push reviewed evidence to the draft, keep work open, never ready or merge |
 | preview | a running preview, left available (see [narita-design](../narita-design/SKILL.md)) |
 
 ## 1. Intake and claim
 
 1. Run `sh ops/work-status`, or add `--offline` when there is no network. Look for matching issues, overlapping PR files, worktrees and busy ports. If another session's files overlap, agree on the shared files and interfaces in that issue before editing.
 2. Reuse the matching issue, or create one on the [Narita board](https://github.com/users/vernanng/projects/9/views/1) from the [feature template](../../../.github/ISSUE_TEMPLATE/feature.md). It needs the actor and action, the observable result, one failure case and acceptance criteria. If readiness is unclear, set `Backlog Review`, inspect the code, and record the decision. Deferred work goes back to `Backlog` with a reason.
-3. Before editing, run `sh ops/claim <N> <slug> [--here] [--port P] [--files "…"]`. It creates the `issue-<N>-<slug>` worktree and a Draft PR with `Refs #N`, moves the board card to `In Progress`, and fills in `Live State`.
+3. For [parallel planning](../../../ops/README.md#coordinating-parallel-work), record paths, dependencies and readiness, then run `python3 -B ops/team.py`. Before editing, run `sh ops/claim <N> <slug> [--here] [--port P] --files "path, other/path"`. Resolve ownership or dependency errors before retrying. Claim creates the `issue-<N>-<slug>` worktree and Draft PR with `Refs #N`, moves the board card to `In Progress`, and fills in `Live State`.
 4. **Parallel parts:** use one parent issue and give each contributor (including subagents) a sub-issue, claimed with `ops/claim`, and strict file ownership. Freeze shared contracts (routes, view structs, schema, output formats) in the parent issue first, and land them first when files overlap. The coordinator reviews and integrates the work, and links completed sub-issues in the final PR. Unfinished work stays open with its next step recorded.
 
 ## 2. Build and self-verify
@@ -35,13 +36,14 @@ This file is the single source for delivery rules. Other skills link here and do
 - Document the behavior in `README.md` and in the affected guides.
 - Refer consequential new business decisions to the owner.
 - **Status changes and pauses:** run `sh ops/live-state <N> status=… checkpoint="…" next="…"`. Before a pause or handoff, also push a WIP commit. Use issue comments for handoff logs and decisions, and PR reviews for feedback on the diff.
+- **Long tasks:** refresh `heartbeat=now` before 24 hours of silence. Inspect stalled claims with `sh ops/recover <N>` and coordinate a handoff before resuming.
 
 ## 3. Peer review and release
 
 1. **Size:** aim for about 600 changed non-generated lines per PR. Split larger work into sub-issues.
 2. **Peer review:** run a fresh-context, read-only reviewer that sees only the diff and the acceptance criteria. Use `sh ops/codex-run review --base origin/main` or a read-only subagent. Record the findings by severity, the reviewer's tool and model, and the resolutions in the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Fix valid findings and rerun `ops/check`.
 3. **Evidence:** put the observed outcomes, verification evidence and recovery steps in the PR. Switch `Refs #N` to `Closes #N` only when the full scope is done.
-4. **Merge:** run `sh ops/finish <N> --merge`. It marks the PR ready, waits for required checks on the reviewed head, merges, and waits for push CI on the merged SHA. It then sets the issue and board to `Done` and removes the worktree, branch and previews. Incomplete work stays open and `In Progress`.
+4. **Merge:** use `sh ops/queue N M` to preview a batch and follow the [reviewed queue procedure](../../../ops/README.md#coordinating-parallel-work) for authorized integration. For a single release, `sh ops/finish <N> --merge` marks the PR ready, checks and merges it, then waits for Go and applicable native push CI on the merge SHA before Done and cleanup. Incomplete work stays open and `In Progress`.
 5. **Hygiene:** run `sh ops/worktree-prune` whenever `work-status` reports stale worktrees.
 6. **Blocked publishing:** keep the tested patch and name the missing access.
 7. **Recurring automation:** specify the trigger, allowed outputs and stopping condition before implementation.

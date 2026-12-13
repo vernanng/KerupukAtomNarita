@@ -8,6 +8,7 @@ assignees: ""
 
 ## Live State
 - **Status:** Backlog
+- **Ready:** no
 - **Owner / Tool / Model:** unassigned (`<tool> / <model-name>`)
 - **Branch / Worktree:** pending (`issue-<N>-<short-slug>`)
 - **PR:** pending (`#<pr> (draft | ready)`)
@@ -27,5 +28,7 @@ assignees: ""
 - [ ] Tests, browser/SQLite checks (when applicable), and docs updated
 
 ## Dependencies & Shared Interfaces
+- Depends on: none
+- Shared files: none
 - Parent / sub-issues: none
 - Shared contracts or files: none
