@@ -43,12 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -504,7 +507,7 @@ fun CustomerCartScreen(
                                 supportingText = if (streetTooShort) {
                                     { Text("Isi minimal 5 karakter agar paket mudah diantar.") }
                                 } else null,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.AddressStreet },
                                 singleLine = true,
                             )
                         }
@@ -545,7 +548,9 @@ fun CustomerCartScreen(
                                         else "Pelabuhan Domestik Tanjung Balai Karimun",
                                     )
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().semantics {
+                                    if (cartState.deliveryMethod == DeliveryOption.BATAM) contentType = ContentType.PostalAddress
+                                },
                                 singleLine = true,
                             )
                         }
@@ -572,7 +577,7 @@ fun CustomerCartScreen(
                             value = cartState.recipientName,
                             onValueChange = onRecipientChange,
                             label = { Text("Nama penerima") },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
                             singleLine = true,
                         )
                         OutlinedTextField(
@@ -583,7 +588,7 @@ fun CustomerCartScreen(
                             isError = phoneError != null,
                             supportingText = phoneError?.let { msg -> { Text(msg) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PhoneNumber },
                             singleLine = true,
                         )
                     }
