@@ -60,6 +60,7 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 		t.Fatalf("invalid PUT changed saved cart: %+v", saved)
 	}
 	var quote iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"Dian"`, `""`, 1), account, 400, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, account, 201, &quote)
 	if quote.Total != 240000 || quote.ShippingFee != 0 || quote.GuestToken != "" || len(quote.PaymentMethods) != 1 || quote.PaymentMethods[0] != "pay_at_store" {
 		t.Fatalf("pickup quote: %+v", quote)
@@ -81,7 +82,7 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	order := confirmed[0]
 	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, account, 409, nil)
 	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 240000 ||
-		order.CanPay || order.ExpiresAt != nil || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
+		order.CanPay || order.ExpiresAt != nil || order.RecipientName != "Dian" || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
 		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
 	}
 	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)

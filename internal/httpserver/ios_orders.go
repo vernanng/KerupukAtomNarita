@@ -235,7 +235,7 @@ func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := quoteWithContact(basket, method, strings.TrimSpace(input.Province), input.City, input.PostalCode,
-		input.Address, payment, input.RecipientName, input.WhatsApp, b.account > 0, a.checkout.ready)
+		input.Address, payment, input.RecipientName, input.WhatsApp, false, a.checkout.ready)
 	if err != nil {
 		var fields map[string]string
 		var field *deliveryError
