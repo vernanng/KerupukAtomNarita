@@ -75,6 +75,8 @@ Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for
 
 ## Develop on the MacBook
 
+Storefront and staff tabs use [the Narita mark](web/static/narita-mark.svg). When changing it, also export 16, 32 and 48 pixel versions into [favicon.ico](web/static/favicon.ico). The server serves this fallback at `/favicon.ico`.
+
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
 
 ## Local preview toolbar

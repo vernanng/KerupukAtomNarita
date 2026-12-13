@@ -224,6 +224,10 @@ func serverWithAuthAndDoku(store *sqlite.Store, provider *googleProvider, facebo
 	registerGoogleAdmin(mux, store, views, googleCfg, publicOrigin, provider, os.Getenv("NARITA_GOOGLE_CLIENT_ID"), strings.TrimSpace(os.Getenv("NARITA_GOOGLE_CLIENT_SECRET")) != "", ownerEmail, analytics)
 	registerOrderHistory(mux, store, views, sandbox != nil && sandbox.ready, analytics, meta)
 	registerLoyalty(mux, views)
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		assets.serve(w, r, "static/favicon.ico")
+	})
 	mux.Handle("GET /static/", localizeHTTPError(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assets.serve(w, r, strings.TrimPrefix(r.URL.Path, "/"))
 	})))
