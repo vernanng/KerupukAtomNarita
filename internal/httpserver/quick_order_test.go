@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/go-web-app/internal/doku"
 )
@@ -165,20 +166,17 @@ func TestPaymentLinkDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	guest.handler = handler
-	for _, path := range []string{"/", "/?bulat=1", "/?lanjut=1&bulat=50", "/grosir", "/grosir?bulat=20"} {
+	for _, path := range []string{"/", "/?bulat=1", "/?lanjut=1&bulat=50"} {
 		page := guest.request("GET", path, nil)
 		accessCode(t, page, 200, `value="kantor_pos" selected`)
 		accessCode(t, page, 200, `data-order-shipping>Pilih provinsi tujuan`)
 		accessCode(t, page, 200, `data-order-total>—`)
-		if !strings.HasPrefix(path, "/grosir") {
-			accessCode(t, page, 200, `value="online" selected`)
-		}
+		accessCode(t, page, 200, `value="online" selected`)
 	}
 	for _, path := range []string{"/checkout?bulat=1", "/pesan/checkout?bulat=50"} {
 		accessCode(t, guest.request("GET", path, nil), 200, `value="kantor_pos" checked`)
 	}
 	accessCode(t, guest.request("GET", "/pesan/checkout?bulat=51", nil), 200, `value="pickup" required checked`)
-	accessCode(t, guest.request("GET", "/grosir?bulat=60", nil), 200, `value="batam" data-rate="40000" selected`)
 	form := quickOrderFixture()
 	form.Set("contact_phone", "1")
 	form.Set("intent", "order")
@@ -187,10 +185,31 @@ func TestPaymentLinkDefaults(t *testing.T) {
 	accessCode(t, rejected, 400, `value="at_pickup" selected`)
 }
 
-func TestGrosirQuickOrder(t *testing.T) {
+func TestGrosirWhatsAppInquiry(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest := browser()
-	accessCode(t, guest.request("GET", "/grosir", nil), 200, "Pembayaran online sementara tidak tersedia")
+	checkGrosirPage := func(res *httptest.ResponseRecorder) {
+		if res.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("grosir Cache-Control = %q", res.Header().Get("Cache-Control"))
+		}
+		for _, want := range []string{
+			"Ingin informasi lebih lanjut tentang pesanan grosir?",
+			`href="` + strings.ReplaceAll(grosirWhatsAppURL, "+", "&#43;") + `" target="_blank" rel="noopener noreferrer" hx-boost="false"`,
+			"Hubungi via WhatsApp",
+			`href="/#produk"`,
+			`href="/grosir" aria-current="page">Grosir</a>`,
+		} {
+			accessCode(t, res, http.StatusOK, want)
+		}
+		body := res.Body.String()
+		for _, forbidden := range []string{`<form`, `action="/pesan/cepat"`, `id="delivery-method"`, `value="batam"`, `Pembayaran online`} {
+			if strings.Contains(body, forbidden) {
+				t.Errorf("/grosir leaked buying UI fragment %s", forbidden)
+			}
+		}
+	}
+	checkGrosirPage(guest.request("GET", "/grosir", nil))
+
 	handler, err := serverWithDoku(store, nil, "", &dokuPayments{store: store, ready: true})
 	if err != nil {
 		t.Fatal(err)
@@ -201,34 +220,69 @@ func TestGrosirQuickOrder(t *testing.T) {
 	for _, want := range []string{`id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`, `id="postal-query"`, `id="delivery-address"`} {
 		accessCode(t, home, 200, want)
 	}
-	for _, wholesaleOnly := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`} {
+	for _, wholesaleOnly := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `name="intent" value="grosir"`} {
 		if strings.Contains(home.Body.String(), wholesaleOnly) {
 			t.Errorf("homepage quick-order form leaked wholesale option %s", wholesaleOnly)
 		}
 	}
-	grosir := guest.request("GET", "/grosir", nil)
-	for _, fragment := range []string{`name="from" value="grosir"`, `value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `value="kantor_pos"`, `id="delivery-address"`} {
-		accessCode(t, grosir, 200, fragment)
-	}
-	form := quickOrderFixture()
-	form.Set("intent", "order")
-	form.Set("method", "batam")
-	form.Set("payment_method", "online")
-	rejected := guest.request("POST", "/pesan/cepat", form)
-	accessCode(t, rejected, 400, batamDeliveryError)
-	accessCode(t, rejected, 400, "Pesanan grosir")
+	checkGrosirPage(guest.request("GET", "/grosir", nil))
+	checkGrosirPage(guest.request("GET", "/grosir?bulat=20", nil))
+	accessCode(t, guest.request("POST", "/grosir", nil), http.StatusMethodNotAllowed, "")
+
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{"bulat": {"20"}, "intent": {"grosir"}}), "/grosir")
+
+	fromGrosir := quickOrderFixture()
+	fromGrosir.Set("from", "grosir")
+	fromGrosir.Set("intent", "order")
+	accessCode(t, guest.request("POST", "/pesan/cepat", fromGrosir), http.StatusBadRequest, "Formulir tidak valid.")
 
 	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
 	}
-	form.Del("panjang")
-	form.Set("bulat", "20")
-	form.Set("method", "tanjung_batu")
-	result := guest.request("POST", "/pesan/cepat", form)
-	accessCode(t, result, 303, "")
-	path, _, _ := strings.Cut(result.Header().Get("Location"), "#")
-	accessCode(t, guest.request("GET", path, nil), 200, "Rp 1.620.000")
-	accessCode(t, guest.request("GET", path+"?ubah=1", nil), 200, `data-rate="20000" selected`)
+	for _, method := range []string{"batam", "karimun", "tanjung_batu"} {
+		form := quickOrderFixture()
+		form.Del("panjang")
+		form.Set("bulat", "20")
+		form.Set("intent", "order")
+		form.Set("method", method)
+		form.Set("address", "Alamat Uji")
+		form.Set("payment_method", "online")
+		accessCode(t, guest.request("POST", "/pesan/cepat", form), http.StatusBadRequest, "Pemesanan grosir langsung dinonaktifkan.")
+	}
+	var quotes, orders int
+	if err := store.QueryRow("SELECT (SELECT COUNT(*) FROM delivery_quotes), (SELECT COUNT(*) FROM orders)").Scan(&quotes, &orders); err != nil || quotes != 0 || orders != 0 {
+		t.Fatalf("disabled wholesale quick order wrote records: quotes=%d orders=%d err=%v", quotes, orders, err)
+	}
+
+	// Legacy saved quick quotes from before release keep review links working and reset wholesale shipping on edit.
+	startQuickOrderFixture(t, guest)
+	guestHash := hash(guest.cookies[guestCheckoutCookie].Value)
+	now := time.Now().Unix()
+	if _, err := store.Exec(`INSERT INTO delivery_quotes (id,guest_browser_hash,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,payment_method,contact_phone,guest_name,created_at)
+		VALUES ('legacy-pos-quote', ?, 'bulat=2', 'kantor_pos', 'Jl. Kebon Sirih No. 5, Jakarta Pusat 10110', 'dki_jakarta', 160000, 87300, 2, 'online', '081234567890', 'Tamu Pos', ?),
+		       ('legacy-batam-quote', ?, 'bulat=20', 'batam', 'Alamat Batam Lama', '', 1600000, 40000, 20, 'online', '081234567890', 'Tamu Batam', ?)`,
+		guestHash, now, guestHash, now); err != nil {
+		t.Fatal(err)
+	}
+	legacyReview := guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=grosir", nil)
+	accessCode(t, legacyReview, http.StatusOK, "Rp 247.300")
+	if strings.Contains(legacyReview.Body.String(), "from=grosir") {
+		t.Fatal("legacy quick review propagated from=grosir into edit link")
+	}
+	legacyEdit := guest.request("GET", "/pesan/cepat/legacy-pos-quote?ubah=1&from=grosir", nil)
+	accessCode(t, legacyEdit, http.StatusOK, "Pilih varian kerupuk")
+	if strings.Contains(legacyEdit.Body.String(), `name="from"`) {
+		t.Fatal("legacy quick edit rendered hidden from=grosir field")
+	}
+	accessCode(t, guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=unexpected", nil), http.StatusBadRequest, invalidVariant)
+
+	batamEdit := guest.request("GET", "/pesan/cepat/legacy-batam-quote?ubah=1", nil)
+	for _, want := range []string{`value="pickup" selected`, `data-order-shipping>Rp 0`, `data-order-total>Rp 1.600.000`} {
+		accessCode(t, batamEdit, http.StatusOK, want)
+	}
+	if strings.Contains(batamEdit.Body.String(), "Alamat Batam Lama") {
+		t.Fatal("legacy wholesale quick edit leaked cleared Batam address")
+	}
 }
 
 func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
@@ -249,7 +303,7 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 				Return string `json:"callback_url"`
 			} `json:"order"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 1640000 ||
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 247300 ||
 			sent.Order.Return != origin+"/orders/1/terima-kasih/"+dokuReturnToken(secret, 1, sent.Order.Reference, r.Header.Get("Request-Id")) {
 			t.Fatalf("DOKU did not use sealed order amount and return path: %#v, %v", sent.Order, err)
 		}
@@ -269,13 +323,16 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 	guest.handler = handler
 	form := quickOrderFixture()
 	form.Del("panjang")
-	form.Set("bulat", "20")
-	form.Set("method", "batam")
-	form.Set("address", "Alamat Batam Uji")
+	form.Set("bulat", "2")
+	form.Set("method", "kantor_pos")
+	form.Set("province", "dki_jakarta")
+	form.Set("city", "Jakarta Pusat")
+	form.Set("postal_code", "10110")
+	form.Set("address", "Jl. Kebon Sirih No. 5")
 	form.Set("payment_method", "online")
 	form.Set("intent", "place")
 	form.Set("key", startQuickOrderFixture(t, guest))
-	form.Set("total", "1640000")
+	form.Set("total", "247300")
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), payURL)
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), payURL)
 	if calls != 1 {
@@ -307,14 +364,17 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 	const privateAddress = "Alamat Uji untuk Pengiriman"
 	form := quickOrderFixture()
 	form.Del("panjang")
-	form.Set("bulat", "20")
-	form.Set("method", "batam")
+	form.Set("bulat", "2")
+	form.Set("method", "kantor_pos")
+	form.Set("province", "dki_jakarta")
+	form.Set("city", "Jakarta Pusat")
+	form.Set("postal_code", "10110")
 	form.Set("address", privateAddress)
 	form.Set("payment_method", "online")
 	guest := browser()
 	form.Set("key", startQuickOrderFixture(t, guest))
 	form.Set("intent", "place")
-	form.Set("total", "1599999")
+	form.Set("total", "247299")
 	request := func(consent bool, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -358,8 +418,8 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 		t.Fatalf("invalid event body: %s", body)
 	}
 	event := data.Events[0]
-	if event.Name != "begin_checkout" || event.Params.Value != 1600000 || event.Params.Currency != "IDR" ||
-		len(event.Params.Items) != 1 || event.Params.Items[0].Quantity != 20 {
+	if event.Name != "begin_checkout" || event.Params.Value != 160000 || event.Params.Currency != "IDR" ||
+		len(event.Params.Items) != 1 || event.Params.Items[0].Quantity != 2 {
 		t.Fatalf("unexpected event payload: %s", body)
 	}
 	for _, field := range []string{privateAddress, form.Get("guest_name"), form.Get("contact_phone"), form.Get("key")} {
@@ -371,8 +431,11 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 	form.Set("intent", "place")
 	form.Set("payment_method", "at_pickup")
 	form.Set("method", "pickup")
+	form.Del("province")
+	form.Del("city")
+	form.Del("postal_code")
 	form.Del("address")
-	form.Set("total", "1600000")
+	form.Set("total", "160000")
 	expectRedirect(t, request(true, path), "/orders/1")
 	expectRedirect(t, request(true, path), "/orders/1")
 	if len(events) != 1 {

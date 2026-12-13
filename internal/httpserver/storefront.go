@@ -141,10 +141,6 @@ type storefrontPage struct {
 	SEO                   seoMeta
 }
 
-func (p storefrontPage) Grosir() bool {
-	return p.Quick != nil && (p.Quick.Grosir || p.Quick.Quote.Method == "batam" || portShippingRate(p.Quick.Quote.Method) > 0)
-}
-
 func (p storefrontPage) ReturnPath() string {
 	if p.Quick == nil {
 		return "/"
@@ -153,14 +149,7 @@ func (p storefrontPage) ReturnPath() string {
 		return p.Quick.EditPath
 	}
 	if p.Quick.Review {
-		path := "/pesan/cepat/" + p.Quick.Quote.ID
-		if p.Grosir() && p.Quick.Quote.Method == "kantor_pos" {
-			path += "?from=grosir"
-		}
-		return path + "#quick-order"
-	}
-	if p.Grosir() {
-		return p.Quick.Cart.link("/grosir")
+		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
 	}
 	if p.Quick.Cart.Weight > 0 {
 		return "/?lanjut=1&" + p.Quick.Cart.Query + "#quick-order"
@@ -222,7 +211,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 					return
 				}
 				page := checkoutPage{Cart: basket, SignedIn: signedIn}
-				page.Quote = checkout.initialQuickQuote(basket, false)
+				page.Quote = checkout.initialQuickQuote(basket)
 				checkout.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
 				return
 			}

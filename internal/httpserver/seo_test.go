@@ -197,7 +197,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	for _, want := range []string{
 		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
 		"Bisa pesan beberapa varian sekaligus?",
-		"Buka menu Grosir untuk memilih varian dan tujuan pengiriman.",
+		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 		storeFacebookURL, storeInstagramURL,
 	} {
 		if !strings.Contains(homeBody, want) {
@@ -205,9 +205,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		}
 	}
 
-	// Grosir JSON-LD: CollectionPage and BreadcrumbList
+	// Grosir JSON-LD: WebPage and BreadcrumbList
 	grosirBody := get("/grosir").Body.String()
-	for _, want := range []string{`"@type":"CollectionPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
+	for _, want := range []string{`"@type":"WebPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
 		if !strings.Contains(grosirBody, want) {
 			t.Errorf("/grosir JSON-LD missing %q", want)
 		}

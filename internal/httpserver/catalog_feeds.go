@@ -355,7 +355,7 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 		fmt.Fprintf(&b, "- Telepon: %s | Email: %s | WhatsApp: %s\n\n", storePhoneDisplay, storeEmail, storeWhatsAppURL)
 		b.WriteString("## Halaman Informasi & Pemesanan\n\n")
 		fmt.Fprintf(&b, "- [Beranda & pesan langsung](%s/)\n", origin)
-		fmt.Fprintf(&b, "- [Pesan grosir & kirim Kantor Pos seluruh Indonesia](%s/grosir)\n", origin)
+		fmt.Fprintf(&b, "- [Informasi pesanan grosir via WhatsApp](%s/grosir)\n", origin)
 		fmt.Fprintf(&b, "- [Pilih kerupuk per kilogram](%s/pesan)\n", origin)
 		fmt.Fprintf(&b, "- [Blog Narita · Cerita dari Moro](%s/blog)\n", origin)
 		for _, info := range shopInformationPages {

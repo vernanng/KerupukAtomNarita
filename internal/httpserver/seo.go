@@ -180,7 +180,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana cara memesan grosir?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Buka menu Grosir untuk memilih varian dan tujuan pengiriman. Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.",
+				"text":  "Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 			},
 		},
 	}
@@ -255,8 +255,8 @@ func grosirSEO(origin string, shop sqlite.Shop) seoMeta {
 	seo := seoMeta{
 		PublicOrigin:  origin,
 		CanonicalPath: "/grosir",
-		Title:         "Grosir & Kirim Seluruh Indonesia · Kerupuk Atom Narita",
-		Description:   "Pesan Kerupuk Atom Narita grosir atau kirim via Kantor Pos (Pos Reguler) 1–50 kg ke 38 provinsi di Indonesia, serta pengiriman kelipatan 20 kg ke Batam, Karimun, dan Tanjung Batu.",
+		Title:         "Grosir · Kerupuk Atom Narita",
+		Description:   "Ingin informasi lebih lanjut tentang pesanan grosir Kerupuk Atom Narita dari Moro? Hubungi tim Narita langsung melalui WhatsApp untuk cek stok, harga grosir, dan pengiriman.",
 		OGType:        "website",
 		ImagePath:     "/static/" + products[0].FeedImage,
 		ImageAlt:      products[0].Alt,
@@ -271,12 +271,11 @@ func grosirSEO(origin string, shop sqlite.Shop) seoMeta {
 			"@context": "https://schema.org",
 			"@graph": []any{
 				map[string]any{
-					"@type":       "CollectionPage",
+					"@type":       "WebPage",
 					"url":         origin + "/grosir",
-					"name":        "Pesanan Grosir Kerupuk Atom Narita",
+					"name":        "Informasi Pesanan Grosir Kerupuk Atom Narita",
 					"description": seo.Description,
 					"inLanguage":  "id-ID",
-					"mainEntity":  catalogItemListSchema(origin, origin+"/grosir#catalog"),
 					"publisher":   map[string]string{"@id": origin + "/#store"},
 				},
 				breadcrumbListSchema(
