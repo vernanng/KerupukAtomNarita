@@ -319,9 +319,10 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 		if parsed, err := strconv.ParseInt(strings.TrimSpace(m.Timestamp), 10, 64); err == nil && parsed > 0 {
 			ts = parsed
 		}
+		receivingID := strings.TrimSpace(value.Metadata.PhoneNumberID)
 		events = append(events, WebhookEvent{
 			Kind:              WebhookEventInboundMessage,
-			PhoneNumberID:     strings.TrimSpace(value.Metadata.PhoneNumberID),
+			PhoneNumberID:     receivingID,
 			ProviderMessageID: strings.TrimSpace(m.ID),
 			RecipientPhone:    from,
 			ContactName:       contactNames[from],
@@ -337,7 +338,7 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 			if kw, ok := isOptOutText(m.Text.Body); ok {
 				events = append(events, WebhookEvent{
 					Kind:              WebhookEventOptOut,
-					PhoneNumberID:     strings.TrimSpace(value.Metadata.PhoneNumberID),
+					PhoneNumberID:     receivingID,
 					ProviderMessageID: strings.TrimSpace(m.ID),
 					RecipientPhone:    from,
 					OptOutKeyword:     kw,

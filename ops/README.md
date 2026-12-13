@@ -167,6 +167,8 @@ Before a sign-in change, verify the callback on a disposable copy and record how
 
 ### WhatsApp Cloud API and Marketing Messages API
 
+Inbox messages and STOP requests must match the configured receiving phone number ID. A failed consent write returns HTTP 500 so the signed delivery can be retried.
+
 Narita routes approved WhatsApp templates by Meta category to remain ready for Meta's October 13, 2027 Cloud API marketing sunset:
 
 - **Utility, authentication, and service templates** route to Cloud API `POST /{version}/{phone_number_id}/messages`.
