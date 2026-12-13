@@ -157,7 +157,7 @@ func (a *storeAnalytics) addToCart(r *http.Request, c cart) {
 }
 
 func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) {
-	if a == nil || a.endpoint == "" || c.Weight == 0 || c.Error != "" {
+	if a == nil || a.endpoint == "" || c.WeightGrams == 0 || c.Error != "" {
 		return
 	}
 	clientID, sessionID, ok := readAnalyticsIdentity(r)
@@ -166,8 +166,13 @@ func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) 
 	}
 	items := []map[string]any{}
 	for _, line := range c.Lines {
-		if line.Kg > 0 {
-			items = append(items, map[string]any{"item_id": line.ShopifyVariant, "item_name": line.Name, "price": pricePerKg, "quantity": line.Kg})
+		if line.Qty > 0 {
+			items = append(items, map[string]any{
+				"item_id":   line.PackID(line.PackGrams),
+				"item_name": line.Name + " " + line.PackLabel(),
+				"price":     line.UnitPrice,
+				"quantity":  line.Qty,
+			})
 		}
 	}
 	params := map[string]any{"currency": "IDR", "value": c.Total, "items": items, "engagement_time_msec": 1}
@@ -210,17 +215,25 @@ func productByStorageKey(variant string) (product, bool) {
 func buildGoogleOrderItems(lines []sqlite.GooglePurchaseLine) []map[string]any {
 	items := make([]map[string]any, 0, len(lines))
 	for _, line := range lines {
+		packGrams := line.PackGrams
+		if packGrams == 0 {
+			packGrams = catalog.Pack1Kg
+		}
+		qty := line.Quantity
+		if qty == 0 {
+			qty = line.Kg
+		}
 		itemID := line.Variant
 		itemName := productName(line.Variant)
 		if p, ok := productByStorageKey(line.Variant); ok {
-			itemID = p.ShopifyVariant
-			itemName = p.Name
+			itemID = p.PackID(packGrams)
+			itemName = p.Name + " " + p.PackLabel(packGrams)
 		}
 		items = append(items, map[string]any{
 			"item_id":   itemID,
 			"item_name": itemName,
 			"price":     line.UnitPrice,
-			"quantity":  line.Kg,
+			"quantity":  qty,
 		})
 	}
 	return items
@@ -365,6 +378,8 @@ func (a *storeAnalytics) validateDebugPayload(ctx context.Context) (valid bool, 
 		Lines: []sqlite.GooglePurchaseLine{{
 			Variant:   products[0].Key,
 			Kg:        1,
+			PackGrams: catalog.Pack1Kg,
+			Quantity:  1,
 			UnitPrice: pricePerKg,
 		}},
 	}

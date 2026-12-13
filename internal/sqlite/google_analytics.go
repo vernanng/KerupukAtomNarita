@@ -7,9 +7,9 @@ import (
 )
 
 type GooglePurchaseLine struct {
-	Variant   string
-	Kg        int64
-	UnitPrice int64
+	Variant             string
+	Kg, UnitPrice       int64
+	PackGrams, Quantity int64
 }
 
 type GooglePurchaseOrder struct {
@@ -119,7 +119,7 @@ type googleOrderLineQueryer interface {
 }
 
 func loadGoogleOrderLines(ctx context.Context, q googleOrderLineQueryer, orderID int64) ([]GooglePurchaseLine, error) {
-	rows, err := q.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	rows, err := q.QueryContext(ctx, `SELECT variant, kg, pack_grams, quantity, unit_price FROM order_lines WHERE order_id=? ORDER BY variant, pack_grams`, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func loadGoogleOrderLines(ctx context.Context, q googleOrderLineQueryer, orderID
 	var lines []GooglePurchaseLine
 	for rows.Next() {
 		var line GooglePurchaseLine
-		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
+		if err := rows.Scan(&line.Variant, &line.Kg, &line.PackGrams, &line.Quantity, &line.UnitPrice); err != nil {
 			return nil, err
 		}
 		lines = append(lines, line)

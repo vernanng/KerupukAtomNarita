@@ -127,7 +127,7 @@ func TestSearchConsoleMerchantFeedsAndBusinessProfile(t *testing.T) {
 		"<g:min_transit_time>4</g:min_transit_time>",
 		"<g:max_transit_time>14</g:max_transit_time>",
 		"<g:service>Ambil di toko Narita, Moro</g:service>",
-		"<g:service>Pos Indonesia (Pos Reguler · 1-50 kg seluruh Indonesia)</g:service>",
+		"<g:service>Pos Indonesia (Pos Reguler · 500 g-50 kg seluruh Indonesia)</g:service>",
 		"<g:price>192600 IDR</g:price>",
 	} {
 		if !strings.Contains(xmlFeed, want) {
@@ -152,14 +152,20 @@ func TestSearchConsoleMerchantFeedsAndBusinessProfile(t *testing.T) {
 		t.Fatalf("local-inventory.csv returned %d xrobots=%q", localCSV.Code, localCSV.Header().Get("X-Robots-Tag"))
 	}
 	rows, err := csv.NewReader(strings.NewReader(localCSV.Body.String())).ReadAll()
-	if err != nil || len(rows) != 1+len(products) {
+	if err != nil || len(rows) != 1+len(products)*2 {
 		t.Fatalf("invalid local-inventory.csv (%d rows): %v", len(rows), err)
 	}
-	if rows[1][0] != storeCode || rows[1][1] != products[0].ShopifyVariant || rows[1][3] != "in_stock" || rows[1][4] != "12" || rows[1][5] != "buy" || rows[1][6] != "same_day" {
-		t.Fatalf("unexpected in-stock row: %v", rows[1])
+	if rows[1][0] != storeCode || rows[1][1] != products[0].PackID(500) || rows[1][3] != "in_stock" || rows[1][4] != "24" || rows[1][5] != "buy" || rows[1][6] != "same_day" {
+		t.Fatalf("unexpected 500g in-stock row: %v", rows[1])
 	}
-	if rows[3][0] != storeCode || rows[3][1] != products[2].ShopifyVariant || rows[3][3] != "out_of_stock" || rows[3][4] != "0" || rows[3][5] != "" {
-		t.Fatalf("unexpected out-of-stock row: %v", rows[3])
+	if rows[2][0] != storeCode || rows[2][1] != products[0].ShopifyVariant || rows[2][3] != "in_stock" || rows[2][4] != "12" || rows[2][5] != "buy" || rows[2][6] != "same_day" {
+		t.Fatalf("unexpected 1kg in-stock row: %v", rows[2])
+	}
+	if rows[5][0] != storeCode || rows[5][1] != products[2].PackID(500) || rows[5][3] != "out_of_stock" || rows[5][4] != "0" || rows[5][5] != "" {
+		t.Fatalf("unexpected 500g out-of-stock row: %v", rows[5])
+	}
+	if rows[6][0] != storeCode || rows[6][1] != products[2].ShopifyVariant || rows[6][3] != "out_of_stock" || rows[6][4] != "0" || rows[6][5] != "" {
+		t.Fatalf("unexpected 1kg out-of-stock row: %v", rows[6])
 	}
 }
 
@@ -279,7 +285,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	expectRedirect(t, consentUser.request(http.MethodPost, "/checkout/quotes", quoteForm), "/checkout/quotes/"+quoteKey)
 
 	ev1 := waitGAEvent(t, received)
-	if ev1.name != "begin_checkout" || ev1.value != 240000 || ev1.clientID != "98765.43210" {
+	if ev1.name != "begin_checkout" || ev1.value != 360000 || ev1.clientID != "98765.43210" {
 		t.Fatalf("unexpected regular checkout event: %+v", ev1)
 	}
 
@@ -303,7 +309,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	legacySession(t, store, owner, 99, "owner")
 	expectRedirect(t, owner.request(http.MethodPost, "/admin/orders/1/fulfill", url.Values{"action": {"pickup_paid"}}), staffOrderURL(1))
 	purchase1 := waitGAEvent(t, received)
-	if purchase1.name != "purchase" || purchase1.transactionID != "NARITA-1" || purchase1.value != 240000 || purchase1.shipping != 0 || purchase1.sessionID != 1734001122 || purchase1.shippingTier != "pickup" || purchase1.paymentType != "at_pickup" {
+	if purchase1.name != "purchase" || purchase1.transactionID != "NARITA-1" || purchase1.value != 360000 || purchase1.shipping != 0 || purchase1.sessionID != 1734001122 || purchase1.shippingTier != "pickup" || purchase1.paymentType != "at_pickup" {
 		t.Fatalf("unexpected pickup_paid purchase event: %+v", purchase1)
 	}
 	if purchase1.adUserData != "DENIED" || purchase1.adPersonalization != "DENIED" {
@@ -315,7 +321,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 
 	// First GET /orders/1 shows data-google-purchase once; second GET must NOT re-emit it.
 	paidView1 := consentUser.request(http.MethodGet, "/orders/1", nil).Body.String()
-	if !strings.Contains(paidView1, `data-google-purchase="NARITA-1" data-google-value="240000"`) {
+	if !strings.Contains(paidView1, `data-google-purchase="NARITA-1" data-google-value="360000"`) {
 		t.Fatalf("paid order 1 missing data-google-purchase: %s", paidView1)
 	}
 	paidView2 := consentUser.request(http.MethodGet, "/orders/1", nil).Body.String()
@@ -334,7 +340,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 		t.Fatalf("repeat cart failed: %d", repeatRes.Code)
 	}
 	addEv := waitGAEvent(t, received)
-	if addEv.name != "add_to_cart" || addEv.value != 240000 {
+	if addEv.name != "add_to_cart" || addEv.value != 360000 {
 		t.Fatalf("unexpected repeat add_to_cart event: %+v", addEv)
 	}
 
@@ -343,14 +349,14 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	legacySession(t, store, buyer2, 50, "customer")
 	if _, err := store.Exec(`
 		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,payment_method)
-		VALUES('q-doku',50,'bulat=1','pickup','',80000,0,1,unixepoch(),'online');
+		VALUES('q-doku',50,'bulat=1','pickup','',120000,0,1,unixepoch(),'online');
 		INSERT INTO quote_google_analytics(quote_id,ga_client_id,ga_session_id) VALUES('q-doku','555.666',998877);
 		INSERT INTO orders(id,account_id,request_key,method,address,subtotal,shipping_fee,total_kg,total,status,created_at,expires_at,payment_method)
-		VALUES(2,50,'q-doku','pickup','',80000,0,1,80000,'pending',unixepoch(),unixepoch()+900,'online');
-		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(2,'bulat',1,80000);
+		VALUES(2,50,'q-doku','pickup','',120000,0,1,120000,'pending',unixepoch(),unixepoch()+900,'online');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(2,'bulat',1,120000);
 		INSERT INTO order_google_analytics(order_id,ga_client_id,ga_session_id) VALUES(2,'555.666',998877);
 		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency,checkout_url)
-		VALUES('doku-ref-2','doku-req-2',2,80000,'IDR','https://staging.doku.com/checkout-link-v2/2');
+		VALUES('doku-ref-2','doku-req-2',2,120000,'IDR','https://staging.doku.com/checkout-link-v2/2');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -367,10 +373,10 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	buyer2.cookies["narita_ga_session"] = &http.Cookie{Name: "narita_ga_session", Value: "998877"}
 	expectRedirect(t, buyer2.request(http.MethodPost, "/orders/2/pay", nil), "https://staging.doku.com/checkout-link-v2/2")
 	payInfo := waitGAEvent(t, received)
-	if payInfo.name != "add_payment_info" || payInfo.value != 80000 || payInfo.clientID != "555.666" || payInfo.sessionID != 998877 || payInfo.shippingTier != "pickup" || payInfo.paymentType != "online" {
+	if payInfo.name != "add_payment_info" || payInfo.value != 120000 || payInfo.clientID != "555.666" || payInfo.sessionID != 998877 || payInfo.shippingTier != "pickup" || payInfo.paymentType != "online" {
 		t.Fatalf("unexpected add_payment_info event: %+v", payInfo)
 	}
-	notifyBody := []byte(`{"order":{"invoice_number":"doku-ref-2","amount":80000,"currency":"IDR"},"transaction":{"original_request_id":"doku-req-2","status":"SUCCESS","type":"PAYMENT","date":"2026-12-12T10:00:00Z"},"service":{"id":"VIRTUAL_ACCOUNT"},"channel":{"id":"VIRTUAL_ACCOUNT_DOKU"}}`)
+	notifyBody := []byte(`{"order":{"invoice_number":"doku-ref-2","amount":120000,"currency":"IDR"},"transaction":{"original_request_id":"doku-req-2","status":"SUCCESS","type":"PAYMENT","date":"2026-12-12T10:00:00Z"},"service":{"id":"VIRTUAL_ACCOUNT"},"channel":{"id":"VIRTUAL_ACCOUNT_DOKU"}}`)
 	sendDokuWebhook := func(reqID string) {
 		ts := "2026-12-12T10:00:01Z"
 		digestBytes := sha256.Sum256(notifyBody)
@@ -392,7 +398,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	}
 	sendDokuWebhook("notify-1")
 	purchase2 := waitGAEvent(t, received)
-	if purchase2.name != "purchase" || purchase2.transactionID != "NARITA-2" || purchase2.value != 80000 || purchase2.clientID != "555.666" || purchase2.shippingTier != "pickup" || purchase2.paymentType != "online" {
+	if purchase2.name != "purchase" || purchase2.transactionID != "NARITA-2" || purchase2.value != 120000 || purchase2.clientID != "555.666" || purchase2.shippingTier != "pickup" || purchase2.paymentType != "online" {
 		t.Fatalf("unexpected DOKU purchase event: %+v", purchase2)
 	}
 	sendDokuWebhook("notify-2")

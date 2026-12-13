@@ -242,14 +242,17 @@ func metaProductByStorageKey(variant string) (product, bool) {
 func metaBasketData(basket cart) map[string]any {
 	ids := make([]string, 0, len(basket.Lines))
 	contents := make([]metaContentItem, 0, len(basket.Lines))
+	var numItems int64
 	for _, line := range basket.Lines {
-		if line.Kg > 0 {
-			ids = append(ids, line.ShopifyVariant)
+		if line.Qty > 0 {
+			itemID := line.PackID(line.PackGrams)
+			ids = append(ids, itemID)
 			contents = append(contents, metaContentItem{
-				ID:        line.ShopifyVariant,
-				Quantity:  line.Kg,
-				ItemPrice: pricePerKg,
+				ID:        itemID,
+				Quantity:  line.Qty,
+				ItemPrice: line.UnitPrice,
 			})
+			numItems += line.Qty
 		}
 	}
 	return map[string]any{
@@ -258,31 +261,48 @@ func metaBasketData(basket cart) map[string]any {
 		"content_ids":  ids,
 		"contents":     contents,
 		"content_type": "product",
-		"num_items":    basket.Weight,
+		"num_items":    numItems,
 	}
 }
 
 func metaOrderCustomData(orderID, total, totalKg int64, lines []sqlite.MetaOrderLine) map[string]any {
 	ids := make([]string, 0, len(lines))
 	contents := make([]metaContentItem, 0, len(lines))
+	var numItems int64
 	for _, line := range lines {
-		if line.Kg <= 0 {
+		packGrams := line.PackGrams
+		if packGrams == 0 {
+			packGrams = catalog.Pack1Kg
+		}
+		qty := line.Quantity
+		if qty == 0 {
+			qty = line.Kg
+		}
+		if qty <= 0 {
 			continue
 		}
 		itemID := line.Variant
 		if p, ok := metaProductByStorageKey(line.Variant); ok {
-			itemID = p.ShopifyVariant
+			itemID = p.PackID(packGrams)
 		}
 		unitPrice := line.UnitPrice
 		if unitPrice <= 0 {
-			unitPrice = pricePerKg
+			if packGrams == catalog.Pack500g {
+				unitPrice = pricePer500g
+			} else {
+				unitPrice = pricePerKg
+			}
 		}
 		ids = append(ids, itemID)
 		contents = append(contents, metaContentItem{
 			ID:        itemID,
-			Quantity:  line.Kg,
+			Quantity:  qty,
 			ItemPrice: unitPrice,
 		})
+		numItems += qty
+	}
+	if numItems == 0 {
+		numItems = totalKg
 	}
 	return map[string]any{
 		"currency":     "IDR",
@@ -291,7 +311,7 @@ func metaOrderCustomData(orderID, total, totalKg int64, lines []sqlite.MetaOrder
 		"content_ids":  ids,
 		"contents":     contents,
 		"content_type": "product",
-		"num_items":    totalKg,
+		"num_items":    numItems,
 	}
 }
 
@@ -353,7 +373,7 @@ func (m *metaEvents) pendingPixels(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *metaEvents) addToCart(w http.ResponseWriter, r *http.Request, added cart) {
-	if m == nil || !metaConsent(r) || added.Error != "" || added.Weight <= 0 {
+	if m == nil || !metaConsent(r) || added.Error != "" || added.WeightGrams <= 0 {
 		return
 	}
 	id, err := checkoutKey()
@@ -367,7 +387,7 @@ func (m *metaEvents) addToCart(w http.ResponseWriter, r *http.Request, added car
 }
 
 func (m *metaEvents) beginCheckout(w http.ResponseWriter, r *http.Request, key string, basket cart, path string) {
-	if m == nil || !metaConsent(r) || basket.Error != "" || basket.Weight <= 0 {
+	if m == nil || !metaConsent(r) || basket.Error != "" || basket.WeightGrams <= 0 {
 		return
 	}
 	if path == "" {
@@ -603,21 +623,24 @@ func (m *metaEvents) sendWithOrder(event metaEvent, orderID, purchaseClaimedAt i
 	}()
 }
 
-func metaPublicPageAllowed(path string) (product, bool) {
+func metaPublicPageAllowed(path string) (product, int64, bool) {
 	for _, item := range products {
 		if path == "/produk/"+item.Key {
-			return item, true
+			return item, catalog.Pack1Kg, true
+		}
+		if path == "/produk/"+item.Pack500gKey() {
+			return item, catalog.Pack500g, true
 		}
 	}
 	for _, info := range shopInformationPages {
 		if path == info.Path {
-			return product{}, true
+			return product{}, 0, true
 		}
 	}
 	if path == "/" || path == "/pesan" || path == "/blog" {
-		return product{}, true
+		return product{}, 0, true
 	}
-	return product{}, false
+	return product{}, 0, false
 }
 
 func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
@@ -677,7 +700,7 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 			return
 		}
 		path := r.URL.Query().Get("page")
-		matched, allowed := metaPublicPageAllowed(path)
+		matched, packGrams, allowed := metaPublicPageAllowed(path)
 		if !allowed {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -696,16 +719,18 @@ func (m *metaEvents) register(mux *http.ServeMux, store *sqlite.Store) {
 		}
 		events := []metaEvent{event}
 		if matched.Key != "" {
+			packID := matched.PackID(packGrams)
+			packPrice := matched.PackPrice(packGrams)
 			content := event
 			content.Name = "ViewContent"
 			content.Data = map[string]any{
-				"content_ids":      []string{matched.ShopifyVariant},
-				"contents":         []metaContentItem{{ID: matched.ShopifyVariant, Quantity: 1, ItemPrice: pricePerKg}},
-				"content_name":     matched.Name,
+				"content_ids":      []string{packID},
+				"contents":         []metaContentItem{{ID: packID, Quantity: 1, ItemPrice: packPrice}},
+				"content_name":     matched.Name + " " + matched.PackLabel(packGrams),
 				"content_category": "Kerupuk Atom",
 				"content_type":     "product",
 				"currency":         "IDR",
-				"value":            pricePerKg,
+				"value":            packPrice,
 			}
 			events = append(events, content)
 		}

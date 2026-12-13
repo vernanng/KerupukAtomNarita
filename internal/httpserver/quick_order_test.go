@@ -51,9 +51,9 @@ func TestQuickOrderPlaceAndConcurrentRetry(t *testing.T) {
 	if cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
 		t.Fatal("missing private checkout cookie")
 	}
-	form.Set("total", "239999")
+	form.Set("total", "359999")
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "")
-	form.Set("total", "240000")
+	form.Set("total", "360000")
 	startQuickOrderFixture(t, other)
 	accessCode(t, other.request(http.MethodPost, "/pesan/cepat", form), 409, "")
 	var existing int
@@ -85,21 +85,21 @@ func TestQuickOrderPlaceAndConcurrentRetry(t *testing.T) {
 	}
 	var total, bulat, panjang, count int
 	if err := store.QueryRow("SELECT total,(SELECT kg FROM online_stock WHERE variant='bulat'),(SELECT kg FROM online_stock WHERE variant='panjang'),(SELECT count(*) FROM orders) FROM orders WHERE id=1 AND status='pickup_unpaid'").
-		Scan(&total, &bulat, &panjang, &count); err != nil || total != 240000 || bulat != 5 || panjang != 6 || count != 1 {
+		Scan(&total, &bulat, &panjang, &count); err != nil || total != 360000 || bulat != 5 || panjang != 6 || count != 1 {
 		t.Fatalf("wrong order or stock: total=%d bulat=%d panjang=%d count=%d error=%v", total, bulat, panjang, count, err)
 	}
 	form.Set("panjang", "2")
-	form.Set("total", "320000")
+	form.Set("total", "480000")
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "")
 	form.Set("panjang", "10")
-	form.Set("total", "960000")
+	form.Set("total", "1440000")
 	form.Set("key", startQuickOrderFixture(t, guest))
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "Stok Panjang tersedia 6 kg. Ubah jumlah dan coba lagi.")
 
 	// Multiple short variants name each variant and its available kg.
 	form.Set("bulat", "8")
 	form.Set("panjang", "9")
-	form.Set("total", "1360000")
+	form.Set("total", "2040000")
 	form.Set("key", startQuickOrderFixture(t, guest))
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", form), 409, "Stok Bulat tersedia 5 kg, Panjang tersedia 6 kg. Ubah jumlah dan coba lagi.")
 }
@@ -260,13 +260,13 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 	guestHash := hash(guest.cookies[guestCheckoutCookie].Value)
 	now := time.Now().Unix()
 	if _, err := store.Exec(`INSERT INTO delivery_quotes (id,guest_browser_hash,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,payment_method,contact_phone,guest_name,created_at)
-		VALUES ('legacy-pos-quote', ?, 'bulat=2', 'kantor_pos', 'Jl. Kebon Sirih No. 5, Jakarta Pusat 10110', 'dki_jakarta', 160000, 87300, 2, 'online', '081234567890', 'Tamu Pos', ?),
-		       ('legacy-batam-quote', ?, 'bulat=20', 'batam', 'Alamat Batam Lama', '', 1600000, 40000, 20, 'online', '081234567890', 'Tamu Batam', ?)`,
+		VALUES ('legacy-pos-quote', ?, 'bulat=2', 'kantor_pos', 'Jl. Kebon Sirih No. 5, Jakarta Pusat 10110', 'dki_jakarta', 240000, 87300, 2, 'online', '081234567890', 'Tamu Pos', ?),
+		       ('legacy-batam-quote', ?, 'bulat=20', 'batam', 'Alamat Batam Lama', '', 2400000, 40000, 20, 'online', '081234567890', 'Tamu Batam', ?)`,
 		guestHash, now, guestHash, now); err != nil {
 		t.Fatal(err)
 	}
 	legacyReview := guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=grosir", nil)
-	accessCode(t, legacyReview, http.StatusOK, "Rp 247.300")
+	accessCode(t, legacyReview, http.StatusOK, "Rp 327.300")
 	if strings.Contains(legacyReview.Body.String(), "from=grosir") {
 		t.Fatal("legacy quick review propagated from=grosir into edit link")
 	}
@@ -278,7 +278,7 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 	accessCode(t, guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=unexpected", nil), http.StatusBadRequest, invalidVariant)
 
 	batamEdit := guest.request("GET", "/pesan/cepat/legacy-batam-quote?ubah=1", nil)
-	for _, want := range []string{`value="pickup" selected`, `data-order-shipping>Rp 0`, `data-order-total>Rp 1.600.000`} {
+	for _, want := range []string{`value="pickup" selected`, `data-order-shipping>Rp 0`, `data-order-total>Rp 2.400.000`} {
 		accessCode(t, batamEdit, http.StatusOK, want)
 	}
 	if strings.Contains(batamEdit.Body.String(), "Alamat Batam Lama") {
@@ -304,7 +304,7 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 				Return string `json:"callback_url"`
 			} `json:"order"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 247300 ||
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 327300 ||
 			sent.Order.Return != origin+"/orders/1/terima-kasih/"+dokuReturnToken(secret, 1, sent.Order.Reference, r.Header.Get("Request-Id")) {
 			t.Fatalf("DOKU did not use sealed order amount and return path: %#v, %v", sent.Order, err)
 		}
@@ -333,7 +333,7 @@ func TestQuickOrderOnlineUsesSavedDokuAmount(t *testing.T) {
 	form.Set("payment_method", "online")
 	form.Set("intent", "place")
 	form.Set("key", startQuickOrderFixture(t, guest))
-	form.Set("total", "247300")
+	form.Set("total", "327300")
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), payURL)
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), payURL)
 	if calls != 1 {
@@ -375,7 +375,7 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 	guest := browser()
 	form.Set("key", startQuickOrderFixture(t, guest))
 	form.Set("intent", "place")
-	form.Set("total", "247299")
+	form.Set("total", "327299")
 	request := func(consent bool, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -419,7 +419,7 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 		t.Fatalf("invalid event body: %s", body)
 	}
 	event := data.Events[0]
-	if event.Name != "begin_checkout" || event.Params.Value != 160000 || event.Params.Currency != "IDR" ||
+	if event.Name != "begin_checkout" || event.Params.Value != 240000 || event.Params.Currency != "IDR" ||
 		len(event.Params.Items) != 1 || event.Params.Items[0].Quantity != 2 {
 		t.Fatalf("unexpected event payload: %s", body)
 	}
@@ -436,7 +436,7 @@ func TestQuickOrderBeginCheckout(t *testing.T) {
 	form.Del("city")
 	form.Del("postal_code")
 	form.Del("address")
-	form.Set("total", "160000")
+	form.Set("total", "240000")
 	expectRedirect(t, request(true, path), "/orders/1")
 	expectRedirect(t, request(true, path), "/orders/1")
 	if len(events) != 1 {
@@ -453,7 +453,7 @@ func TestQuickPickupInlineReceipt(t *testing.T) {
 	form := quickOrderFixture()
 	form.Set("intent", "place")
 	form.Set("key", startQuickOrderFixture(t, guest))
-	form.Set("total", "240000")
+	form.Set("total", "360000")
 	startQuickOrderFixture(t, other)
 	submit := func(buyer *authBrowser) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
@@ -474,7 +474,7 @@ func TestQuickPickupInlineReceipt(t *testing.T) {
 		page := receipt.Body.String()
 		if receipt.Code != http.StatusOK || receipt.Header().Get("Cache-Control") != "private, no-store" ||
 			receipt.Header().Get("Location") != "" || !strings.Contains(page, "<dd>3 kg</dd>") ||
-			!strings.Contains(page, "<dd>Rp 240.000</dd>") || !strings.Contains(page, `href="/orders/1"`) ||
+			!strings.Contains(page, "<dd>Rp 360.000</dd>") || !strings.Contains(page, `href="/orders/1"`) ||
 			!strings.Contains(page, `href="/?belanja=baru#produk">Belanja lagi</a>`) ||
 			strings.Contains(page, "Tamu Uji") || strings.Contains(page, "081234567890") || strings.Contains(page, "<form") {
 			t.Fatalf("invalid inline receipt: %d %s", receipt.Code, page)
@@ -488,13 +488,13 @@ func TestQuickPickupInlineReceipt(t *testing.T) {
 			t.Fatalf("GET %s did not return a clean storefront: %d", again, fresh.Code)
 		}
 	}
-	accessCode(t, guest.request(http.MethodGet, "/orders/1", nil), http.StatusOK, "Rp 240.000")
+	accessCode(t, guest.request(http.MethodGet, "/orders/1", nil), http.StatusOK, "Rp 360.000")
 	accessCode(t, other.request(http.MethodGet, "/orders/1", nil), http.StatusNotFound, "")
 	var count, total, bulat, panjang int
 	if err := store.QueryRow(`SELECT COUNT(*),SUM(total),
 		(SELECT kg FROM online_stock WHERE variant='bulat'),
 		(SELECT kg FROM online_stock WHERE variant='panjang') FROM orders`).
-		Scan(&count, &total, &bulat, &panjang); err != nil || count != 1 || total != 240000 || bulat != 5 || panjang != 6 {
+		Scan(&count, &total, &bulat, &panjang); err != nil || count != 1 || total != 360000 || bulat != 5 || panjang != 6 {
 		t.Fatalf("order retry affected stock or total: %d %d %d %d %v", count, total, bulat, panjang, err)
 	}
 }

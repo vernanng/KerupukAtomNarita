@@ -38,7 +38,10 @@ func (s *Store) AllocateLatePaidStock(ctx context.Context, id, now int64) (bool,
 // write transaction. If any line is short it returns false without deducting stock.
 func ReservePaidLines(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
 	var count, available int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COUNT(CASE WHEN s.kg>=l.kg THEN 1 END) FROM order_lines l LEFT JOIN online_stock s ON s.variant=l.variant WHERE l.order_id=?`, id).Scan(&count, &available)
+	err := tx.QueryRowContext(ctx, `WITH needed AS (
+		SELECT variant, SUM(quantity * pack_grams) AS grams FROM order_lines WHERE order_id=? GROUP BY variant
+	) SELECT COUNT(*), COUNT(CASE WHEN s.grams>=n.grams THEN 1 END)
+	FROM needed n LEFT JOIN online_stock s ON s.variant=n.variant`, id).Scan(&count, &available)
 	if err != nil {
 		return false, err
 	}
@@ -48,6 +51,9 @@ func ReservePaidLines(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
 	if available != count {
 		return false, nil
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE online_stock SET kg=online_stock.kg-l.kg FROM order_lines l WHERE l.order_id=? AND online_stock.variant=l.variant`, id)
+	_, err = tx.ExecContext(ctx, `WITH needed AS (
+		SELECT variant, SUM(quantity * pack_grams) AS grams FROM order_lines WHERE order_id=? GROUP BY variant
+	) UPDATE online_stock SET grams=online_stock.grams-needed.grams, kg=(online_stock.grams-needed.grams)/1000
+	FROM needed WHERE online_stock.variant=needed.variant`, id)
 	return err == nil, err
 }

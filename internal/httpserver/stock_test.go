@@ -62,7 +62,7 @@ func TestStaffStock(t *testing.T) {
 	post := func(role string, values url.Values) *httptest.ResponseRecorder {
 		return call(role, http.MethodPost, stockPath, testOrigin, values)
 	}
-	checkStock := func(want [4]int) {
+	checkStockGrams := func(want [4]int) {
 		t.Helper()
 		reopened, err := sqlite.OpenExisting(path)
 		if err != nil {
@@ -70,11 +70,15 @@ func TestStaffStock(t *testing.T) {
 		}
 		defer reopened.Close()
 		for i, key := range [...]string{"bulat", "panjang", "warna-warni-panjang", "warna-warna-bulat"} {
-			var got int
-			if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", key).Scan(&got); err != nil || got != want[i] {
-				t.Fatalf("persisted %s = %d, want %d (%v)", key, got, want[i], err)
+			var kg, grams int
+			if err := reopened.QueryRow("SELECT kg, grams FROM online_stock WHERE variant=?", key).Scan(&kg, &grams); err != nil || grams != want[i] || kg != want[i]/1000 {
+				t.Fatalf("persisted %s = %d g (%d kg), want %d g (%v)", key, grams, kg, want[i], err)
 			}
 		}
+	}
+	checkStock := func(want [4]int) {
+		t.Helper()
+		checkStockGrams([4]int{want[0] * 1000, want[1] * 1000, want[2] * 1000, want[3] * 1000})
 	}
 
 	zero := [4]string{"0", "0", "0", "0"}
@@ -114,7 +118,7 @@ func TestStaffStock(t *testing.T) {
 	}
 	accessCode(t, post("owner", url.Values{"variant": {"bulat"}, "previous": {"10"}, "kg": {"12"}}), 400, "The stock form is incomplete")
 	accessCode(t, call("owner", http.MethodPost, stockPath+"?bulat=12", testOrigin, stockForm(first, first)), 400, "The stock form is incomplete")
-	for _, invalid := range []string{"", "-1", "1.5", "4294967296"} {
+	for _, invalid := range []string{"", "-1", "1.3", "4294967296"} {
 		rec := post("owner", stockForm(first, [4]string{"12", "8", "6", invalid}))
 		accessCode(t, rec, 400, `aria-invalid="true" aria-describedby="stock-error-warna-warni-bulat"`)
 		if !strings.Contains(rec.Body.String(), `value="12"`) || rec.Header().Get("HX-Push-Url") != "false" {
@@ -152,4 +156,14 @@ func TestStaffStock(t *testing.T) {
 	checkStock(winner.amounts)
 	expectRedirect(t, post("owner", stockForm(first, first)), stockSavedPath)
 	checkStock(winner.amounts)
+
+	halfStepBase := [4]string{"11", "8", "6", "7"}
+	if winner.amounts[0] == 10 {
+		halfStepBase = [4]string{"10", "9", "6", "5"}
+	}
+	expectRedirect(t, post("owner", stockForm(halfStepBase, [4]string{"9.5", "8", "6", "7"})), stockSavedPath)
+	checkStockGrams([4]int{9500, 8000, 6000, 7000})
+	halfPage := call("owner", http.MethodGet, stockSavedPath, "", nil)
+	accessCode(t, halfPage, 200, `<output data-stock-total>30.5</output> kg`)
+	accessCode(t, halfPage, 200, `value="9.5"`)
 }

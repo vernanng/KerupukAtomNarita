@@ -1,29 +1,39 @@
 package httpserver
 
+import "example.com/go-web-app/internal/catalog"
+
 // Each detail page describes the displayed Product and links the other variants.
-func productGroupSchema(origin string, item product, available int64) map[string]any {
+func productGroupSchema(origin string, item product, packGrams, availableGrams int64) map[string]any {
 	availability := "OutOfStock"
-	if available > 0 {
+	if availableGrams >= packGrams {
 		availability = "InStock"
 	}
-	landing := origin + "/produk/" + item.Key
+	packKey := catalog.PackKey(item.Key, packGrams)
+	landing := origin + "/produk/" + packKey
+	weightVal := any(1)
+	weightUnit := "KGM"
+	if packGrams == catalog.Pack500g {
+		weightVal = 500
+		weightUnit = "GRM"
+	}
 	variants := []map[string]any{{
 		"@type":                "Product",
 		"inProductGroupWithID": storefrontProductGroup,
-		"name":                 "Kerupuk Atom Narita " + item.Name + " 1 kg",
+		"name":                 item.PackTitle(packGrams),
 		"description":          item.Description,
-		"sku":                  item.Key,
-		"mpn":                  item.Key,
-		"productID":            item.ShopifyVariant,
+		"sku":                  packKey,
+		"mpn":                  packKey,
+		"productID":            item.PackID(packGrams),
 		"url":                  landing,
 		"image":                []string{origin + "/static/" + item.FeedImage, origin + "/static/" + item.Image},
 		"color":                item.Color,
+		"size":                 item.PackLabel(packGrams),
 		"brand":                map[string]string{"@type": "Brand", "name": "Narita"},
 		"category":             storeCategory,
 		"weight": map[string]any{
 			"@type":    "QuantitativeValue",
-			"value":    1,
-			"unitCode": "KGM",
+			"value":    weightVal,
+			"unitCode": weightUnit,
 		},
 		"countryOfOrigin": map[string]string{
 			"@type": "Country",
@@ -33,7 +43,7 @@ func productGroupSchema(origin string, item product, available int64) map[string
 			"@type":         "Offer",
 			"url":           landing,
 			"priceCurrency": "IDR",
-			"price":         pricePerKg,
+			"price":         item.PackPrice(packGrams),
 			"availability":  "https://schema.org/" + availability,
 			"itemCondition": "https://schema.org/NewCondition",
 			"seller": map[string]any{
@@ -107,21 +117,24 @@ func productGroupSchema(origin string, item product, available int64) map[string
 		},
 	}}
 	for _, other := range products {
-		if other.Key != item.Key {
-			variants = append(variants, map[string]any{"url": origin + "/produk/" + other.Key})
+		for _, otherPack := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+			otherKey := catalog.PackKey(other.Key, otherPack)
+			if otherKey != packKey {
+				variants = append(variants, map[string]any{"url": origin + "/produk/" + otherKey})
+			}
 		}
 	}
 	return map[string]any{
 		"@context":       "https://schema.org",
 		"@type":          "ProductGroup",
-		"name":           "Kerupuk Atom Narita 1 kg",
-		"description":    "Empat varian Kerupuk Atom ikan tenggiri asli buatan Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau.",
+		"name":           "Kerupuk Atom Narita",
+		"description":    "Empat varian Kerupuk Atom ikan tenggiri asli buatan Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau dalam kemasan 500 g dan 1 kg.",
 		"url":            origin + "/#produk",
 		"productGroupID": storefrontProductGroup,
 		"brand":          map[string]string{"@type": "Brand", "name": "Narita"},
 		"category":       storeCategory,
 		"material":       "Ikan Tenggiri Asli",
-		"variesBy":       []string{"https://schema.org/color"},
+		"variesBy":       []string{"https://schema.org/color", "https://schema.org/size"},
 		"hasVariant":     variants,
 	}
 }

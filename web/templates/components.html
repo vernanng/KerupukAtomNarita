@@ -2,7 +2,7 @@
 {{define "store-number-field"}}
 <div class="kg du-join" data-slot="number-field-group">
   {{template "store-number-field-button" .Decrement}}
-  <input class="du-join-item" data-slot="number-field-input" aria-label="{{.Name}} (kg)" aria-describedby="{{.Description}}"{{if .Invalid}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.VariantKey}}" data-variant="{{.VariantID}}" value="{{.Value}}">
+  <input id="{{.InputID}}" class="du-join-item" data-slot="number-field-input" aria-label="Jumlah {{.Name}}" aria-describedby="{{.Description}}"{{if .Invalid}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.VariantKey}}" data-variant="{{.VariantID}}" data-variant-name="{{.Name}}" data-variety="{{.VarietyKey}}" data-pack-grams="{{.PackGrams}}" data-price="{{.UnitPrice}}" value="{{.Value}}">
   {{template "store-number-field-button" .Increment}}
 </div>
 {{end}}

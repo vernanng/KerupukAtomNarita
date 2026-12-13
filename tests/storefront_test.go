@@ -61,7 +61,7 @@ func TestGuestPickup(t *testing.T) {
 	}
 
 	form := url.Values{
-		"intent": {"place"}, "key": {quote.Key}, "total": {"80000"}, "bulat": {"1"},
+		"intent": {"place"}, "key": {quote.Key}, "total": {"120000"}, "bulat": {"1"},
 		"method": {"pickup"}, "payment_method": {"at_pickup"},
 		"guest_name": {"Tamu Uji"}, "contact_phone": {"123"},
 	}
@@ -101,14 +101,80 @@ func TestGuestPickup(t *testing.T) {
 	submit(400, "Masukkan nomor WhatsApp yang valid", `value="Tamu Uji"`)
 	check(0)
 	form.Set("contact_phone", "081234567890")
-	submit(200, "Rp 80.000")
+	submit(200, "Rp 120.000")
 	check(1)
 	var total int
 	err = store.QueryRow(`SELECT total FROM orders JOIN order_lines ON orders.id=order_id
  WHERE status='pickup_unpaid' AND guest_name='Tamu Uji' AND shipping_fee=0
- AND (SELECT count(*) FROM order_lines)=1 AND variant='bulat' AND kg=1 AND unit_price=80000`).Scan(&total)
-	if err != nil || total != 80000 {
+ AND (SELECT count(*) FROM order_lines)=1 AND variant='bulat' AND kg=1 AND pack_grams=1000 AND quantity=1 AND unit_price=120000`).Scan(&total)
+	if err != nil || total != 120000 {
 		t.Fatalf("pickup total=%d, err=%v", total, err)
+	}
+}
+
+func TestGuestPickup500gAndMixed(t *testing.T) {
+	server, store := storefront(t)
+	client := server.Client()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar = jar
+	getQuote := func() string {
+		t.Helper()
+		res, err := client.Get(server.URL + "/pesan/cepat/start")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var quote struct{ Key string }
+		err = json.NewDecoder(res.Body).Decode(&quote)
+		res.Body.Close()
+		if err != nil || res.StatusCode != 200 || quote.Key == "" {
+			t.Fatalf("quote: %s, %v", res.Status, err)
+		}
+		return quote.Key
+	}
+
+	form := url.Values{
+		"intent": {"place"}, "key": {getQuote()}, "total": {"60000"}, "bulat-500g": {"1"},
+		"method": {"pickup"}, "payment_method": {"at_pickup"},
+		"guest_name": {"Tamu Hemat"}, "contact_phone": {"081234567890"},
+	}
+	r, err := client.PostForm(server.URL+"/pesan/cepat", form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	if r.StatusCode != 200 || !strings.Contains(string(body), "Rp 60.000") {
+		t.Fatalf("500g pickup: %s, body missing Rp 60.000", r.Status)
+	}
+	var grams, kg int64
+	if err := store.QueryRow("SELECT grams, kg FROM online_stock WHERE variant='bulat'").Scan(&grams, &kg); err != nil || grams != 59500 || kg != 59 {
+		t.Fatalf("after 500g stock = %d g / %d kg, err=%v", grams, kg, err)
+	}
+
+	mixed := url.Values{
+		"intent": {"place"}, "key": {getQuote()}, "total": {"180000"}, "bulat": {"1"}, "bulat-500g": {"1"},
+		"method": {"pickup"}, "payment_method": {"at_pickup"},
+		"guest_name": {"Tamu Campur"}, "contact_phone": {"081234567891"},
+	}
+	r2, err := client.PostForm(server.URL+"/pesan/cepat", mixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body2, _ := io.ReadAll(r2.Body)
+	r2.Body.Close()
+	if r2.StatusCode != 200 || !strings.Contains(string(body2), "Rp 180.000") {
+		t.Fatalf("mixed pickup: %s, body missing Rp 180.000", r2.Status)
+	}
+	if err := store.QueryRow("SELECT grams, kg FROM online_stock WHERE variant='bulat'").Scan(&grams, &kg); err != nil || grams != 58000 || kg != 58 {
+		t.Fatalf("after mixed stock = %d g / %d kg, err=%v", grams, kg, err)
+	}
+	var lineCount, total, totalGrams int
+	if err := store.QueryRow(`SELECT total, total_grams, (SELECT count(*) FROM order_lines WHERE order_id=orders.id)
+		FROM orders WHERE guest_name='Tamu Campur'`).Scan(&total, &totalGrams, &lineCount); err != nil || total != 180000 || totalGrams != 1500 || lineCount != 2 {
+		t.Fatalf("mixed order = total=%d, total_grams=%d, lines=%d, err=%v", total, totalGrams, lineCount, err)
 	}
 }
 

@@ -31,7 +31,7 @@ func TestPublicSearch(t *testing.T) {
 				t.Fatal("missing sitemap")
 			}
 			urls := strings.Fields(sitemap.Body.String())
-			if len(urls) != 4+len(products)+len(shopInformationPages) {
+			if len(urls) != 4+len(products)*2+len(shopInformationPages) {
 				t.Fatalf("got %d sitemap entries", len(urls))
 			}
 			seen := map[string]bool{}

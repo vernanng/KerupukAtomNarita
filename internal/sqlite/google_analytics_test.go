@@ -64,7 +64,7 @@ func TestGoogleAnalyticsAttributionAndSingleClaim(t *testing.T) {
 		t.Fatalf("paid order not claimed: %+v err=%v", claim, err)
 	}
 	if claim.OrderID != 10 || claim.ClientID != "111.222" || claim.SessionID != 1734000000 ||
-		claim.Subtotal != 160000 || claim.ShippingFee != 0 || len(claim.Lines) != 1 || claim.Lines[0].Kg != 2 {
+		claim.Subtotal != 160000 || claim.ShippingFee != 0 || len(claim.Lines) != 1 || claim.Lines[0].Kg != 2 || claim.Lines[0].PackGrams != 1000 || claim.Lines[0].Quantity != 2 {
 		t.Fatalf("unexpected claimed order: %+v", claim)
 	}
 

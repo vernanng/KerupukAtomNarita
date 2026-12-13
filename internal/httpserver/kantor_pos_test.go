@@ -224,9 +224,9 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 			address:      "Jl. Merdeka No. 12, Kota Tanjungpinang 29111",
 			bulatKg:      "2",
 			panjangKg:    "1",
-			subtotal:     240_000,
+			subtotal:     360_000,
 			fee:          59_400,
-			displayTotal: "Rp 299.400",
+			displayTotal: "Rp 419.400",
 		},
 		{
 			buyer:        guest,
@@ -238,9 +238,9 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 			address:      "Jl. Medan Merdeka Selatan No. 8, Gambir, Jakarta Pusat 10110",
 			bulatKg:      "1",
 			panjangKg:    "1",
-			subtotal:     160_000,
+			subtotal:     240_000,
 			fee:          87_300,
-			displayTotal: "Rp 247.300",
+			displayTotal: "Rp 327.300",
 		},
 		{
 			buyer:        shopper,
@@ -252,9 +252,9 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 			address:      "Jl. Basuki Rahmat Km 8, Kota Sorong 98411",
 			bulatKg:      "1",
 			panjangKg:    "0",
-			subtotal:     80_000,
+			subtotal:     120_000,
 			fee:          192_600,
-			displayTotal: "Rp 272.600",
+			displayTotal: "Rp 312.600",
 		},
 	}
 
@@ -286,7 +286,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		err := store.QueryRow("SELECT method,shipping_province,address,payment_method,status,subtotal,total_kg,shipping_fee,total FROM orders WHERE id=?", orderID).
 			Scan(&method, &prov, &addr, &payment, &status, &subtotal, &weight, &fee, &total)
 		if err != nil || method != "kantor_pos" || prov != tc.province || addr != tc.address || payment != "online" ||
-			status != "pending" || subtotal != tc.subtotal || weight != tc.subtotal/80_000 || fee != tc.fee || total != tc.subtotal+tc.fee {
+			status != "pending" || subtotal != tc.subtotal || weight != tc.subtotal/120_000 || fee != tc.fee || total != tc.subtotal+tc.fee {
 			t.Fatalf("order %d mismatch: %s/%s/%s/%s/%s %d kg subtotal=%d fee=%d total=%d: %v",
 				orderID, method, prov, addr, payment, status, weight, subtotal, fee, total, err)
 		}
@@ -329,7 +329,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	}
 	secondQuote := adjusted.Header().Get("Location")
 	expectCheckoutPage(t, shopper.request(http.MethodGet, secondQuote, nil), http.StatusOK,
-		"DKI Jakarta", "Jl. Thamrin No. 1, Jakarta Pusat 10110", "Rp 436.500", "Rp 1.236.500")
+		"DKI Jakarta", "Jl. Thamrin No. 1, Jakarta Pusat 10110", "Rp 436.500", "Rp 1.636.500")
 
 	// Signed-in buyer without guest_name must still be rejected on kantor_pos.
 	missingRecipient := makeForm(shopper, url.Values{"bulat": {"2"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Jl. Sudirman No. 1", "online")
@@ -408,7 +408,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	tembilahanForm := makeForm(shopper, url.Values{"bulat": {"2"}}, "riau", "Kab. Indragiri Hilir", "29211", "Jl. Sudirman No. 10, Tembilahan", "online")
 	tembilahanQuote := "/checkout/quotes/" + tembilahanForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", tembilahanForm), tembilahanQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, tembilahanQuote, nil), http.StatusOK, "Riau", "Rp 54.000", "Rp 214.000")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, tembilahanQuote, nil), http.StatusOK, "Riau", "Rp 54.000", "Rp 294.000")
 
 	berauOnKaltara := makeForm(shopper, url.Values{"bulat": {"2"}}, "kalimantan_utara", "Kab. Berau", "77311", "Jl. Gunung Panjang No. 5, Tanjung Redeb", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", berauOnKaltara), http.StatusBadRequest,
@@ -417,7 +417,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	berauForm := makeForm(shopper, url.Values{"bulat": {"2"}}, "kalimantan_timur", "Kab. Berau", "77311", "Jl. Gunung Panjang No. 5, Tanjung Redeb", "online")
 	berauQuote := "/checkout/quotes/" + berauForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", berauForm), berauQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, berauQuote, nil), http.StatusOK, "Kalimantan Timur", "Rp 145.800", "Rp 305.800")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, berauQuote, nil), http.StatusOK, "Kalimantan Timur", "Rp 145.800", "Rp 385.800")
 
 	parepareForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "sulawesi_selatan", "Kota Parepare", "91111", "Jl. Bau Massepe No. 12", "online")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", parepareForm), "/checkout/quotes/"+parepareForm.Get("key"))
@@ -429,7 +429,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	paniaiForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_tengah", "Kab. Paniai", "98711", "Jl. Enarotali No. 4", "online")
 	paniaiQuote := "/checkout/quotes/" + paniaiForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", paniaiForm), paniaiQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, paniaiQuote, nil), http.StatusOK, "Papua Tengah", "Rp 189.900", "Rp 269.900")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, paniaiQuote, nil), http.StatusOK, "Papua Tengah", "Rp 189.900", "Rp 309.900")
 
 	numericStreetForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "dki_jakarta", "Jakarta Pusat", "10110", "Blok A 12", "online")
 	numericStreetQuote := "/checkout/quotes/" + numericStreetForm.Get("key")
@@ -443,7 +443,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	tolikaraForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_pegunungan", "Kab. Tolikara", "99411", "Jl. Karubaga No. 2", "online")
 	tolikaraQuote := "/checkout/quotes/" + tolikaraForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", tolikaraForm), tolikaraQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, tolikaraQuote, nil), http.StatusOK, "Papua Pegunungan", "Rp 188.550", "Rp 268.550")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, tolikaraQuote, nil), http.StatusOK, "Papua Pegunungan", "Rp 188.550", "Rp 308.550")
 
 	tolikaraOnPapua := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua", "Kab. Tolikara", "99411", "Jl. Karubaga No. 2", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", tolikaraOnPapua), http.StatusBadRequest,
@@ -452,7 +452,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	yahukimoForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_pegunungan", "Kab. Yahukimo", "99751", "Jl. Poros Dekai No. 2", "online")
 	yahukimoQuote := "/checkout/quotes/" + yahukimoForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", yahukimoForm), yahukimoQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, yahukimoQuote, nil), http.StatusOK, "Papua Pegunungan", "Rp 188.550", "Rp 268.550")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, yahukimoQuote, nil), http.StatusOK, "Papua Pegunungan", "Rp 188.550", "Rp 308.550")
 
 	mappiOnPegunungan := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_pegunungan", "Kab. Mappi", "99871", "Jl. Poros Kepi No. 3", "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", mappiOnPegunungan), http.StatusBadRequest,
@@ -461,14 +461,14 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	mappiForm := makeForm(shopper, url.Values{"bulat": {"1"}}, "papua_selatan", "Kab. Mappi", "99871", "Jl. Poros Kepi No. 3", "online")
 	mappiQuote := "/checkout/quotes/" + mappiForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", mappiForm), mappiQuote)
-	expectCheckoutPage(t, shopper.request(http.MethodGet, mappiQuote, nil), http.StatusOK, "Papua Selatan", "Rp 133.200", "Rp 213.200")
+	expectCheckoutPage(t, shopper.request(http.MethodGet, mappiQuote, nil), http.StatusOK, "Papua Selatan", "Rp 133.200", "Rp 253.200")
 
 	longAddr := makeForm(shopper, url.Values{"bulat": {"2"}}, "jawa_barat", "Kota Bandung", "40111", strings.Repeat("a", 351), "online")
 	expectCheckoutPage(t, shopper.request(http.MethodPost, "/checkout/quotes", longAddr), http.StatusBadRequest,
 		`href="#delivery-address"`, kantorPosAddressError)
 
 	over50Page := shopper.request(http.MethodGet, "/pesan/checkout?bulat=51", nil)
-	expectCheckoutPage(t, over50Page, http.StatusOK, "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg")
+	expectCheckoutPage(t, over50Page, http.StatusOK, "Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 500 g–50 kg")
 	if strings.Contains(over50Page.Body.String(), `value="kantor_pos"`) {
 		t.Fatal("kantor_pos offered at 51 kg")
 	}
@@ -486,7 +486,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 
 	// Stale quote fee is rejected when confirming.
 	if _, err := store.Exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
-		VALUES('stale-kantor-pos',1,'bulat=2','kantor_pos','Jl. Sudirman','dki_jakarta',160000,1000,2,unixepoch(),'6281234567891','online')`); err != nil {
+		VALUES('stale-kantor-pos',1,'bulat=2','kantor_pos','Jl. Sudirman','dki_jakarta',240000,1000,2,unixepoch(),'6281234567891','online')`); err != nil {
 		t.Fatal(err)
 	}
 	expectCheckoutPage(t, shopper.request(http.MethodGet, "/checkout/quotes/stale-kantor-pos", nil), http.StatusOK,
@@ -581,9 +581,9 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 				Return string `json:"callback_url"`
 			} `json:"order"`
 		}
-		// 3 kg Bulat (240,000) + DKI Jakarta Pos Reguler (3 * 43,650 = 130,950) = 370,950.
-		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 370_950 {
-			t.Fatalf("DOKU amount = %d, want 370950 (%v)", sent.Order.Amount, err)
+		// 3 kg Bulat (360,000) + DKI Jakarta Pos Reguler (3 * 43,650 = 130,950) = 490,950.
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || sent.Order.Amount != 490_950 {
+			t.Fatalf("DOKU amount = %d, want 490950 (%v)", sent.Order.Amount, err)
 		}
 		returnURL = sent.Order.Return
 		body, _ := json.Marshal(map[string]any{"response": map[string]any{"order": sent.Order.Order, "payment": map[string]string{"url": payURL}}})
@@ -671,7 +671,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	reviewKey := strings.TrimPrefix(reviewPath, "/pesan/cepat/")
 	reviewRes := guest.request(http.MethodGet, reviewPath, nil)
 	expectCheckoutPage(t, reviewRes, http.StatusOK,
-		"Kirim via Kantor Pos (Pos Reguler) · DKI Jakarta · Jl. Kebon Sirih No. 5, Jakarta Pusat 10110", "Rp 370.950",
+		"Kirim via Kantor Pos (Pos Reguler) · DKI Jakarta · Jl. Kebon Sirih No. 5, Jakarta Pusat 10110", "Rp 490.950",
 		`action="/checkout/quotes/`+reviewKey+`/reserve/pay"`)
 	editReviewRes := guest.request(http.MethodGet, reviewPath+"?ubah=1", nil)
 	expectCheckoutPage(t, editReviewRes, http.StatusOK,
@@ -719,7 +719,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"contact_phone":  {"081234567890"},
 		"intent":         {"place"},
 		"key":            {startQuickOrderFixture(t, guest)},
-		"total":          {"240000"},
+		"total":          {"360000"},
 	}
 	for _, street := range []string{"", "No 1", "Jakarta Pusat"} {
 		invalid := placeForm.Clone()
@@ -737,7 +737,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	}
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), http.StatusConflict, "")
 
-	placeForm.Set("total", strconv.Itoa(370_950))
+	placeForm.Set("total", strconv.Itoa(490_950))
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
 	guestReturnURL := returnURL
 	var destination string
@@ -768,7 +768,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Kebon Sirih No. 5"},
 		"payment_method": {"online"}, "guest_name": {"Siti Cepat"},
 		"contact_phone": {"081234567890"}, "intent": {"place"},
-		"key": {startQuickOrderFixture(t, signedQuick)}, "total": {strconv.Itoa(370_950)},
+		"key": {startQuickOrderFixture(t, signedQuick)}, "total": {strconv.Itoa(490_950)},
 	}
 	expectRedirect(t, signedQuick.request(http.MethodPost, "/pesan/cepat", signedPlaceForm), payURL)
 	signedReturnURL := returnURL
@@ -777,7 +777,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	if err := store.QueryRow(`SELECT o.account_id, o.method, o.shipping_province, o.shipping_fee, o.total, o.status, COALESCE(a.checkout_url,''), (SELECT kg FROM online_stock WHERE variant='bulat')
 		FROM orders o LEFT JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=3`).
 		Scan(&savedAccountID, &savedMethod, &savedProv, &savedFee, &savedTotal, &savedStatus, &savedCheckoutURL, &bulatStock); err != nil ||
-		savedAccountID != 9 || savedMethod != "kantor_pos" || savedProv != "dki_jakarta" || savedFee != 130_950 || savedTotal != 370_950 ||
+		savedAccountID != 9 || savedMethod != "kantor_pos" || savedProv != "dki_jakarta" || savedFee != 130_950 || savedTotal != 490_950 ||
 		savedStatus != "pending" || savedCheckoutURL != payURL || bulatStock != 21 {
 		t.Fatalf("signed-in quick place SQLite mismatch: acct=%d method=%s prov=%s fee=%d total=%d status=%s url=%q stock=%d err=%v",
 			savedAccountID, savedMethod, savedProv, savedFee, savedTotal, savedStatus, savedCheckoutURL, bulatStock, err)
@@ -795,7 +795,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 			t.Fatal(err)
 		}
 		thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
-		expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
+		expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 490.950")
 		for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", tc.recipient} {
 			if strings.Contains(thankYou.Body.String(), secretText) {
 				t.Fatalf("unauthenticated DOKU return page for %s leaked %q", tc.recipient, secretText)

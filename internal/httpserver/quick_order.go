@@ -34,7 +34,7 @@ type quickOrderPage struct {
 
 func (c shopperCheckout) initialQuickQuote(basket cart) deliveryQuote {
 	// Empty forms can start on Pos before the shopper chooses a quantity.
-	if c.ready && basket.Weight <= kantorPosMaxKg {
+	if c.ready && basket.WeightGrams <= kantorPosMaxGrams {
 		return deliveryQuote{Method: "kantor_pos", PaymentMethod: payOnline, Total: basket.Total}
 	}
 	return deliveryQuote{Method: "pickup", PaymentMethod: payAtPickup, Total: basket.Total}
@@ -148,22 +148,26 @@ func (c shopperCheckout) startQuickOrder(w http.ResponseWriter, r *http.Request)
 		authUnavailable(w)
 		return
 	}
-	stock, err := c.store.OnlineStock(r.Context())
+	stockGrams, err := c.store.OnlineStockGrams(r.Context())
 	if err != nil {
 		authUnavailable(w)
 		return
 	}
 	availability := make(map[string]int64, len(products))
+	availabilityGrams := make(map[string]int64, len(products))
 	for _, item := range products {
-		availability[item.Key] = stock[catalog.StorageKey(item.Key)]
+		grams := stockGrams[catalog.StorageKey(item.Key)]
+		availability[item.Key] = grams / 1000
+		availabilityGrams[item.Key] = grams
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Key       string           `json:"key"`
-		Phone     string           `json:"contact_phone"`
-		GuestName string           `json:"guest_name"`
-		Stock     map[string]int64 `json:"stock"`
-	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, options.AccountName, availability})
+		Key        string           `json:"key"`
+		Phone      string           `json:"contact_phone"`
+		GuestName  string           `json:"guest_name"`
+		Stock      map[string]int64 `json:"stock"`
+		StockGrams map[string]int64 `json:"stock_grams"`
+	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, options.AccountName, availability, availabilityGrams})
 }
 
 func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request, payments *dokuPayments) {
@@ -250,10 +254,10 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		}
 		c.renderQuickOrder(w, r, status, p)
 	}
-	if basket.Error != "" || basket.Weight == 0 {
+	if basket.Error != "" || basket.WeightGrams == 0 {
 		message := basket.Error
 		if message == "" {
-			message = "Pilih minimal 1 kg untuk melanjutkan."
+			message = "Pilih minimal 500 g untuk melanjutkan."
 		}
 		renderError(http.StatusBadRequest, message, "products")
 		return
@@ -284,8 +288,8 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			return
 		}
 		for _, line := range p.Cart.Lines {
-			if line.Kg > line.Available {
-				renderError(http.StatusConflict, fmt.Sprintf("Stok %s tersedia %d kg. Ubah jumlah dan coba lagi.", line.Name, line.Available), "products")
+			if line.IsShort() {
+				renderError(http.StatusConflict, fmt.Sprintf("Stok %s tersedia %s. Ubah jumlah dan coba lagi.", line.Name, catalog.FormatGramsID(line.AvailableGrams)), "products")
 				return
 			}
 		}
@@ -341,9 +345,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			return
 		}
 		var parts []string
+		seen := make(map[string]bool)
 		for _, line := range p.Cart.Lines {
-			if slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) {
-				parts = append(parts, fmt.Sprintf("%s tersedia %d kg", line.Name, line.Available))
+			if line.Qty > 0 && slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) && !seen[line.Key] {
+				seen[line.Key] = true
+				parts = append(parts, fmt.Sprintf("%s tersedia %s", line.Name, catalog.FormatGramsID(line.AvailableGrams)))
 			}
 		}
 		message := "Stok berubah. Sesuaikan jumlah yang dipesan dan coba lagi."
@@ -359,7 +365,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// ReserveQuote skips basket validation on an idempotent replay.
-	if reserved.Weight > 0 {
+	if reserved.WeightGrams > 0 {
 		c.meta.beginCheckout(w, r, q.ID, reserved, "/")
 		c.meta.recordOrderAttribution(w, r, id)
 	}
@@ -378,11 +384,13 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 
 func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) {
 	receipt := struct {
-		ID, Kg, Total int64
+		ID, Kg, Grams, Total int64
+		WeightLabel          string
 	}{ID: id}
-	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,total FROM orders
+	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,CASE WHEN total_grams>0 THEN total_grams ELSE total_kg*1000 END,total FROM orders
 		WHERE id=? AND payment_method=? AND (account_id=? OR guest_browser_hash=?)`,
-		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Total)
+		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Grams, &receipt.Total)
+	receipt.WeightLabel = catalog.FormatGramsID(receipt.Grams)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
