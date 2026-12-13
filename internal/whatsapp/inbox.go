@@ -252,7 +252,7 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaID string) (MediaFile, 
 
 func AllowedUploadMediaLimit(contentType string) (mediaType string, maxBytes int, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(contentType)) {
-	case "image/jpeg", "image/png", "image/webp":
+	case "image/jpeg", "image/png":
 		return "image", MaxImageUploadBytes, true
 	case "application/pdf":
 		return "document", MaxDocumentUploadBytes, true
@@ -279,8 +279,6 @@ func sanitizeUploadFilename(name, contentType string) string {
 			return "attachment.jpg"
 		case "image/png":
 			return "attachment.png"
-		case "image/webp":
-			return "attachment.webp"
 		case "application/pdf":
 			return "document.pdf"
 		default:
@@ -298,7 +296,7 @@ func (c *Client) UploadMedia(ctx context.Context, filename, contentType string, 
 	}
 	_, maxBytes, ok := AllowedUploadMediaLimit(contentType)
 	if !ok {
-		return "", errors.New("Only JPEG, PNG, WebP images and PDF documents can be uploaded")
+		return "", errors.New("Only JPEG, PNG images and PDF documents can be uploaded")
 	}
 	if len(data) == 0 {
 		return "", errors.New("Uploaded attachment is empty")

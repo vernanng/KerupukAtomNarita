@@ -1233,8 +1233,15 @@ func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *t
 		"phone":      "6281211112222",
 		"body":       "Keep my caption draft",
 	}, "attachment", "evil.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
-	accessCode(t, badSVG, http.StatusBadRequest, "Only JPEG, PNG, WebP images")
+	accessCode(t, badSVG, http.StatusBadRequest, "Only JPEG or PNG images")
 	accessCode(t, badSVG, http.StatusBadRequest, "Keep my caption draft")
+
+	badWebP := postMultipart("/admin/whatsapp/inbox/reply", map[string]string{
+		"form_token": formToken,
+		"phone":      "6281211112222",
+		"body":       "Keep webp draft",
+	}, "attachment", "sticker.webp", []byte("RIFF\x00\x00\x00\x00WEBP\x00\x00\x00\x00"))
+	accessCode(t, badWebP, http.StatusBadRequest, "Only JPEG or PNG images")
 
 	crossThreadQuote := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
 		"form_token": {formToken},
@@ -1271,9 +1278,10 @@ func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *t
 	if mediaFetch.Code != http.StatusOK || mediaFetch.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("expected HTTP 200 image/png for outbound uploaded media, got %d (%q)", mediaFetch.Code, mediaFetch.Header().Get("Content-Type"))
 	}
-	// Quote block + media filename appear in rendered thread.
+	// Quote block + hx-boost="false" + media filename appear in rendered thread.
 	afterMedia := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
 	accessCode(t, afterMedia, http.StatusOK, "wa-msg-quote")
+	accessCode(t, afterMedia, http.StatusOK, `hx-boost="false"`)
 	accessCode(t, afterMedia, http.StatusOK, "Download nota-101.pdf")
 
 	// 4. 1-click store location pin (open 24h succeeds, closed 24h rejected).
@@ -1289,7 +1297,16 @@ func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *t
 	})
 	accessCode(t, closedLoc, http.StatusBadRequest, "24-hour customer service window is closed")
 
-	// 5. In-thread approved template succeeds on closed 24h thread and rejects unconsented marketing.
+	// 5. In-thread approved template rejects unknown template category, enforces marketing opt-in,
+	// succeeds on closed 24h thread, and preserves selected template language + pricing.
+	unknownTmpl := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
+		"form_token":        {formToken},
+		"phone":             {"6281399990000"},
+		"template_name":     {"unregistered_promo"},
+		"template_language": {"id"},
+	})
+	accessCode(t, unknownTmpl, http.StatusBadRequest, "Save this template&#39;s category under API &amp; Campaigns")
+
 	noConsentMkt := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
 		"form_token":        {formToken},
 		"phone":             {"6281399990000"},
@@ -1298,6 +1315,10 @@ func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *t
 	})
 	accessCode(t, noConsentMkt, http.StatusBadRequest, "opted in to Narita promos")
 
+	// Pre-populate a pending status for wamid.out.tool.4 to verify atomic reconciliation preserves pricing_category.
+	if err := store.ApplyWhatsAppStatusWebhook(t.Context(), "wamid.out.tool.4", "delivered", "utility", ""); err != nil {
+		t.Fatal(err)
+	}
 	utilityTmpl := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
 		"form_token":        {formToken},
 		"phone":             {"6281399990000"},
@@ -1308,10 +1329,34 @@ func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *t
 	expectRedirect(t, utilityTmpl, "/admin/whatsapp/inbox?notice=template-sent&phone=6281399990000")
 	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281399990000", nil), http.StatusOK, "[Template: narita_pickup_ready] 101")
 
-	var loggedTemplates int
-	if err := store.QueryRow(`SELECT COUNT(*) FROM whatsapp_messages WHERE phone='6281399990000' AND template_name='narita_pickup_ready' AND status='accepted'`).Scan(&loggedTemplates); err != nil || loggedTemplates != 1 {
-		t.Fatalf("expected 1 logged template in whatsapp_messages, got %d (%v)", loggedTemplates, err)
+	var loggedStatus, loggedPricing, inboxStatus string
+	if err := store.QueryRow(`SELECT status, pricing_category FROM whatsapp_messages WHERE phone='6281399990000' AND template_name='narita_pickup_ready'`).Scan(&loggedStatus, &loggedPricing); err != nil || loggedStatus != "delivered" || loggedPricing != "utility" {
+		t.Fatalf("expected delivered/utility in whatsapp_messages, got (%q, %q, %v)", loggedStatus, loggedPricing, err)
 	}
+	if err := store.QueryRow(`SELECT status FROM whatsapp_inbox_messages WHERE provider_message_id='wamid.out.tool.4'`).Scan(&inboxStatus); err != nil || inboxStatus != "delivered" {
+		t.Fatalf("expected delivered in whatsapp_inbox_messages, got (%q, %v)", inboxStatus, err)
+	}
+
+	// Register an en_US template that sorts alphabetically first ("aaa_order_notice") and confirm default language matches it.
+	if err := store.UpsertWhatsAppTemplate(t.Context(), "aaa_order_notice", "en_US", "utility", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	langInitPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281399990000", nil)
+	accessCode(t, langInitPage, http.StatusOK, `id="wa-template-lang" type="text" name="template_language" maxlength="20" value="en_US"`)
+
+	// Enforce quick reply creation limit cleanly.
+	for i := 0; i < sqlite.MaxWhatsAppQuickReplies-3; i++ {
+		if _, err := store.CreateWhatsAppQuickReply(t.Context(), fmt.Sprintf("Extra %03d", i), "", "Body"); err != nil {
+			t.Fatalf("seed quick reply %d: %v", i, err)
+		}
+	}
+	overLimitQR := owner.request(http.MethodPost, "/admin/whatsapp/inbox/quick-replies", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281399990000"},
+		"title":      {"One Too Many"},
+		"body":       {"Should reject"},
+	})
+	accessCode(t, overLimitQR, http.StatusBadRequest, "Remove an unused quick reply before adding more")
 
 	mu.Lock()
 	if mediaUploads != 2 || len(calls) != 4 {

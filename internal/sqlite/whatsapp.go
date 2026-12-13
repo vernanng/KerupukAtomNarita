@@ -396,21 +396,11 @@ func consumePendingWhatsAppStatus(ctx context.Context, tx *sql.Tx, providerMessa
 	return finalStatus, finalPricing, finalError, nil
 }
 
-func (s *Store) UpdateWhatsAppMessageOutcome(ctx context.Context, id int64, providerMessageID, status, errorDetail string) error {
-	tx, err := s.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+const MaxWhatsAppQuickReplies = 100
 
-	finalStatus, finalPricing, finalError, err := consumePendingWhatsAppStatus(ctx, tx, providerMessageID, status, errorDetail)
-	if err != nil {
-		return err
-	}
-	var providerID sql.NullString
-	if providerMessageID != "" {
-		providerID = sql.NullString{String: providerMessageID, Valid: true}
-	}
+var ErrQuickReplyLimit = errors.New("quick reply limit reached")
+
+func applyMessageOutcomeTx(ctx context.Context, tx *sql.Tx, id int64, providerID sql.NullString, finalStatus, finalPricing, finalError string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE whatsapp_messages
 		SET provider_message_id=COALESCE(?,provider_message_id),
 			status=?,
@@ -432,6 +422,60 @@ func (s *Store) UpdateWhatsAppMessageOutcome(ctx context.Context, id int64, prov
 			if _, err := tx.ExecContext(ctx, "UPDATE order_alerts SET state='unknown' WHERE order_id=? AND kind=?", orderID.Int64, alertKind); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpdateWhatsAppMessageOutcome(ctx context.Context, id int64, providerMessageID, status, errorDetail string) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	finalStatus, finalPricing, finalError, err := consumePendingWhatsAppStatus(ctx, tx, providerMessageID, status, errorDetail)
+	if err != nil {
+		return err
+	}
+	var providerID sql.NullString
+	if providerMessageID != "" {
+		providerID = sql.NullString{String: providerMessageID, Valid: true}
+	}
+	if err := applyMessageOutcomeTx(ctx, tx, id, providerID, finalStatus, finalPricing, finalError); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) UpdateWhatsAppTemplateAndInboxOutcome(ctx context.Context, msgLogID, inboxMsgID int64, providerMessageID, status, errorDetail string) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	finalStatus, finalPricing, finalError, err := consumePendingWhatsAppStatus(ctx, tx, providerMessageID, status, errorDetail)
+	if err != nil {
+		return err
+	}
+	var providerID sql.NullString
+	if providerMessageID != "" {
+		providerID = sql.NullString{String: providerMessageID, Valid: true}
+	}
+	if msgLogID > 0 {
+		if err := applyMessageOutcomeTx(ctx, tx, msgLogID, providerID, finalStatus, finalPricing, finalError); err != nil {
+			return err
+		}
+	}
+	if inboxMsgID > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE whatsapp_inbox_messages
+			SET provider_message_id=COALESCE(?,provider_message_id),
+				status=?,
+				error_detail=?,
+				updated_at=unixepoch()
+			WHERE id=?`, providerID, finalStatus, finalError, inboxMsgID); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()
@@ -1225,7 +1269,7 @@ func (s *Store) ListWhatsAppContacts(ctx context.Context, query string, limit in
 
 func (s *Store) ListWhatsAppQuickReplies(ctx context.Context) ([]WhatsAppQuickReply, error) {
 	rows, err := s.QueryContext(ctx, `SELECT id,title,shortcut,body,created_at,updated_at
-		FROM whatsapp_quick_replies ORDER BY title COLLATE NOCASE ASC, id ASC LIMIT 100`)
+		FROM whatsapp_quick_replies ORDER BY title COLLATE NOCASE ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -1242,13 +1286,33 @@ func (s *Store) ListWhatsAppQuickReplies(ctx context.Context) ([]WhatsAppQuickRe
 }
 
 func (s *Store) CreateWhatsAppQuickReply(ctx context.Context, title, shortcut, body string) (int64, error) {
-	res, err := s.ExecContext(ctx, `INSERT INTO whatsapp_quick_replies(title,shortcut,body,created_at,updated_at)
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM whatsapp_quick_replies`).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count >= MaxWhatsAppQuickReplies {
+		return 0, ErrQuickReplyLimit
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_quick_replies(title,shortcut,body,created_at,updated_at)
 		VALUES(?,?,?,unixepoch(),unixepoch())`,
 		strings.TrimSpace(title), strings.TrimSpace(shortcut), strings.TrimSpace(body))
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 func (s *Store) DeleteWhatsAppQuickReply(ctx context.Context, id int64) error {

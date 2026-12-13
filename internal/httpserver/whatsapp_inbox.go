@@ -372,12 +372,6 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) (
 	page.FilterUnreadHref = inboxURL("", "unread", page.SearchQuery, page.Limit, defaultInboxMessageLimit, "")
 	page.FilterPhonebookHref = inboxURL("", "phonebook", page.SearchQuery, page.Limit, defaultInboxMessageLimit, "")
 	page.ClearSearchHref = inboxURL("", page.Filter, "", page.Limit, defaultInboxMessageLimit, "")
-	if page.TemplateDraftLanguage == "" {
-		page.TemplateDraftLanguage = cfg.OrderLanguage
-		if page.TemplateDraftLanguage == "" {
-			page.TemplateDraftLanguage = "id"
-		}
-	}
 
 	ctx := r.Context()
 	stats, err := h.store.ReadWhatsAppStats(ctx)
@@ -398,6 +392,25 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) (
 		return page, err
 	}
 	page.TemplateOptions = templateOpts
+	if page.TemplateDraftLanguage == "" {
+		if page.TemplateDraftName != "" {
+			for _, opt := range templateOpts {
+				if opt.Name == page.TemplateDraftName {
+					page.TemplateDraftLanguage = opt.Language
+					break
+				}
+			}
+		}
+		if page.TemplateDraftLanguage == "" && len(templateOpts) > 0 {
+			page.TemplateDraftLanguage = templateOpts[0].Language
+		}
+		if page.TemplateDraftLanguage == "" {
+			page.TemplateDraftLanguage = cfg.OrderLanguage
+		}
+		if page.TemplateDraftLanguage == "" {
+			page.TemplateDraftLanguage = "id"
+		}
+	}
 
 	if page.Filter == "phonebook" {
 		contacts, err := h.store.ListWhatsAppContacts(ctx, page.SearchQuery, 200)
@@ -643,9 +656,7 @@ func detectAllowedUploadContentType(data []byte) (contentType, mediaType string,
 	}
 	baseType = strings.ToLower(baseType)
 	if baseType == "application/octet-stream" || baseType == "text/plain" {
-		if len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")) {
-			baseType = "image/webp"
-		} else if bytes.HasPrefix(data, []byte("%PDF-")) {
+		if bytes.HasPrefix(data, []byte("%PDF-")) {
 			baseType = "application/pdf"
 		}
 	}
@@ -775,7 +786,7 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 		var allowed bool
 		detectedContentType, detectedMediaType, maxBytes, allowed = detectAllowedUploadContentType(attachmentBytes)
 		if !allowed {
-			fail(http.StatusBadRequest, "Only JPEG, PNG, WebP images (max 5 MB) and PDF documents (max 10 MB) are allowed.", true)
+			fail(http.StatusBadRequest, "Only JPEG or PNG images (max 5 MB) and PDF documents (max 10 MB) are allowed.", true)
 			return
 		}
 		if len(attachmentBytes) > maxBytes {
@@ -954,18 +965,22 @@ func (h *whatsappHTTP) sendInboxLocation(w http.ResponseWriter, r *http.Request)
 	redirectPage(w, r, inboxURL(phone, filter, searchQuery, limit, msgLimit, "location-sent"))
 }
 
-func (h *whatsappHTTP) resolveInboxTemplateCategory(ctx context.Context, cfg whatsapp.Config, name string) (whatsapp.Category, error) {
+func (h *whatsappHTTP) resolveInboxTemplateCategory(ctx context.Context, cfg whatsapp.Config, name string) (whatsapp.Category, bool, error) {
 	storedCat, err := h.store.TemplateCategory(ctx, name, "")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if cat, ok := whatsapp.NormalizeCategory(storedCat); ok {
-		return cat, nil
+		return cat, true, nil
 	}
-	if name == cfg.MarketingTemplate && cfg.MarketingTemplate != "" {
-		return whatsapp.CategoryMarketing, nil
+	switch {
+	case name != "" && name == cfg.MarketingTemplate:
+		return whatsapp.CategoryMarketing, true, nil
+	case name != "" && (name == cfg.PaidTemplate || name == cfg.PickupTemplate || name == cfg.DispatchTemplate):
+		return whatsapp.CategoryUtility, true, nil
+	default:
+		return "", false, nil
 	}
-	return whatsapp.CategoryUtility, nil
 }
 
 func (h *whatsappHTTP) sendInboxTemplate(w http.ResponseWriter, r *http.Request) {
@@ -1021,9 +1036,13 @@ func (h *whatsappHTTP) sendInboxTemplate(w http.ResponseWriter, r *http.Request)
 	}
 
 	ctx := r.Context()
-	cat, err := h.resolveInboxTemplateCategory(ctx, cfg, tmpl)
+	cat, catKnown, err := h.resolveInboxTemplateCategory(ctx, cfg, tmpl)
 	if err != nil {
 		http.Error(w, "Could not verify template routing category.", http.StatusInternalServerError)
+		return
+	}
+	if !catKnown {
+		fail(http.StatusBadRequest, "Save this template's category under API & Campaigns before sending it from the inbox.")
 		return
 	}
 	if cat == whatsapp.CategoryMarketing {
@@ -1089,20 +1108,16 @@ func (h *whatsappHTTP) sendInboxTemplate(w http.ResponseWriter, r *http.Request)
 		if isDefinitiveAPIRejection(sendErr) {
 			status = "failed"
 		}
-		if err := h.store.UpdateWhatsAppInboxMessageOutcome(persistCtx, inboxMsgID, "", status, sendErr.Error()); err != nil {
+		if err := h.store.UpdateWhatsAppTemplateAndInboxOutcome(persistCtx, logMsgID, inboxMsgID, "", status, sendErr.Error()); err != nil {
 			log.Printf("whatsapp inbox template save error: %v", err)
-		}
-		if logMsgID > 0 {
-			_ = h.store.UpdateWhatsAppMessageOutcome(persistCtx, logMsgID, "", status, sendErr.Error())
 		}
 		fail(http.StatusBadGateway, sendErr.Error())
 		return
 	}
-	if err := h.store.UpdateWhatsAppInboxMessageOutcome(persistCtx, inboxMsgID, res.MessageID, "accepted", ""); err != nil {
-		log.Printf("whatsapp inbox template accepted save error: %v", err)
-	}
-	if logMsgID > 0 {
-		_ = h.store.UpdateWhatsAppMessageOutcome(persistCtx, logMsgID, res.MessageID, "accepted", "")
+	if err := h.store.UpdateWhatsAppTemplateAndInboxOutcome(persistCtx, logMsgID, inboxMsgID, res.MessageID, "accepted", ""); err != nil {
+		log.Printf("whatsapp inbox template accepted save error (message %s): %v", res.MessageID, err)
+		fail(http.StatusInternalServerError, "Template was accepted by WhatsApp (ID "+res.MessageID+"), but saving its delivery record failed. Refresh before retrying.")
+		return
 	}
 	redirectPage(w, r, inboxURL(phone, filter, searchQuery, limit, msgLimit, "template-sent"))
 }
@@ -1324,6 +1339,10 @@ func (h *whatsappHTTP) manageQuickReplies(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if _, err := h.store.CreateWhatsAppQuickReply(ctx, title, shortcut, body); err != nil {
+		if errors.Is(err, sqlite.ErrQuickReplyLimit) {
+			fail(http.StatusBadRequest, fmt.Sprintf("Remove an unused quick reply before adding more (limit %d).", sqlite.MaxWhatsAppQuickReplies))
+			return
+		}
 		http.Error(w, "Could not save quick reply.", http.StatusInternalServerError)
 		return
 	}

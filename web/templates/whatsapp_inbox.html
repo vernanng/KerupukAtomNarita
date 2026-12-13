@@ -260,7 +260,7 @@
               {{if .Time}}<time>{{.Time}}</time>{{end}}
               <span class="desk-pill du-badge" data-status="{{.Status}}">{{.Status}}</span>
               {{if .ProviderMessageID}}
-              <a class="wa-quote-btn" href="{{.ReplyHref}}" data-wa-reply-to="{{.ProviderMessageID}}" data-wa-reply-sender="{{.SenderLabel}}" data-wa-reply-preview="{{.ReplyPreview}}">Quote</a>
+              <a class="wa-quote-btn" href="{{.ReplyHref}}" hx-boost="false" data-wa-reply-to="{{.ProviderMessageID}}" data-wa-reply-sender="{{.SenderLabel}}" data-wa-reply-preview="{{.ReplyPreview}}">Quote</a>
               {{end}}
             </div>
           </li>
@@ -407,8 +407,8 @@
           <textarea id="inbox-reply-body" class="wa-reply-textarea" name="body" maxlength="4096" rows="3" placeholder="Type a complete reply or attachment caption to {{.DisplayName}}…">{{$.ReplyDraft}}</textarea>
           <div class="wa-file-row">
             <label for="inbox-reply-file">Attach image or PDF (optional)</label>
-            <input id="inbox-reply-file" class="wa-file-input" type="file" name="attachment" accept="image/jpeg,image/png,image/webp,application/pdf">
-            <small class="wa-file-hint">JPEG, PNG, WebP (max 5 MB) or PDF (max 10 MB). Combine lines into one reply to use 1 message credit.</small>
+            <input id="inbox-reply-file" class="wa-file-input" type="file" name="attachment" accept="image/jpeg,image/png,application/pdf">
+            <small class="wa-file-hint">JPEG or PNG images (max 5 MB) or PDF documents (max 10 MB). Combine lines into one reply to use 1 message credit.</small>
             <div class="wa-file-chip" data-wa-file-chip hidden>
               <span data-wa-file-name></span>
               <button type="button" class="desk-btn-secondary du-btn" data-wa-file-clear>Remove file</button>
