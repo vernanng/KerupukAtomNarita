@@ -25,6 +25,55 @@ func extractJSONLDScripts(t *testing.T, body string) []string {
 	return out
 }
 
+func assertStoreSameAsWhatsApp(t *testing.T, body, wantURL, oldDigits string) {
+	t.Helper()
+	var storeNodes []map[string]any
+	var collect func(any)
+	collect = func(v any) {
+		switch node := v.(type) {
+		case map[string]any:
+			if typ, _ := node["@type"].(string); typ == "Store" {
+				storeNodes = append(storeNodes, node)
+			}
+			for _, child := range node {
+				collect(child)
+			}
+		case []any:
+			for _, child := range node {
+				collect(child)
+			}
+		}
+	}
+	for i, raw := range extractJSONLDScripts(t, body) {
+		var decoded any
+		if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+			t.Fatalf("JSON-LD #%d invalid JSON: %v", i, err)
+		}
+		collect(decoded)
+	}
+	if len(storeNodes) == 0 {
+		t.Fatal("expected Store node in JSON-LD")
+	}
+	for _, store := range storeNodes {
+		sameAsRaw, ok := store["sameAs"].([]any)
+		if !ok {
+			t.Fatalf("Store JSON-LD missing sameAs slice: %+v", store)
+		}
+		var sameAs []string
+		for _, item := range sameAsRaw {
+			if s, ok := item.(string); ok {
+				if strings.Contains(s, oldDigits) {
+					t.Errorf("Store JSON-LD sameAs contains old WhatsApp digits %q: %q", oldDigits, s)
+				}
+				sameAs = append(sameAs, s)
+			}
+		}
+		if !slices.Contains(sameAs, wantURL) {
+			t.Errorf("Store JSON-LD sameAs=%v missing %q", sameAs, wantURL)
+		}
+	}
+}
+
 func TestSEODisabledInPrivatePreview(t *testing.T) {
 	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
 	t.Setenv("NARITA_SEARCH_INDEXING", "false")
@@ -209,6 +258,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if strings.Contains(homeBody, "628983703325") {
 		t.Error("homepage unexpectedly contains old WhatsApp number")
 	}
+	assertStoreSameAsWhatsApp(t, homeBody, "https://wa.me/6281268415522", "628983703325")
 
 	// Grosir JSON-LD: CollectionPage and BreadcrumbList
 	grosirBody := get("/grosir").Body.String()
@@ -234,6 +284,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if strings.Contains(contactBody, "628983703325") {
 		t.Error("contact page unexpectedly contains old WhatsApp number")
 	}
+	assertStoreSameAsWhatsApp(t, contactBody, "https://wa.me/6281268415522", "628983703325")
 
 	// Private routes must stay noindex
 	for _, path := range []string{"/checkout", "/pesan/keranjang", "/pesan/checkout"} {
