@@ -644,3 +644,39 @@ func TestMigration042WhatsAppInboxTools(t *testing.T) {
 	}
 	exec(`INSERT INTO whatsapp_contacts(phone,display_name,tags,notes) VALUES('6281234567890','Ibu Sari','grosir, moro','Langganan kerupuk bulat')`)
 }
+
+func TestMigrationRejectsOrphanedHistoricalHold(t *testing.T) {
+	conn, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`PRAGMA foreign_keys=ON;
+        DROP TABLE order_payment_holds;
+        DROP TABLE bon_payment_holds;
+        DELETE FROM schema_migrations WHERE name='030_payment_holds.sql';
+        INSERT INTO schema_migrations VALUES('007_former.sql');
+        CREATE TABLE former_attempts(order_id INTEGER, payment_id TEXT);
+        INSERT INTO former_attempts VALUES(991,NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(conn); err == nil || !strings.Contains(err.Error(), "invalid foreign key in order_payment_holds") {
+		t.Fatalf("expected orphaned hold rejection, got %v", err)
+	}
+	var restored bool
+	if err := conn.QueryRow(`SELECT (SELECT foreign_keys FROM pragma_foreign_keys)
+        AND NOT EXISTS(SELECT 1 FROM schema_migrations WHERE name='030_payment_holds.sql')
+        AND NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='order_payment_holds')`).Scan(&restored); err != nil || !restored {
+		t.Fatalf("migration rollback or foreign key restoration failed: %v", err)
+	}
+	if _, err := conn.Exec("UPDATE former_attempts SET payment_id='paid'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+}
