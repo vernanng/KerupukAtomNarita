@@ -32,6 +32,7 @@
   let pendingHtmxFulfill = null;
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
+  let waInboxPollCleanup = null;
 
   function persistConsoleNotices() {
     try {
@@ -322,6 +323,93 @@
     syncStockSummary();
   }
 
+  function scrollInboxThreadToBottom(logEl) {
+    if (!logEl) return;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function setupWhatsAppInboxPolling() {
+    if (waInboxPollCleanup) {
+      waInboxPollCleanup();
+      waInboxPollCleanup = null;
+    }
+    const shellEl = document.querySelector('.wa-inbox-shell[data-wa-inbox-poll]');
+    if (!shellEl) return;
+    const pollUrl = shellEl.dataset.waInboxPoll;
+    if (!pollUrl) return;
+
+    const pill = shellEl.querySelector('[data-wa-poll-status]');
+    if (pill) pill.hidden = false;
+
+    const initialLog = shellEl.querySelector('.wa-thread-log');
+    if (initialLog && !CSS.supports('scroll-initial-target', 'nearest')) {
+      scrollInboxThreadToBottom(initialLog);
+    }
+
+    let inFlight = false;
+    let disposed = false;
+
+    async function refreshInbox() {
+      if (disposed || inFlight || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
+      inFlight = true;
+      try {
+        const res = await fetch(pollUrl, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'X-Narita-Poll': '1' }
+        });
+        if (!res.ok || res.redirected || disposed || !shellEl.isConnected) return;
+        const html = await res.text();
+        if (disposed || !shellEl.isConnected) return;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        if (!doc.querySelector('.wa-inbox-shell')) return;
+
+        const fetchedPill = doc.querySelector('[data-wa-poll-status]');
+        if (fetchedPill) fetchedPill.hidden = false;
+
+        const currentLog = shellEl.querySelector('.wa-thread-log');
+        const wasNearBottom = !currentLog || (currentLog.scrollHeight - currentLog.scrollTop - currentLog.clientHeight < 48);
+        const prevCount = currentLog ? currentLog.querySelectorAll('.wa-msg').length : 0;
+
+        for (const id of ['wa-inbox-workspace-tabs', 'wa-inbox-list-live', 'wa-inbox-thread-live', 'wa-inbox-window-live']) {
+          const cur = document.getElementById(id);
+          const next = doc.getElementById(id);
+          if (!cur || !next) continue;
+          if (id === 'wa-inbox-thread-live' && Array.from(cur.querySelectorAll('audio, video')).some(m => !m.paused)) {
+            continue;
+          }
+          if (cur.innerHTML !== next.innerHTML) {
+            cur.innerHTML = next.innerHTML;
+          }
+        }
+
+        const livePill = shellEl.querySelector('[data-wa-poll-status]');
+        if (livePill) livePill.hidden = false;
+
+        const updatedLog = shellEl.querySelector('.wa-thread-log');
+        const nextCount = updatedLog ? updatedLog.querySelectorAll('.wa-msg').length : 0;
+        if (updatedLog && wasNearBottom && nextCount > prevCount) {
+          scrollInboxThreadToBottom(updatedLog);
+        }
+      } catch {
+        // Ignore transient network errors; next 5s poll will retry.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    const timer = window.setInterval(refreshInbox, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshInbox();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    waInboxPollCleanup = () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }
+
   function syncPage({ clearAuth = false } = {}) {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
@@ -334,6 +422,7 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
+    setupWhatsAppInboxPolling();
     syncConsoleNoticesForCurrentRoute({ clearAuth });
   }
 
@@ -379,6 +468,7 @@
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
+  setupWhatsAppInboxPolling();
   try {
     if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
       sessionStorage.removeItem(PENDING_SIGNOUT_KEY);

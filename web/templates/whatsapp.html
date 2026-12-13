@@ -4,8 +4,12 @@
 <main id="konten-utama" class="dashboard" tabindex="-1">
   <header class="desk-bar du-card">
     <div><small>Narita &nbsp; / &nbsp; Messaging</small><h1>WhatsApp Cloud &amp; Marketing API</h1></div>
-    <a class="desk-button du-btn" href="/admin">Admin Console {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin/whatsapp/inbox">Open Inbox{{if gt .Stats.UnreadMessagesCount 0}} ({{.Stats.UnreadMessagesCount}}){{end}} {{template "desk-arrow"}}</a>
   </header>
+  <nav class="desk-tabs" aria-label="WhatsApp workspace">
+    <a href="/admin/whatsapp/inbox">Inbox{{if gt .Stats.UnreadMessagesCount 0}} <span class="desk-tab-count">{{.Stats.UnreadMessagesCount}}</span>{{end}}</a>
+    <a href="/admin/whatsapp" aria-current="page">API &amp; Campaigns</a>
+  </nav>
   {{template "desk-notice" .}}
 
   <section class="desk-stats" aria-label="WhatsApp delivery summary">
@@ -22,7 +26,7 @@
     <div class="desk-card desk-stat du-card">
       <small>Webhook (/webhooks/whatsapp)</small>
       <strong>{{if .WebhookReady}}Signature &amp; verify ready{{else}}Token or secret unset{{end}}</strong>
-      <span>Opted-in audience: {{.Stats.OptedInCount}}</span>
+      <span>{{.Stats.ConversationCount}} inbox chats ({{.Stats.UnreadMessagesCount}} unread) · {{.Stats.OptedInCount}} opted in</span>
     </div>
     <div class="desk-card desk-stat du-card">
       <small>Logged deliveries</small>

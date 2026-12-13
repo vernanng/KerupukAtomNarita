@@ -423,7 +423,7 @@
 }
 
 /* Status & Alert Banners */
-#narita-page[lang="en"] :is([role="status"]:not(.desk-empty):not(.navigation-status), [role="alert"]) {
+#narita-page[lang="en"] :is([role="status"]:where(:not(.desk-empty):not(.navigation-status)), [role="alert"]) {
   margin-block: 0 1.25rem;
   padding: .9rem 1.15rem;
   border: 1px solid var(--admin-emerald-border);
@@ -1520,4 +1520,421 @@ dialog.admin-dialog::backdrop {
 @keyframes admin-enter {
   from { opacity: 0; translate: 0 4px; }
   to { opacity: 1; translate: none; }
+}
+
+/* WhatsApp Two-Way Inbox (/admin/whatsapp/inbox) */
+#narita-page[lang="en"] .wa-inbox-page .desk-tabs {
+  margin-inline: 0;
+  margin-block: 0 1.25rem;
+}
+
+.wa-inbox-shell {
+  display: grid;
+  grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.wa-inbox-list-pane,
+.wa-inbox-thread-pane {
+  display: grid;
+  min-inline-size: 0;
+}
+
+#narita-page[lang="en"] .wa-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.wa-pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.wa-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .22rem .55rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-emerald-border);
+  background: var(--admin-emerald-bg);
+  color: var(--admin-emerald-ink);
+  font-size: .72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wa-live-pill::before {
+  content: "";
+  inline-size: .42rem;
+  block-size: .42rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.wa-filter-strip {
+  padding: .75rem 1.25rem;
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+}
+
+#narita-page[lang="en"] .wa-filter-tabs {
+  margin: 0;
+}
+
+.wa-conv-list {
+  max-block-size: 40rem;
+  overflow-y: auto;
+}
+
+#narita-page[lang="en"] .wa-conv-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem;
+  padding: .9rem 1.15rem;
+  color: var(--admin-ink);
+  font-weight: 400;
+  text-decoration: none;
+  border-inline-start: 3px solid transparent;
+}
+
+#narita-page[lang="en"] .wa-conv-row.is-selected,
+#narita-page[lang="en"] .wa-conv-row[aria-current="page"] {
+  background: var(--admin-accent-soft);
+  border-inline-start-color: var(--admin-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #narita-page[lang="en"] .wa-conv-row:hover {
+    background: var(--admin-surface-muted);
+    text-decoration: none;
+  }
+}
+
+.wa-conv-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  border-radius: 999px;
+  background: var(--admin-accent-soft);
+  border: 1px solid var(--admin-accent-border);
+  color: var(--admin-accent);
+  font-size: .78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.wa-conv-body {
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 0;
+}
+
+.wa-conv-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.wa-conv-top strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wa-conv-top time,
+.wa-conv-phone {
+  color: var(--admin-muted);
+  font-size: .76rem;
+}
+
+.wa-conv-preview {
+  color: var(--admin-ink-soft);
+  font-size: .82rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wa-unread-pill {
+  background: var(--admin-accent);
+  color: #ffffff;
+  border-radius: 999px;
+  min-inline-size: 1.45rem;
+  text-align: center;
+}
+
+#narita-page[lang="en"] .wa-thread-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.wa-thread-identity {
+  display: grid;
+  gap: .25rem;
+}
+
+.wa-thread-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+#narita-page[lang="en"] .wa-back-link {
+  display: none;
+  min-block-size: 2.5rem;
+  color: var(--admin-accent);
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.wa-customer-orders {
+  display: grid;
+  gap: .5rem;
+  padding: .75rem 1.25rem;
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+}
+
+.wa-orders-heading {
+  font-size: .78rem;
+  color: var(--admin-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+#narita-page[lang="en"] .wa-orders-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#narita-page[lang="en"] .wa-orders-strip li + li {
+  border-top: 0;
+}
+
+#narita-page[lang="en"] .wa-order-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 2.35rem;
+  padding: .3rem .7rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font-size: .8rem;
+  text-decoration: none;
+}
+
+#narita-page[lang="en"] .wa-order-chip:hover {
+  border-color: var(--admin-accent-border);
+  background: var(--admin-accent-soft);
+  text-decoration: none;
+}
+
+#narita-page[lang="en"] .wa-thread-log {
+  display: grid;
+  gap: .85rem;
+  list-style: none;
+  margin: 0;
+  padding: 1.25rem;
+  max-block-size: 28rem;
+  overflow-y: auto;
+  background: #f8f7f6;
+}
+
+#narita-page[lang="en"] .wa-thread-log li + li {
+  border-top: 0;
+}
+
+.wa-msg {
+  display: grid;
+  gap: .25rem;
+  max-inline-size: min(34rem, 88%);
+}
+
+.wa-msg-inbound {
+  justify-self: start;
+  justify-items: start;
+}
+
+.wa-msg-outbound {
+  justify-self: end;
+  justify-items: end;
+}
+
+.wa-msg-latest {
+  scroll-initial-target: nearest;
+}
+
+.wa-msg-bubble {
+  padding: .7rem .95rem;
+  border-radius: 1rem;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  box-shadow: 0 1px 2px #2522250a;
+}
+
+.wa-msg-outbound .wa-msg-bubble {
+  background: #fdf4f4;
+  border-color: var(--admin-accent-border);
+}
+
+.wa-msg-kind {
+  display: inline-block;
+  margin-block-end: .25rem;
+  font-size: .7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--admin-muted);
+}
+
+#narita-page[lang="en"] .wa-msg-text {
+  margin: 0;
+  padding: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wa-msg-media {
+  margin-block-start: .3rem;
+}
+
+#narita-page[lang="en"] .wa-media-thumb {
+  display: block;
+  min-block-size: 0;
+  margin-block-end: .45rem;
+}
+
+.wa-msg-img,
+.wa-msg-video {
+  display: block;
+  max-inline-size: min(18rem, 100%);
+  max-block-size: 18rem;
+  border-radius: .65rem;
+  background: var(--admin-surface-muted);
+}
+
+.wa-msg-img {
+  object-fit: cover;
+}
+
+.wa-msg-audio {
+  display: block;
+  inline-size: min(18rem, 100%);
+  margin-block-end: .45rem;
+}
+
+#narita-page[lang="en"] .wa-media-link {
+  margin-block-end: .45rem;
+}
+
+#narita-page[lang="en"] .wa-msg-error {
+  margin: .4rem 0 0;
+  padding: .4rem .6rem;
+  font-size: .8rem;
+}
+
+.wa-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--admin-muted);
+  font-size: .75rem;
+}
+
+.wa-composer-wrap {
+  border-block-start: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+#narita-page[lang="en"] .wa-window-note {
+  margin: 1rem 1.25rem 0;
+}
+
+#narita-page[lang="en"] .wa-window-note[role="status"] {
+  border-color: var(--admin-amber-border);
+  border-inline-start-color: var(--admin-amber-ink);
+  background: var(--admin-amber-bg);
+  color: var(--admin-amber-ink);
+}
+
+#narita-page[lang="en"] .wa-reply-textarea {
+  field-sizing: content;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 3lh;
+  max-block-size: 10lh;
+  font: inherit;
+  font-size: 1rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  padding: .65rem .8rem;
+  resize: vertical;
+}
+
+.wa-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+}
+
+#narita-page[lang="en"] .wa-composer-actions button {
+  inline-size: auto;
+  min-inline-size: 9rem;
+}
+
+.wa-thread-placeholder {
+  min-block-size: 24rem;
+  align-content: center;
+}
+
+@media (max-width: 62rem) {
+  .wa-inbox-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wa-inbox-shell[data-selected="true"] .wa-inbox-list-pane {
+    display: none;
+  }
+
+  .wa-inbox-shell[data-selected="false"] .wa-inbox-thread-pane {
+    display: none;
+  }
+
+  #narita-page[lang="en"] .wa-back-link {
+    display: inline-flex;
+  }
+}
+
+@media (forced-colors: active) {
+  .wa-msg-bubble,
+  .wa-order-chip,
+  .wa-conv-avatar {
+    border: 1px solid CanvasText;
+  }
 }

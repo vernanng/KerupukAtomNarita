@@ -319,19 +319,194 @@ func TestWebhookSignatureAndParsing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse webhook failed: %v", err)
 	}
-	if len(events) != 4 {
-		t.Fatalf("expected 4 events, got %d: %+v", len(events), events)
+	if len(events) != 5 {
+		t.Fatalf("expected 5 events, got %d: %+v", len(events), events)
 	}
 	if events[0].Kind != WebhookEventStatus || events[0].Status != "delivered" || events[0].PricingCategory != "marketing_lite" {
 		t.Fatalf("unexpected status event: %+v", events[0])
 	}
-	if events[1].Kind != WebhookEventOptOut || events[1].RecipientPhone != "628123456789" || events[1].OptOutKeyword != "BERHENTI" {
-		t.Fatalf("unexpected opt-out event: %+v", events[1])
+	if events[1].Kind != WebhookEventInboundMessage || events[1].RecipientPhone != "628123456789" || events[1].MessageType != "text" || events[1].MessageBody != "berhenti!" {
+		t.Fatalf("unexpected inbound message event: %+v", events[1])
 	}
-	if events[2].Kind != WebhookEventTemplateCategory || events[2].PreviousCategory != "utility" || events[2].NewCategory != "marketing" {
-		t.Fatalf("unexpected completed reclassification: %+v", events[2])
+	if events[2].Kind != WebhookEventOptOut || events[2].RecipientPhone != "628123456789" || events[2].OptOutKeyword != "BERHENTI" {
+		t.Fatalf("unexpected opt-out event: %+v", events[2])
 	}
-	if events[3].Kind != WebhookEventTemplateCategory || events[3].NewCategory != "utility" || events[3].PendingCategory != "marketing" || events[3].PendingChangeAt != 1760711433 {
-		t.Fatalf("unexpected scheduled warning: %+v", events[3])
+	if events[3].Kind != WebhookEventTemplateCategory || events[3].PreviousCategory != "utility" || events[3].NewCategory != "marketing" {
+		t.Fatalf("unexpected completed reclassification: %+v", events[3])
+	}
+	if events[4].Kind != WebhookEventTemplateCategory || events[4].NewCategory != "utility" || events[4].PendingCategory != "marketing" || events[4].PendingChangeAt != 1760711433 {
+		t.Fatalf("unexpected scheduled warning: %+v", events[4])
+	}
+}
+
+func TestParseWebhookRichInboundMessages(t *testing.T) {
+	payload := []byte(`{
+		"object": "whatsapp_business_account",
+		"entry": [{
+			"id": "waba-1",
+			"changes": [{
+				"field": "messages",
+				"value": {
+					"contacts": [{"wa_id": "628123456789", "profile": {"name": "Ibu Siti"}}],
+					"messages": [
+						{"id": "wamid.txt", "from": "628123456789", "timestamp": "1760711400", "type": "text", "text": {"body": "Apakah stok bulat ready?"}},
+						{"id": "wamid.img", "from": "628123456789", "timestamp": "1760711405", "type": "image", "image": {"id": "media-img-1", "caption": "Bukti transfer"}},
+						{"id": "wamid.doc", "from": "628123456789", "timestamp": "1760711410", "type": "document", "document": {"id": "media-doc-1", "filename": "invoice.pdf", "caption": "PO Grosir"}},
+						{"id": "wamid.loc", "from": "628123456789", "timestamp": "1760711415", "type": "location", "location": {"name": "Pelabuhan Moro", "address": "Kepulauan Riau"}},
+						{"id": "wamid.btn", "from": "628123456789", "timestamp": "1760711420", "type": "button", "button": {"text": "Pesan sekarang"}}
+					]
+				}
+			}]
+		}]
+	}`)
+	events, err := ParseWebhook(payload)
+	if err != nil {
+		t.Fatalf("ParseWebhook failed: %v", err)
+	}
+	if len(events) != 5 {
+		t.Fatalf("expected 5 inbound events, got %d", len(events))
+	}
+	if events[0].ContactName != "Ibu Siti" || events[0].Timestamp != 1760711400 || events[0].MessageBody != "Apakah stok bulat ready?" {
+		t.Fatalf("unexpected text event: %+v", events[0])
+	}
+	if events[1].MediaID != "media-img-1" || events[1].MessageBody != "[Image] Bukti transfer" {
+		t.Fatalf("unexpected image event: %+v", events[1])
+	}
+	if events[2].MediaID != "media-doc-1" || events[2].MessageBody != "[Document: invoice.pdf] PO Grosir" {
+		t.Fatalf("unexpected document event: %+v", events[2])
+	}
+	if events[3].MessageBody != "[Location: Pelabuhan Moro, Kepulauan Riau]" {
+		t.Fatalf("unexpected location event: %+v", events[3])
+	}
+	if events[4].MessageType != "button" || events[4].MessageBody != "Pesan sekarang" {
+		t.Fatalf("unexpected button event: %+v", events[4])
+	}
+}
+
+func TestSendTextAndMarkRead(t *testing.T) {
+	var paths []string
+	var bodies []map[string]any
+	var failNext bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		if failNext {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Re-engagement message","code":131047,"error_user_msg":"More than 24 hours have passed since the customer last replied."}}`))
+			return
+		}
+		if body["status"] == "read" {
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.out.99"}]}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(Config{
+		AccessToken:   "secret-inbox-token",
+		PhoneNumberID: "1495408460319290",
+		GraphVersion:  "v27.0",
+		BaseURL:       server.URL,
+	})
+
+	res, err := client.SendText(t.Context(), TextRequest{To: "0812-3456-7890", Body: "Halo, stok Bulat tersedia."})
+	if err != nil {
+		t.Fatalf("SendText failed: %v", err)
+	}
+	if res.MessageID != "wamid.out.99" || res.Endpoint != EndpointMessages || paths[0] != "/v27.0/1495408460319290/messages" {
+		t.Fatalf("unexpected SendText result: %+v path=%v", res, paths)
+	}
+	if bodies[0]["to"] != "6281234567890" || bodies[0]["type"] != "text" {
+		t.Fatalf("unexpected SendText payload: %+v", bodies[0])
+	}
+	textMap, _ := bodies[0]["text"].(map[string]any)
+	if textMap["body"] != "Halo, stok Bulat tersedia." || textMap["preview_url"] != false {
+		t.Fatalf("unexpected text object: %+v", textMap)
+	}
+
+	if err := client.MarkRead(t.Context(), "wamid.in.1"); err != nil {
+		t.Fatalf("MarkRead failed: %v", err)
+	}
+	if bodies[1]["status"] != "read" || bodies[1]["message_id"] != "wamid.in.1" {
+		t.Fatalf("unexpected MarkRead payload: %+v", bodies[1])
+	}
+
+	if _, err := client.SendText(t.Context(), TextRequest{To: "081234567890", Body: "   "}); err == nil {
+		t.Fatal("expected error for blank body")
+	}
+	if _, err := client.SendText(t.Context(), TextRequest{To: "081234567890", Body: strings.Repeat("a", MaxTextBodyRunes+1)}); err == nil {
+		t.Fatal("expected error for oversized body")
+	}
+
+	failNext = true
+	_, err = client.SendText(t.Context(), TextRequest{To: "081234567890", Body: "Test error"})
+	if err == nil || !strings.Contains(err.Error(), "131047") || strings.Contains(err.Error(), "secret-inbox-token") {
+		t.Fatalf("unexpected error formatting: %v", err)
+	}
+}
+
+func TestDownloadMediaAndURLValidation(t *testing.T) {
+	if err := validateMediaDownloadURL("https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=123", DefaultGraphBaseURL); err != nil {
+		t.Fatalf("expected trusted Meta media host to pass: %v", err)
+	}
+	for _, bad := range []string{
+		"http://lookaside.fbsbx.com/a",
+		"https://evil.example.com/a",
+		"https://169.254.169.254/latest/meta-data",
+		"https://user:pass@lookaside.fbsbx.com/a",
+	} {
+		if err := validateMediaDownloadURL(bad, DefaultGraphBaseURL); err == nil {
+			t.Fatalf("expected untrusted media URL %q to fail", bad)
+		}
+	}
+
+	var oversize bool
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret-media-token" {
+			t.Fatalf("missing bearer header on %s", r.URL.Path)
+		}
+		switch r.URL.Path {
+		case "/v27.0/media-ok":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"url":"` + server.URL + `/bin/ok","mime_type":"image/jpeg"}`))
+		case "/bin/ok":
+			w.Header().Set("Content-Type", "image/jpeg")
+			if oversize {
+				_, _ = w.Write(make([]byte, MaxMediaDownloadBytes+10))
+				return
+			}
+			_, _ = w.Write([]byte("jpeg-binary-data"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(Config{
+		AccessToken:   "secret-media-token",
+		PhoneNumberID: "1495408460319290",
+		GraphVersion:  "v27.0",
+		BaseURL:       server.URL,
+	})
+	file, err := client.DownloadMedia(t.Context(), "media-ok")
+	if err != nil {
+		t.Fatalf("DownloadMedia failed: %v", err)
+	}
+	if file.ContentType != "image/jpeg" || string(file.Data) != "jpeg-binary-data" {
+		t.Fatalf("unexpected media file: ct=%q len=%d", file.ContentType, len(file.Data))
+	}
+
+	oversize = true
+	if _, err := client.DownloadMedia(t.Context(), "media-ok"); err == nil || !strings.Contains(err.Error(), "10 MB") {
+		t.Fatalf("expected oversize error, got %v", err)
+	}
+	if _, err := client.DownloadMedia(t.Context(), "../bad"); err == nil {
+		t.Fatal("expected invalid media ID rejection")
 	}
 }

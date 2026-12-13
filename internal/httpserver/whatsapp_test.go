@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func signWhatsAppPayload(secret string, body []byte) string {
@@ -392,4 +394,287 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 		"test_phone":        {"081211112222"},
 	})
 	accessCode(t, unconfigured, http.StatusServiceUnavailable, "WhatsApp Cloud API credentials")
+}
+
+func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
+	t.Setenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "verify-narita-123")
+	t.Setenv("WHATSAPP_APP_SECRET", "app-secret-narita")
+	t.Setenv("WHATSAPP_ACCESS_TOKEN", "graph-token-test")
+	t.Setenv("WHATSAPP_PHONE_NUMBER_ID", "1495408460319290")
+	t.Setenv("WHATSAPP_GRAPH_VERSION", "v27.0")
+
+	var mu sync.Mutex
+	var failSend bool
+	var mediaMime = "image/jpeg"
+	var calls []map[string]any
+	var mockMeta *httptest.Server
+	mockMeta = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			switch r.URL.Path {
+			case "/v27.0/img-77", "/v27.0/doc-svg":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"url":"` + mockMeta.URL + `/media-bin/` + strings.TrimPrefix(r.URL.Path, "/v27.0/") + `","mime_type":"` + mediaMime + `"}`))
+			case "/media-bin/img-77", "/media-bin/doc-svg":
+				w.Header().Set("Content-Type", mediaMime)
+				_, _ = w.Write([]byte("raw-media-bytes"))
+			default:
+				http.NotFound(w, r)
+			}
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/v27.0/1495408460319290/messages" {
+			http.NotFound(w, r)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		shouldFail := failSend
+		calls = append(calls, body)
+		idx := len(calls)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if shouldFail {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Recipient phone number not in allowed list","code":131030,"error_user_msg":"Add this number in Meta test list."}}`))
+			return
+		}
+		if body["status"] == "read" {
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"messages":[{"id":"wamid.inbox.out.%d"}]}`, idx)))
+	}))
+	defer mockMeta.Close()
+	t.Setenv("WHATSAPP_API_BASE_URL", mockMeta.URL)
+
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner, guest, staff, shopper := browser(), browser(), browser(), browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	legacySession(t, store, staff, 40, "staff")
+	legacySession(t, store, shopper, 41, "customer")
+
+	// Seed a customer registered via Google/Facebook (registration_contacts stores '+62...') and an order.
+	if _, err := store.Exec(`INSERT INTO accounts(id,role,customer_name) VALUES(502,'customer','Ibu Sari');
+		INSERT INTO registration_contacts(account_id,whatsapp) VALUES(502,'+6281211112222');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone)
+		VALUES(77,502,'pickup','',160000,0,160000,2,1000,2000,'paid','req-inbox-77','6281211112222');`); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	handler := owner.handler
+	postWebhook := func(payload []byte) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/webhooks/whatsapp", strings.NewReader(string(payload)))
+		req.Header.Set("X-Hub-Signature-256", signWhatsAppPayload("app-secret-narita", payload))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("signed webhook failed: HTTP %d (%s)", rec.Code, rec.Body.String())
+		}
+	}
+
+	inboundPayload := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{
+			"id": "waba-1",
+			"changes": [{
+				"field": "messages",
+				"value": {
+					"contacts": [{"wa_id": "6281211112222", "profile": {"name": "Sari WA"}}],
+					"messages": [
+						{"id": "wamid.in.101", "from": "6281211112222", "timestamp": "%d", "type": "text", "text": {"body": "Halo, pesanan #77 bisa diambil jam berapa?"}},
+						{"id": "wamid.in.102", "from": "6281211112222", "timestamp": "%d", "type": "image", "image": {"id": "img-77", "caption": "Catatan ambil"}}
+					]
+				}
+			}]
+		}]
+	}`, now-120, now-60))
+
+	postWebhook(inboundPayload)
+	// Duplicate webhook retry with identical message IDs must not duplicate rows or inflate unread_count.
+	postWebhook(inboundPayload)
+
+	var msgCount, unread int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_inbox_messages WHERE phone='6281211112222'").Scan(&msgCount); err != nil || msgCount != 2 {
+		t.Fatalf("expected 2 deduplicated inbox messages, got %d (%v)", msgCount, err)
+	}
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 2 {
+		t.Fatalf("expected unread_count=2, got %d (%v)", unread, err)
+	}
+
+	// Access control checks.
+	expectRedirect(t, guest.request(http.MethodGet, "/admin/whatsapp/inbox", nil), "/masuk?next=%2Fadmin%2Fwhatsapp%2Finbox")
+	accessCode(t, staff.request(http.MethodGet, "/admin/whatsapp/inbox", nil), http.StatusForbidden, "Verified owner access is required")
+	accessCode(t, shopper.request(http.MethodGet, "/admin/whatsapp/inbox", nil), http.StatusForbidden, "Verified owner access is required")
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{"phone": {"6281211112222"}, "body": {"No token"}}), http.StatusForbidden, "")
+
+	// Unread filter shows the conversation before viewing it.
+	unreadPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?filter=unread", nil)
+	accessCode(t, unreadPage, http.StatusOK, "Ibu Sari")
+	accessCode(t, unreadPage, http.StatusOK, "2 unread")
+
+	// Viewing the conversation clears local unread_count, links Order #77, renders inline media & live poll markers.
+	threadPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
+	accessCode(t, threadPage, http.StatusOK, "Ibu Sari")
+	accessCode(t, threadPage, http.StatusOK, "Order #77")
+	accessCode(t, threadPage, http.StatusOK, "24h window open")
+	accessCode(t, threadPage, http.StatusOK, "[Image] Catatan ambil")
+	accessCode(t, threadPage, http.StatusOK, `src="/admin/whatsapp/inbox/media/img-77"`)
+	accessCode(t, threadPage, http.StatusOK, `data-wa-inbox-poll="/admin/whatsapp/inbox?phone=6281211112222"`)
+	accessCode(t, threadPage, http.StatusOK, `id="wa-inbox-list-live"`)
+	accessCode(t, threadPage, http.StatusOK, `id="wa-inbox-thread-live"`)
+	accessCode(t, threadPage, http.StatusOK, `id="wa-inbox-window-live"`)
+	if body := threadPage.Body.String(); strings.Index(body, `id="inbox-reply-body"`) < strings.Index(body, `id="wa-inbox-window-live"`) {
+		t.Fatal("reply textarea must stay outside live-swapped thread/window containers")
+	}
+	if err := store.QueryRow("SELECT unread_count FROM whatsapp_conversations WHERE phone='6281211112222'").Scan(&unread); err != nil || unread != 0 {
+		t.Fatalf("expected unread_count=0 after opening thread, got %d (%v)", unread, err)
+	}
+
+	// Media proxy enforces verified owner access, database presence, download mode, and safe MIME types.
+	expectRedirect(t, guest.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77", nil), "/masuk?next=%2Fadmin%2Fwhatsapp%2Finbox%2Fmedia%2Fimg-77")
+	accessCode(t, staff.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77", nil), http.StatusForbidden, "Verified owner access is required")
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/not-in-db", nil), http.StatusNotFound, "")
+
+	mediaRes := owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77", nil)
+	accessCode(t, mediaRes, http.StatusOK, "raw-media-bytes")
+	if ct := mediaRes.Header().Get("Content-Type"); ct != "image/jpeg" {
+		t.Fatalf("expected image/jpeg Content-Type, got %q", ct)
+	}
+	if cd := mediaRes.Header().Get("Content-Disposition"); cd != "inline" {
+		t.Fatalf("expected inline Content-Disposition, got %q", cd)
+	}
+
+	downloadRes := owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77?download=1", nil)
+	if cd := downloadRes.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment;") {
+		t.Fatalf("expected attachment Content-Disposition, got %q", cd)
+	}
+
+	if _, err := store.Exec(`INSERT INTO whatsapp_inbox_messages(phone,provider_message_id,direction,message_type,body,media_id,status)
+		VALUES('6281211112222','wamid.in.svg','inbound','document','[Document: evil.svg]','doc-svg','received')`); err != nil {
+		t.Fatal(err)
+	}
+	mediaMime = "image/svg+xml"
+	svgRes := owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/doc-svg", nil)
+	if ct := svgRes.Header().Get("Content-Type"); ct != "application/octet-stream" {
+		t.Fatalf("expected unsafe SVG forced to application/octet-stream, got %q", ct)
+	}
+	if cd := svgRes.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment;") {
+		t.Fatalf("expected unsafe SVG forced to attachment, got %q", cd)
+	}
+	mediaMime = "image/jpeg"
+
+	formToken := whatsappFormToken(owner.cookies[sessionCookie].Value)
+
+	// Empty reply returns 400 without calling Meta.
+	emptyReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"   "},
+	})
+	accessCode(t, emptyReply, http.StatusBadRequest, "between 1 and 4096 characters")
+
+	// Valid reply sends text via Cloud API and best-effort marks latest inbound message read.
+	replyRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"Siap Ibu Sari, pesanan #77 bisa diambil mulai pukul 10:00 WIB."},
+	})
+	expectRedirect(t, replyRes, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+
+	mu.Lock()
+	if len(calls) != 2 {
+		mu.Unlock()
+		t.Fatalf("expected 2 Graph API calls (send text + mark read), got %d: %+v", len(calls), calls)
+	}
+	if calls[0]["type"] != "text" || calls[0]["to"] != "6281211112222" {
+		mu.Unlock()
+		t.Fatalf("unexpected text reply payload: %+v", calls[0])
+	}
+	if calls[1]["status"] != "read" || calls[1]["message_id"] != "wamid.in.102" {
+		mu.Unlock()
+		t.Fatalf("unexpected mark-read payload: %+v", calls[1])
+	}
+	mu.Unlock()
+
+	var outboundProviderID, outboundStatus string
+	if err := store.QueryRow("SELECT provider_message_id,status FROM whatsapp_inbox_messages WHERE direction='outbound' ORDER BY id DESC LIMIT 1").
+		Scan(&outboundProviderID, &outboundStatus); err != nil || outboundStatus != "accepted" || outboundProviderID == "" {
+		t.Fatalf("unexpected saved outbound message: id=%q status=%q err=%v", outboundProviderID, outboundStatus, err)
+	}
+
+	// Delivery/read webhook advances outbound inbox message status.
+	statusWebhook := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {"statuses": [
+			{"id": "%s", "status": "delivered", "recipient_id": "6281211112222"},
+			{"id": "%s", "status": "read", "recipient_id": "6281211112222"}
+		]}}]}]
+	}`, outboundProviderID, outboundProviderID))
+	postWebhook(statusWebhook)
+	if err := store.QueryRow("SELECT status FROM whatsapp_inbox_messages WHERE provider_message_id=?", outboundProviderID).Scan(&outboundStatus); err != nil || outboundStatus != "read" {
+		t.Fatalf("expected outbound status to advance to read, got %q (%v)", outboundStatus, err)
+	}
+
+	// Explicit mark-read endpoint works and redirects.
+	expectRedirect(t, owner.request(http.MethodPost, "/admin/whatsapp/inbox/read", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+	}), "/admin/whatsapp/inbox?notice=marked-read&phone=6281211112222")
+
+	// Meta API error marks the failed message and preserves the draft.
+	mu.Lock()
+	failSend = true
+	mu.Unlock()
+	failedReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"Draft preserved on failure"},
+	})
+	accessCode(t, failedReply, http.StatusBadGateway, "code 131030")
+	accessCode(t, failedReply, http.StatusBadGateway, "Draft preserved on failure")
+
+	var failedDetail string
+	if err := store.QueryRow("SELECT error_detail FROM whatsapp_inbox_messages WHERE status='failed' ORDER BY id DESC LIMIT 1").Scan(&failedDetail); err != nil || !strings.Contains(failedDetail, "131030") {
+		t.Fatalf("expected persisted failed error detail, got %q (%v)", failedDetail, err)
+	}
+
+	// Closed 24-hour window blocks free-form reply with 400 without calling Meta.
+	oldTime := now - (25 * 60 * 60)
+	if _, err := store.Exec(`INSERT INTO whatsapp_conversations(phone,profile_name,last_message_preview,last_message_direction,last_message_at,last_inbound_at,unread_count)
+		VALUES('6281399990000','Pak Lama','Kemarin saya tanya','inbound',?,?,0)`, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	callsBeforeClosed := len(calls)
+	mu.Unlock()
+	closedPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281399990000", nil)
+	accessCode(t, closedPage, http.StatusOK, "24h window closed")
+	closedReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281399990000"},
+		"body":       {"Should be blocked"},
+	})
+	accessCode(t, closedReply, http.StatusBadRequest, "24-hour customer service window is closed")
+	mu.Lock()
+	if len(calls) != callsBeforeClosed {
+		mu.Unlock()
+		t.Fatal("closed-window reply unexpectedly called Meta Graph API")
+	}
+	mu.Unlock()
+
+	// Missing credentials returns 503 on both reply and media download, and preserves reply draft.
+	t.Setenv("WHATSAPP_ACCESS_TOKEN", "")
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/img-77", nil), http.StatusServiceUnavailable, "WhatsApp Cloud API credentials")
+	unconfiguredReply := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"body":       {"Draft when unconfigured"},
+	})
+	accessCode(t, unconfiguredReply, http.StatusServiceUnavailable, "WhatsApp Cloud API credentials")
+	accessCode(t, unconfiguredReply, http.StatusServiceUnavailable, "Draft when unconfigured")
 }
