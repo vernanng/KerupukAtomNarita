@@ -1,0 +1,92 @@
+#!/bin/sh
+# Stateful fake gh for ops/test-claim and ops/test-finish.
+# State lives in $FAKE_GH_STATE: gh.log, body-<N>, prs ("number branch state draft sha"),
+# and a "merger" clone of the test origin used to perform merges.
+set -eu
+state=$FAKE_GH_STATE
+printf '%s\n' "$*" >>"$state/gh.log"
+[ -z "${gh_offline:-}" ] || { echo 'gh: offline' >&2; exit 1; }
+url_base=https://github.com/o/r
+
+pr_field() { awk -v n="$1" -v f="$2" '$1 == n { print $f; exit }' "$state/prs"; }
+pr_set() {
+	awk -v n="$1" -v f="$2" -v v="$3" '$1 == n { $f = v } { print }' "$state/prs" >"$state/prs.new"
+	mv "$state/prs.new" "$state/prs"
+}
+arg_after() {
+	want=$1
+	shift
+	while [ $# -gt 1 ]; do
+		[ "$1" = "$want" ] && { printf '%s\n' "$2"; return; }
+		shift
+	done
+}
+
+touch "$state/prs"
+case "$1 $2" in
+"issue view")
+	case "$*" in
+	*'--json state,title'*) printf 'OPEN Fake issue %s\n' "$3" ;;
+	*'--json url'*) printf '%s/issues/%s\n' "$url_base" "$3" ;;
+	*'--json body'*) cat "$state/body-$3" ;;
+	*) exit 1 ;;
+	esac
+	;;
+"issue edit") cp "$(arg_after --body-file "$@")" "$state/body-$3" ;;
+"pr list")
+	head=$(arg_after --head "$@")
+	if [ -n "$head" ]; then
+		awk -v b="$head" -v u="$url_base" '$2 == b && $3 == "OPEN" { print $1, $4, u "/pull/" $1; exit }' "$state/prs"
+	else
+		prefix=$(printf '%s\n' "$*" | sed -n 's/.*startswith("\(issue-[0-9]*-\)").*/\1/p')
+		awk -v p="$prefix" -v u="$url_base" '
+			index($2, p) == 1 && $3 == "OPEN" && !o { o = $1 " OPEN " $4 " " $2 " " u "/pull/" $1 }
+			index($2, p) == 1 && $3 == "MERGED" && !m { m = $1 " MERGED " $4 " " $2 " " u "/pull/" $1 }
+			END { if (o) print o; else if (m) print m }
+		' "$state/prs"
+	fi
+	;;
+"pr create")
+	n=$((500 + $(wc -l <"$state/prs")))
+	printf '%s %s OPEN true -\n' "$n" "$(arg_after --head "$@")" >>"$state/prs"
+	cp "$(arg_after --body-file "$@")" "$state/pr-body-$n"
+	printf 'Creating pull request\n%s/pull/%s\n' "$url_base" "$n"
+	;;
+"pr ready") pr_set "$3" 4 false ;;
+"pr checks") exit "${checks_rc:-0}" ;;
+"pr merge")
+	b=$(pr_field "$3" 2)
+	git -C "$state/merger" fetch -q origin
+	git -C "$state/merger" reset -q --hard origin/main
+	git -C "$state/merger" merge -q --no-ff -m "Merge pull request #$3" "origin/$b"
+	git -C "$state/merger" push -q origin HEAD:main 2>/dev/null
+	pr_set "$3" 3 MERGED
+	pr_set "$3" 5 "$(git -C "$state/merger" rev-parse HEAD)"
+	;;
+"pr view")
+	s=$(pr_field "$3" 3)
+	o=$(pr_field "$3" 5)
+	[ "$o" != - ] || o=-
+	printf '%s %s\n' "$s" "$o"
+	;;
+"run list")
+	polls=$(($(cat "$state/polls" 2>/dev/null || echo 0) + 1))
+	echo "$polls" >"$state/polls"
+	[ "$polls" -lt "${run_after:-1}" ] || printf '9001\n'
+	;;
+"run watch") exit "${run_rc:-0}" ;;
+"project view") echo PVT_1 ;;
+"project field-list")
+	case "$*" in
+	*'"In Progress"'*) echo 'FIELD_S OPT_IP' ;;
+	*'"Done"'*) echo 'FIELD_S OPT_DONE' ;;
+	*) echo 'FIELD_S ' ;;
+	esac
+	;;
+"project item-add") echo ITEM_1 ;;
+"project item-edit") ;;
+*)
+	echo "fake gh: unsupported: $*" >&2
+	exit 1
+	;;
+esac
