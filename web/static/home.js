@@ -251,6 +251,30 @@ function setupStorePicker() {
   const grosirLink = document.querySelector('#brand-navigation a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   const addressDrafts = new Map();
+  // Keep lookup text separate from the required street, including after validation errors.
+  const area = document.createElement('small');
+  const locality = form.elements.locality;
+  if (provinceSelect && address) {
+    const street = form.elements.address;
+    address.prepend(area);
+    if (method.value === 'kantor_pos' && !locality.value) {
+      const saved = street.value.match(/\n(Desa\/Kel\. .+, Kec\. .+)$/);
+      if (saved && street.value.slice(0, saved.index).trim().length >= 5) {
+        locality.value = saved[1];
+        street.value = street.value.slice(0, saved.index);
+      }
+    }
+    form.addEventListener('postal-selection', event => {
+      const place = event.detail;
+      locality.value = 'Desa/Kel. ' + place.Village + ', Kec. ' + place.District;
+      update();
+    });
+    form.addEventListener('input', event => {
+      if (event.target.matches('#shipping-province, #shipping-city, #shipping-postal-code')) {
+        locality.value = '';
+      }
+    });
+  }
   let lastAddressMethod = ['batam', 'karimun', 'kantor_pos'].includes(method.value) ? method.value : '';
   function update() {
     const selected = [];
@@ -306,6 +330,10 @@ function setupStorePicker() {
     }
     const shipping = method.value !== 'pickup';
     const isKantorPos = method.value === 'kantor_pos';
+    if (locality) {
+      locality.disabled = !isKantorPos;
+      area.textContent = locality.value;
+    }
     const search = form.querySelector('.postal-search');
     if (search) search.hidden = !isKantorPos;
     for (const wrap of kantorPosWraps) {
@@ -338,11 +366,12 @@ function setupStorePicker() {
       if (method.value === 'karimun') {
         wording.textContent = 'Nama pelabuhan tujuan';
       } else if (isKantorPos) {
-        wording.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
+        wording.textContent = area.textContent ? 'Alamat jalan, nomor rumah, RT/RW' : 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
       } else {
         wording.textContent = 'Alamat pengiriman di Batam';
       }
-      address.querySelector('small').hidden = true;
+      address.querySelector('small:last-child').hidden = true;
+      area.hidden = !isKantorPos || !area.textContent;
     }
     let validShipping = true;
     let fee = 0;
@@ -401,7 +430,7 @@ function setupStorePicker() {
         shortcut.setAttribute('href', '#quick-order');
         shortcut.firstElementChild.textContent = 'Lanjutkan pesanan';
         shortcut.lastElementChild.hidden = false;
-        shortcut.lastElementChild.textContent = money(subtotal);
+        shortcut.lastElementChild.textContent = validShipping ? money(total) : 'Cek ongkir';
       } else {
         const variant = inputs[featured];
         const available = Number(variant.max) > 0;
@@ -414,7 +443,7 @@ function setupStorePicker() {
       }
     }
     jump.hidden = !kg;
-    jump.firstElementChild.textContent = kg + ' kg · ' + money(subtotal);
+    jump.firstElementChild.textContent = kg + ' kg · ' + (validShipping ? money(total) : 'Cek ongkir');
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
     if (isKantorPos) {

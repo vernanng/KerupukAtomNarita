@@ -215,6 +215,7 @@
 
 {{define "quick-kantor-pos-fields"}}
 {{template "postal-search"}}
+<input type="hidden" name="locality" disabled value="{{with .Quick}}{{.Locality}}{{end}}">
 <label for="shipping-province" data-province data-kantor-pos-field>Provinsi tujuan (Kantor Pos · asal Moro 29663)<select id="shipping-province" name="province" autocomplete="address-level1"{{if and .Quick (eq .Quick.ErrorField "shipping-province")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
 <option value="">Pilih provinsi tujuan...</option>
 {{range kantorPosRegions}}<optgroup label="{{.Region}}">

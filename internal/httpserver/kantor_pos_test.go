@@ -702,6 +702,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	}
 
 	// Tampered total is rejected on quick place.
+	const area = "Desa/Kel. Gambir, Kec. Gambir"
 	placeForm := url.Values{
 		"bulat":          {"3"},
 		"method":         {"kantor_pos"},
@@ -709,6 +710,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"city":           {"Jakarta Pusat"},
 		"postal_code":    {"10110"},
 		"address":        {"Jl. Kebon Sirih No. 5"},
+		"locality":       {area},
 		"payment_method": {"online"},
 		"guest_name":     {"Tamu Pos"},
 		"contact_phone":  {"081234567890"},
@@ -716,11 +718,30 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"key":            {startQuickOrderFixture(t, guest)},
 		"total":          {"240000"},
 	}
+	for _, street := range []string{"", "No 1", "Jakarta Pusat"} {
+		invalid := placeForm.Clone()
+		invalid.Set("address", street)
+		expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", invalid), http.StatusBadRequest, kantorPosAddressError, area)
+	}
+	for _, street := range []string{strings.Repeat("a", 350), "RT 1\n" + area} {
+		valid := placeForm.Clone()
+		valid.Set("address", street)
+		if strings.Contains(street, area) {
+			valid.Del("locality")
+		}
+		// The street passes validation and reaches the tampered-total check.
+		accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", valid), http.StatusConflict, "")
+	}
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), http.StatusConflict, "")
 
 	placeForm.Set("total", strconv.Itoa(370_950))
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
 	guestReturnURL := returnURL
+	var destination string
+	if err := store.QueryRow("SELECT address FROM orders WHERE id=1").Scan(&destination); err != nil ||
+		strings.ReplaceAll(destination, "\r\n", "\n") != "Jl. Kebon Sirih No. 5\n"+area+", Jakarta Pusat 10110" {
+		t.Fatalf("Quick Pay destination = %q (%v)", destination, err)
+	}
 
 	// Confirm the no-JS review /reserve/pay -> /orders/2/pay -> DOKU payment page redirect.
 	reservePay := guest.request(http.MethodPost, "/checkout/quotes/"+reviewKey+"/reserve/pay", nil)

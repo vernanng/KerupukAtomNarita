@@ -278,7 +278,12 @@ document.addEventListener('input', event => {
           fields.province.dispatchEvent(new Event('change', {bubbles: true}));
           input.value = '';
           results.replaceChildren();
-          status.textContent = 'Tujuan terisi. Cantumkan ' + place.Village + ', Kec. ' + place.District + ' di alamat jalan.';
+          if (input.form.matches('.warisan-order')) {
+            input.form.dispatchEvent(new CustomEvent('postal-selection', {detail: place}));
+            status.textContent = 'Tujuan terisi. Lengkapi alamat jalan dan nomor rumah.';
+          } else {
+            status.textContent = 'Tujuan terisi. Cantumkan ' + place.Village + ', Kec. ' + place.District + ' di alamat jalan.';
+          }
           fields.address.focus();
         });
         results.append(button);
