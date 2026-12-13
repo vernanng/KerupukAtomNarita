@@ -121,7 +121,14 @@ func TestSearchConsoleMerchantFeedsAndBusinessProfile(t *testing.T) {
 		"<g:unit_pricing_base_measure>1 kg</g:unit_pricing_base_measure>",
 		"<g:adult>no</g:adult>",
 		"<g:is_bundle>no</g:is_bundle>",
-		"<g:shipping_label>moro-pickup-or-20kg-cargo</g:shipping_label>",
+		"<g:shipping_label>moro-pickup-kantor-pos-or-20kg-cargo</g:shipping_label>",
+		"<g:min_handling_time>0</g:min_handling_time>",
+		"<g:max_handling_time>1</g:max_handling_time>",
+		"<g:min_transit_time>4</g:min_transit_time>",
+		"<g:max_transit_time>14</g:max_transit_time>",
+		"<g:service>Ambil di toko Narita, Moro</g:service>",
+		"<g:service>Pos Indonesia (Pos Reguler · 1-50 kg seluruh Indonesia)</g:service>",
+		"<g:price>192600 IDR</g:price>",
 	} {
 		if !strings.Contains(xmlFeed, want) {
 			t.Errorf("products.xml missing %q", want)
@@ -245,6 +252,14 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 		t.Fatal("tag doc leaked GA4 API secret")
 	}
 
+	// /grosir and /pesan render the Google consent control when NARITA_GOOGLE_EVENTS=true.
+	for _, path := range []string{"/grosir", "/pesan"} {
+		res := consentUser.request(http.MethodGet, path, nil)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "data-store-statistics") {
+			t.Errorf("%s missing data-store-statistics (status=%d)", path, res.Code)
+		}
+	}
+
 	// Regular checkout quote creation emits begin_checkout and stores attribution.
 	checkoutPage := consentUser.request(http.MethodGet, "/pesan/checkout?bulat=2&panjang=1", nil)
 	_, afterKey, ok := strings.Cut(checkoutPage.Body.String(), `name="key" value="`)
@@ -288,7 +303,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	legacySession(t, store, owner, 99, "owner")
 	expectRedirect(t, owner.request(http.MethodPost, "/admin/orders/1/fulfill", url.Values{"action": {"pickup_paid"}}), staffOrderURL(1))
 	purchase1 := waitGAEvent(t, received)
-	if purchase1.name != "purchase" || purchase1.transactionID != "NARITA-1" || purchase1.value != 240000 || purchase1.shipping != 0 || purchase1.sessionID != 1734001122 {
+	if purchase1.name != "purchase" || purchase1.transactionID != "NARITA-1" || purchase1.value != 240000 || purchase1.shipping != 0 || purchase1.sessionID != 1734001122 || purchase1.shippingTier != "pickup" || purchase1.paymentType != "at_pickup" {
 		t.Fatalf("unexpected pickup_paid purchase event: %+v", purchase1)
 	}
 	if purchase1.adUserData != "DENIED" || purchase1.adPersonalization != "DENIED" {
@@ -324,8 +339,9 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	}
 
 	// DOKU paid notification triggers purchase strictly once even on duplicate delivery.
+	buyer2 := newBrowser()
+	legacySession(t, store, buyer2, 50, "customer")
 	if _, err := store.Exec(`
-		INSERT INTO accounts(id) VALUES(50);
 		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,payment_method)
 		VALUES('q-doku',50,'bulat=1','pickup','',80000,0,1,unixepoch(),'online');
 		INSERT INTO quote_google_analytics(quote_id,ga_client_id,ga_session_id) VALUES('q-doku','555.666',998877);
@@ -337,6 +353,22 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 		VALUES('doku-ref-2','doku-req-2',2,80000,'IDR','https://staging.doku.com/checkout-link-v2/2');
 	`); err != nil {
 		t.Fatal(err)
+	}
+	// Unconsented DOKU payment start must NOT emit add_payment_info.
+	expectRedirect(t, buyer2.request(http.MethodPost, "/orders/2/pay", nil), "https://staging.doku.com/checkout-link-v2/2")
+	select {
+	case unexpected := <-received:
+		t.Fatalf("unconsented DOKU pay start emitted event: %#v", unexpected)
+	case <-time.After(80 * time.Millisecond):
+	}
+	// Consented DOKU payment start emits zero-PII add_payment_info.
+	buyer2.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "yes"}
+	buyer2.cookies["narita_ga_client"] = &http.Cookie{Name: "narita_ga_client", Value: "555.666"}
+	buyer2.cookies["narita_ga_session"] = &http.Cookie{Name: "narita_ga_session", Value: "998877"}
+	expectRedirect(t, buyer2.request(http.MethodPost, "/orders/2/pay", nil), "https://staging.doku.com/checkout-link-v2/2")
+	payInfo := waitGAEvent(t, received)
+	if payInfo.name != "add_payment_info" || payInfo.value != 80000 || payInfo.clientID != "555.666" || payInfo.sessionID != 998877 || payInfo.shippingTier != "pickup" || payInfo.paymentType != "online" {
+		t.Fatalf("unexpected add_payment_info event: %+v", payInfo)
 	}
 	notifyBody := []byte(`{"order":{"invoice_number":"doku-ref-2","amount":80000,"currency":"IDR"},"transaction":{"original_request_id":"doku-req-2","status":"SUCCESS","type":"PAYMENT","date":"2026-12-12T10:00:00Z"},"service":{"id":"VIRTUAL_ACCOUNT"},"channel":{"id":"VIRTUAL_ACCOUNT_DOKU"}}`)
 	sendDokuWebhook := func(reqID string) {
@@ -360,7 +392,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	}
 	sendDokuWebhook("notify-1")
 	purchase2 := waitGAEvent(t, received)
-	if purchase2.name != "purchase" || purchase2.transactionID != "NARITA-2" || purchase2.value != 80000 || purchase2.clientID != "555.666" {
+	if purchase2.name != "purchase" || purchase2.transactionID != "NARITA-2" || purchase2.value != 80000 || purchase2.clientID != "555.666" || purchase2.shippingTier != "pickup" || purchase2.paymentType != "online" {
 		t.Fatalf("unexpected DOKU purchase event: %+v", purchase2)
 	}
 	sendDokuWebhook("notify-2")
@@ -507,6 +539,51 @@ func TestGoogleAdminConsoleAndDebugValidation(t *testing.T) {
 	accessCode(t, owner.request(http.MethodPost, "/admin/google/validate-mp", url.Values{"form_token": {formToken}}), http.StatusBadRequest, "Configure NARITA_GA4_API_SECRET")
 }
 
+func TestMerchantCartCheckoutRedirect(t *testing.T) {
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	_, browser := authFixture(t, nil)
+	guest := browser()
+
+	res := guest.request(http.MethodGet, "/cart/51578262388793:1", nil)
+	if res.Code != http.StatusFound || res.Header().Get("Location") != "/pesan/checkout?bulat=1" {
+		t.Fatalf("unexpected /cart/51578262388793:1 redirect: %d %q", res.Code, res.Header().Get("Location"))
+	}
+	if res.Header().Get("X-Robots-Tag") != "noindex" || res.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("unexpected /cart headers: X-Robots-Tag=%q Cache-Control=%q", res.Header().Get("X-Robots-Tag"), res.Header().Get("Cache-Control"))
+	}
+	checkoutRes := guest.request(http.MethodGet, res.Header().Get("Location"), nil)
+	if checkoutRes.Code != http.StatusOK || !strings.Contains(checkoutRes.Body.String(), "Bulat") {
+		t.Fatalf("followed /cart redirect returned %d", checkoutRes.Code)
+	}
+
+	multi := guest.request(http.MethodGet, "/cart/shopify_ZZ_10547608649785_51578262388793:2,51578262454329:1?srsltid=abc&utm_source=google", nil)
+	if multi.Code != http.StatusFound || multi.Header().Get("Location") != "/pesan/checkout?bulat=2&panjang=1" {
+		t.Fatalf("unexpected multi-item /cart redirect: %d %q", multi.Code, multi.Header().Get("Location"))
+	}
+	if multiFollow := guest.request(http.MethodGet, multi.Header().Get("Location"), nil); multiFollow.Code != http.StatusOK {
+		t.Fatalf("followed multi-item /cart redirect returned %d", multiFollow.Code)
+	}
+
+	cartRoot := guest.request(http.MethodGet, "/cart", nil)
+	if cartRoot.Code != http.StatusFound || cartRoot.Header().Get("Location") != "/pesan/keranjang" {
+		t.Fatalf("unexpected /cart redirect: %d %q", cartRoot.Code, cartRoot.Header().Get("Location"))
+	}
+
+	for _, bad := range []string{
+		"/cart/unknown:1",
+		"/cart/51578262388793:0",
+		"/cart/51578262388793:abc",
+		"/cart/51578262388793:1001",
+		"/cart/51578262388793:+1",
+		"/cart/51578262388793",
+	} {
+		if w := guest.request(http.MethodGet, bad, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s returned %d, want 404", bad, w.Code)
+		}
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -518,6 +595,8 @@ type capturedGAEvent struct {
 	value             int64
 	shipping          int64
 	sessionID         int64
+	shippingTier      string
+	paymentType       string
 	adUserData        string
 	adPersonalization string
 }
@@ -558,6 +637,12 @@ func waitGAEvent(t *testing.T, ch <-chan map[string]any) capturedGAEvent {
 		}
 		if sess, ok := params["session_id"].(float64); ok {
 			out.sessionID = int64(sess)
+		}
+		if tier, ok := params["shipping_tier"].(string); ok {
+			out.shippingTier = tier
+		}
+		if pt, ok := params["payment_type"].(string); ok {
+			out.paymentType = pt
 		}
 		return out
 	case <-time.After(3 * time.Second):

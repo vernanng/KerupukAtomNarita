@@ -3,7 +3,7 @@
 <head>
 {{template "layout-head" "showcase"}}
 <title>Grosir · Narita · Kerupuk Atom dari Moro</title>
-<meta name="robots" content="noindex, nofollow">
+{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id">
@@ -35,6 +35,7 @@
 </main>
 <footer class="warisan-footer">
 {{template "storefront-information-links"}}
+{{template "store-statistics"}}{{template "meta-statistics"}}
 </footer>
 </div>
 {{template "page-end"}}</body>

@@ -33,7 +33,11 @@ func TestShopInformationNavigation(t *testing.T) {
 		if path != "/produk/bulat" {
 			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
 			accessCode(t, res, http.StatusOK, `href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
-			accessCode(t, res, http.StatusOK, `href="/#produk"><svg`)
+			_, links, found := strings.Cut(res.Body.String(), `class="footer-shortcuts">`)
+			shortcuts, _, closed := strings.Cut(links, "</span>")
+			if !found || !closed || strings.Contains(shortcuts, `href="/#produk"`) || strings.Contains(shortcuts, "Menu</a>") {
+				t.Errorf("%s: expected social shortcuts without the Menu link", path)
+			}
 		}
 	}
 	alias := guest.request(http.MethodGet, "/pages/contact", nil)
@@ -72,16 +76,27 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 			Type     string `json:"@type"`
 			Group    string `json:"productGroupID"`
 			Variants []struct {
-				Group string `json:"inProductGroupWithID"`
-				SKU   string `json:"sku"`
-				Color string `json:"color"`
-				URL   string `json:"url"`
-				Image string `json:"image"`
+				Group string   `json:"inProductGroupWithID"`
+				SKU   string   `json:"sku"`
+				Color string   `json:"color"`
+				URL   string   `json:"url"`
+				Image []string `json:"image"`
 				Offer struct {
-					URL          string `json:"url"`
-					Price        int64  `json:"price"`
-					Currency     string `json:"priceCurrency"`
-					Availability string `json:"availability"`
+					URL             string `json:"url"`
+					Price           int64  `json:"price"`
+					Currency        string `json:"priceCurrency"`
+					Availability    string `json:"availability"`
+					ShippingDetails []struct {
+						Type                string `json:"@type"`
+						ShippingDestination struct {
+							Country    string `json:"addressCountry"`
+							PostalCode string `json:"postalCode"`
+						} `json:"shippingDestination"`
+						ShippingRate struct {
+							Value    int64  `json:"value"`
+							Currency string `json:"currency"`
+						} `json:"shippingRate"`
+					} `json:"shippingDetails"`
 				} `json:"offers"`
 			} `json:"hasVariant"`
 		}
@@ -96,9 +111,16 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 			wantAvailability = "https://schema.org/InStock"
 		}
 		if primary.Group != storefrontProductGroup || primary.SKU != item.Key || primary.Color != item.Color ||
-			primary.URL != landing || primary.Image != "https://shop.example.com/static/"+item.Image ||
+			primary.URL != landing || len(primary.Image) < 2 ||
+			primary.Image[0] != "https://shop.example.com/static/"+item.FeedImage ||
+			primary.Image[1] != "https://shop.example.com/static/"+item.Image ||
 			primary.Offer.URL != landing || primary.Offer.Price != pricePerKg || primary.Offer.Currency != "IDR" ||
-			primary.Offer.Availability != wantAvailability {
+			primary.Offer.Availability != wantAvailability ||
+			len(primary.Offer.ShippingDetails) != 2 ||
+			primary.Offer.ShippingDetails[0].ShippingRate.Value != 0 ||
+			primary.Offer.ShippingDetails[0].ShippingDestination.PostalCode != kantorPosOriginPostalCode ||
+			primary.Offer.ShippingDetails[1].ShippingRate.Value != kantorPosMaxRatePerKg() ||
+			primary.Offer.ShippingDetails[1].ShippingDestination.Country != "ID" {
 			t.Fatalf("wrong active product and offer %s", raw)
 		}
 		seen := map[string]bool{landing: true}

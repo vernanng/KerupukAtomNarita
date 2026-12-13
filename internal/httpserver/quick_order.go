@@ -44,14 +44,21 @@ func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPa
 	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
 	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(c.store, r)
+		shop, err := c.store.Shop(r.Context())
+		if err != nil {
+			authUnavailable(w)
+			return
+		}
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		page := struct {
 			SignedIn    bool
 			WhatsAppURL string
+			SEO         seoMeta
 		}{
 			SignedIn:    signedIn,
 			WhatsAppURL: grosirWhatsAppURL,
+			SEO:         grosirSEO(c.publicOrigin, shop),
 		}
 		if err := c.views.ExecuteTemplate(w, "grosir-page", page); err != nil {
 			log.Printf("grosir page template: %v", err)

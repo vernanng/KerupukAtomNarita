@@ -44,7 +44,7 @@ func TestSEODisabledInPrivatePreview(t *testing.T) {
 			t.Errorf("%s available in private preview: %d", path, w.Code)
 		}
 	}
-	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/contact-information"} {
+	for _, path := range []string{"/", "/grosir", "/produk/bulat", "/pesan", "/blog", "/policies/contact-information"} {
 		w := get(path)
 		body := w.Body.String()
 		if w.Code != http.StatusOK || w.Header().Get("X-Robots-Tag") != "noindex" {
@@ -96,6 +96,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		"Allow: /",
 		"Allow: /feeds/",
 		"Disallow: /admin",
+		"Disallow: /cart",
 		"Disallow: /pesan/checkout",
 		"Sitemap: " + origin + "/sitemap.xml",
 		"Sitemap: " + origin + "/sitemap.txt",
@@ -121,8 +122,8 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if err := xml.Unmarshal(sitemapRes.Body.Bytes(), &parsedSitemap); err != nil {
 		t.Fatalf("invalid sitemap.xml: %v", err)
 	}
-	if len(parsedSitemap.URLs) != 3+len(products)+len(shopInformationPages) {
-		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 3+len(products)+len(shopInformationPages))
+	if len(parsedSitemap.URLs) != 4+len(products)+len(shopInformationPages) {
+		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 4+len(products)+len(shopInformationPages))
 	}
 	imageChecks := map[string]bool{}
 	for _, u := range parsedSitemap.URLs {
@@ -145,7 +146,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 
 	// 3. Public pages SEO head, Open Graph, Twitter, RSS discovery, and JSON-LD
-	publicPages := []string{"/", "/pesan", "/blog"}
+	publicPages := []string{"/", "/grosir", "/pesan", "/blog"}
 	for _, info := range shopInformationPages {
 		publicPages = append(publicPages, info.Path)
 	}
@@ -193,9 +194,22 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if strings.Contains(homeBody, "BlogPosting") {
 		t.Fatal("homepage unexpectedly contains BlogPosting")
 	}
-	for _, want := range []string{`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`, "Bisa pesan beberapa varian sekaligus?"} {
+	for _, want := range []string{
+		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
+		"Bisa pesan beberapa varian sekaligus?",
+		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
+		storeFacebookURL, storeInstagramURL,
+	} {
 		if !strings.Contains(homeBody, want) {
 			t.Errorf("homepage JSON-LD missing %q", want)
+		}
+	}
+
+	// Grosir JSON-LD: WebPage and BreadcrumbList
+	grosirBody := get("/grosir").Body.String()
+	for _, want := range []string{`"@type":"WebPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
+		if !strings.Contains(grosirBody, want) {
+			t.Errorf("/grosir JSON-LD missing %q", want)
 		}
 	}
 
@@ -225,6 +239,16 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	if res := get("/pesan/cepat/fixture"); res.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(res.Body.String(), `<link rel="canonical"`) {
 		t.Errorf("private quote route leaked indexing metadata: %d %v", res.Code, res.Header())
+	}
+	postQuickReq := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader("bulat=1&method=batam&payment_method=online"))
+	postQuickReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	postQuickRes := httptest.NewRecorder()
+	handler.ServeHTTP(postQuickRes, postQuickReq)
+	if postQuickRes.Header().Get("X-Robots-Tag") != "noindex" ||
+		!strings.Contains(postQuickRes.Body.String(), `<meta name="robots" content="noindex, nofollow">`) ||
+		strings.Contains(postQuickRes.Body.String(), "data-store-statistics") ||
+		strings.Contains(postQuickRes.Body.String(), "data-meta-statistics") {
+		t.Errorf("POST /pesan/cepat error leaked indexing or analytics controls: status=%d", postQuickRes.Code)
 	}
 	if res := get("/feeds/missing"); res.Code != http.StatusNotFound || res.Header().Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("missing feed route returned %d X-Robots-Tag=%q, want 404 noindex", res.Code, res.Header().Get("X-Robots-Tag"))
@@ -286,8 +310,13 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 				Availability     string `xml:"availability"`
 				Price            string `xml:"price"`
 				IdentifierExists string `xml:"identifier_exists"`
-				Shipping         struct {
+				MinHandlingTime  int    `xml:"min_handling_time"`
+				MaxHandlingTime  int    `xml:"max_handling_time"`
+				MinTransitTime   int    `xml:"min_transit_time"`
+				MaxTransitTime   int    `xml:"max_transit_time"`
+				Shipping         []struct {
 					Country string `xml:"country"`
+					Service string `xml:"service"`
 					Price   string `xml:"price"`
 				} `xml:"shipping"`
 			} `xml:"item"`
@@ -305,7 +334,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		if got.ID != want.ShopifyVariant || got.ItemGroupID != storefrontProductGroup ||
 			got.Link != origin+"/produk/"+want.Key || got.ImageLink != origin+"/static/"+want.FeedImage ||
 			got.Availability != wantAvail || got.Price != "80000 IDR" ||
-			got.IdentifierExists != "no" || got.Shipping.Country != "ID" || got.Shipping.Price != "0 IDR" {
+			got.IdentifierExists != "no" || got.MaxHandlingTime != 1 || got.MinTransitTime != 4 || got.MaxTransitTime != 14 ||
+			len(got.Shipping) != 2 || got.Shipping[0].Country != "ID" || got.Shipping[0].Price != "0 IDR" ||
+			got.Shipping[1].Country != "ID" || got.Shipping[1].Price != "192600 IDR" {
 			t.Errorf("XML item %s mismatch: %+v", want.Key, got)
 		}
 	}
@@ -361,6 +392,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	for _, want := range []string{
 		"# Kerupuk Atom Narita",
 		origin + "/produk/bulat",
+		origin + "/grosir",
 		"Tersedia (12 kg)",
 		"Habis",
 		origin + "/feeds/products.xml",

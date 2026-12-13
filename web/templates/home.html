@@ -146,7 +146,7 @@
 </div>
 </section>
 {{template "storefront-information-links"}}
-{{if not .Quick}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}
+{{if and (not .Quick) .SEO.CanonicalPath}}{{template "store-statistics"}}{{template "meta-statistics"}}{{end}}
 </footer>
 </div>
 {{template "page-end"}}</body>

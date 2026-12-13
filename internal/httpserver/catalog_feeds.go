@@ -35,31 +35,35 @@ type rssShipping struct {
 }
 
 type rssItem struct {
-	ID                     string      `xml:"g:id"`
-	ItemGroupID            string      `xml:"g:item_group_id"`
-	Title                  string      `xml:"g:title"`
-	Description            string      `xml:"g:description"`
-	Link                   string      `xml:"g:link"`
-	ImageLink              string      `xml:"g:image_link"`
-	Availability           string      `xml:"g:availability"`
-	Condition              string      `xml:"g:condition"`
-	Price                  string      `xml:"g:price"`
-	Brand                  string      `xml:"g:brand"`
-	MPN                    string      `xml:"g:mpn"`
-	IdentifierExists       string      `xml:"g:identifier_exists"`
-	Color                  string      `xml:"g:color"`
-	GoogleProductCategory  string      `xml:"g:google_product_category"`
-	ProductType            string      `xml:"g:product_type"`
-	UnitPricingMeasure     string      `xml:"g:unit_pricing_measure"`
-	UnitPricingBaseMeasure string      `xml:"g:unit_pricing_base_measure"`
-	Adult                  string      `xml:"g:adult"`
-	IsBundle               string      `xml:"g:is_bundle"`
-	ShippingWeight         string      `xml:"g:shipping_weight"`
-	ShippingLabel          string      `xml:"g:shipping_label"`
-	Shipping               rssShipping `xml:"g:shipping"`
-	CustomLabel0           string      `xml:"g:custom_label_0"`
-	CustomLabel1           string      `xml:"g:custom_label_1"`
-	CustomLabel2           string      `xml:"g:custom_label_2"`
+	ID                     string        `xml:"g:id"`
+	ItemGroupID            string        `xml:"g:item_group_id"`
+	Title                  string        `xml:"g:title"`
+	Description            string        `xml:"g:description"`
+	Link                   string        `xml:"g:link"`
+	ImageLink              string        `xml:"g:image_link"`
+	Availability           string        `xml:"g:availability"`
+	Condition              string        `xml:"g:condition"`
+	Price                  string        `xml:"g:price"`
+	Brand                  string        `xml:"g:brand"`
+	MPN                    string        `xml:"g:mpn"`
+	IdentifierExists       string        `xml:"g:identifier_exists"`
+	Color                  string        `xml:"g:color"`
+	GoogleProductCategory  string        `xml:"g:google_product_category"`
+	ProductType            string        `xml:"g:product_type"`
+	UnitPricingMeasure     string        `xml:"g:unit_pricing_measure"`
+	UnitPricingBaseMeasure string        `xml:"g:unit_pricing_base_measure"`
+	Adult                  string        `xml:"g:adult"`
+	IsBundle               string        `xml:"g:is_bundle"`
+	ShippingWeight         string        `xml:"g:shipping_weight"`
+	ShippingLabel          string        `xml:"g:shipping_label"`
+	MinHandlingTime        int           `xml:"g:min_handling_time"`
+	MaxHandlingTime        int           `xml:"g:max_handling_time"`
+	MinTransitTime         int           `xml:"g:min_transit_time"`
+	MaxTransitTime         int           `xml:"g:max_transit_time"`
+	Shipping               []rssShipping `xml:"g:shipping"`
+	CustomLabel0           string        `xml:"g:custom_label_0"`
+	CustomLabel1           string        `xml:"g:custom_label_1"`
+	CustomLabel2           string        `xml:"g:custom_label_2"`
 }
 
 func loadCatalogStock(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (map[string]int64, bool) {
@@ -110,11 +114,22 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 				Adult:                  "no",
 				IsBundle:               "no",
 				ShippingWeight:         "1 kg",
-				ShippingLabel:          "moro-pickup-or-20kg-cargo",
-				Shipping: rssShipping{
-					Country: "ID",
-					Service: "Ambil di toko Narita, Moro",
-					Price:   "0 IDR",
+				ShippingLabel:          "moro-pickup-kantor-pos-or-20kg-cargo",
+				MinHandlingTime:        0,
+				MaxHandlingTime:        1,
+				MinTransitTime:         4,
+				MaxTransitTime:         14,
+				Shipping: []rssShipping{
+					{
+						Country: "ID",
+						Service: "Ambil di toko Narita, Moro",
+						Price:   "0 IDR",
+					},
+					{
+						Country: "ID",
+						Service: "Pos Indonesia (Pos Reguler · 1-50 kg seluruh Indonesia)",
+						Price:   fmt.Sprintf("%d IDR", kantorPosMaxRatePerKg()),
+					},
 				},
 				CustomLabel0: "ikan-tenggiri",
 				CustomLabel1: "buatan-moro",
@@ -255,6 +270,7 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 			"phone":    storePhoneE164,
 			"email":    storeEmail,
 			"whatsapp": storeWhatsAppURL,
+			"sameAs":   []string{storeWhatsAppURL, shop.MapsURL, storeFacebookURL, storeInstagramURL},
 		}
 		if gcfg.StoreCode != "" {
 			storeInfo["storeCode"] = gcfg.StoreCode
@@ -339,6 +355,7 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 		fmt.Fprintf(&b, "- Telepon: %s | Email: %s | WhatsApp: %s\n\n", storePhoneDisplay, storeEmail, storeWhatsAppURL)
 		b.WriteString("## Halaman Informasi & Pemesanan\n\n")
 		fmt.Fprintf(&b, "- [Beranda & pesan langsung](%s/)\n", origin)
+		fmt.Fprintf(&b, "- [Informasi pesanan grosir via WhatsApp](%s/grosir)\n", origin)
 		fmt.Fprintf(&b, "- [Pilih kerupuk per kilogram](%s/pesan)\n", origin)
 		fmt.Fprintf(&b, "- [Blog Narita · Cerita dari Moro](%s/blog)\n", origin)
 		for _, info := range shopInformationPages {

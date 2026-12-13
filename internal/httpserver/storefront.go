@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,21 @@ import (
 )
 
 const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
+
+var shopifyMerchantItemID = regexp.MustCompile(`^shopify_[A-Za-z]{2}_[0-9]+_([0-9]+)$`)
+
+func productByMerchantID(raw string) (product, bool) {
+	id := strings.TrimSpace(raw)
+	if m := shopifyMerchantItemID.FindStringSubmatch(id); len(m) == 2 {
+		id = m[1]
+	}
+	for _, item := range products {
+		if item.ShopifyVariant == id {
+			return item, true
+		}
+	}
+	return product{}, false
+}
 
 type product struct {
 	Key, Name, Image, Alt, ShopifyVariant, Color string
@@ -236,6 +252,49 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 			}
 		}
 		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
+	})
+	// Support Shopify-style /cart/{variant}:{qty} checkout links from Merchant Center.
+	mux.HandleFunc("GET /cart", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, "/pesan/keranjang", http.StatusFound)
+	})
+	mux.HandleFunc("GET /cart/{items}", func(w http.ResponseWriter, r *http.Request) {
+		rawItems := strings.Split(r.PathValue("items"), ",")
+		if len(rawItems) == 0 || len(rawItems) > 16 {
+			pageNotFound(w)
+			return
+		}
+		quantities := make(map[string]int64, len(products))
+		for _, entry := range rawItems {
+			rawID, rawQty, ok := strings.Cut(entry, ":")
+			if !ok || rawID == "" || rawQty == "" {
+				pageNotFound(w)
+				return
+			}
+			item, found := productByMerchantID(rawID)
+			if !found {
+				pageNotFound(w)
+				return
+			}
+			qty, err := strconv.ParseUint(rawQty, 10, 64)
+			if err != nil || qty < 1 || qty > 1000 {
+				pageNotFound(w)
+				return
+			}
+			quantities[item.Key] = min(quantities[item.Key]+int64(qty), 1000)
+		}
+		values := url.Values{}
+		for _, item := range products {
+			if qty := quantities[item.Key]; qty > 0 {
+				values.Set(item.Key, strconv.FormatInt(qty, 10))
+			}
+		}
+		if len(values) == 0 {
+			pageNotFound(w)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, "/pesan/checkout?"+values.Encode(), http.StatusFound)
 	})
 	routes := routing.New()
 	registerShopInformation(routes, store, views, publicOrigin)
