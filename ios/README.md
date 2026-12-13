@@ -25,13 +25,13 @@ A new store starts with no stock. Use disposable stock data to try checkout. Wit
 
 ## Design System & HIG
 
-The iOS 27 Figma kit informs the native controls and layout. The app still targets iOS 26. The gold sunburst and orbit echo the web storefront, using the same Narita pack photos. The journal highlights the first story and limits reading width on iPad. The cart, delivery form and review show checkout progress. Review and receipt rows use catalog photos when available and keep the variant name when the product is missing. Progress describes the screen, never payment status.
-
 - **Brand Assets & Semantic Colors:** `Assets.xcassets` provides the crimson-and-gold Narita `AppIcon` and Light + warm espresso Dark Mode color tokens (`NaritaPaper`, `NaritaSurface`, `NaritaSoft`, `NaritaLine`, `NaritaInk`, `NaritaMuted`, `NaritaRed`, `NaritaSun`, `NaritaGoldSoft`, `NaritaWhatsApp`, `NaritaFocus`).
 - **Shared Components (`DesignSystem.swift`):** `NaritaFormat` (cached `id_ID` locale and ISO8601/Indonesian date formatters), `BundleImageCache` (`NSCache`-backed WebP asset cache), `ProductImage` (matted rounded studio framing), `NaritaMarkBadge`, `NaritaPressStyle` (reduce-motion-aware tactile press feedback), `NaritaStatusBadge`, `GrosirSheet`, and keyboard `"Selesai"` toolbars on numeric/contact inputs.
 - **Accessibility & Dynamic Type:** Variant grids collapse from 2 columns to 1 column under Accessibility text sizes, quantity controls fall back to native `Stepper` via `ViewThatFits`, and all interactive targets preserve `>= 44 pt` hit areas.
 
 ## Shopping
+
+The iOS 27 Figma kit informs the native controls and layout. The app still targets iOS 26. The gold sunburst and orbit echo the web storefront, using the same Narita pack photos. The journal highlights the first story and limits reading width on iPad. The cart, delivery form and review show checkout progress. Review and receipt rows use catalog photos when available and keep the variant name when the product is missing. Progress describes the screen, never payment status.
 
 - **Beranda** pairs the storefront’s gold poster and Lilita One lettering with native paging. Swipe the photo to change varieties or tap it for details. The 500 g / 1 kg picker changes both the featured pack and the grid. Adding a pack keeps you on Beranda. Tap the floating bag with its count and estimated subtotal to open Pesan. Larger text stacks the controls and uses one column. The Moro journal and wholesale contact follow the catalog.
 - **Pesan** keeps pack counts on the device, supports a signed-in saved cart and obtains final freight and totals from Go. Delivery choices depend on weight and payment configuration.
