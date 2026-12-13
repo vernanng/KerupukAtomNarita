@@ -26,6 +26,20 @@ assert dest(dict(issue, projectItems=[dict(title="Kerupuk Atom Narita", status=N
 for body in ("", "Blocked by #2\n", "Depends on: #2\n", "**Blocked by:** #2\n", "- **Owner / Tool / Model:** Codex / GPT-6\n",
              "- **Branch / Worktree:** issue-7\n", "- **Status:** In Progress\n"):
     assert not dest(dict(issue, body=body + issue["body"] if body else ""), [])
+advice = t["advice_title"]
+trusted = dict(issue, author_association="COLLABORATOR", user=dict(type="User"), title="why?\n::warning::")
+with patch.dict("os.environ", {"ACTION":"opened"}, clear=True):
+    assert not advice(issue, [])
+    assert not advice(dict(trusted, author_association="CONTRIBUTOR"), [])
+    assert not advice(dict(trusted, user=dict(type="Bot")), [])
+    assert not advice(trusted, ["area:ios"])
+    assert not advice(dict(trusted, labels=[dict(name="question")]), ["area:ios"])
+    assert t["base64"].b64decode(advice(trusted, [])).decode() == trusted["title"]
+    for action in ("synchronize","edited"):
+        with patch.dict("os.environ", {"ACTION":action}):
+            assert not advice(trusted, [])
+    with patch.dict("os.environ", {"ACTION":"edited", "TITLE_CHANGED":"true"}):
+        assert advice(trusted, [])
 event = t["event"]
 api = Mock(side_effect=[dict(issue, pull_request={}), ["ios/a.swift"], {},
                         dict(issue, labels=issue["labels"]+[dict(name="area:android"),dict(name="area:orders")])])
