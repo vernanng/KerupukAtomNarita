@@ -37,8 +37,8 @@ func TestMobileStorefrontAPI(t *testing.T) {
 		t.Fatalf("unexpected headers: %v", res.Header())
 	}
 	etag := res.Header().Get("ETag")
-	if etag == "" || !strings.Contains(res.Header().Get("Cache-Control"), "max-age=30") {
-		t.Fatalf("missing cache headers: ETag=%q Cache-Control=%q", etag, res.Header().Get("Cache-Control"))
+	if etag == "" || res.Header().Get("Cache-Control") != "public, no-cache" {
+		t.Fatalf("unexpected cache headers: ETag=%q Cache-Control=%q", etag, res.Header().Get("Cache-Control"))
 	}
 	rawBody := res.Body.String()
 	// Storefront JSON must never expose exact online stock gram or kg counts.
@@ -81,6 +81,35 @@ func TestMobileStorefrontAPI(t *testing.T) {
 	if condRes.Code != http.StatusNotModified || condRes.Body.Len() != 0 {
 		t.Fatalf("conditional GET status = %d, body len = %d", condRes.Code, condRes.Body.Len())
 	}
+
+	key := catalog.StorageKey(catalog.WarnaWarniBulat)
+	if err := store.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
+		{Variant: key, PreviousGrams: 500, DesiredGrams: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var grams int64
+	if err := store.QueryRow("SELECT grams FROM online_stock WHERE variant=?", key).Scan(&grams); err != nil || grams != 0 {
+		t.Fatalf("remaining grams = %d, err = %v", grams, err)
+	}
+	changed := httptest.NewRecorder()
+	handler.ServeHTTP(changed, condReq)
+	if tag := changed.Header().Get("ETag"); changed.Code != http.StatusOK || tag == "" || tag == etag {
+		t.Fatalf("sold-out refresh status = %d, ETag = %q", changed.Code, tag)
+	}
+	var updated apiStorefrontResponse
+	if err := json.Unmarshal(changed.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range updated.Variants {
+		if v.Key == catalog.WarnaWarniBulat {
+			if v.InStock || v.InStock500g || v.InStock1Kg {
+				t.Fatalf("expected sold out: %+v", v)
+			}
+			return
+		}
+	}
+	t.Fatal("sold-out variant missing")
 }
 
 func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
