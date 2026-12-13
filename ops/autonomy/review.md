@@ -22,7 +22,8 @@ after interruption. Keep the history for inspection.
    for token count. A rejected report records one finding and severity.
    For a repair use a new disposable directory with retry set to the prior
    rehearsal, the same task ID and scope, changed patch and explicit resolution.
-   Retry preserves the controller identities and imports the exact accepted
+   Retry accepts only previously reviewed task IDs with unchanged scope,
+   worker model and controller identities. It imports the exact accepted
    base through local file transport only. It retires the previous lane.
    #588 keeps path reservations for the original fixture's lifetime.
 2. Collect #589 evidence on the returned detached verification tree with

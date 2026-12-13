@@ -71,6 +71,8 @@ class Rehearsal:
             self.workers = Fixtures.create(directory, files)
         self.lock = Lock()
         self.history = list(retry.history) if retry else []
+        self.assignments = dict(retry.assignments) if retry else {}
+        self.retry = retry is not None
         self.rejected = dict(retry.rejected) if retry else {}
         self.ready = {}
         self.pending = None
@@ -120,17 +122,23 @@ class Rehearsal:
             worker = build(**fields, role="worker")
             require(packet.action == worker.action == "within target", "split oversized packet")
             gate = Evidence(worker, scopes, proofs, steps, inputs=inputs)
-            prior = None
+            policy = {k: v for k, v in gate.plan.items() if k not in ("head", "base", "packet")}
+            identity = json.dumps([fields["task"], fields["instructions"], state["identity"]["model"],
+                                   policy], sort_keys=True)
+            if self.retry or task in self.assignments:
+                require(self.assignments.get(task) == identity, "retry changed assignment")
+            old_diffs, prior = set(), None
             digest = state["review"]["digest"]
             if task in self.rejected:
-                scope, old_diff, prior = self.rejected[task]
-                require(scope == fields["task"] and digest != old_diff, "edit and recheck")
+                old_diffs, prior = self.rejected[task]
+                require(digest not in old_diffs, "edit and recheck")
             report = inspect(packet.text)
             self.current(task, base, revision)
             approved = verdict(report, self.author, self.reviewer, self.model, revision, prior)
+            self.assignments[task] = identity
             self.history.append((task, base, digest, self.author, report))
             if not approved:
-                self.rejected[task] = (fields["task"], digest, report)
+                self.rejected[task] = (old_diffs | {digest}, report)
                 return None
             verification = self.workers.root / f"verify-{task}"
             if not verification.exists():

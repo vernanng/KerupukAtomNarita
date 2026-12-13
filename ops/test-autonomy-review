@@ -189,6 +189,23 @@ class Lane(unittest.TestCase):
         self.assertEqual(self.q.history[-1][-1].resolution, "fixed")
         self.assertEqual(self.run_pr(1, fixed)[0], "simulated_done")
 
+    def test_invalid_review_cannot_authorize_retry(self):
+        sha = self.submit(1, "ops/a")
+        with self.assertRaisesRegex(ValueError, "independent"):
+            self.review(1, lambda text: Report("peer", "Sol", sha, True))
+        self.start(self.q)
+        with self.assertRaisesRegex(ValueError, "retry changed assignment"):
+            self.prepare(1, "ops/a")
+
+    def test_rejection_cannot_change_task(self):
+        sha = self.submit(1, "ops/a", b"wrong")
+        bad = Report("peer", "Astra", sha, False, "major", "missing edit")
+        self.assertIsNone(self.review(1, lambda text: bad))
+        self.start(self.q)
+        moved = self.submit(2, "ops/a", b"wrong")
+        with self.assertRaisesRegex(ValueError, "retry changed assignment"):
+            self.review(2, lambda text: Report("peer", "Astra", moved, True))
+
     def test_stale_green(self):
         self.prepare(1, "ops/a")
         with self.assertRaisesRegex(ValueError, "CI"):
