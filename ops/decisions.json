@@ -1,0 +1,63 @@
+{
+  "intake": {
+    "ready_for_claim": {"type": "noul", "instructions": "Does the issue specify actor and action, observable result, failure case, and acceptance criteria?"},
+    "touches_money_stock": {"type": "noul", "instructions": "Does this touch orders, checkout, pricing, DOKU payments, Bon, or inventory stock?"},
+    "touches_migration": {"type": "noul", "instructions": "Does this touch SQLite schema, migrations, or persisted database formats?"},
+    "touches_customer_ui": {"type": "noul", "instructions": "Does this touch customer-facing storefront templates, CSS, or mobile screens?"},
+    "needs_owner_decision": {"type": "noul", "instructions": "Does this introduce a consequential business rule or pricing policy requiring owner approval?"}
+  },
+  "pre-review": {
+    "touches_money_stock": {"type": "noul", "instructions": "Does this diff touch orders, checkout, pricing, payments, Bon, or stock quantities?"},
+    "touches_customer_ui": {"type": "noul", "instructions": "Does this diff modify customer-facing storefront templates, copy, or mobile UI?"},
+    "touches_migration": {"type": "noul", "instructions": "Does this diff add or alter SQLite schema or database migrations?"},
+    "language_violation": {"type": "noul", "instructions": "Does customer-facing storefront copy contain English text instead of Bahasa Indonesia, or owner tools contain non-English UI?"},
+    "htmx_fallback_broken": {"type": "noul", "instructions": "Does the diff add HTMX attributes (hx-post, hx-get, hx-put, hx-delete) without keeping ordinary HTML links or native form actions working?"},
+    "has_secret_leak": {"type": "noul", "instructions": "Does the diff hardcode API keys, secret tokens, passwords, or private credentials?"},
+    "missing_tests_for_critical_logic": {"type": "noul", "instructions": "Does the diff change production money, stock, migration, or server handler logic without adding or updating corresponding tests?"},
+    "readiness": {"type": "score", "instructions": "Rate readiness of this diff for final peer review.", "criteria": ["rework", "minor-gaps", "ready"]}
+  },
+  "skills": {
+    "needs_narita_orders": {"type": "noul", "instructions": "Does this task involve orders, checkout, pricing, DOKU payments, Bon, or stock invariants requiring the narita-orders brief?"},
+    "needs_narita_design": {"type": "noul", "instructions": "Does this task involve storefront templates, staff UI, CSS, responsive previews, or UI design?"},
+    "needs_daisyui": {"type": "noul", "instructions": "Does this task style or edit prefixed daisyUI card, button, join, badge, tab, or stat markup?"},
+    "needs_motion_guide": {"type": "noul", "instructions": "Does this task add, audit, or modify animations, transitions, or swipe/drag gestures?"},
+    "needs_layout_shift_guide": {"type": "noul", "instructions": "Does this task investigate or fix CLS, layout jumps, or shifting elements?"},
+    "needs_mobile_guide": {"type": "noul", "instructions": "Does this task optimize phone web layout, touch targets, or mobile-native web UX?"},
+    "needs_swift_guide": {"type": "noul", "instructions": "Does this task modify iOS Swift/SwiftUI code under ios/?"},
+    "primary_design_guide": {"type": "choice", "instructions": "Which single design-library guide is most relevant to this task?", "criteria": {"none": "Backend/ops/non-design task needing no design-library guide", "daisyui": "Prefixed daisyUI components or tokens", "animate": "Adding or tuning a web animation", "gestures": "Dragging, swiping, or direct touch manipulation", "fix-layout-shift": "Fixing CLS or layout jumps", "mobile-native": "Improving phone web UI polish", "break-ui": "Stress-testing layouts with extreme data", "write-swift": "Native iOS Swift/SwiftUI views", "prototype": "Comparing competing UI directions"}}
+  },
+  "pr-ready": {
+    "has_attribution": {"type": "noul", "instructions": "Does the PR body record both Author/Model and Peer Agent Reviewer tool/model attribution?"},
+    "closes_issue_linked": {"type": "noul", "instructions": "Does the PR link its issue with Closes #<number> (not still draft Refs #<number>)?"},
+    "has_verification_evidence": {"type": "noul", "instructions": "Does the PR include concrete verification results (ops/check output, plus browser preview or SQLite/migration evidence when applicable)?"},
+    "peer_review_completed": {"type": "noul", "instructions": "Does the PR record peer review findings by severity and confirm valid findings were resolved?"},
+    "acceptance_criteria_met": {"type": "noul", "instructions": "Do the PR summary and evidence satisfy the linked issue's acceptance criteria?"},
+    "within_size_budget": {"type": "noul", "instructions": "Is the changed non-generated line count within ~600 lines (or explicitly justified/split)?"},
+    "merge_readiness": {"type": "score", "instructions": "Rate PR readiness to mark ready and merge.", "criteria": ["blocked", "needs-updates", "ready"]}
+  },
+  "ui-check": {
+    "has_horizontal_overflow": {"type": "noul", "instructions": "Does any element overflow horizontally or get cut off past the viewport edge?"},
+    "has_clipped_or_overlapping_text": {"type": "noul", "instructions": "Is any text, badge, button label, or price clipped, truncated unexpectedly, or overlapping another element?"},
+    "has_broken_layout_or_contrast": {"type": "noul", "instructions": "Is there broken alignment, missing styling, or unreadable low-contrast text?"},
+    "wrong_language_for_audience": {"type": "noul", "instructions": "Does a customer storefront view display English UI labels instead of Bahasa Indonesia (or an owner tool show non-English UI)?"},
+    "needs_deep_vision_review": {"type": "noul", "instructions": "Does this screenshot show visual defects or ambiguity requiring full multimodal inspection?"},
+    "visual_polish": {"type": "score", "instructions": "Rate overall visual layout and polish of the preview screenshot.", "criteria": ["broken", "minor-issues", "clean"]}
+  },
+  "fixup-verify": {
+    "all_findings_addressed": {"type": "noul", "instructions": "Does the fixup diff concretely resolve every listed review finding (not just comments or partial edits)?"},
+    "introduces_new_regression": {"type": "noul", "instructions": "Does the fixup diff appear to introduce a new bug, broken fallback, or missing guard?"},
+    "touches_money_stock_or_migration": {"type": "noul", "instructions": "Does the fixup diff touch money, stock, checkout, payment, or SQLite migration logic?"},
+    "needs_full_astra_rereview": {"type": "noul", "instructions": "Should this fixup trigger a fresh full-context peer review instead of a fast check?"}
+  },
+  "collision": {
+    "duplicates_open_issue": {"type": "noul", "instructions": "Does the proposed task duplicate an already-open issue or active PR in the work-status output?"},
+    "file_or_contract_overlap": {"type": "noul", "instructions": "Do the proposed files or shared interfaces overlap with an active branch, worktree, or open PR?"},
+    "parallel_strategy": {"type": "choice", "instructions": "How should this task be scheduled relative to active work?", "criteria": {"safe-parallel": "No overlap or duplication; safe to claim and build in parallel", "freeze-contract-first": "Overlaps on shared files or interfaces; agree on contracts before editing", "serialize-after-existing-pr": "Direct collision or duplicate; wait for or reuse the active PR"}}
+  },
+  "go-triage": {
+    "failure_kind": {"type": "choice", "instructions": "What category of Go test or build failure does this log show?", "criteria": {"assertion-bug": "Logic, price, stock, or expected value assertion mismatch", "sql-migration": "SQLite schema, constraint, foreign key, or migration failure", "template-or-htmx": "Go html/template parse/execution error or HTML/HTMX response mismatch", "http-handler": "HTTP status code, routing, auth, or JSON/form handler failure", "env-or-flake": "Timeout, context deadline, port bind, or transient environment flake", "compile-error": "Go compile, type, or vet error"}},
+    "touches_money_stock_or_migration": {"type": "noul", "instructions": "Does the failing test or package involve money, pricing, checkout, DOKU, Bon, stock, or SQLite migrations?"},
+    "likely_flaky": {"type": "noul", "instructions": "Does this look like a transient timeout/network/timing flake rather than a deterministic code bug?"},
+    "needs_astra_backend_fixer": {"type": "noul", "instructions": "Does fixing this failure require deep Go/SQLite backend reasoning (not just a simple template typo or retry)?"}
+  }
+}
