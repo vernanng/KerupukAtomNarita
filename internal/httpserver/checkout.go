@@ -372,11 +372,9 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		payment = payOnline
 	}
 	q, err := quoteWithContact(basket, method, province, city, postalCode, address, payment, r.PostForm.Get("guest_name"), rawPhone, signedIn, c.ready)
-	optIn, optErr := parseMarketingOptIn(r.PostForm)
-	if err == nil && optErr != nil {
-		err = optErr
+	if err == nil {
+		err = validateLegacyPromoField(r.PostForm)
 	}
-	q.MarketingOptIn = optIn
 	q.ID = key
 	p := checkoutPage{Cart: basket, SignedIn: signedIn, Delivery: options,
 		Quote: q, Step: "delivery", Title: "Cara menerima pesanan"}
@@ -473,13 +471,6 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
-	}
-	if q.MarketingOptIn {
-		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
-			log.Printf("checkout whatsapp opt-in: %v", err)
-			http.Error(w, "Pesanan belum dapat ditinjau.", http.StatusInternalServerError)
-			return
-		}
 	}
 	if created {
 		c.meta.beginCheckout(w, r, q.ID, basket, "/pesan/checkout")
@@ -580,7 +571,6 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		q.ShippingStreet, q.ShippingCity, q.ShippingPostalCode = splitKantorPosAddress(q.Address)
 	}
 	q.ContactPhone = normalizedPhone(q.ContactPhone)
-	q.MarketingOptIn, _ = c.store.QuoteWhatsAppOptIn(r.Context(), q.ID)
 	deliveryIssue := savedDeliveryIssue(q.Method, q.ShippingProvince, basket.Weight, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	edit := queryValues.Get("ubah") == "1"
@@ -747,16 +737,6 @@ func (c shopperCheckout) confirmOrder(ctx context.Context, b checkoutBuyer, key 
 	})
 	if err == nil {
 		c.analytics.attachOrderAttribution(ctx, id, key)
-		if optedIn, optErr := c.store.QuoteWhatsAppOptIn(ctx, key); optErr == nil && optedIn {
-			var phone, name string
-			var acctID int64
-			if scanErr := c.store.QueryRowContext(ctx, `SELECT COALESCE(o.contact_phone,''), COALESCE(o.account_id,0),
-				CASE WHEN o.account_id IS NOT NULL THEN COALESCE(a.customer_name,'') ELSE COALESCE(o.guest_name,'') END
-				FROM orders o LEFT JOIN accounts a ON a.id=o.account_id WHERE o.id=?`, id).
-				Scan(&phone, &acctID, &name); scanErr == nil && normalizedPhone(phone) != "" {
-				_ = c.store.UpsertWhatsAppConsent(ctx, normalizedPhone(phone), acctID, name, true, "checkout")
-			}
-		}
 	}
 	return id, basket, err
 }
