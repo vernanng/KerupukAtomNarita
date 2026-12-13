@@ -167,6 +167,19 @@ struct AccountView: View {
             .listRowBackground(Color.clear)
         }
         if let config = shop.config {
+            #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--mock-apple"), API.base.host == "127.0.0.1" {
+                Section("Simulator") {
+                    Button("Simulasi masuk dengan Apple") {
+                        run {
+                            let response: AccountAuthResponse = try await shop.request("/debug/apple", method: "POST")
+                            try accept(response, provider: "apple")
+                        }
+                    }
+                    .accessibilityIdentifier("mock-apple")
+                }
+            }
+            #endif
             if config.apple || config.google || config.facebook {
                 Section {
                     if config.apple { appleButton(linking: false) }

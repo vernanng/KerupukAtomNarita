@@ -26,6 +26,21 @@ sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"
 
 If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to full Xcode (for example, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). Retry `list_schemes`. If discovery still fails, use the Xcode fallback for the affected operation. Report any checks that remain blocked.
 
+### Simulate Apple sign-in
+
+Use a signed-out Debug simulator and a free port 28638. Instead of the standard preview server, start this disposable test server from the repository root.
+
+```sh
+mkdir -p .preview/apple/tmp
+TMPDIR="$PWD/.preview/apple/tmp" NARITA_TEST_APPLE_SIMULATOR=1 go test ./internal/httpserver -run '^TestIOSAppleSimulator$' -count=1 -timeout=45m -v
+```
+
+Launch Narita with the argument `--mock-apple`. In **Akun**, tap **Simulasi masuk dengan Apple**. Choose **Batal** to cancel, or complete Sari’s registration with a fictional WhatsApp number such as `08123456789`. Relaunch to check the saved session. Choose **Keluar** and repeat sign-in to return to the same account. Sign out before stopping the server with Control-C. Restarting the server creates a fresh database.
+
+For automation, use a fresh fixture and run MobileBuildMCP `test_sim` with `-only-testing:NaritaUITests/AppleMockTests`, `-parallel-testing-enabled NO` and `NARITA_TEST_APPLE_SIMULATOR=1` in `testRunnerEnv`. The test supplies the launch argument.
+
+The loopback test server signs synthetic credentials and simulates Apple’s token exchange. Narita verifies them and uses its normal registration, SQLite and Keychain session flows. This skips Apple’s authorization sheet and device credential checks. The button is excluded from devices and Release builds. The regular Go server has no mock endpoint.
+
 ### Test coverage
 
 At launch, Narita reads the saved session off the main thread before enabling the tabs. It requests store settings and the live catalog in parallel, then groups packs once per catalog update. Prices and availability still come from the server. A failed first load offers **Coba lagi**.
