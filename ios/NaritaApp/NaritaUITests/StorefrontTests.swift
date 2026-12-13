@@ -17,10 +17,14 @@ final class StorefrontTests: XCTestCase {
         email.typeText("recovery@example.test")
         let password = app.secureTextFields["Kata sandi baru"]
         password.tap()
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) {
+            app.buttons["xmark"].tap()
+        }
         password.typeText("short")
         XCTAssertFalse(submit.isEnabled)
         password.typeText("test-password")
         if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
+        XCTAssertTrue(submit.isEnabled)
         submit.tap()
         XCTAssertTrue(app.staticTexts["Nomor referensi"].waitForExistence(timeout: 8))
         app.buttons["Kembali ke Masuk"].tap()
