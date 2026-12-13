@@ -606,25 +606,20 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	expectCheckoutPage(t, homePage, http.StatusOK,
 		`href="/grosir">Grosir</a>`, `id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`,
 		`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`, `id="delivery-address"`, `id="payment-method"`,
-		`name="intent" value="grosir"`, `name="intent" value="cart"`)
+		`name="intent" value="cart"`)
 	homeBody := homePage.Body.String()
 	orderBtnIdx := strings.Index(homeBody, `name="intent" value="order"`)
-	grosirBtnIdx := strings.Index(homeBody, `name="intent" value="grosir"`)
 	cartBtnIdx := strings.Index(homeBody, `name="intent" value="cart"`)
-	if orderBtnIdx <= 0 || grosirBtnIdx <= orderBtnIdx || cartBtnIdx <= orderBtnIdx {
-		t.Fatalf("primary order submit must precede grosir/cart submit buttons (order=%d grosir=%d cart=%d)", orderBtnIdx, grosirBtnIdx, cartBtnIdx)
+	if orderBtnIdx <= 0 || cartBtnIdx <= orderBtnIdx {
+		t.Fatalf("primary order submit must precede cart submit button (order=%d cart=%d)", orderBtnIdx, cartBtnIdx)
 	}
-	for _, forbidden := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `<a href="/pesan">keranjang</a>`} {
+	for _, forbidden := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `name="intent" value="grosir"`, `<a href="/pesan">keranjang</a>`} {
 		if strings.Contains(homeBody, forbidden) {
 			t.Fatalf("homepage quick-order leaked wholesale route or quantity-dropping cart link %s", forbidden)
 		}
 	}
-	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir?bulat=3")
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir")
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"0"}, "intent": {"grosir"}}), "/grosir")
-	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir?bulat=3", nil), http.StatusOK,
-		`name="from" value="grosir"`, `value="3"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
-	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir", nil), http.StatusOK,
-		`name="from" value="grosir"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 
 	// Homepage validation errors stay on the homepage and preserve entered Kantor Pos fields.
 	badQuick := url.Values{
@@ -652,25 +647,8 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badPickupPay), http.StatusBadRequest, "Bayar saat ambil hanya tersedia di toko Narita, Moro.")
 	invalidFrom := url.Values{"bulat": {"1"}, "from": {"unexpected"}, "intent": {"order"}}
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", invalidFrom), http.StatusBadRequest, "Formulir tidak valid.")
-
-	// Grosir validation errors stay on Grosir, and Grosir native review/edit preserves Grosir origin.
-	badGrosir := url.Values{
-		"from": {"grosir"}, "bulat": {"3"}, "method": {"kantor_pos"}, "province": {"kepulauan_riau"},
-		"city": {"Kota Tanjungpinang"}, "postal_code": {"29111"},
-		"address": {"Kota Tanjungpinang"}, "payment_method": {"online"}, "guest_name": {"Tamu Pos"},
-		"contact_phone": {"081234567890"}, "intent": {"order"},
-	}
-	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badGrosir), http.StatusBadRequest, kantorPosAddressError, "Pesanan grosir")
-	badGrosir.Set("address", "Jl. Merdeka No. 12")
-	grosirReview := guest.request(http.MethodPost, "/pesan/cepat", badGrosir)
-	if grosirReview.Code != http.StatusSeeOther || !strings.Contains(grosirReview.Header().Get("Location"), "?from=grosir#quick-order") {
-		t.Fatalf("grosir kantor_pos native review returned %d (%q)", grosirReview.Code, grosirReview.Header().Get("Location"))
-	}
-	grosirReviewPath, _, _ := strings.Cut(grosirReview.Header().Get("Location"), "#")
-	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath, nil), http.StatusOK,
-		"Kota Tanjungpinang 29111", "?ubah=1&amp;from=grosir#quick-order")
-	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath+"&ubah=1", nil), http.StatusOK,
-		"Pesanan grosir", `name="from" value="grosir"`, `value="batam"`, `value="kantor_pos" selected`, `value="Kota Tanjungpinang"`)
+	grosirFrom := url.Values{"bulat": {"1"}, "from": {"grosir"}, "intent": {"order"}}
+	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", grosirFrom), http.StatusBadRequest, "Formulir tidak valid.")
 
 	// No-JS native review path on homepage Quick Pay stays on homepage and redirects through reserve/pay to DOKU.
 	reviewForm := url.Values{
@@ -881,7 +859,7 @@ func TestPostalDestinationSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	guest := browser()
-	for _, path := range []string{"/", "/grosir", "/pesan/checkout?bulat=2"} {
+	for _, path := range []string{"/", "/pesan/checkout?bulat=2"} {
 		expectCheckoutPage(t, guest.request(http.MethodGet, path, nil), http.StatusOK,
 			`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`)
 	}

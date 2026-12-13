@@ -54,7 +54,8 @@ function run(page, {consent = true, purchaseData = null} = {}) {
     referrer: 'https://example.com/private?phone=123',
     defaultView: {performance: {getEntriesByType: () => [{name: landing}]}},
     querySelector(selector) {
-      if (selector === '.warisan-order') return (page === '/' || page === '/grosir') ? shop : null;
+      if (selector === '.warisan-order') return page === '/' ? shop : null;
+      if (selector === '.grosir-inquiry') return page === '/grosir' ? {} : null;
       if (selector === '[data-store-variant]') return page.startsWith('/produk/') ? variant : null;
       if (selector === '[data-google-purchase]') return purchaseData;
       return null;
@@ -92,7 +93,7 @@ function run(page, {consent = true, purchaseData = null} = {}) {
 
 for (const [path, events] of [
   ['/', ['page_view', 'conversion', 'view_item_list']],
-  ['/grosir', ['page_view', 'conversion', 'view_item_list']],
+  ['/grosir', ['page_view', 'conversion']],
   ['/produk/bulat', ['page_view', 'conversion', 'view_item', 'conversion']],
   ['/pesan', ['page_view']],
   ['/blog', ['page_view']],
@@ -110,9 +111,9 @@ for (const [path, events] of [
   assert.equal(pageView.page_referrer, 'https://example.com/');
   assert.deepEqual(pageView.send_to, [stream, merchant]);
   assert.doesNotMatch(JSON.stringify(emitted), /person@example|phone=|\/private/);
-  if (path === '/' || path === '/grosir') {
+  if (path === '/') {
     assert.equal(emitted[1][2].send_to, ads);
-    assert.equal(emitted[2][2].item_list_name, path === '/grosir' ? 'Grosir Narita' : 'Varian Narita');
+    assert.equal(emitted[2][2].item_list_name, 'Varian Narita');
     assert.deepEqual(emitted[2][2].items.map(item => item.item_name), ['Bulat', 'Panjang']);
     // Increase Bulat to 2 kg -> emits add_to_cart with delta 2.
     cards[0].qtyInput.value = '2';
@@ -125,6 +126,8 @@ for (const [path, events] of [
     assert.equal(afterChange[0][2].value, 160000);
     assert.equal(afterChange[0][2].currency, 'IDR');
     assert.deepEqual(afterChange[0][2].items, [{item_id: '51578262388793', item_name: 'Bulat', price: 80000, quantity: 2}]);
+  } else if (path === '/grosir') {
+    assert.equal(emitted[1][2].send_to, ads);
   } else if (path.startsWith('/produk/')) {
     assert.equal(emitted[1][2].send_to, ads);
     assert.deepEqual(emitted[2][2].send_to, [stream, merchant]);
@@ -140,7 +143,7 @@ for (const [path, events] of [
   queue.find(([command, , field]) => command === 'get' && field === 'client_id')[3]('123.456');
   revoke();
   // Subsequent changes after revoking consent must emit nothing.
-  if (path === '/' || path === '/grosir') {
+  if (path === '/') {
     cards[1].qtyInput.value = '3';
     triggerShopChange();
     assert.equal(liveEntries().filter(([cmd, name]) => cmd === 'event' && name === 'add_to_cart').length, 1);

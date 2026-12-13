@@ -5,11 +5,12 @@
   const {stream, ads, adsViewItem, adsPurchase, merchant} = document.documentElement.dataset;
   const parentPage = window.parent.document;
   const shop = parentPage.querySelector('.warisan-order');
+  const grosir = parentPage.querySelector('.grosir-inquiry');
   const variant = parentPage.querySelector('[data-store-variant]');
   const purchase = parentPage.querySelector('[data-google-purchase]');
   const landing = new URL(parentPage.URL);
   const isHome = Boolean(shop && landing.pathname === '/');
-  const isGrosir = Boolean(shop && landing.pathname === '/grosir');
+  const isGrosir = Boolean(grosir && landing.pathname === '/grosir');
   const isVariant = Boolean(variant && /^\/produk\/[a-z0-9-]+$/.test(landing.pathname));
   const isContentPage = landing.pathname === '/pesan' || landing.pathname === '/blog' || /^\/policies\/[a-z0-9-]+$/.test(landing.pathname);
   const isPurchase = Boolean(purchase && adsPurchase && /^\/orders\/\d+$/.test(landing.pathname));
@@ -67,14 +68,14 @@
   if (isHome || isGrosir || isVariant) {
     tag('event', 'conversion', {...settings, send_to:ads});
   }
-  if (isHome || isGrosir) {
+  if (isHome) {
     const cards = Array.from(shop.querySelectorAll('.choice'));
     const items = cards.map(card => ({
       item_id: card.querySelector('[data-variant]').dataset.variant,
       item_name: card.querySelector('strong').textContent.trim(),
       price: Number(shop.dataset.price)
     }));
-    tag('event', 'view_item_list', {send_to: stream, item_list_name: isGrosir ? 'Grosir Narita' : 'Varian Narita', items});
+    tag('event', 'view_item_list', {send_to: stream, item_list_name: 'Varian Narita', items});
 
     const prevQuantities = new Map();
     for (const card of cards) {

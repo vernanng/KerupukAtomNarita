@@ -246,8 +246,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
+		`"email":"store@kerupuknarita.com"`,
 		"Bisa pesan beberapa varian sekaligus?",
-		"Buka menu Grosir untuk memilih varian dan tujuan pengiriman.",
+		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 		"https://wa.me/6281268415522",
 		storeFacebookURL, storeInstagramURL,
 	} {
@@ -259,10 +260,13 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		t.Error("homepage unexpectedly contains old WhatsApp number")
 	}
 	assertStoreSameAsWhatsApp(t, homeBody, "https://wa.me/6281268415522", "628983703325")
+	if strings.Contains(homeBody, "kerupukatomnarita@gmail.com") {
+		t.Error("homepage JSON-LD still contains old email")
+	}
 
-	// Grosir JSON-LD: CollectionPage and BreadcrumbList
+	// Grosir JSON-LD: WebPage and BreadcrumbList
 	grosirBody := get("/grosir").Body.String()
-	for _, want := range []string{`"@type":"CollectionPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
+	for _, want := range []string{`"@type":"WebPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
 		if !strings.Contains(grosirBody, want) {
 			t.Errorf("/grosir JSON-LD missing %q", want)
 		}
@@ -285,6 +289,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		t.Error("contact page unexpectedly contains old WhatsApp number")
 	}
 	assertStoreSameAsWhatsApp(t, contactBody, "https://wa.me/6281268415522", "628983703325")
+	if !strings.Contains(contactBody, `"email":"store@kerupuknarita.com"`) || strings.Contains(contactBody, "kerupukatomnarita@gmail.com") {
+		t.Error("contact page JSON-LD has wrong email")
+	}
 
 	// Private routes must stay noindex
 	for _, path := range []string{"/checkout", "/pesan/keranjang", "/pesan/checkout"} {
