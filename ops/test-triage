@@ -43,7 +43,7 @@ with patch.dict("os.environ", {"ACTION":"opened"}, clear=True):
 event = t["event"]
 api = Mock(side_effect=[dict(issue, pull_request={}), ["ios/a.swift"], {},
                         dict(issue, labels=issue["labels"]+[dict(name="area:android"),dict(name="area:orders")])])
-with patch.dict(event.__globals__, gh=api):
+with patch.dict("os.environ", {}, clear=True), patch.dict(event.__globals__, gh=api):
     try:
         event("7/../../other")
         assert False
@@ -53,6 +53,42 @@ with patch.dict(event.__globals__, gh=api):
     assert api.call_args.kwargs["payload"] == {"labels":["area:android","area:ios","area:orders"]}
     event("7")
     assert api.call_count == 4
+
+# The summary must explain the trigger without echoing untrusted titles or
+# implying a successful provider call. Only eligible events emit title64.
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    summary, output = Path(tmp)/"summary", Path(tmp)/"output"
+    for action, item, reason in [
+        ("opened", trusted, "requested"),
+        ("opened", dict(trusted, title=""), "empty title"),
+        ("opened", dict(trusted, state="closed"), "closed"),
+        ("opened", dict(trusted, labels=[dict(name="triage:manual")]), "manual triage"),
+        ("synchronize", trusted, "not a trigger"),
+        ("edited", trusted, "title unchanged"),
+        ("opened", dict(trusted, author_association="CONTRIBUTOR"), "author"),
+        ("opened", dict(trusted, user=dict(type="Bot")), "author"),
+        ("opened", dict(trusted, title="Fix Android checkout"), "type and area"),
+    ]:
+        summary.write_text("")
+        output.write_text("")
+        env = dict(ACTION=action, GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output))
+        with patch.dict("os.environ", env, clear=True), patch.dict(event.__globals__, gh=Mock(side_effect=[item, {}])):
+            event("7")
+        text = summary.read_text()
+        assert reason in text and (not item["title"] or item["title"] not in text), (reason, text)
+        assert ("skipped" in text) == (reason != "requested")
+        assert bool(output.read_text()) == (reason == "requested")
+        if reason == "requested":
+            assert output.read_text() == "title64=" + t["base64"].b64encode(item["title"].encode()).decode() + "\n"
+
+    # A missing summary path must not break the output contract for the advice job.
+    env = dict(ACTION="opened", GITHUB_STEP_SUMMARY=tmp, GITHUB_OUTPUT=str(output))
+    output.write_text("")
+    with patch.dict("os.environ", env, clear=True), patch.dict(event.__globals__, gh=Mock(return_value=trusted)):
+        event("7")
+    assert output.read_text().startswith("title64=")
 
 intake = t["intake"]
 with patch("subprocess.run") as run, patch.dict("os.environ", {}, clear=True):
