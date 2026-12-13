@@ -104,8 +104,7 @@ def replay(paths, slots, scheduler=None, share=False):
 
 
 def report(prs, runs, issues):
-    from team import schedule
-    from team import paths as parse_scope, overlap
+    from team import paths as parse_scope, schedule
     paths = {p["number"]: {f["path"] for f in p["files"]} for p in sorted(prs, key=lambda p: p["number"])}
     if not prs or any(not paths[p["number"]] or len(paths[p["number"]]) != p["changedFiles"] for p in prs):
         raise ValueError("empty or incomplete PR scopes")
@@ -119,7 +118,7 @@ def report(prs, runs, issues):
             wanted, invalid = parse_scope(scopes[int(match[1])])
             if wanted and not invalid:
                 valid += 1
-                covered += all(any(overlap(path, claimed) for claimed in wanted)
+                covered += all(any(path == claim or path.startswith(claim.rstrip("/") + "/") for claim in wanted)
                                for path in paths[pr["number"]] - {"README.md"})
     metrics["scope_audit"] = dict(sampled=sampled, parseable=valid, covered_except_root_readme=covered)
     return dict(observed=metrics,

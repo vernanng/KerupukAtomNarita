@@ -17,6 +17,8 @@ issues = [dict(number=3, scope="b", createdAt="2026-01-01T00:00:00Z", events=["R
 data = report(prs,runs,issues)
 obs = data["observed"]
 assert obs["scope_audit"] == dict(sampled=1,parseable=1,covered_except_root_readme=1)
+child = report(prs, runs, [dict(issues[0], scope="b/child")])
+assert child["observed"]["scope_audit"]["covered_except_root_readme"] == 0
 assert obs["failed_push"] == [2] and obs["incomplete_or_cancelled"] == [1,4]
 assert obs["green_go_without_native_success"] == [1,2]
 assert obs["verified_by_utc_day"] == {"2026-01-01":1} and obs["median_minutes"] == 10
