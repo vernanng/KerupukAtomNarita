@@ -305,30 +305,7 @@ func (c *Client) doGraphJSON(ctx context.Context, method, targetURL string, body
 	}
 
 	if res.StatusCode/100 != 2 {
-		var errBody struct {
-			Error struct {
-				Message     string `json:"message"`
-				Code        int    `json:"code"`
-				Subcode     int    `json:"error_subcode"`
-				UserTitle   string `json:"error_user_title"`
-				UserMessage string `json:"error_user_msg"`
-				FBTraceID   string `json:"fbtrace_id"`
-				ErrorData   struct {
-					Details string `json:"details"`
-				} `json:"error_data"`
-			} `json:"error"`
-		}
-		_ = json.Unmarshal(raw, &errBody)
-		return res.StatusCode, &APIError{
-			HTTPStatus:  res.StatusCode,
-			Code:        errBody.Error.Code,
-			Subcode:     errBody.Error.Subcode,
-			Message:     strings.TrimSpace(errBody.Error.Message),
-			UserTitle:   strings.TrimSpace(errBody.Error.UserTitle),
-			UserMessage: strings.TrimSpace(errBody.Error.UserMessage),
-			Details:     strings.TrimSpace(errBody.Error.ErrorData.Details),
-			FBTraceID:   strings.TrimSpace(errBody.Error.FBTraceID),
-		}
+		return res.StatusCode, parseGraphAPIError(res.StatusCode, raw)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -336,6 +313,33 @@ func (c *Client) doGraphJSON(ctx context.Context, method, targetURL string, body
 		}
 	}
 	return res.StatusCode, nil
+}
+
+func parseGraphAPIError(statusCode int, raw []byte) error {
+	var errBody struct {
+		Error struct {
+			Message     string `json:"message"`
+			Code        int    `json:"code"`
+			Subcode     int    `json:"error_subcode"`
+			UserTitle   string `json:"error_user_title"`
+			UserMessage string `json:"error_user_msg"`
+			FBTraceID   string `json:"fbtrace_id"`
+			ErrorData   struct {
+				Details string `json:"details"`
+			} `json:"error_data"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &errBody)
+	return &APIError{
+		HTTPStatus:  statusCode,
+		Code:        errBody.Error.Code,
+		Subcode:     errBody.Error.Subcode,
+		Message:     strings.TrimSpace(errBody.Error.Message),
+		UserTitle:   strings.TrimSpace(errBody.Error.UserTitle),
+		UserMessage: strings.TrimSpace(errBody.Error.UserMessage),
+		Details:     strings.TrimSpace(errBody.Error.ErrorData.Details),
+		FBTraceID:   strings.TrimSpace(errBody.Error.FBTraceID),
+	}
 }
 
 // CheckHealth performs read-only Graph API requests to verify the WhatsApp sender

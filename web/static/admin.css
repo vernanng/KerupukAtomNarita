@@ -1961,6 +1961,303 @@ dialog.admin-dialog::backdrop {
   min-inline-size: 9rem;
 }
 
+.wa-thread-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.wa-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-block-start: .25rem;
+}
+
+.wa-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: .14rem .5rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+  color: var(--admin-ink-soft);
+  font-size: .74rem;
+  font-weight: 600;
+}
+
+.wa-thread-notes,
+.wa-contact-note {
+  margin: .3rem 0 0;
+  color: var(--admin-ink-soft);
+  font-size: .82rem;
+}
+
+.wa-phonebook-list {
+  display: grid;
+}
+
+.wa-contact-card {
+  display: grid;
+  gap: .65rem;
+  padding: .9rem 1.15rem;
+  border-block-end: 1px solid var(--admin-border);
+}
+
+.wa-contact-main {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+}
+
+.wa-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+#narita-page[lang="en"] .wa-contact-actions :is(a, button) {
+  inline-size: auto;
+}
+
+.wa-disclosure {
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted);
+}
+
+.wa-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .75rem 1.25rem;
+  font-size: .88rem;
+  font-weight: 600;
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+
+.wa-disclosure > summary::before {
+  content: "";
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+
+.wa-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.wa-disclosure-body,
+.wa-add-contact-drawer > .wa-phonebook-form {
+  padding: 0 1.25rem 1rem;
+  display: grid;
+  gap: .75rem;
+}
+
+.wa-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: .75rem;
+}
+
+.wa-field-pair {
+  display: grid;
+  gap: .3rem;
+}
+
+.wa-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+
+#narita-page[lang="en"] .wa-drawer-actions :is(a, button),
+#narita-page[lang="en"] .wa-inline-delete button {
+  inline-size: auto;
+}
+
+.wa-quick-bar {
+  border-block-end: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+}
+
+.wa-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  padding: .65rem 1.25rem;
+}
+
+.wa-quick-label {
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--admin-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.wa-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+#narita-page[lang="en"] .wa-quick-chip {
+  inline-size: auto;
+  min-block-size: 2.15rem;
+  padding: .28rem .65rem;
+  font-size: .8rem;
+}
+
+.wa-quick-chip span {
+  color: var(--admin-muted);
+  font-weight: 400;
+  margin-inline-start: .25rem;
+}
+
+.wa-quick-manage {
+  border-block-start: 1px solid var(--admin-border);
+  border-block-end: 0;
+}
+
+.wa-quick-manage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .55rem;
+}
+
+.wa-quick-manage-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+}
+
+.wa-quick-manage-list p {
+  margin: .2rem 0 0;
+  font-size: .82rem;
+  color: var(--admin-ink-soft);
+}
+
+#narita-page[lang="en"] .wa-quick-manage-list button {
+  inline-size: auto;
+}
+
+.wa-msg-quote {
+  margin: 0 0 .45rem;
+  padding: .38rem .6rem;
+  border-inline-start: 3px solid var(--admin-accent);
+  border-radius: .35rem;
+  background: #2522250a;
+  display: grid;
+  gap: .1rem;
+  font-size: .78rem;
+}
+
+.wa-msg-quote strong {
+  color: var(--admin-accent);
+  font-size: .74rem;
+}
+
+.wa-msg-quote span {
+  color: var(--admin-ink-soft);
+}
+
+#narita-page[lang="en"] .wa-quote-btn {
+  min-block-size: 0;
+  padding: .15rem .35rem;
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--admin-accent);
+  text-decoration: none;
+}
+
+#narita-page[lang="en"] .wa-quote-btn:hover {
+  text-decoration: underline;
+}
+
+.wa-quote-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .6rem 1.25rem;
+  border-block-end: 1px solid var(--admin-border);
+  border-inline-start: 3px solid var(--admin-accent);
+  background: var(--admin-accent-soft);
+  font-size: .84rem;
+}
+
+.wa-quote-banner > div:first-child {
+  display: grid;
+  gap: .1rem;
+}
+
+#narita-page[lang="en"] .wa-quote-banner button {
+  inline-size: auto;
+}
+
+.wa-file-row {
+  display: grid;
+  gap: .3rem;
+}
+
+.wa-file-hint {
+  color: var(--admin-muted);
+  font-size: .78rem;
+}
+
+.wa-file-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .35rem .6rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-muted);
+  font-size: .82rem;
+}
+
+#narita-page[lang="en"] .wa-file-chip button {
+  inline-size: auto;
+}
+
+.wa-location-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem .85rem;
+  padding: 0 1.25rem 1rem;
+  border-block-end: 1px solid var(--admin-border);
+}
+
+#narita-page[lang="en"] .wa-location-form button {
+  inline-size: auto;
+}
+
+.wa-location-form small {
+  color: var(--admin-muted);
+  font-size: .8rem;
+}
+
+.wa-template-drawer {
+  border-block-end: 0;
+}
+
 .wa-thread-placeholder {
   min-block-size: 24rem;
   align-content: center;

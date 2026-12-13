@@ -31,6 +31,8 @@ type WebhookEvent struct {
 	MessageType       string
 	MessageBody       string
 	MediaID           string
+	MediaFilename     string
+	ReplyToProviderID string
 	Timestamp         int64
 	PricingCategory   string
 	OriginType        string
@@ -157,7 +159,10 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 			From      string `json:"from"`
 			Timestamp string `json:"timestamp"`
 			Type      string `json:"type"`
-			Text      struct {
+			Context   struct {
+				ID string `json:"id"`
+			} `json:"context"`
+			Text struct {
 				Body string `json:"body"`
 			} `json:"text"`
 			Image struct {
@@ -263,7 +268,7 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 		if msgType == "" {
 			msgType = "unknown"
 		}
-		var body, mediaID string
+		var body, mediaID, mediaFilename string
 		switch msgType {
 		case "text":
 			body = strings.TrimSpace(m.Text.Body)
@@ -282,7 +287,8 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 			body = formatMediaLabel("[Video]", "", m.Video.Caption)
 		case "document":
 			mediaID = strings.TrimSpace(m.Document.ID)
-			body = formatMediaLabel("[Document]", m.Document.Filename, m.Document.Caption)
+			mediaFilename = strings.TrimSpace(m.Document.Filename)
+			body = formatMediaLabel("[Document]", mediaFilename, m.Document.Caption)
 		case "audio":
 			mediaID = strings.TrimSpace(m.Audio.ID)
 			body = "[Audio message]"
@@ -322,6 +328,8 @@ func parseMessagesChange(raw json.RawMessage) ([]WebhookEvent, error) {
 			MessageType:       msgType,
 			MessageBody:       body,
 			MediaID:           mediaID,
+			MediaFilename:     mediaFilename,
+			ReplyToProviderID: strings.TrimSpace(m.Context.ID),
 			Timestamp:         ts,
 			Summary:           fmt.Sprintf("Inbound %s from %s", msgType, from),
 		})

@@ -1,14 +1,19 @@
 package whatsapp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -16,16 +21,38 @@ import (
 )
 
 const (
-	MaxTextBodyRunes      = 4096
-	MaxMediaDownloadBytes = 10 << 20
+	MaxTextBodyRunes       = 4096
+	MaxCaptionRunes        = 1024
+	MaxMediaDownloadBytes  = 10 << 20
+	MaxImageUploadBytes    = 5 << 20
+	MaxDocumentUploadBytes = 10 << 20
 )
 
 var validMediaID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
 
 type TextRequest struct {
-	To         string
-	Body       string
-	PreviewURL bool
+	To               string
+	Body             string
+	PreviewURL       bool
+	ReplyToMessageID string
+}
+
+type MediaSendRequest struct {
+	To               string
+	MediaType        string
+	MediaID          string
+	Caption          string
+	Filename         string
+	ReplyToMessageID string
+}
+
+type LocationRequest struct {
+	To               string
+	Latitude         float64
+	Longitude        float64
+	Name             string
+	Address          string
+	ReplyToMessageID string
 }
 
 type MediaFile struct {
@@ -51,7 +78,7 @@ func (c *Client) SendText(ctx context.Context, req TextRequest) (SendResult, err
 		return SendResult{}, fmt.Errorf("WhatsApp message body exceeds %d characters", MaxTextBodyRunes)
 	}
 
-	payload, err := json.Marshal(map[string]any{
+	body := map[string]any{
 		"messaging_product": "whatsapp",
 		"recipient_type":    "individual",
 		"to":                phone,
@@ -60,7 +87,11 @@ func (c *Client) SendText(ctx context.Context, req TextRequest) (SendResult, err
 			"preview_url": req.PreviewURL,
 			"body":        bodyText,
 		},
-	})
+	}
+	if replyTo := strings.TrimSpace(req.ReplyToMessageID); replyTo != "" {
+		body["context"] = map[string]string{"message_id": replyTo}
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return SendResult{}, err
 	}
@@ -216,5 +247,246 @@ func (c *Client) DownloadMedia(ctx context.Context, mediaID string) (MediaFile, 
 	return MediaFile{
 		ContentType: contentType,
 		Data:        data,
+	}, nil
+}
+
+func AllowedUploadMediaLimit(contentType string) (mediaType string, maxBytes int, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(contentType)) {
+	case "image/jpeg", "image/png", "image/webp":
+		return "image", MaxImageUploadBytes, true
+	case "application/pdf":
+		return "document", MaxDocumentUploadBytes, true
+	default:
+		return "", 0, false
+	}
+}
+
+func sanitizeUploadFilename(name, contentType string) string {
+	base := strings.TrimSpace(filepath.Base(strings.ReplaceAll(name, "\\", "/")))
+	base = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			return r
+		case r == ' ':
+			return '_'
+		default:
+			return -1
+		}
+	}, base)
+	if base == "" || base == "." || base == ".." {
+		switch strings.ToLower(strings.TrimSpace(contentType)) {
+		case "image/jpeg":
+			return "attachment.jpg"
+		case "image/png":
+			return "attachment.png"
+		case "image/webp":
+			return "attachment.webp"
+		case "application/pdf":
+			return "document.pdf"
+		default:
+			return "attachment.bin"
+		}
+	}
+	return base
+}
+
+// UploadMedia uploads an approved image or PDF document to Cloud API /{version}/{phone_number_id}/media
+// and returns the Meta media ID for sending.
+func (c *Client) UploadMedia(ctx context.Context, filename, contentType string, data []byte) (string, error) {
+	if !c.cfg.SenderConfigured() {
+		return "", errors.New("WhatsApp message delivery is not configured")
+	}
+	_, maxBytes, ok := AllowedUploadMediaLimit(contentType)
+	if !ok {
+		return "", errors.New("Only JPEG, PNG, WebP images and PDF documents can be uploaded")
+	}
+	if len(data) == 0 {
+		return "", errors.New("Uploaded attachment is empty")
+	}
+	if len(data) > maxBytes {
+		return "", fmt.Errorf("Uploaded %s exceeds the %d MB limit", strings.TrimSpace(contentType), maxBytes>>20)
+	}
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if err := mw.WriteField("messaging_product", "whatsapp"); err != nil {
+		return "", err
+	}
+	if err := mw.WriteField("type", contentType); err != nil {
+		return "", err
+	}
+	safeName := sanitizeUploadFilename(filename, contentType)
+	partHeader := make(textproto.MIMEHeader)
+	partHeader.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, safeName))
+	partHeader.Set("Content-Type", contentType)
+	part, err := mw.CreatePart(partHeader)
+	if err != nil {
+		return "", err
+	}
+	if _, err := part.Write(data); err != nil {
+		return "", err
+	}
+	if err := mw.Close(); err != nil {
+		return "", err
+	}
+
+	targetURL := fmt.Sprintf("%s/%s/%s/media", c.cfg.BaseURL, c.cfg.GraphVersion, c.cfg.PhoneNumberID)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, &buf)
+	if err != nil {
+		return "", err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.cfg.AccessToken)
+	httpReq.Header.Set("Content-Type", mw.FormDataContentType())
+
+	uploadClient := &http.Client{
+		Timeout:       30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	res, err := uploadClient.Do(httpReq)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 262144))
+	if err != nil {
+		return "", err
+	}
+	if res.StatusCode/100 != 2 {
+		return "", parseGraphAPIError(res.StatusCode, raw)
+	}
+	var uploaded struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &uploaded); err != nil {
+		return "", err
+	}
+	uploaded.ID = strings.TrimSpace(uploaded.ID)
+	if !validMediaID.MatchString(uploaded.ID) {
+		return "", errors.New("WhatsApp omitted a valid uploaded media ID")
+	}
+	return uploaded.ID, nil
+}
+
+// SendMedia sends an uploaded image or document attachment inside an open 24-hour customer service window.
+func (c *Client) SendMedia(ctx context.Context, req MediaSendRequest) (SendResult, error) {
+	if !c.cfg.SenderConfigured() {
+		return SendResult{}, errors.New("WhatsApp message delivery is not configured")
+	}
+	phone := NormalizeRecipientPhone(req.To)
+	if phone == "" {
+		return SendResult{}, errors.New("WhatsApp recipient phone is invalid")
+	}
+	mediaType := strings.ToLower(strings.TrimSpace(req.MediaType))
+	if mediaType != "image" && mediaType != "document" {
+		return SendResult{}, errors.New("WhatsApp media type must be image or document")
+	}
+	mediaID := strings.TrimSpace(req.MediaID)
+	if !validMediaID.MatchString(mediaID) {
+		return SendResult{}, errors.New("WhatsApp media ID is invalid")
+	}
+	caption := strings.TrimSpace(req.Caption)
+	if utf8.RuneCountInString(caption) > MaxCaptionRunes {
+		return SendResult{}, fmt.Errorf("WhatsApp media caption exceeds %d characters", MaxCaptionRunes)
+	}
+
+	mediaObj := map[string]any{"id": mediaID}
+	if caption != "" {
+		mediaObj["caption"] = caption
+	}
+	if mediaType == "document" && strings.TrimSpace(req.Filename) != "" {
+		mediaObj["filename"] = strings.TrimSpace(req.Filename)
+	}
+
+	body := map[string]any{
+		"messaging_product": "whatsapp",
+		"recipient_type":    "individual",
+		"to":                phone,
+		"type":              mediaType,
+		mediaType:           mediaObj,
+	}
+	if replyTo := strings.TrimSpace(req.ReplyToMessageID); replyTo != "" {
+		body["context"] = map[string]string{"message_id": replyTo}
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return SendResult{}, err
+	}
+	targetURL := fmt.Sprintf("%s/%s/%s/%s", c.cfg.BaseURL, c.cfg.GraphVersion, c.cfg.PhoneNumberID, EndpointMessages)
+	var receipt struct {
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"messages"`
+	}
+	statusCode, err := c.doGraphJSON(ctx, http.MethodPost, targetURL, payload, &receipt)
+	if err != nil {
+		return SendResult{}, err
+	}
+	if len(receipt.Messages) == 0 || receipt.Messages[0].ID == "" {
+		return SendResult{}, errors.New("WhatsApp omitted message ID")
+	}
+	return SendResult{
+		MessageID:  receipt.Messages[0].ID,
+		Endpoint:   EndpointMessages,
+		Category:   CategoryService,
+		HTTPStatus: statusCode,
+	}, nil
+}
+
+// SendLocation sends a WhatsApp location pin inside an open 24-hour customer service window.
+func (c *Client) SendLocation(ctx context.Context, req LocationRequest) (SendResult, error) {
+	if !c.cfg.SenderConfigured() {
+		return SendResult{}, errors.New("WhatsApp message delivery is not configured")
+	}
+	phone := NormalizeRecipientPhone(req.To)
+	if phone == "" {
+		return SendResult{}, errors.New("WhatsApp recipient phone is invalid")
+	}
+	if math.IsNaN(req.Latitude) || math.IsInf(req.Latitude, 0) || req.Latitude < -90 || req.Latitude > 90 ||
+		math.IsNaN(req.Longitude) || math.IsInf(req.Longitude, 0) || req.Longitude < -180 || req.Longitude > 180 {
+		return SendResult{}, errors.New("WhatsApp location coordinates are invalid")
+	}
+	name := strings.TrimSpace(req.Name)
+	address := strings.TrimSpace(req.Address)
+	if name == "" || address == "" {
+		return SendResult{}, errors.New("WhatsApp location name and address are required")
+	}
+
+	body := map[string]any{
+		"messaging_product": "whatsapp",
+		"recipient_type":    "individual",
+		"to":                phone,
+		"type":              "location",
+		"location": map[string]any{
+			"latitude":  req.Latitude,
+			"longitude": req.Longitude,
+			"name":      name,
+			"address":   address,
+		},
+	}
+	if replyTo := strings.TrimSpace(req.ReplyToMessageID); replyTo != "" {
+		body["context"] = map[string]string{"message_id": replyTo}
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return SendResult{}, err
+	}
+	targetURL := fmt.Sprintf("%s/%s/%s/%s", c.cfg.BaseURL, c.cfg.GraphVersion, c.cfg.PhoneNumberID, EndpointMessages)
+	var receipt struct {
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"messages"`
+	}
+	statusCode, err := c.doGraphJSON(ctx, http.MethodPost, targetURL, payload, &receipt)
+	if err != nil {
+		return SendResult{}, err
+	}
+	if len(receipt.Messages) == 0 || receipt.Messages[0].ID == "" {
+		return SendResult{}, errors.New("WhatsApp omitted message ID")
+	}
+	return SendResult{
+		MessageID:  receipt.Messages[0].ID,
+		Endpoint:   EndpointMessages,
+		Category:   CategoryService,
+		HTTPStatus: statusCode,
 	}, nil
 }

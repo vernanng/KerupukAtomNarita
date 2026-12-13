@@ -586,3 +586,61 @@ func TestMigration041IOSAccountsKeepsExistingIdentitiesAndRecoverySequence(t *te
 		t.Fatalf("new recovery ID = %d, expected 72 after upgrade (%v)", nextID, err)
 	}
 }
+
+func TestMigration042WhatsAppInboxTools(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre042.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "042_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO whatsapp_conversations(phone,profile_name,last_message_preview,last_message_direction,last_message_at,last_inbound_at,last_inbound_provider_id,unread_count)
+		VALUES('6281234567890','Sari','Halo','inbound',1000,1000,'wamid.pre042',1);
+		INSERT INTO whatsapp_inbox_messages(phone,provider_message_id,direction,message_type,body,status)
+		VALUES('6281234567890','wamid.pre042','inbound','text','Halo','received');`)
+	for i := 0; i < 2; i++ {
+		if err := Migrate(conn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var enabled bool
+	if err := conn.QueryRow("PRAGMA foreign_keys").Scan(&enabled); err != nil || !enabled {
+		t.Fatal("foreign-key enforcement was not restored")
+	}
+	var fkTable string
+	if err := conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&fkTable); err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s (%v)", fkTable, err)
+	}
+	var replyTo, mediaFilename string
+	if err := conn.QueryRow(`SELECT reply_to_provider_id, media_filename FROM whatsapp_inbox_messages WHERE provider_message_id='wamid.pre042'`).Scan(&replyTo, &mediaFilename); err != nil || replyTo != "" || mediaFilename != "" {
+		t.Fatalf("existing message defaults = (%q, %q), err=%v", replyTo, mediaFilename, err)
+	}
+	var starterCount int64
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM whatsapp_quick_replies`).Scan(&starterCount); err != nil || starterCount != 3 {
+		t.Fatalf("expected 3 starter quick replies seeded once, got %d (%v)", starterCount, err)
+	}
+	exec(`INSERT INTO whatsapp_contacts(phone,display_name,tags,notes) VALUES('6281234567890','Ibu Sari','grosir, moro','Langganan kerupuk bulat')`)
+}
