@@ -1,6 +1,22 @@
 import XCTest
 
 final class StorefrontTests: XCTestCase {
+    @MainActor func testFeaturedPackAndCartShortcut() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset-cart"]
+        app.launch()
+        let half = app.segmentedControls.buttons["500 g"]
+        XCTAssertTrue(half.waitForExistence(timeout: 12))
+        half.tap()
+        app.buttons["Tambah pilihan Bulat, 500 g"].tap()
+        XCTAssertTrue(app.staticTexts["Pilih varian"].exists)
+        app.buttons["open-cart"].tap()
+        let subtotal = app.staticTexts["checkout-subtotal"]
+        XCTAssertTrue(subtotal.waitForExistence(timeout: 4))
+        XCTAssertEqual(subtotal.label, "Rp 60.000")
+        XCTAssertEqual(app.staticTexts["checkout-weight"].label, "Total berat: 0,5 kg")
+    }
+
     @MainActor func testShop() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset-cart"]

@@ -31,7 +31,7 @@ A new store starts with no stock. Use disposable stock data to try checkout. Wit
 
 ## Shopping
 
-- **Beranda** shows four varieties, pack prices and availability from Go. Swipe between packs, select 500 g or 1 kg, read the Moro journal or contact the shop about wholesale purchases.
+- **Beranda** pairs the storefront’s gold poster and Lilita One lettering with native paging. Swipe the photo to change varieties or tap it for details. The 500 g / 1 kg picker changes both the featured pack and the grid. Adding a pack keeps you on Beranda. Tap the floating bag with its count and estimated subtotal to open Pesan. Larger text stacks the controls and uses one column. The Moro journal and wholesale contact follow the catalog.
 - **Pesan** keeps pack counts on the device, supports a signed-in saved cart and obtains final freight and totals from Go. Delivery choices depend on weight and payment configuration.
 - **Pesanan** shows order history, receipts and order status. Guests can reopen their latest guest order on the same device. Returning from DOKU prompts a server status check. A return URL alone grants no receipt access.
 - **Akun** supports email and configured social providers, contact details, WhatsApp consent, Apple linking and account deletion. Signing out clears the local customer cart and delivery form. Transactions remain available to the store. Active orders and unsettled legacy balances block deletion.

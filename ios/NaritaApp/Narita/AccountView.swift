@@ -109,28 +109,31 @@ struct AccountView: View {
 
     @ViewBuilder private var signIn: some View {
         Section {
-            HStack(spacing: 14) {
-                NaritaMarkBadge(size: 48)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Kerupuk Atom Narita")
-                        .font(.title3.bold())
-                        .foregroundStyle(Brand.ink)
-                    Text("Masuk untuk melihat pesanan dan menyimpan informasi kontak.")
-                        .font(.subheadline)
-                        .foregroundStyle(Brand.muted)
-                }
+            VStack(spacing: 10) {
+                NaritaMarkBadge(size: 60)
+                Text("Kerupuk Atom Narita")
+                    .font(.custom("LilitaOne", size: 28, relativeTo: .title))
+                    .foregroundStyle(Brand.ink)
+                Text("Simpan kontak dan lihat riwayat pesanan Anda.")
+                    .font(.subheadline)
+                    .foregroundStyle(Brand.muted)
             }
-            .padding(.vertical, 4)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
 
             Button {
                 shop.tab = 1
             } label: {
-                Label("Lanjut berbelanja sebagai tamu", systemImage: "bag")
+                Label("Belanja sebagai tamu", systemImage: "bag")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 40)
             }
             .buttonStyle(.bordered)
             .tint(Brand.red)
+            .listRowBackground(Color.clear)
         }
         if let config = shop.config {
             if config.apple || config.google || config.facebook {

@@ -87,8 +87,9 @@ struct CheckoutView: View {
                     }
                 }
             }
-            .foregroundStyle(Brand.ink)
+            .frame(maxWidth: 640)
             .padding()
+            .frame(maxWidth: .infinity)
         }
         .background(Brand.cream)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -137,14 +138,6 @@ struct CheckoutView: View {
                             .font(.caption)
                             .foregroundStyle(Brand.muted)
                     }
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(variety.inStock ? Brand.whatsapp : Brand.muted)
-                            .frame(width: 7, height: 7)
-                        Text(variety.inStock ? "Tersedia" : "Stok habis")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(variety.inStock ? Brand.ink : Brand.muted)
-                    }
                 }
                 Spacer()
                 if activeCount > 0 {
@@ -162,24 +155,34 @@ struct CheckoutView: View {
 
             ForEach(variety.packs) { product in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(product.packLabel)
-                            .font(.subheadline.weight(.bold))
-                        Text(product.inStock ? "Tersedia" : "Stok habis")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(product.inStock ? Brand.muted : Brand.red)
-                        Spacer()
-                        Text(rupiah(product.pricePerPack))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Brand.red)
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            packInfo(product)
+                            Spacer()
+                            price(product)
+                        }
+                        VStack(alignment: .leading) {
+                            packInfo(product)
+                            price(product)
+                        }
                     }
                     quantityControls(for: product)
                 }
             }
         }
-        .padding(14)
-        .naritaCard(highlighted: activeCount > 0, cornerRadius: 20)
+        .padding(18)
+        .naritaCard(highlighted: activeCount > 0, cornerRadius: 24)
+    }
+
+    @ViewBuilder private func packInfo(_ product: Product) -> some View {
+        Text(product.packLabel).font(.headline)
+        PackAvailability(product: product)
+    }
+
+    private func price(_ product: Product) -> some View {
+        Text(rupiah(product.pricePerPack))
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Brand.muted)
     }
 
     private var checkoutSummaryBar: some View {
@@ -220,11 +223,13 @@ struct CheckoutView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 30)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
             .disabled(lines.isEmpty || !unavailable.isEmpty)
         }
+        .frame(maxWidth: 640)
         .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(.ultraThinMaterial)
         .overlay(alignment: .top) { Divider() }

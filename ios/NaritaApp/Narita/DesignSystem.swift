@@ -211,14 +211,14 @@ struct NaritaCardModifier: ViewModifier {
             .background(Brand.surface, in: shape)
             .overlay {
                 shape.strokeBorder(
-                    highlighted ? Brand.red : Brand.line.opacity(0.65),
-                    lineWidth: highlighted ? 1.75 : 1
+                    highlighted ? Brand.red : Brand.line.opacity(0.35),
+                    lineWidth: highlighted ? 1.5 : 0.5
                 )
             }
             .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.26 : 0.05),
-                radius: highlighted ? 10 : 6,
-                y: 3
+                color: Color.black.opacity(colorScheme == .dark ? 0 : 0.035),
+                radius: 12,
+                y: 5
             )
     }
 }
@@ -236,6 +236,17 @@ extension View {
                     .fontWeight(.semibold)
             }
         }
+    }
+}
+
+struct PackAvailability: View {
+    let product: Product
+
+    var body: some View {
+        Label(product.inStock ? "Tersedia" : "Stok habis",
+              systemImage: product.inStock ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(product.inStock ? Brand.muted : Brand.red)
     }
 }
 
