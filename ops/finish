@@ -118,10 +118,22 @@ pr=${open:-$(awk '$2 == "MERGED" { print; exit }' "$tmp/prs")}
 set -- $pr
 number=$1 state=$2 draft=$3 branch=$4
 
+path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
+	/^worktree / { p = substr($0, 10) }
+	$0 == ref { print p; exit }
+')
+
+verify_local() {
+	git -C "$root" fetch -q origin main || fail 'cannot refresh main'
+	[ -n "$path" ] && (cd "$path" && sh "$ops_dir/check" --evidence "$head") >/dev/null ||
+		fail "missing or stale local evidence for $head; run sh ops/check --record in $branch"
+}
+
 if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
 	# Pin the merge to the head whose checks passed.
 	head=$(cd "$root" && gh pr view "$number" --json headRefOid --jq .headRefOid 2>/dev/null) || head=
 	[ -n "$head" ] || fail "cannot read the head commit of #$number"
+	verify_local
 	if [ "$draft" = true ]; then
 		(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
 	fi
@@ -132,6 +144,7 @@ if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
+	verify_local
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
 		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
 fi
@@ -162,10 +175,6 @@ sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 current=$(real_dir "$root")
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
-path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
-	/^worktree / { p = substr($0, 10) }
-	$0 == ref { print p; exit }
-')
 cleanup=
 keep=0
 if [ -z "$path" ] && ! git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then

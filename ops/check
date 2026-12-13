@@ -9,6 +9,7 @@ usage() {
 	cat <<'EOF'
 Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
        sh ops/check --plan PATH...
+       sh ops/check --record | --evidence HEAD_SHA
 
   --plan       Show checks and review hints for proposed repo paths offline. Runs no tests.
   --affected   Default. Pick checks from paths changed in REF...HEAD plus
@@ -70,7 +71,7 @@ if [ "${1:-}" = --ci ]; then
 		case "$status" in A|M) classify "$file" ;; *) full ;; esac
 	done <"$list"
 	[ "$guides" = 1 ] || full
-	git diff --check "$ci_base" HEAD >&2
+	git diff --check "$ci_base" HEAD >&2 || exit 1
 	echo 'mode=light'
 	exit 0
 fi
@@ -98,6 +99,38 @@ if [ "${1:-}" = --plan ]; then
 	review_hints
 	exit 0
 fi
+
+# Record only the fixed affected suite. A failed rerun invalidates previous evidence.
+case "${1:-}" in
+--record|--evidence)
+	script=$(cd "$(dirname "$0")" && pwd)/check
+	root=$(git rev-parse --show-toplevel)
+	cd "$root"
+	record=.preview/check/passed
+	snapshot() {
+		dirty=$(git status --porcelain --untracked-files=all) || return 1
+		[ -z "$dirty" ] || { echo 'check: clean worktree required' >&2; return 1; }
+		git rev-parse --verify HEAD && git rev-parse --verify origin/main
+	}
+	if [ "$1" = --evidence ]; then
+		[ $# = 2 ] && [ "$2" = "$(git rev-parse HEAD)" ] || exit 1
+		state=$(snapshot)
+		[ -f "$record" ] && [ "$(cat "$record")" = "$state" ] || exit 1
+		printf 'check: verified head and base\n%s\n' "$state"
+		exit 0
+	fi
+	[ $# = 1 ] || exit 2
+	mkdir -p .preview/check
+	rm -f "$record"
+	state=$(snapshot)
+	sh "$script" --base origin/main
+	after=$(snapshot)
+	[ "$after" = "$state" ] || { echo 'check: revision changed during checks' >&2; exit 1; }
+	printf '%s\n' "$state" >"$record"
+	cat "$record"
+	exit 0
+	;;
+esac
 
 mode=affected
 base=

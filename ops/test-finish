@@ -57,7 +57,8 @@ git clone -q "$tmp/origin.git" "$primary" 2>/dev/null
 cd "$primary"
 git checkout -q -B main
 printf 'hello\n' >README.md
-git add README.md
+echo '/.preview/' >.gitignore
+git add README.md .gitignore
 git commit -q -m init
 git push -q -u origin main 2>/dev/null
 git clone -q "$tmp/origin.git" "$state/merger" 2>/dev/null
@@ -85,6 +86,9 @@ grep_line() {
 	grep -qxF -- "$1" "$2" || fail "missing line: $1
 $(cat "$2")"
 }
+evidence() {
+	(cd "$1" && mkdir -p .preview/check && git rev-parse HEAD origin/main >.preview/check/passed)
+}
 claim_with_change() {
 	sh "$ops/claim" "$1" "$2" --files "$2.txt" >/dev/null
 	w=$tmp/home/KerupukAtomNarita-worktrees/issue-$1-$2
@@ -107,6 +111,11 @@ grep_line 'finish: no open or merged PR into main for branch issue-99-*' "$tmp/e
 run_finish 1 42
 grep_line 'finish: PR #500 is OPEN; merge it first or pass --merge' "$tmp/err"
 [ -d "$wt" ] || fail 'worktree removed for an unmerged PR'
+
+run_finish 1 42 --merge
+grep -q 'missing or stale local evidence' "$tmp/err"
+if grep -q '^pr ready' "$state/gh.log"; then fail 'readied before evidence'; fi
+(cd "$wt" && sh "$ops/check" --record >/dev/null)
 
 # Failing required checks stop before merging.
 (checks_rc=1 run_finish 1 42 --merge)
@@ -165,10 +174,14 @@ grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
 
 # Dirty worktree is refused after the GitHub side is done.
 claim_with_change 45 dirty
+evidence "$w"
 printf 'scratch\n' >"$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty/scratch.txt"
 rm -f "$state/polls" "$state/check-polls"
 : >"$state/gh.log"
 (required_checks=1 run_finish 1 45 --merge)
+grep -q 'missing or stale local evidence' "$tmp/err"
+gh pr merge 501 --merge --match-head-commit "$(git -C "$w" rev-parse HEAD)"
+run_finish 1 45
 if grep -qx 'pr checks 501 --watch' "$state/gh.log"; then fail 'required checks should be enough'; fi
 grep -q 'finish: worktree dirty, not removed:' "$tmp/err"
 [ -d "$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty" ] || fail 'dirty worktree removed'
@@ -177,6 +190,7 @@ grep_line '- **Status:** Done' "$state/body-45"
 
 # The current worktree is kept with a hint.
 claim_with_change 46 current
+evidence "$w"
 cur=$tmp/home/KerupukAtomNarita-worktrees/issue-46-current
 rm -f "$state/polls"
 (cd "$cur" && run_finish 0 46 --merge)
@@ -209,6 +223,7 @@ touch "$native/ios/例" "$native/.github/workflows/android.yml"
 git -C "$native" add ios/例 .github/workflows/android.yml
 git -C "$native" commit -q -m native
 git -C "$native" push -q 2>/dev/null
+evidence "$native"
 (native_missing=ios.yml run_finish 1 49 --merge)
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")

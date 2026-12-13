@@ -15,6 +15,7 @@ This file is the single source for delivery rules. Other skills link here and do
 | backlog only | issue in `Backlog` or `Backlog Review` plus a linked Draft PR; work already underway keeps its status |
 | check only | the requested observation |
 | local only | checkout, revision and `ops/check` result |
+| draft only | tested checkpoint, linked draft and measured results. Keep the PR in draft and do not merge. |
 | preview | a running preview, left available (see [narita-design](../narita-design/SKILL.md)) |
 
 ## 1. Intake and claim
@@ -31,7 +32,7 @@ This file is the single source for delivery rules. Other skills link here and do
 - Preview on loopback, using a project-local `.preview/<name>` directory and a disposable database ([MacBook setup](../../../docs/development.md#run-a-macbook-preview)).
 - Exercise normal navigation, HTMX (where it applies), the no-JS fallback and the failure path.
 - For stock and money, calculate the expected result independently and inspect the committed SQLite rows. For migrations, upgrade an old copy and run the previous binary against it. When checkout or payment changes, read the [order brief](references/narita-orders.md).
-- Run `sh ops/check` on the final changes. Run independent review concurrently on that same diff when possible. Fix every failure, including missing affected tools, before release. A plan or a diagnostic run with skipped checks cannot substitute for verification.
+- Commit and push the draft. Run `sh ops/check --record`, CI and independent review concurrently on the same clean head. Record the head, base, observed checks and review in one PR update. A new head or changed base invalidates the evidence. Refresh main and repeat before release. Fix every failure, including missing affected tools, before release. A plan or a diagnostic run with skipped checks cannot substitute for verification.
 - Document the behavior in `README.md` and in the affected guides.
 - Refer consequential new business decisions to the owner.
 - **Status changes and pauses:** run `sh ops/live-state <N> status=… checkpoint="…" next="…"`. Before a pause or handoff, also push a WIP commit. Use issue comments for handoff logs and decisions, and PR reviews for feedback on the diff.
@@ -39,10 +40,10 @@ This file is the single source for delivery rules. Other skills link here and do
 ## 3. Peer review and release
 
 1. **Size:** aim for about 600 changed non-generated lines per PR. Split larger work into sub-issues.
-2. **Peer review:** run a fresh-context, read-only reviewer that sees only the diff and the acceptance criteria. Use `sh ops/codex-run review --base origin/main` or a read-only subagent. Record the findings by severity, the reviewer's tool and model, and the resolutions in the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Fix valid findings and rerun `ops/check`.
+2. **Peer review:** run a fresh-context, read-only reviewer that sees only the diff and the acceptance criteria. Use `sh ops/codex-run review --base origin/main` or a read-only subagent. Record the findings by severity, the reviewer's tool and model, and the resolutions in the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Fix valid findings and repeat verification on the new head.
 3. **Evidence:** put the observed outcomes, verification evidence and recovery steps in the PR. Switch `Refs #N` to `Closes #N` only when the full scope is done.
-4. **Merge:** run `sh ops/finish <N> --merge`. It marks the PR ready, waits for required checks on the reviewed head, merges, and waits for push CI on the merged SHA. It then sets the issue and board to `Done` and removes the worktree, branch and previews. Incomplete work stays open and `In Progress`.
-5. **Hygiene:** run `sh ops/worktree-prune` whenever `work-status` reports stale worktrees.
+4. **Merge:** run `sh ops/finish <N> --merge`. It marks the PR ready, waits for required checks on the reviewed head, merges, and waits for Go and applicable native push CI on the exact merged SHA. It then sets the issue and board to `Done` and removes the worktree, branch and previews. Incomplete work stays open and `In Progress`.
+5. **Hygiene:** handle unrelated stale worktrees separately after delivery. Inspect `sh ops/worktree-prune --dry-run` before cleanup.
 6. **Blocked publishing:** keep the tested patch and name the missing access.
 7. **Recurring automation:** specify the trigger, allowed outputs and stopping condition before implementation.
 
