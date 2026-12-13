@@ -1,0 +1,74 @@
+#!/bin/sh
+# Move an issue's card on the Narita project board to a Status column.
+set -eu
+umask 077
+
+usage() {
+	cat <<'EOF'
+Usage: sh ops/board-status <issue-number> <Backlog|Backlog Review|In Progress|Done>
+
+Adds the issue to the project when it has no card yet. The project defaults to
+vernanng/9; override with NARITA_WORK_STATUS_OWNER / NARITA_WORK_STATUS_PROJECT.
+EOF
+}
+
+case "${1:-}" in
+-h|--help)
+	usage
+	exit 0
+	;;
+''|*[!0-9]*)
+	usage >&2
+	exit 2
+	;;
+esac
+[ $# -eq 2 ] || {
+	usage >&2
+	exit 2
+}
+issue=$1
+column=$2
+case "$column" in
+Backlog|'Backlog Review'|'In Progress'|Done) ;;
+*)
+	printf 'board-status: unknown status: %s\n' "$column" >&2
+	usage >&2
+	exit 2
+	;;
+esac
+owner=${NARITA_WORK_STATUS_OWNER:-vernanng}
+project=${NARITA_WORK_STATUS_PROJECT:-9}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+fail() {
+	printf 'board-status: %s\n' "$1" >&2
+	exit 1
+}
+
+# Resolve the project, its Status field/option, and the issue URL in parallel.
+(gh project view "$project" --owner "$owner" --format json --jq .id >"$tmp/project" 2>/dev/null || :) &
+(gh project field-list "$project" --owner "$owner" --limit 100 --format json \
+	--jq ".fields[] | select(.name == \"Status\") | .id + \" \" + ([.options[]? | select(.name == \"$column\") | .id][0] // \"\")" \
+	>"$tmp/field" 2>/dev/null || :) &
+(gh issue view "$issue" --json url --jq .url >"$tmp/url" 2>/dev/null || :) &
+wait
+
+project_id=$(head -n 1 "$tmp/project")
+[ -n "$project_id" ] || fail "cannot read project $owner/$project"
+read -r field_id option_id <"$tmp/field" || true
+[ -n "${field_id:-}" ] || fail "project $owner/$project has no Status field"
+[ -n "${option_id:-}" ] || fail "Status has no option \"$column\""
+url=$(head -n 1 "$tmp/url")
+[ -n "$url" ] || fail "cannot read issue #$issue"
+
+# item-add returns the existing card when the issue is already on the board.
+item_id=$(gh project item-add "$project" --owner "$owner" --url "$url" --format json --jq .id 2>/dev/null) ||
+	fail "cannot add #$issue to project $owner/$project"
+[ -n "$item_id" ] || fail "cannot add #$issue to project $owner/$project"
+gh project item-edit --id "$item_id" --project-id "$project_id" --field-id "$field_id" \
+	--single-select-option-id "$option_id" >/dev/null 2>&1 ||
+	fail "cannot set #$issue to $column"
+printf 'board-status: #%s -> %s\n' "$issue" "$column"

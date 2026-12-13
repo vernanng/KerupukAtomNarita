@@ -1,0 +1,79 @@
+#!/bin/sh
+# Exercise ops/board-status with a stubbed gh project API.
+set -eu
+umask 077
+unset CDPATH
+
+script=$(cd "$(dirname "$0")" && pwd)/board-status
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+export PATH="$tmp/bin:$PATH" state="$tmp"
+unset NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT fail_project
+
+cat >"$tmp/bin/gh" <<'STUB'
+#!/bin/sh
+set -eu
+printf '%s\n' "$*" >>"$state/gh.log"
+case "$1 $2" in
+"project view") [ -z "${fail_project:-}" ] || exit 1; echo PVT_1 ;;
+"project field-list")
+	# The real gh evaluates --jq; return the Status field id plus the matching option id.
+	case "$*" in
+	*'"In Progress"'*) echo 'FIELD_S OPT_IP' ;;
+	*'"Done"'*) echo 'FIELD_S OPT_DONE' ;;
+	*) echo 'FIELD_S ' ;;
+	esac
+	;;
+"issue view") echo "https://github.com/o/r/issues/$3" ;;
+"project item-add") echo ITEM_42 ;;
+"project item-edit") ;;
+*) exit 1 ;;
+esac
+STUB
+chmod 700 "$tmp/bin/gh"
+
+expect_rc() {
+	want=$1
+	shift
+	rc=0
+	sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+	if [ "$rc" != "$want" ]; then
+		printf 'expected exit %s, got %s for: %s\n' "$want" "$rc" "$*" >&2
+		cat "$tmp/out" "$tmp/err" >&2
+		exit 1
+	fi
+}
+
+(NARITA_WORK_STATUS_OWNER=someone NARITA_WORK_STATUS_PROJECT=3 expect_rc 0 42 'In Progress')
+grep -qx 'board-status: #42 -> In Progress' "$tmp/out"
+grep -qx 'project view 3 --owner someone --format json --jq .id' "$tmp/gh.log"
+grep -qx 'project item-add 3 --owner someone --url https://github.com/o/r/issues/42 --format json --jq .id' "$tmp/gh.log"
+grep -qx 'project item-edit --id ITEM_42 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$tmp/gh.log"
+
+: >"$tmp/gh.log"
+expect_rc 0 42 Done
+grep -q 'project view 9 --owner vernanng' "$tmp/gh.log"
+grep -q 'single-select-option-id OPT_DONE' "$tmp/gh.log"
+
+# Missing option or project fails with one line and edits nothing.
+: >"$tmp/gh.log"
+expect_rc 1 42 Backlog
+grep -qx 'board-status: Status has no option "Backlog"' "$tmp/err"
+if grep -q 'item-edit\|item-add' "$tmp/gh.log"; then
+	printf 'should not edit when option is missing\n' >&2
+	exit 1
+fi
+(fail_project=1 expect_rc 1 42 Done)
+grep -q 'cannot read project' "$tmp/err"
+
+: >"$tmp/gh.log"
+expect_rc 2 42 Doing
+expect_rc 2 x Done
+expect_rc 2 42
+if [ -s "$tmp/gh.log" ]; then
+	printf 'bad arguments should not call gh\n' >&2
+	exit 1
+fi
+expect_rc 0 -h
+printf 'ok test-board-status\n'
