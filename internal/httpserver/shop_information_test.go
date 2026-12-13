@@ -33,7 +33,11 @@ func TestShopInformationNavigation(t *testing.T) {
 		if path != "/produk/bulat" {
 			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
 			accessCode(t, res, http.StatusOK, `href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
-			accessCode(t, res, http.StatusOK, `href="/#produk"><svg`)
+			_, links, found := strings.Cut(res.Body.String(), `class="footer-shortcuts">`)
+			shortcuts, _, closed := strings.Cut(links, "</span>")
+			if !found || !closed || strings.Contains(shortcuts, `href="/#produk"`) || strings.Contains(shortcuts, "Menu</a>") {
+				t.Errorf("%s: expected social shortcuts without the Menu link", path)
+			}
 		}
 	}
 	alias := guest.request(http.MethodGet, "/pages/contact", nil)
