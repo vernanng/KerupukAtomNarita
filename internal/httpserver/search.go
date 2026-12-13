@@ -138,6 +138,7 @@ func registerSearchWithConfig(mux *http.ServeMux, sandbox bool, gcfg googleConfi
 			"Disallow: /orders",
 			"Disallow: /bon",
 			"Disallow: /buku",
+			"Disallow: /cart",
 			"Disallow: /checkout",
 			"Disallow: /pesan/keranjang",
 			"Disallow: /pesan/checkout",

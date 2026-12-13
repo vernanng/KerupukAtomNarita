@@ -539,6 +539,51 @@ func TestGoogleAdminConsoleAndDebugValidation(t *testing.T) {
 	accessCode(t, owner.request(http.MethodPost, "/admin/google/validate-mp", url.Values{"form_token": {formToken}}), http.StatusBadRequest, "Configure NARITA_GA4_API_SECRET")
 }
 
+func TestMerchantCartCheckoutRedirect(t *testing.T) {
+	t.Setenv("NARITA_PUBLIC_URL", "https://shop.example.com")
+	t.Setenv("NARITA_SEARCH_INDEXING", "true")
+	_, browser := authFixture(t, nil)
+	guest := browser()
+
+	res := guest.request(http.MethodGet, "/cart/51578262388793:1", nil)
+	if res.Code != http.StatusFound || res.Header().Get("Location") != "/pesan/checkout?bulat=1" {
+		t.Fatalf("unexpected /cart/51578262388793:1 redirect: %d %q", res.Code, res.Header().Get("Location"))
+	}
+	if res.Header().Get("X-Robots-Tag") != "noindex" || res.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("unexpected /cart headers: X-Robots-Tag=%q Cache-Control=%q", res.Header().Get("X-Robots-Tag"), res.Header().Get("Cache-Control"))
+	}
+	checkoutRes := guest.request(http.MethodGet, res.Header().Get("Location"), nil)
+	if checkoutRes.Code != http.StatusOK || !strings.Contains(checkoutRes.Body.String(), "Bulat") {
+		t.Fatalf("followed /cart redirect returned %d", checkoutRes.Code)
+	}
+
+	multi := guest.request(http.MethodGet, "/cart/shopify_ZZ_10547608649785_51578262388793:2,51578262454329:1?srsltid=abc&utm_source=google", nil)
+	if multi.Code != http.StatusFound || multi.Header().Get("Location") != "/pesan/checkout?bulat=2&panjang=1" {
+		t.Fatalf("unexpected multi-item /cart redirect: %d %q", multi.Code, multi.Header().Get("Location"))
+	}
+	if multiFollow := guest.request(http.MethodGet, multi.Header().Get("Location"), nil); multiFollow.Code != http.StatusOK {
+		t.Fatalf("followed multi-item /cart redirect returned %d", multiFollow.Code)
+	}
+
+	cartRoot := guest.request(http.MethodGet, "/cart", nil)
+	if cartRoot.Code != http.StatusFound || cartRoot.Header().Get("Location") != "/pesan/keranjang" {
+		t.Fatalf("unexpected /cart redirect: %d %q", cartRoot.Code, cartRoot.Header().Get("Location"))
+	}
+
+	for _, bad := range []string{
+		"/cart/unknown:1",
+		"/cart/51578262388793:0",
+		"/cart/51578262388793:abc",
+		"/cart/51578262388793:1001",
+		"/cart/51578262388793:+1",
+		"/cart/51578262388793",
+	} {
+		if w := guest.request(http.MethodGet, bad, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s returned %d, want 404", bad, w.Code)
+		}
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -96,6 +96,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		"Allow: /",
 		"Allow: /feeds/",
 		"Disallow: /admin",
+		"Disallow: /cart",
 		"Disallow: /pesan/checkout",
 		"Sitemap: " + origin + "/sitemap.xml",
 		"Sitemap: " + origin + "/sitemap.txt",
