@@ -530,3 +530,59 @@ func TestMigration040PricingAnd500gVariant(t *testing.T) {
 		t.Fatalf("legacy stock update trigger = (%d g, %d kg), err=%v", grams, kg, err)
 	}
 }
+
+func TestMigration041IOSAccountsKeepsExistingIdentitiesAndRecoverySequence(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre041.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "041_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,customer_name) VALUES(1,'Sari');
+		INSERT INTO google_identities(subject,account_id,linked_at) VALUES('google-1',1,1000);
+		INSERT INTO facebook_identities(subject,account_id,linked_at) VALUES('facebook-1',1,1000);
+		INSERT INTO account_recovery_requests(id,method,identifier,receipt_hash,expires_at)
+			VALUES(5,'facebook','old-facebook',x'01',2000),(71,'google','old-google',x'02',2000);
+		DELETE FROM account_recovery_requests WHERE id=71;`)
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(conn); err != nil {
+		t.Fatal(err)
+	}
+	var oldGoogle, oldFacebook, oldRecovery string
+	if err := conn.QueryRow(`SELECT (SELECT subject FROM google_identities WHERE account_id=1),
+		(SELECT subject FROM facebook_identities WHERE account_id=1),
+		(SELECT identifier FROM account_recovery_requests WHERE id=5)`).Scan(&oldGoogle, &oldFacebook, &oldRecovery); err != nil ||
+		oldGoogle != "google-1" || oldFacebook != "facebook-1" || oldRecovery != "old-facebook" {
+		t.Fatal("migration changed existing sign-in records", err)
+	}
+	var nextID int64
+	if err := conn.QueryRow(`INSERT INTO account_recovery_requests(method,identifier,receipt_hash,expires_at)
+		VALUES('apple','apple-1',x'03',2000) RETURNING id`).Scan(&nextID); err != nil || nextID != 72 {
+		t.Fatalf("new recovery ID = %d, expected 72 after upgrade (%v)", nextID, err)
+	}
+}

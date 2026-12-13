@@ -93,7 +93,10 @@ func readCookieToken(r *http.Request, name string) string {
 }
 
 func currentAccount(s *sqlite.Store, r *http.Request) (id int64, role string, ok bool) {
-	session := readCookieToken(r, sessionCookie)
+	return accountForSession(s, r, readCookieToken(r, sessionCookie))
+}
+
+func accountForSession(s *sqlite.Store, r *http.Request, session string) (id int64, role string, ok bool) {
 	if session == "" {
 		return
 	}
