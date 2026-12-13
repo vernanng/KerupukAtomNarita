@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,11 +81,7 @@ func TestFavicon(t *testing.T) {
 }
 
 func TestStorefrontImages(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)
@@ -133,11 +128,7 @@ func TestStorefrontImages(t *testing.T) {
 }
 
 func TestVisitorLocation(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)

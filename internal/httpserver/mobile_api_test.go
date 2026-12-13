@@ -14,12 +14,7 @@ import (
 )
 
 func TestMobileStorefrontAPI(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storefront.db")
-	store, err := sqlite.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 
 	if err := store.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
 		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 47500},
@@ -191,12 +186,7 @@ func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
 }
 
 func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "admin.db")
-	store, err := sqlite.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 
 	sessions := make(map[string]string)
 	for i, role := range []string{"customer", "owner", "staff"} {

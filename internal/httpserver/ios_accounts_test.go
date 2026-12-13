@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,11 +28,7 @@ func iosAccountFixture(t *testing.T) (*sqlite.Store, *http.ServeMux, *iosAccount
 	t.Helper()
 	t.Setenv("NARITA_APPLE_LOGIN_ENABLED", "")
 	t.Setenv("NARITA_APPLE_PRIVATE_KEY_PATH", "")
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "ios.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
+	store := fixtureStore(t)
 	mux := http.NewServeMux()
 	api, err := registerIOSAccounts(mux, &authHTTP{store: store, passwordWork: make(chan struct{}, 4)})
 	if err != nil {

@@ -4,21 +4,15 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
-	"example.com/go-web-app/internal/sqlite"
 	"example.com/go-web-app/web"
 )
 
 func TestBlogArticles(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "blog.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)

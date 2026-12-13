@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -183,11 +182,7 @@ func authFixture(t *testing.T, google *googleProvider) (*sqlite.Store, func() *a
 
 func authFixtureWithOwner(t *testing.T, google *googleProvider, ownerEmail string) (*sqlite.Store, func() *authBrowser) {
 	t.Helper()
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
+	store := fixtureStore(t)
 	h, err := newServer(store, google, ownerEmail)
 	if err != nil {
 		t.Fatal(err)

@@ -4,20 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"example.com/go-web-app/internal/sqlite"
 )
 
 func TestSharedNavigation(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "navigation.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	session := strings.Repeat("a", 64)
 	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES (1,'62811111111','staff')"); err != nil {
 		t.Fatal(err)

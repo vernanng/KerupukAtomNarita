@@ -1,22 +1,16 @@
 package httpserver
 
 import (
-	"example.com/go-web-app/internal/sqlite"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestMoroEligibility(t *testing.T) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "eligibility.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.Exec(q, args...); err != nil {
@@ -42,10 +36,10 @@ func TestMoroEligibility(t *testing.T) {
 	assertEligible(1, true)
 	var kg int
 	var method string
-	if err = s.QueryRow("SELECT SUM(kg) FROM moro_paid_weights").Scan(&kg); err != nil || kg != 10 {
+	if err := s.QueryRow("SELECT SUM(kg) FROM moro_paid_weights").Scan(&kg); err != nil || kg != 10 {
 		t.Fatal(kg, err)
 	}
-	if err = s.QueryRow("SELECT method FROM orders WHERE request_key='b'").Scan(&method); err != nil || method != "pickup" {
+	if err := s.QueryRow("SELECT method FROM orders WHERE request_key='b'").Scan(&method); err != nil || method != "pickup" {
 		t.Fatal(method, err)
 	}
 	h, err := New(s)

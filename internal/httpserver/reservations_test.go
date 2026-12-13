@@ -2,17 +2,11 @@ package httpserver
 
 import (
 	"context"
-	"example.com/go-web-app/internal/sqlite"
-	"path/filepath"
 	"testing"
 )
 
 func TestExistingReservationExpiry(t *testing.T) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "orders.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.Exec(q, args...); err != nil {
@@ -33,12 +27,12 @@ func TestExistingReservationExpiry(t *testing.T) {
 		      (2,1,'pickup','',80000,0,80000,1,1100,2000,'paid','paid')`)
 	exec("INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000),(2,'bulat',1,80000)")
 	ctx := context.Background()
-	if err = s.ExpireOrders(ctx, 1999); err != nil {
+	if err := s.ExpireOrders(ctx, 1999); err != nil {
 		t.Fatal(err)
 	}
 	num("SELECT kg FROM online_stock WHERE variant='bulat'", 1)
 	for i := 0; i < 2; i++ {
-		if err = s.ExpireOrders(ctx, 2000); err != nil {
+		if err := s.ExpireOrders(ctx, 2000); err != nil {
 			t.Fatal(err)
 		}
 	}

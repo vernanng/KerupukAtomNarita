@@ -13,13 +13,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"example.com/go-web-app/internal/doku"
-	"example.com/go-web-app/internal/sqlite"
 )
 
 // This fixture computes signatures independently using the published Non-SNAP
@@ -55,11 +53,7 @@ func TestDokuSandboxWorkedExample(t *testing.T) { testDokuWorkedExample(t, false
 func TestDokuProductionOffline(t *testing.T)    { testDokuWorkedExample(t, true) }
 
 func testDokuWorkedExample(t *testing.T, production bool) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "worked-example.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.Exec(q, args...); err != nil {
@@ -529,11 +523,7 @@ func TestDokuProductionSettingsAndLinks(t *testing.T) {
 }
 
 func TestOrderStatusAndDokuErrorUX(t *testing.T) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "order-ux.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	unix := time.Now().Unix()
 	if _, err := s.Exec(`
 		INSERT INTO accounts(id,phone,role) VALUES(1,'62811111111','customer'),(2,'62822222222','customer'),(3,'62833333333','customer');
@@ -690,11 +680,7 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 }
 
 func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-return.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	unix := time.Now().Unix()
 	guestToken, err := token()
 	if err != nil {
@@ -947,11 +933,7 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 }
 
 func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
-	s, err := sqlite.Open(filepath.Join(t.TempDir(), "doku-details.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := fixtureStore(t)
 	unix := time.Now().Unix()
 	guestToken, err := token()
 	if err != nil {

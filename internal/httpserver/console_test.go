@@ -2,23 +2,17 @@ package httpserver
 
 import (
 	"context"
-	"example.com/go-web-app/internal/sqlite"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestConsoleReadStates(t *testing.T) {
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sample.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := fixtureStore(t)
 	c := readConsole(context.Background(), db, false)
 	if !c.OrdersReady || len(c.Orders) != 0 || len(c.Stock) != len(products) || c.SoldOutCount != len(products) || c.TotalStockKg != 0 || c.TotalActionable != 0 {
 		t.Fatalf("unexpected empty state: %+v", c)
 	}
-	if _, err = db.Exec("ALTER TABLE online_stock RENAME TO unavailable_stock"); err != nil {
+	if _, err := db.Exec("ALTER TABLE online_stock RENAME TO unavailable_stock"); err != nil {
 		t.Fatal(err)
 	}
 	if c := readConsole(context.Background(), db, false); !c.OrdersReady || c.Stock != nil || c.SoldOutCount != 0 || c.TotalStockKg != 0 {
@@ -122,11 +116,7 @@ func TestOwnerConsoleLanguage(t *testing.T) {
 
 func TestConsoleDeliveryFilter(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open(filepath.Join(t.TempDir(), "sample.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := fixtureStore(t)
 	accessExec(t, db, `INSERT INTO accounts(id) VALUES(102);
  INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
  (41,102,'pickup','',400000,0,400000,5,1000,1900,'a','paid','online'),
