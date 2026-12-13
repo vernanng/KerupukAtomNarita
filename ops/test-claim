@@ -133,4 +133,15 @@ grep -qxF -- '- **Preview port:** none' "$state/body-43"
 git switch -q main
 expect_rc 1 42 demo --here
 grep -q 'already checked out' "$tmp/err"
+
+# Staged work in an existing worktree is never swept into the start commit.
+cp "$state/body-42" "$state/body-49"
+git worktree add -q --no-track -b issue-49-staged "$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged" origin/main
+staged=$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged
+printf 'wip\n' >"$staged/wip.txt"
+git -C "$staged" add wip.txt
+expect_rc 0 49 staged
+[ "$(git -C "$staged" log -1 --format=%s)" = 'Start issue-49-staged' ]
+[ -z "$(git -C "$staged" diff-tree --no-commit-id --name-only -r HEAD)" ] || fail 'start commit is not empty'
+[ "$(git -C "$staged" diff --cached --name-only)" = wip.txt ] || fail 'staged change lost'
 printf 'ok test-claim\n'

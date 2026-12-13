@@ -77,11 +77,17 @@ if [ "$mode" = affected ]; then
 	fi
 fi
 if [ "$mode" = affected ]; then
-	{
-		git diff --name-only "$base...HEAD"
-		git diff --name-only HEAD
-		git ls-files --others --exclude-standard
-	} | sort -u >"$tmp/changed"
+	# Each discovery command must succeed (e.g. a shallow clone may lack the merge base).
+	if git diff --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
+		git diff --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
+		git ls-files --others --exclude-standard >"$tmp/untracked" 2>/dev/null; then
+		sort -u "$tmp/committed" "$tmp/uncommitted" "$tmp/untracked" >"$tmp/changed"
+	else
+		printf 'note: cannot list changes against %s; running --all\n' "$base"
+		mode=all
+	fi
+fi
+if [ "$mode" = affected ]; then
 	while IFS= read -r path; do
 		case "$path" in
 		*.go) go_changed=1 gofmt_needed=1 ;;

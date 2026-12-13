@@ -71,7 +71,7 @@ run_gh() {
 }
 
 issue_template='{{range .}}#{{.number}} {{.title}} (updated {{.updatedAt}}){{"\n"}}{{end}}'
-issue_status_jq='.[] | "#\(.number) [\(([.projectItems[]?.status.name // empty][0]) // "No Status")] \(.title)"'
+issue_status_jq='.[] | "\(.number)\t\(.title)\t" + ([.projectItems[]? | "\(.title)=\(.status.name // "")"] | join("\u001f"))'
 pr_template='{{range .}}#{{.number}} [{{if .isDraft}}DRAFT{{else}}READY{{end}}] {{.headRefName}} - {{.title}}{{"\n"}}{{range .files}}  file: {{.path}}{{"\n"}}{{end}}{{end}}'
 
 if [ "$gh_state" = ok ]; then
@@ -79,7 +79,8 @@ if [ "$gh_state" = ok ]; then
 		run_gh issues issue list --state open --limit 50 --json number,title,updatedAt --template "$issue_template" &
 		run_gh board project item-list "$project" --owner "$owner" --limit 1000 --format json --jq '.items[] | select(.status == "Backlog Review" or .status == "In Progress") | "#\(.content.number // "draft") [\(.status)] \(.title)"' &
 	else
-		run_gh issues issue list --state open --limit 50 --json number,title,projectItems --jq "$issue_status_jq" &
+		run_gh issues_raw issue list --state open --limit 50 --json number,title,projectItems --jq "$issue_status_jq" &
+		run_gh project_title project view "$project" --owner "$owner" --format json --jq .title &
 	fi
 	run_gh prs pr list --state open --limit 50 --json number,title,headRefName,isDraft,files --template "$pr_template" &
 fi
@@ -187,9 +188,31 @@ collect_worktrees >"$tmp/worktrees"
 collect_listeners >"$tmp/listeners"
 wait
 
-if [ "$gh_state" = ok ] && [ "$verbose" = 0 ] && [ ! -f "$tmp/issues.ok" ]; then
-	# Board status needs the read:project scope; fall back to plain issues.
-	run_gh issues issue list --state open --limit 50 --json number,title --jq '.[] | "#\(.number) [?] \(.title)"'
+if [ "$gh_state" = ok ] && [ "$verbose" = 0 ]; then
+	if [ -f "$tmp/issues_raw.ok" ]; then
+		# Pick the status on the configured board; without its title, the first status found.
+		project_title=
+		[ ! -f "$tmp/project_title.ok" ] || project_title=$(head -n 1 "$tmp/project_title.out")
+		awk -F '\t' -v want="$project_title" '
+			{
+				n = split($3, items, "\037")
+				first = ""; status = ""
+				for (i = 1; i <= n; i++) {
+					eq = index(items[i], "=")
+					name = substr(items[i], 1, eq - 1); s = substr(items[i], eq + 1)
+					if (first == "" && s != "") first = s
+					if (want != "" && name == want) status = (s == "" ? "No Status" : s)
+				}
+				if (want == "") status = (first == "" ? "No Status" : first)
+				else if (status == "") status = "off board"
+				printf "#%s [%s] %s\n", $1, status, $2
+			}
+		' "$tmp/issues_raw.out" >"$tmp/issues.out"
+		: >"$tmp/issues.ok"
+	else
+		# Board status needs the read:project scope; fall back to plain issues.
+		run_gh issues issue list --state open --limit 50 --json number,title --jq '.[] | "#\(.number) [?] \(.title)"'
+	fi
 fi
 
 # print_gh NAME FAILED-COMMAND
@@ -227,14 +250,15 @@ else
 	else
 		# Files are listed only when they collide with another PR or belong to the current branch.
 		awk -v cur="$current_branch" '
-			function flush(   i, n) {
+			function flush(   i, n, shown) {
 				if (pr == "") return
 				n = nf + 0
 				printf "%s %s %s (%d file%s)%s\n", pr, state, branch, n, (n == 1 ? "" : "s"), (branch == cur ? " *current" : "")
 				for (i = 1; i <= n; i++) {
-					if (branch == cur) printf "  file: %s\n", files[i]
-					else if (count[files[i]] > 1) printf "  file: %s (overlap)\n", files[i]
+					if (count[files[i]] > 1) printf "  file: %s (overlap)\n", files[i]
+					else if (branch == cur && shown++ < 5) printf "  file: %s\n", files[i]
 				}
+				if (branch == cur && shown > 5) printf "  (+%d more; --verbose)\n", shown - 5
 				pr = ""; nf = 0
 			}
 			NR == FNR {

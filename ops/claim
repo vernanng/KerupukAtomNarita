@@ -125,7 +125,9 @@ else
 fi
 
 if [ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 0 ]; then
-	git -C "$wt" commit -q --allow-empty -m "Start $branch"
+	# Build the empty start commit from HEAD's tree so staged changes stay staged.
+	start=$(git -C "$wt" commit-tree -p HEAD -m "Start $branch" "HEAD^{tree}")
+	git -C "$wt" update-ref -m "claim: Start $branch" "refs/heads/$branch" "$start" "$(git -C "$wt" rev-parse HEAD)"
 fi
 git -C "$wt" push -q -u origin "$branch" 2>"$tmp/err" || fail "git push failed: $(head -n 1 "$tmp/err")"
 

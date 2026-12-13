@@ -124,6 +124,16 @@ sleeper=
 out=$(cd "$tmp/wt-current" && sh "$script")
 check "worktree-prune: remove 0 worktree(s), stop 0 listener(s), delete 0 branch(es)"
 
+# Unreachable origin: real runs stop, dry runs preview with the cached ref.
+git -C "$tmp/repo" remote set-url origin "$tmp/missing.git"
+rc=0
+(cd "$tmp/wt-current" && sh "$script") >"$tmp/out" 2>"$tmp/err" || rc=$?
+[ "$rc" = 1 ]
+grep -q 'cannot fetch origin main; nothing changed' "$tmp/err"
+out=$(cd "$tmp/wt-current" && sh "$script" --dry-run)
+check "note: git fetch origin main failed; previewing with cached origin/main"
+git -C "$tmp/repo" remote set-url origin "$tmp/origin.git"
+
 # Bad flag
 rc=0
 sh "$script" --bogus 2>"$tmp/err" || rc=$?

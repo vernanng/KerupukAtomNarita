@@ -40,10 +40,8 @@ case "$1 $2" in
 	else
 		prefix=$(printf '%s\n' "$*" | sed -n 's/.*startswith("\(issue-[0-9]*-\)").*/\1/p')
 		awk -v p="$prefix" -v u="$url_base" '
-			index($2, p) == 1 && $3 == "OPEN" && !o { o = $1 " OPEN " $4 " " $2 " " u "/pull/" $1 }
-			index($2, p) == 1 && $3 == "MERGED" && !m { m = $1 " MERGED " $4 " " $2 " " u "/pull/" $1 }
-			END { if (o) print o; else if (m) print m }
-		' "$state/prs"
+			index($2, p) == 1 && ($3 == "OPEN" || $3 == "MERGED") { print $1, $3, $4, $2, u "/pull/" $1 }
+		' "$state/prs" | sort -rn
 	fi
 	;;
 "pr create")
@@ -53,10 +51,31 @@ case "$1 $2" in
 	printf 'Creating pull request\n%s/pull/%s\n' "$url_base" "$n"
 	;;
 "pr ready") pr_set "$3" 4 false ;;
-"pr checks") exit "${checks_rc:-0}" ;;
+"pr checks")
+	# Like this repo (no branch protection): --required reports nothing unless required_checks=1.
+	case "$*" in
+	*--required*)
+		if [ -z "${required_checks:-}" ]; then
+			echo "no required checks reported on the 'x' branch"
+			exit 1
+		fi
+		;;
+	esac
+	polls=$(($(cat "$state/check-polls" 2>/dev/null || echo 0) + 1))
+	echo "$polls" >"$state/check-polls"
+	if [ "$polls" -lt "${checks_after:-1}" ]; then
+		echo "no checks reported on the 'x' branch"
+		exit 1
+	fi
+	exit "${checks_rc:-0}"
+	;;
 "pr merge")
 	b=$(pr_field "$3" 2)
 	git -C "$state/merger" fetch -q origin
+	if [ "$(arg_after --match-head-commit "$@")" != "$(git -C "$state/merger" rev-parse "origin/$b")" ]; then
+		echo 'head branch was modified' >&2
+		exit 1
+	fi
 	git -C "$state/merger" reset -q --hard origin/main
 	git -C "$state/merger" merge -q --no-ff -m "Merge pull request #$3" "origin/$b"
 	git -C "$state/merger" push -q origin HEAD:main 2>/dev/null
@@ -64,6 +83,13 @@ case "$1 $2" in
 	pr_set "$3" 5 "$(git -C "$state/merger" rev-parse HEAD)"
 	;;
 "pr view")
+	case "$*" in
+	*headRefOid*)
+		git -C "$state/merger" fetch -q origin
+		git -C "$state/merger" rev-parse "origin/$(pr_field "$3" 2)"
+		exit 0
+		;;
+	esac
 	s=$(pr_field "$3" 3)
 	o=$(pr_field "$3" 5)
 	[ "$o" != - ] || o=-

@@ -38,16 +38,26 @@ printf '%s\n' "$*" >> "$gh_log"
 case "${1:-} ${2:-}" in
 "issue list")
 	case "$*" in
-	*projectItems*) printf '#102 [In Progress] Active workflow task\n#103 [No Status] Untracked task\n' ;;
+	*projectItems*)
+		printf '102\tActive workflow task\tNarita Board=In Progress\n103\tUntracked task\t\n'
+		printf '104\tShared task\tOther Board=Done\037Narita Board=Backlog Review\n'
+		;;
 	*) printf '#102 Active workflow task (updated 2026-12-13T00:00:00Z)\n' ;;
 	esac
 	;;
 "project item-list")
 	printf '#102 [In Progress] Active workflow task\n'
 	;;
+"project view")
+	[ -z "${no_title:-}" ] || exit 1
+	printf 'Narita Board\n'
+	;;
 "pr list")
 	printf '#202 [DRAFT] issue-102-active - Active workflow task\n'
 	printf '  file: ops/work-status\n  file: ops/only-202\n'
+	if [ -n "${many:-}" ]; then
+		for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '  file: many/%s\n' "$i"; done
+	fi
 	if [ "${quiet:-0}" = 0 ]; then
 		printf '#203 [READY] another - Other work\n  file: ops/work-status\n  file: ops/only-203\n'
 	fi
@@ -102,7 +112,8 @@ assert_not_contains() {
 out=$(cd "$tmp/wt-active" && sh "$script")
 assert_contains "$out" "== Issues [board status] =="
 assert_contains "$out" "#102 [In Progress] Active workflow task"
-assert_contains "$out" "#103 [No Status] Untracked task"
+assert_contains "$out" "#103 [off board] Untracked task"
+assert_contains "$out" "#104 [Backlog Review] Shared task"
 assert_not_contains "$out" "(updated "
 assert_contains "$out" "== Pull Requests =="
 assert_contains "$out" "#202 draft issue-102-active (2 files) *current"
@@ -131,6 +142,16 @@ other_out=$(cd "$tmp/repo" && sh "$script")
 assert_contains "$other_out" "#202 draft issue-102-active (2 files)"
 assert_not_contains "$other_out" "*current"
 assert_not_contains "$other_out" "ops/only-202"
+# Without the board title, the first status found is shown.
+notitle_out=$(cd "$tmp/repo" && no_title=1 sh "$script")
+assert_contains "$notitle_out" "#104 [Done] Shared task"
+assert_contains "$notitle_out" "#103 [No Status] Untracked task"
+# Current-branch file lists are capped at 5 (overlaps always shown).
+many_out=$(cd "$tmp/wt-active" && many=1 sh "$script")
+assert_contains "$many_out" "#202 draft issue-102-active (13 files) *current"
+assert_contains "$many_out" "  file: many/4"
+assert_not_contains "$many_out" "many/5"
+assert_contains "$many_out" "  (+7 more; --verbose)"
 
 # Verbose run keeps the full detail
 verbose_out=$(cd "$tmp/repo" && sh "$script" --verbose)

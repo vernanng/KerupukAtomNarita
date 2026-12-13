@@ -54,23 +54,49 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' INT TERM
 
-# Prefer an open PR, then the newest merged one.
-pr=$(cd "$root" && gh pr list --state all --limit 200 --json number,headRefName,state,isDraft,url \
-	--jq "[.[] | select(.headRefName | startswith(\"issue-$issue-\"))] | (map(select(.state == \"OPEN\")) + map(select(.state == \"MERGED\")))[0] | select(. != null) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"" 2>/dev/null) ||
-	fail 'cannot list pull requests'
-[ -n "$pr" ] || fail "no open or merged PR for branch issue-$issue-*"
+# Wait for required checks; without branch protection, wait for every check.
+# Checks can take a moment to register after the PR leaves draft.
+watch_checks() {
+	wc_try=0
+	while :; do
+		(cd "$root" && gh pr checks "$number" --watch --required) >"$tmp/checks" 2>&1 && return 0
+		if grep -q 'no required checks reported' "$tmp/checks"; then
+			(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
+		fi
+		grep -q 'no checks reported' "$tmp/checks" || return 1
+		wc_try=$((wc_try + 1))
+		[ "$wc_try" -lt "$tries" ] || return 1
+		sleep "$pause"
+	done
+}
+
+# PRs into main from issue-<N>-* branches; refuse two open ones, else take the
+# open one or the newest merged one.
+(cd "$root" && gh pr list --state all --base main --limit 200 --json number,headRefName,state,isDraft,url \
+	--jq ".[] | select(.headRefName | startswith(\"issue-$issue-\")) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"") \
+	>"$tmp/prs" 2>/dev/null || fail 'cannot list pull requests'
+open=$(awk '$2 == "OPEN"' "$tmp/prs")
+if [ "$(printf '%s' "$open" | grep -c .)" -gt 1 ]; then
+	fail "several open PRs for issue-$issue-*: $(printf '%s\n' "$open" | awk '{ printf "%s#%s", (NR > 1 ? " " : ""), $1 }')"
+fi
+pr=${open:-$(awk '$2 == "MERGED" { print; exit }' "$tmp/prs")}
+[ -n "$pr" ] || fail "no open or merged PR into main for branch issue-$issue-*"
 set -- $pr
-number=$1 state=$2 draft=$3 branch=$4 url=$5
+number=$1 state=$2 draft=$3 branch=$4
 
 if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
+	# Pin the merge to the head whose checks passed.
+	head=$(cd "$root" && gh pr view "$number" --json headRefOid --jq .headRefOid 2>/dev/null) || head=
+	[ -n "$head" ] || fail "cannot read the head commit of #$number"
 	if [ "$draft" = true ]; then
 		(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
 	fi
-	if ! (cd "$root" && gh pr checks "$number" --watch --required) >"$tmp/checks" 2>&1; then
+	if ! watch_checks; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
-	(cd "$root" && gh pr merge "$number" --merge) >/dev/null 2>"$tmp/err" || fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
+	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
+		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
 fi
 
 merged=$(cd "$root" && gh pr view "$number" --json state,mergeCommit --jq '.state + " " + (.mergeCommit.oid // "-")' 2>/dev/null) ||
@@ -99,8 +125,7 @@ rc=0
 sh "$ops_dir/live-state" "$issue" status=Done checkpoint="Merged $short, push CI green" >/dev/null || rc=1
 sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 
-# Local cleanup.
-git -C "$root" fetch -q origin main 2>/dev/null || :
+# Local cleanup only touches work already contained in a freshly fetched origin/main.
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 current=$(real_dir "$root")
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
@@ -109,14 +134,30 @@ path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/
 	$0 == ref { print p; exit }
 ')
 cleanup=
-if [ -n "$path" ]; then
+keep=0
+if [ -z "$path" ] && ! git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
+	:
+elif ! git -C "$root" fetch -q origin main 2>/dev/null; then
+	printf 'finish: cannot fetch origin main; local cleanup skipped\n' >&2
+	cleanup='cleanup skipped'
+	keep=1
+	rc=1
+elif ! git -C "$root" merge-base --is-ancestor "refs/heads/$branch" origin/main 2>/dev/null; then
+	printf 'finish: %s has commits outside origin/main; worktree and branch kept\n' "$branch" >&2
+	cleanup='kept unmerged commits'
+	keep=1
+	rc=1
+fi
+if [ "$keep" = 0 ] && [ -n "$path" ]; then
 	rpath=$(real_dir "$path")
 	if [ "$rpath" = "$current" ]; then
 		printf 'finish: current worktree kept; run: git -C %s worktree remove %s && git -C %s branch -d %s\n' "$primary" "$path" "$primary" "$branch"
 		cleanup='worktree kept'
+		keep=1
 	elif [ -n "$(git -C "$path" status --porcelain 2>/dev/null || printf x)" ]; then
 		printf 'finish: worktree dirty, not removed: %s\n' "$path" >&2
 		cleanup='worktree dirty'
+		keep=1
 		rc=1
 	else
 		if command -v lsof >/dev/null 2>&1; then
@@ -138,18 +179,17 @@ if [ -n "$path" ]; then
 		else
 			printf 'finish: cannot remove %s: %s\n' "$path" "$(head -n 1 "$tmp/err")" >&2
 			cleanup='worktree kept'
+			keep=1
 			rc=1
 		fi
 	fi
 fi
-if [ "$cleanup" != 'worktree kept' ] && [ "$cleanup" != 'worktree dirty' ] &&
-	git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
-	if git -C "$root" branch -q -d "$branch" 2>/dev/null ||
-		{ git -C "$root" merge-base --is-ancestor "refs/heads/$branch" origin/main 2>/dev/null &&
-			git -C "$root" branch -q -D "$branch" 2>/dev/null; }; then
+if [ "$keep" = 0 ] && git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
+	# Ancestry of origin/main was verified above, so -D cannot drop unmerged work.
+	if git -C "$root" branch -q -d "$branch" 2>/dev/null || git -C "$root" branch -q -D "$branch" 2>/dev/null; then
 		cleanup="${cleanup:+$cleanup, }deleted branch $branch"
 	else
-		printf 'finish: branch %s has commits outside origin/main; kept\n' "$branch" >&2
+		printf 'finish: cannot delete branch %s\n' "$branch" >&2
 		rc=1
 	fi
 fi

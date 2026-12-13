@@ -42,7 +42,13 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 base=${NARITA_PRUNE_BASE:-origin/main}
 
 if [ "$base" = origin/main ] && git -C "$root" remote get-url origin >/dev/null 2>&1; then
-	git -C "$root" fetch -q origin main 2>/dev/null || printf 'note: git fetch origin main failed; using local %s\n' "$base"
+	if ! git -C "$root" fetch -q origin main 2>/dev/null; then
+		if [ "$dry" = 0 ]; then
+			printf 'worktree-prune: cannot fetch origin main; nothing changed (--dry-run previews with the cached ref)\n' >&2
+			exit 1
+		fi
+		printf 'note: git fetch origin main failed; previewing with cached %s\n' "$base"
+	fi
 fi
 git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
 	printf 'worktree-prune: base %s not found\n' "$base" >&2

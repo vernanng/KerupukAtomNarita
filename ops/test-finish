@@ -33,7 +33,7 @@ git commit -q -m init
 git push -q -u origin main 2>/dev/null
 git clone -q "$tmp/origin.git" "$state/merger" 2>/dev/null
 
-for n in 42 45 46; do
+for n in 42 45 46 47; do
 	printf '## Live State\n- **Status:** Backlog\n- **Last checkpoint:** Intake\n\n## Scope\nx\n' >"$state/body-$n"
 done
 
@@ -72,7 +72,7 @@ wt=$tmp/home/KerupukAtomNarita-worktrees/issue-42-demo
 run_finish 2
 run_finish 2 42 --bogus
 run_finish 1 99
-grep_line 'finish: no open or merged PR for branch issue-99-*' "$tmp/err"
+grep_line 'finish: no open or merged PR into main for branch issue-99-*' "$tmp/err"
 
 # Without --merge an open PR is refused and nothing changes.
 run_finish 1 42
@@ -97,12 +97,17 @@ esac
 STUB
 chmod 700 "$tmp/bin/lsof"
 
-# Full merge: CI run appears on the second poll.
-(run_after=2 run_finish 0 42 --merge)
+# Full merge: checks register on the second poll (no branch protection, so all
+# checks are watched) and the CI run appears on the second poll.
+rm -f "$state/check-polls"
+head_sha=$(git -C "$wt" rev-parse HEAD)
+(run_after=2 checks_after=2 run_finish 0 42 --merge)
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; removed $wt, deleted branch issue-42-demo" "$tmp/out"
-grep -q "^pr merge 500 --merge" "$state/gh.log"
+grep -q "^pr merge 500 --merge --match-head-commit $head_sha\$" "$state/gh.log"
+grep -qx 'pr checks 500 --watch' "$state/gh.log"
+[ "$(cat "$state/check-polls")" -ge 2 ] || fail 'checks were not retried'
 grep -q "^run list --workflow go-ci.yml --branch main --event push --commit $sha" "$state/gh.log"
 grep -q '^run watch 9001 --exit-status' "$state/gh.log"
 grep_line '- **Status:** Done' "$state/body-42"
@@ -130,8 +135,10 @@ grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
 # Dirty worktree is refused after the GitHub side is done.
 claim_with_change 45 dirty
 printf 'scratch\n' >"$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty/scratch.txt"
-rm -f "$state/polls"
-run_finish 1 45 --merge
+rm -f "$state/polls" "$state/check-polls"
+: >"$state/gh.log"
+(required_checks=1 run_finish 1 45 --merge)
+if grep -qx 'pr checks 501 --watch' "$state/gh.log"; then fail 'required checks should be enough'; fi
 grep -q 'finish: worktree dirty, not removed:' "$tmp/err"
 [ -d "$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty" ] || fail 'dirty worktree removed'
 git show-ref --verify --quiet refs/heads/issue-45-dirty
@@ -144,4 +151,22 @@ rm -f "$state/polls"
 (cd "$cur" && run_finish 0 46 --merge)
 grep -q "finish: current worktree kept; run: git -C $primary worktree remove $cur" "$tmp/out"
 [ -d "$cur" ] || fail 'current worktree removed'
+
+# A clean worktree with commits made after the merge is kept.
+claim_with_change 47 late
+late=$tmp/home/KerupukAtomNarita-worktrees/issue-47-late
+gh pr merge 503 --merge --match-head-commit "$(git -C "$late" rev-parse HEAD)"
+git -C "$late" commit -q --allow-empty -m 'after merge'
+rm -f "$state/polls"
+run_finish 1 47
+grep_line 'finish: issue-47-late has commits outside origin/main; worktree and branch kept' "$tmp/err"
+[ -d "$late" ] || fail 'worktree with unmerged commits removed'
+git show-ref --verify --quiet refs/heads/issue-47-late
+
+# Two open PRs for one issue are refused before any change.
+printf '600 issue-48-a OPEN true -\n601 issue-48-b OPEN true -\n' >>"$state/prs"
+: >"$state/gh.log"
+run_finish 1 48 --merge
+grep_line 'finish: several open PRs for issue-48-*: #601 #600' "$tmp/err"
+if grep -q '^pr ready\|^pr merge' "$state/gh.log"; then fail 'ambiguous PRs were touched'; fi
 printf 'ok test-finish\n'

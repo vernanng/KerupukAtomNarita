@@ -145,6 +145,14 @@ has '^SKIP ios \(0s\): Xcode'
 has '^SKIP android \(0s\): no Android SDK'
 rm ios/file.swift android/file.kt
 
+# Unrelated history (no merge base) falls back to --all instead of passing silently.
+git switch -q --orphan lonely
+git commit -q --allow-empty -m lonely
+(xcode_rc=1 expect_rc 0)
+has '^note: cannot list changes against main; running --all$'
+has '^PASS go test'
+git switch -q -f main
+
 # --all runs everything; explicit missing base and bad flags exit 2.
 (xcode_rc=1 expect_rc 0 --all)
 has '^PASS gofmt'
