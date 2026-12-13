@@ -21,11 +21,11 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 
 ## Verification and recovery
 
-Run `git fetch origin main` and work from current main. Commit and push the draft, then run `sh ops/check --record` on a clean worktree alongside CI and an independent review of that commit. The affected suite records the head and base in ignored `.preview/check/passed` only on success. Check it with `sh ops/check --evidence "$(git rev-parse HEAD)"`. Keep output and review findings with both commit IDs in the PR. The local receipt is a convenience for the same trusted checkout. It cannot attest to review or replace CI. Repeat after a base, head, toolchain or environment change.
+Run `git fetch origin main` and work from current main. Commit and push the draft, then run `sh ops/check --record` on a clean worktree alongside CI and an independent review of that commit. The affected suite records the head and base in ignored `.preview/check/passed` only on success. Check it with `sh ops/check --evidence "$(git rev-parse HEAD)"`. Keep output and review findings with both commit IDs in the PR. The local receipt is a convenience for the same trusted checkout. It covers only local path-selected checks, which can be empty for unrecognized root files. It cannot attest to review or replace CI. Repeat after a base, head, toolchain or environment change.
 
 Only empty diffs and additions or modifications to root AGENTS.md, root, iOS, Android or ops README.md and Markdown under docs/ can use lightweight CI. It validates whitespace and keeps existing jobs visible. Applications, web posts, tooling, mixed paths, deletions, renames, manual dispatch and an unavailable first parent keep full applicable CI. Native triggers remain path based. The offline plan uses proposed names only.
 
-An unavailable, cancelled or failed run blocks completion. Inspect the exact run and retry that revision. If already merged, use `sh ops/finish N` without `--merge` after repairing CI. Keep incomplete work open. Revert the workflow change to restore unconditional builds.
+PR workflow names bind the PR number and base revision to the head-specific run. Pushes use distinct concurrency groups so a later merge cannot cancel them. An unavailable, cancelled or failed run blocks completion. After main advances, integrate it, push the updated branch and repeat checks and review. Older runs without the revision label cannot satisfy this pilot gate. Inspect the exact run and retry that revision. If already merged, use `sh ops/finish N` without `--merge` after repairing CI. Keep incomplete work open. Revert the workflow change to restore unconditional builds.
 
 ## Verify a merged release
 

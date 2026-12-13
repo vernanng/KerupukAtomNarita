@@ -21,11 +21,27 @@ cp "$ops/testlib/fake-gh" "$tmp/bin/fake-gh"
 cat >"$tmp/bin/gh" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
+'pr view')
+	case "$*" in
+	*headRefOid,baseRefOid*)
+		head=$("$(dirname "$0")/fake-gh" "$@") || exit 1
+		base=$(git rev-parse origin/main)
+		echo "$head $base"
+		echo "pull_request $3 $base" >"$FAKE_GH_STATE/expected"
+		exit 0 ;;
+	esac
+	;;
 'api repos/'*/files)
 	if [ "$2" = 'repos/{owner}/{repo}/pulls/504/files' ]; then echo ios/example.swift; fi
 	exit 0 ;;
 'run list')
-	if [ "$8" = pull_request ] && [ "$4" = ios.yml ]; then echo 9004; exit 0; fi
+	if [ "$8" = pull_request ]; then
+		echo "$*" >>"$FAKE_GH_STATE/gh.log"
+		case "$*" in *"$(cat "$FAKE_GH_STATE/expected")"*) ;; *) exit 1 ;; esac
+		[ -z "${stale_pr:-}" ] || exit 0
+		echo 9004
+		exit 0
+	fi
 	case "$4" in
 	ios.yml|android.yml)
 		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
@@ -37,6 +53,7 @@ case "$1 $2" in
 	;;
 'run watch')
 	case "$3" in
+	9004) exit "${pr_rc:-0}" ;;
 	9002|9003)
 		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
 		[ "${native_failed:-}" != "$3" ]
@@ -163,6 +180,10 @@ rm "$tmp/bin/lsof"
 
 # Re-running is idempotent; a failing push run is reported.
 rm -f "$state/polls"
+(stale_pr=1 run_finish 1 42)
+grep -q 'no go-ci.yml pull_request run' "$tmp/err"
+(pr_rc=1 run_finish 1 42)
+grep -q 'pull_request CI failed' "$tmp/err"
 run_finish 0 42
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; nothing to clean" "$tmp/out"
 (run_rc=1 run_finish 1 42)
