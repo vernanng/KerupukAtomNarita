@@ -12,6 +12,8 @@ Usage: sh ops/claim <issue-number> <slug> [--here] [--port P] [--files "a, b"]
 Creates or reuses branch issue-<N>-<slug>:
   default    worktree at ${NARITA_WORKTREE_ROOT:-<primary-parent>/KerupukAtomNarita-worktrees}/issue-<N>-<slug>
   --here     switch the current clean worktree to the branch
+Requires repository-relative paths via --files or the issue's Live State for
+a new claim. Checks dependencies and ownership before opening the branch.
 Then adds an empty start commit when the branch has none, pushes, opens a
 Draft PR (Refs #N), moves the board card to In Progress and fills Live State.
 Requires NARITA_AGENT, e.g. NARITA_AGENT='Codex / GPT-6'.
@@ -75,7 +77,12 @@ branch="issue-$issue-$slug"
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+lock=
+cleanup_claim() {
+	[ -z "$lock" ] || rmdir "$lock"
+	rm -rf "$tmp"
+}
+trap cleanup_claim EXIT
 trap 'exit 130' INT TERM
 
 # Check GitHub and origin before changing anything.
@@ -85,6 +92,15 @@ case "$issue_info" in
 OPEN\ *) title=${issue_info#OPEN } ;;
 *) fail "issue #$issue is not open" ;;
 esac
+# Keep the preflight and the GitHub claim together across this clone's worktrees.
+common_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+lock_path=$common_dir/narita-claim.lock
+mkdir "$lock_path" 2>/dev/null || fail "could not acquire $lock_path"
+lock=$lock_path
+set -- --check-claim "$issue" "$branch"
+[ "$files_set" = 0 ] || set -- "$@" "--files=$files"
+(cd "$root" && python3 -B "$ops_dir/team.py" "$@") || fail 'claim preflight failed'
+
 git -C "$root" fetch -q origin main 2>/dev/null || fail 'cannot fetch origin main'
 git -C "$root" fetch -q origin "refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || :
 
