@@ -207,9 +207,9 @@ func productByStorageKey(variant string) (product, bool) {
 	return product{}, false
 }
 
-func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
-	items := make([]map[string]any, 0, len(order.Lines))
-	for _, line := range order.Lines {
+func buildGoogleOrderItems(lines []sqlite.GooglePurchaseLine) []map[string]any {
+	items := make([]map[string]any, 0, len(lines))
+	for _, line := range lines {
 		itemID := line.Variant
 		itemName := productName(line.Variant)
 		if p, ok := productByStorageKey(line.Variant); ok {
@@ -223,13 +223,45 @@ func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
 			"quantity":  line.Kg,
 		})
 	}
+	return items
+}
+
+func buildAddPaymentInfoPayload(order *sqlite.GooglePurchaseOrder, clientID string, sessionID int64) []byte {
+	params := map[string]any{
+		"currency":             "IDR",
+		"value":                order.Subtotal,
+		"payment_type":         "online",
+		"engagement_time_msec": 1,
+		"items":                buildGoogleOrderItems(order.Lines),
+	}
+	if order.Method != "" {
+		params["shipping_tier"] = order.Method
+	}
+	if sessionID > 0 {
+		params["session_id"] = sessionID
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"client_id": clientID,
+		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
+		"events":    []any{map[string]any{"name": "add_payment_info", "params": params}},
+	})
+	return payload
+}
+
+func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
 	params := map[string]any{
 		"transaction_id":       fmt.Sprintf("NARITA-%d", order.OrderID),
 		"currency":             "IDR",
 		"value":                order.Subtotal,
 		"shipping":             order.ShippingFee,
 		"engagement_time_msec": 1,
-		"items":                items,
+		"items":                buildGoogleOrderItems(order.Lines),
+	}
+	if order.Method != "" {
+		params["shipping_tier"] = order.Method
+	}
+	if order.PaymentMethod != "" {
+		params["payment_type"] = order.PaymentMethod
 	}
 	if order.SessionID > 0 {
 		params["session_id"] = order.SessionID
@@ -240,6 +272,42 @@ func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
 		"events":    []any{map[string]any{"name": "purchase", "params": params}},
 	})
 	return payload
+}
+
+func (a *storeAnalytics) sendAddPaymentInfo(ctx context.Context, r *http.Request, orderID int64) {
+	if a == nil || a.store == nil || a.endpoint == "" || orderID <= 0 {
+		return
+	}
+	clientID, sessionID, ok := readAnalyticsIdentity(r)
+	if !ok {
+		return
+	}
+	order, err := a.store.OrderForGooglePaymentInfo(ctx, orderID)
+	if err != nil {
+		log.Printf("load Google Analytics add_payment_info for order %d: %v", orderID, err)
+		return
+	}
+	if order == nil {
+		return
+	}
+	payload := buildAddPaymentInfoPayload(order, clientID, sessionID)
+	select {
+	case a.slots <- struct{}{}:
+	default:
+		return
+	}
+	go func() {
+		defer func() { <-a.slots }()
+		response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
+		if err != nil {
+			log.Printf("Google Analytics add_payment_info delivery failed for order %d", orderID)
+			return
+		}
+		response.Body.Close()
+		if response.StatusCode/100 != 2 {
+			log.Printf("Google Analytics add_payment_info rejected for order %d: %d", orderID, response.StatusCode)
+		}
+	}()
 }
 
 func (a *storeAnalytics) sendPurchaseForOrder(ctx context.Context, orderID int64) {

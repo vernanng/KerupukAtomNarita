@@ -219,6 +219,7 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 	}
 	if !installment {
 		p.meta.addPaymentInfo(w, r, id)
+		p.analytics.sendAddPaymentInfo(r.Context(), r, id)
 	}
 	http.Redirect(w, r, a.URL, 303)
 }

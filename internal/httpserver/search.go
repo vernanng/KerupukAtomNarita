@@ -70,6 +70,7 @@ func buildXMLSitemap(origin string) ([]byte, error) {
 			}},
 		})
 	}
+	urls = append(urls, sitemapURL{Loc: origin + "/grosir", ChangeFreq: "weekly", Priority: "0.85"})
 	urls = append(urls, sitemapURL{Loc: origin + "/pesan", ChangeFreq: "weekly", Priority: "0.8"})
 
 	blogImages := make([]sitemapImage, 0, len(blogArticles))
@@ -115,7 +116,7 @@ func registerSearchWithConfig(mux *http.ServeMux, sandbox bool, gcfg googleConfi
 	if err != nil {
 		return nil, err
 	}
-	paths := []string{"/", "/pesan", "/blog"}
+	paths := []string{"/", "/grosir", "/pesan", "/blog"}
 	for _, info := range shopInformationPages {
 		paths = append(paths, info.Path)
 	}

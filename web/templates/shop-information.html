@@ -88,5 +88,5 @@
     </article>
   </div>
 </main>
-{{if metaEvents}}<footer class="wrap">{{template "meta-statistics"}}</footer>{{end}}
+{{if or (googleEvents) (metaEvents)}}<footer class="wrap">{{template "store-statistics"}}{{template "meta-statistics"}}</footer>{{end}}
 {{template "page-end"}}</body></html>{{end}}

@@ -72,11 +72,11 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 			Type     string `json:"@type"`
 			Group    string `json:"productGroupID"`
 			Variants []struct {
-				Group string `json:"inProductGroupWithID"`
-				SKU   string `json:"sku"`
-				Color string `json:"color"`
-				URL   string `json:"url"`
-				Image string `json:"image"`
+				Group string   `json:"inProductGroupWithID"`
+				SKU   string   `json:"sku"`
+				Color string   `json:"color"`
+				URL   string   `json:"url"`
+				Image []string `json:"image"`
 				Offer struct {
 					URL          string `json:"url"`
 					Price        int64  `json:"price"`
@@ -96,7 +96,9 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 			wantAvailability = "https://schema.org/InStock"
 		}
 		if primary.Group != storefrontProductGroup || primary.SKU != item.Key || primary.Color != item.Color ||
-			primary.URL != landing || primary.Image != "https://shop.example.com/static/"+item.Image ||
+			primary.URL != landing || len(primary.Image) < 2 ||
+			primary.Image[0] != "https://shop.example.com/static/"+item.FeedImage ||
+			primary.Image[1] != "https://shop.example.com/static/"+item.Image ||
 			primary.Offer.URL != landing || primary.Offer.Price != pricePerKg || primary.Offer.Currency != "IDR" ||
 			primary.Offer.Availability != wantAvailability {
 			t.Fatalf("wrong active product and offer %s", raw)

@@ -16,7 +16,7 @@ func productGroupSchema(origin string, item product, available int64) map[string
 		"mpn":                  item.Key,
 		"productID":            item.ShopifyVariant,
 		"url":                  landing,
-		"image":                origin + "/static/" + item.Image,
+		"image":                []string{origin + "/static/" + item.FeedImage, origin + "/static/" + item.Image},
 		"color":                item.Color,
 		"brand":                map[string]string{"@type": "Brand", "name": "Narita"},
 		"category":             storeCategory,
@@ -41,30 +41,60 @@ func productGroupSchema(origin string, item product, available int64) map[string
 				"name":  "Kerupuk Atom Narita",
 				"url":   origin + "/",
 			},
-			"shippingDetails": map[string]any{
-				"@type": "OfferShippingDetails",
-				"shippingRate": map[string]any{
-					"@type":    "MonetaryAmount",
-					"value":    0,
-					"currency": "IDR",
-				},
-				"shippingDestination": map[string]any{
-					"@type":          "DefinedRegion",
-					"addressCountry": "ID",
-				},
-				"deliveryTime": map[string]any{
-					"@type": "ShippingDeliveryTime",
-					"handlingTime": map[string]any{
-						"@type":    "QuantitativeValue",
-						"minValue": 0,
-						"maxValue": 1,
-						"unitCode": "DAY",
+			"shippingDetails": []map[string]any{
+				{
+					"@type": "OfferShippingDetails",
+					"shippingRate": map[string]any{
+						"@type":    "MonetaryAmount",
+						"value":    0,
+						"currency": "IDR",
 					},
-					"transitTime": map[string]any{
-						"@type":    "QuantitativeValue",
-						"minValue": 0,
-						"maxValue": 1,
-						"unitCode": "DAY",
+					"shippingDestination": map[string]any{
+						"@type":          "DefinedRegion",
+						"addressCountry": "ID",
+						"postalCode":     kantorPosOriginPostalCode,
+					},
+					"deliveryTime": map[string]any{
+						"@type": "ShippingDeliveryTime",
+						"handlingTime": map[string]any{
+							"@type":    "QuantitativeValue",
+							"minValue": 0,
+							"maxValue": 1,
+							"unitCode": "DAY",
+						},
+						"transitTime": map[string]any{
+							"@type":    "QuantitativeValue",
+							"minValue": 0,
+							"maxValue": 1,
+							"unitCode": "DAY",
+						},
+					},
+				},
+				{
+					"@type": "OfferShippingDetails",
+					"shippingRate": map[string]any{
+						"@type":    "MonetaryAmount",
+						"value":    kantorPosMaxRatePerKg(),
+						"currency": "IDR",
+					},
+					"shippingDestination": map[string]any{
+						"@type":          "DefinedRegion",
+						"addressCountry": "ID",
+					},
+					"deliveryTime": map[string]any{
+						"@type": "ShippingDeliveryTime",
+						"handlingTime": map[string]any{
+							"@type":    "QuantitativeValue",
+							"minValue": 0,
+							"maxValue": 1,
+							"unitCode": "DAY",
+						},
+						"transitTime": map[string]any{
+							"@type":    "QuantitativeValue",
+							"minValue": 4,
+							"maxValue": 14,
+							"unitCode": "DAY",
+						},
 					},
 				},
 			},

@@ -9,9 +9,11 @@
   const purchase = parentPage.querySelector('[data-google-purchase]');
   const landing = new URL(parentPage.URL);
   const isHome = Boolean(shop && landing.pathname === '/');
+  const isGrosir = Boolean(shop && landing.pathname === '/grosir');
   const isVariant = Boolean(variant && /^\/produk\/[a-z0-9-]+$/.test(landing.pathname));
+  const isContentPage = landing.pathname === '/pesan' || landing.pathname === '/blog' || /^\/policies\/[a-z0-9-]+$/.test(landing.pathname);
   const isPurchase = Boolean(purchase && adsPurchase && /^\/orders\/\d+$/.test(landing.pathname));
-  if (!isHome && !isVariant && !isPurchase) return;
+  if (!isHome && !isGrosir && !isVariant && !isContentPage && !isPurchase) return;
 
   window.dataLayer = [];
   function tag() { window.dataLayer.push(arguments); }
@@ -62,15 +64,17 @@
   tag('config', ads.split('/')[0], settings);
   tag('config', merchant, settings);
   tag('event', 'page_view', {...settings, send_to:[stream, merchant]});
-  tag('event', 'conversion', {...settings, send_to:ads});
-  if (isHome) {
+  if (isHome || isGrosir || isVariant) {
+    tag('event', 'conversion', {...settings, send_to:ads});
+  }
+  if (isHome || isGrosir) {
     const cards = Array.from(shop.querySelectorAll('.choice'));
     const items = cards.map(card => ({
       item_id: card.querySelector('[data-variant]').dataset.variant,
       item_name: card.querySelector('strong').textContent.trim(),
       price: Number(shop.dataset.price)
     }));
-    tag('event', 'view_item_list', {send_to: stream, item_list_name: 'Varian Narita', items});
+    tag('event', 'view_item_list', {send_to: stream, item_list_name: isGrosir ? 'Grosir Narita' : 'Varian Narita', items});
 
     const prevQuantities = new Map();
     for (const card of cards) {
@@ -103,7 +107,7 @@
         }
       });
     }
-  } else {
+  } else if (isVariant) {
     const { storeVariant, variantName, price } = variant.dataset;
     const item = {item_id: storeVariant, item_name: variantName, price: Number(price), quantity: 1};
     const product = {currency: 'IDR', value: item.price, items: [item]};
