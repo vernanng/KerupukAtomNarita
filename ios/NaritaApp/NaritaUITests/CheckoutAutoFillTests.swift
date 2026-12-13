@@ -2,6 +2,9 @@ import XCTest
 
 final class CheckoutAutoFillTests: XCTestCase {
     @MainActor func testPostcodeNeedsConfirmedAreaAndKeepsContactEdits() throws {
+        continueAfterFailure = false
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["NARITA_TEST_POSTAL_CHECKOUT"] == "1",
+                          "Use the sandbox DOKU fixture documented in ios/README.md")
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset-cart"]
         app.launch()
@@ -12,14 +15,22 @@ final class CheckoutAutoFillTests: XCTestCase {
         app.buttons["Lanjut ke Pengiriman"].tap()
 
         let kantorPos = app.buttons.containing(.staticText, identifier: "Kantor Pos (Pos Reguler)").firstMatch
-        try XCTSkipUnless(kantorPos.waitForExistence(timeout: 8), "Start the disposable server with sandbox DOKU and a loopback return origin")
+        XCTAssertTrue(kantorPos.waitForExistence(timeout: 8), "Start the disposable server with sandbox DOKU and a loopback return origin")
         kantorPos.tap()
         let name = app.textFields["Nama penerima"]
         let phone = app.textFields["Nomor WhatsApp"]
         name.tap()
         name.typeText("Uji Narita")
         phone.tap()
-        phone.typeText("081234567890")
+        let formattedPhone = "+62 812-3456-7890"
+        phone.typeText(formattedPhone)
+        app.buttons["Selesai"].tap()
+
+        app.collectionViews.firstMatch.swipeUp()
+        let address = app.textFields["checkout-delivery-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.tap()
+        address.typeText("Jalan Merdeka 5")
         app.buttons["Selesai"].tap()
 
         let search = app.textFields["Cari daerah atau kode pos"]
@@ -34,13 +45,8 @@ final class CheckoutAutoFillTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Pilih daerah tujuan dari hasil pencarian kode pos."].waitForExistence(timeout: 4))
         result.tap()
         XCTAssertEqual(name.value as? String, "Uji Narita")
-        XCTAssertEqual(phone.value as? String, "081234567890")
-        let address = app.descendants(matching: .any)["checkout-delivery-address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 5))
-        address.tap()
-        address.typeText("Jalan Merdeka 5")
-        app.buttons["Selesai"].tap()
-
+        XCTAssertEqual(phone.value as? String, formattedPhone)
+        XCTAssertEqual(address.value as? String, "Jalan Merdeka 5")
         review.tap()
         XCTAssertTrue(app.navigationBars["Tinjau Pesanan"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Jalan Merdeka 5", "10110")).firstMatch.exists)
