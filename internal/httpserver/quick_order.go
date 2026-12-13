@@ -23,6 +23,7 @@ const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
 type quickOrderPage struct {
 	checkoutPage
 	Review bool
+	Grosir bool
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
@@ -41,7 +42,7 @@ func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPa
 		page := checkoutPage{Cart: basket, SignedIn: signedIn}
 		fee := batamShippingFee(basket.Weight)
 		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page, Grosir: true})
 	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
@@ -152,13 +153,18 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	fields := []string{"intent", "from", "key", "total", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
 			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 			return
 		}
+	}
+	from := r.PostForm.Get("from")
+	if from != "" && from != "grosir" {
+		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+		return
 	}
 	intent := r.PostForm.Get("intent")
 	if intent == "cart" && basket.Error == "" {
@@ -183,7 +189,10 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		err = optErr
 	}
 	q.MarketingOptIn = optIn
-	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
+	p := quickOrderPage{
+		checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn},
+		Grosir:       from == "grosir" || method == "batam" || portShippingRate(method) > 0,
+	}
 	renderError := func(status int, message, field string) {
 		p.Error, p.ErrorField = message, field
 		if !p.Review {

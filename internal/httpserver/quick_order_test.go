@@ -167,12 +167,16 @@ func TestGrosirQuickOrder(t *testing.T) {
 	guest.handler = handler
 	home := guest.request("GET", "/", nil)
 	accessCode(t, home, 200, `href="/grosir">Grosir</a>`)
-	accessCode(t, home, 200, `name="method" value="pickup"`)
-	grosir := guest.request("GET", "/grosir", nil)
-	for _, fragment := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `id="delivery-address"`} {
-		if strings.Contains(home.Body.String(), fragment) {
-			t.Errorf("pickup form still contains %s", fragment)
+	for _, want := range []string{`id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`, `id="postal-query"`, `id="delivery-address"`} {
+		accessCode(t, home, 200, want)
+	}
+	for _, wholesaleOnly := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`} {
+		if strings.Contains(home.Body.String(), wholesaleOnly) {
+			t.Errorf("homepage quick-order form leaked wholesale option %s", wholesaleOnly)
 		}
+	}
+	grosir := guest.request("GET", "/grosir", nil)
+	for _, fragment := range []string{`name="from" value="grosir"`, `value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `value="kantor_pos"`, `id="delivery-address"`} {
 		accessCode(t, grosir, 200, fragment)
 	}
 	form := quickOrderFixture()
