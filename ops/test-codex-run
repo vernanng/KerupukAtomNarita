@@ -99,6 +99,12 @@ status 0 sol --ephemeral transient
 expect "$repo/sub" exec -m "$sol" -c "$effort" -s read-only -C "$repo" --ephemeral -- transient
 [ "$(cat "$file")" = "read-only${tab}sess-222" ]
 
+status 0 luna --ephemeral 'summarize'
+expect "$repo/sub" exec -m gpt-6-luna -c 'model_reasoning_effort="low"' -s read-only -C "$repo" --ephemeral -- 'summarize'
+status 0 terra --ephemeral 'inspect ui'
+expect "$repo/sub" exec -m gpt-6.1-terra -c 'model_reasoning_effort="low"' -s read-only -C "$repo" --ephemeral -- 'inspect ui'
+[ "$(cat "$file")" = "read-only${tab}sess-222" ]
+
 status 0 astra --write --worktree --json-schema 'schema file' -o 'last message' --session custom -C "$repo" build
 expect "$repo/sub" exec -m "$astra" -c "$effort" -s workspace-write -C "$repo" --worktree --output-schema "$repo/sub/schema file" -o "$repo/sub/last message" -- build
 [ "$(cat "$repo/sub/last message")" = "$repo/sub/last message" ]
@@ -171,6 +177,8 @@ sub_key=$(key_for "branch:feature/test|dir:$repo/sub" "feature/test")
 status 0 --help
 grep -q 'Usage:' "$tmp/out"
 status 2 unknown
+status 2 luna
+status 2 terra --bad prompt
 status 2 sol --bad prompt
 status 2 sol
 status 2 review --base
