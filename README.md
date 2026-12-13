@@ -164,7 +164,7 @@ Online and offline preflight each report three samples. A failed check or visibl
 
 All agents on this Mac account share **one** Android emulator or iOS Simulator session across chats, clones and worktrees. Build-only and JVM checks can run separately.
 
-- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold.
+- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold. Xcode manages the test destination during this command. Check for a leftover simulator before starting a different device. Never infer ownership from a simulator name or shut down another agent’s device.
 - For MobileBuildMCP, boot, launch or several CLI steps, run `python3 ops/mobile-slot --hold` in a persistent interactive terminal (Codex: `tty=true`, short initial yield). Wait for **ACQUIRED** with a live process. Keep that terminal open while using other tools. If waiting, poll without sending input. Never nest locks.
 - Check for older sessions running outside the lock. If another device test is active, wait. Run one target and one suite at a time, including retries, profiling and recording. Reuse an idle compatible device when safe. Use disposable data and preserve other sessions’ devices and app state.
 - Finish or cancel the runner and shut down any device you started before pressing Enter to release. Keep the slot for a requested live device preview. If the holder exits unexpectedly, stop your work, check for orphaned runners and reacquire before continuing.

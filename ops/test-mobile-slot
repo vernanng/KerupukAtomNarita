@@ -25,5 +25,11 @@ with tempfile.TemporaryDirectory() as home:
                 assert ios.returncode == 7
                 assert retry.stdout.readline().startswith("ACQUIRED")
                 retry.kill()
-    subprocess.run(slot + ["true"], check=True, timeout=3)
+    with start("sh", "-c", "echo running; read line") as runner:
+        assert runner.stdout.readline().strip() == "running"
+        with start("true") as next_run:
+            assert next_run.stdout.readline().startswith("WAITING")
+            runner.terminate()
+            runner.wait(timeout=3)
+            assert next_run.wait(timeout=3) == 0
 PY
