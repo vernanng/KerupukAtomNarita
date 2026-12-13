@@ -39,6 +39,9 @@ Fresh owners still consume a slot during resume. A vanished owner retains
 all observed paths until resolution. If the journal sequence moves backwards,
 restore the missing checkpoint before proceeding. A handoff recorded during
 pause remains effective for the same revision and checkpoint on resume.
+For external owners outside intake, use their returned reservation ID with
+sequence zero once the owner disappears. Resolve these before importing
+the owner into intake. A handoff never makes a blocked task eligible.
 
 Run `sh ops/test-autonomy-dispatch` for the standalone suite. To include the
 three held contracts, use local Git objects in a disposable fixture directory.

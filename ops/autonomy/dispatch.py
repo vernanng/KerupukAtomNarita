@@ -51,6 +51,20 @@ def reconcile(state, tasks, github, held, events, now, serial, release, blockers
     """Keep observed claims and proposals reserved until completion or handoff."""
     leases, resolved = state["leases"], state["resolved"]
     completed = set()
+    for n in held.keys() - tasks.keys():
+        leases.setdefault(str(n), dict(id=f"{serial}:{n}", external=True,
+                                      reserved=[], uncertain=False))
+    for key, lease in list(leases.items()):
+        if not lease.get("external"):
+            continue
+        n = int(key)
+        if n in held:
+            lease["reserved"] = sorted(set(lease["reserved"] + held[n]))
+        elif release and release.get(n) == (lease["id"], 0):
+            del leases[key]
+        else:
+            lease["uncertain"] = True
+            blockers[n] = "resolve vanished external owner"
     for n, (files, _) in tasks.items():
         obs = github[n]
         event = events[n]
@@ -72,7 +86,8 @@ def reconcile(state, tasks, github, held, events, now, serial, release, blockers
 
         # Only explicit handoff can retire an uncertain, unverified owner.
         if (lease and lease["uncertain"] and not claimed and not regressed and release
-                and release.get(n) == (lease["id"], seq) and (obs.status == "ready" or verified)):
+                and release.get(n) == (lease["id"], seq)
+                and (obs.status in ("ready", "blocked") or verified)):
             del leases[key]
             resolved[key] = [obs.revision, seq]
             lease = None
@@ -160,8 +175,10 @@ def wake(directory, issues, github, ledger, *, serial, now, capabilities, extern
                 or not isinstance(obs.revision, str)
                 or not re.fullmatch("[0-9a-f]{40}", obs.revision) for obs in github.values()):
             problem = "incomplete GitHub snapshot"
-        elif any(int(k) not in tasks for k in leases):
+        elif any(int(k) not in tasks and not v.get("external") for k, v in leases.items()):
             problem = "restore missing leased task"
+        elif any(int(k) in tasks and v.get("external") for k, v in leases.items()):
+            problem = "resolve external owner before adding to intake"
         if problem:
             blockers.update(dict.fromkeys(tasks, problem))
             blockers.update(dict.fromkeys(map(int, leases), problem))
@@ -171,9 +188,7 @@ def wake(directory, issues, github, ledger, *, serial, now, capabilities, extern
             completed = reconcile(state, tasks, github, held, events, now, serial, release, blockers)
             if control == "resume" and not any(v["uncertain"] for v in leases.values()):
                 state["paused"] = False
-            locked = [p for items in held.values() for p in items]
-            for lease in leases.values():
-                locked.extend(lease["reserved"])
+            locked = [p for lease in leases.values() for p in lease["reserved"]]
             for n in sorted(tasks.keys() - completed - blockers.keys()):
                 files, deps = tasks[n]
                 waiting = sorted(set(deps) - completed)
@@ -185,7 +200,7 @@ def wake(directory, issues, github, ledger, *, serial, now, capabilities, extern
                     blockers[n] = "native task excluded"
                 elif any(overlap(p, q) for p in files for q in locked):
                     blockers[n] = "path collision"
-                elif len(leases.keys() | {str(i) for i in held}) >= slots:
+                elif len(leases) >= slots:
                     blockers[n] = "no free slot"
                 else:
                     event = events[n]

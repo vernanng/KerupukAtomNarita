@@ -125,6 +125,22 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(r["blocked"][3], "path collision")
         self.assertEqual(self.tick(DAY+2, slots=3, release={1: ("1:1", 0)})["proposed"], [1, 3, 4])
 
+    def test_vanished_external_owner(self):
+        self.tick(1, external={90: ["web/"]})
+        self.assertFalse(self.tick(2, external={90: ["docs/"]})["proposed"])
+        r = self.tick(3, slots=3)
+        self.assertFalse(r["proposed"])
+        self.assertTrue(r["outstanding"][90]["uncertain"])
+        self.assertEqual(self.tick(4, release={90: ("1:90", 0)})["proposed"], [1])
+
+    def test_blocked_handoff(self):
+        self.github[1] = Observation("held", HEAD)
+        self.tick(1, control="pause")
+        self.github[1] = Observation("blocked", HEAD)
+        r = self.tick(2, control="resume", release={1: ("1:1", 0)})
+        self.assertEqual(r["blocked"][1], "not ready")
+        self.assertEqual(r["proposed"], [2])
+
     def test_completed_after_ledger_and_held(self):
         self.done(1)
         self.github[1] = Observation("held", HEAD, 1)
