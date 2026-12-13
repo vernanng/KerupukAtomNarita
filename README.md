@@ -142,6 +142,8 @@ Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
 
+For native Android work, try `$android-skill diagnose catalog scroll jank on the emulator`. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI and loads relevant specialist guides on demand.
+
 ## Request a UI design or preview
 
 Describe the screen, behavior, and what you need to compare. Open design questions use disposable previews before implementation. The [Narita Design workflow](.agents/skills/narita-design/SKILL.md) explains when a preview becomes a delivery task.
