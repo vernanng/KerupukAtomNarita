@@ -284,3 +284,5 @@ This heading identifies the archived Sandbox configuration. The historical `zz-d
 ### Retry a rejected release
 
 The former activation wrapper recorded a rejected release under `/opt/go-web-app/releases/failed` after a failed health check and attempted to start the preceding binary when available. Read the marker and app log to diagnose that pinned history. If schema migration 021 ran and the preceding binary predates it, use the schema compatibility guidance for an offline recovery drill. Current release retries fix the feature branch, rerun Go CI and rebuild the MacBook preview.
+
+SQLite upgrades validate all foreign keys once before committing any new migrations. Invalid historical payment holds roll back the upgrade. Correct the source records before retrying.
