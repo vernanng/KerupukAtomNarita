@@ -20,7 +20,7 @@ To verify discovery in Codex @Browser, open the site port directly at the top of
 
 | Guide | What it covers |
 | --- | --- |
-| [Native iOS app](ios/README.md) | Preview the Moro storefront, measure launch time, test checkout and configure sign-in and payment returns |
+| [Native iOS app](ios/README.md) | Browse featured packs, check cart feedback with Reduce Motion, test checkout and configure sign-in and payment returns |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
@@ -106,7 +106,7 @@ Start with [Android CLI and the Android skills](.agents/skills/android-skill/SKI
 
 The Android app always uses the light theme for shoppers and owners, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders, account and stock. The owner overview keeps its English labels and uses the brand red for key figures. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
 
-Android can display its saved catalog at startup. The Go API sends `Cache-Control: public, no-cache` so online refreshes revalidate saved responses. An unchanged catalog returns `304` with no body. When the last pack sells, the next refresh returns `200` with updated availability and a new ETag.
+Android can display its saved catalog at startup. The Go API sends `Cache-Control: public, no-cache` so online refreshes revalidate saved responses. The catalog, destination search and shipping quote endpoints return an empty `304` when a strong or weak ETag matches anywhere in the `If-None-Match` list, including repeated header lines. When the last pack sells, the next catalog refresh returns `200` with updated availability and a new ETag.
 
 The native Android app lives in [android/](android) (`com.narita.kerupukatom`, `minSdk = 26`, `targetSdk = 37`) using Kotlin, Jetpack Compose Material 3, OkHttp (HTTP/2 + disk `Cache` with `ETag` `304 Not Modified`), Jetpack DataStore (cached catalog + persistent cart/contact draft), AndroidKeyStore AES-256-GCM owner token encryption, R8 full minification (`1.89 MiB` release APK), Baseline Profiles, and a `:benchmark` Macrobenchmark module. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`, web storefront palette with 500 g Rp 60.000 & 1 kg Rp 120.000 pack selection) and the English **Owner Console** (`NaritaAdminTheme`), backed by Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `inStock500g` / `inStock1Kg` (`Tersedia` / `Stok habis`) availability while keeping exact kilogram counts in the owner console.
 
@@ -149,6 +149,8 @@ Use `sh ops/check --plan internal/httpserver/checkout.go web/templates/home.html
 Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub CLI access. Use the same script on clean checkouts with the same tools and GitHub access. Relative report paths resolve inside the target. Compare the recorded file bytes for matching scenarios. Token estimates divide bytes by four. Pattern matches and helper presence describe source text, without measuring agent usage or commands saved.
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
+
+The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
 For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
 

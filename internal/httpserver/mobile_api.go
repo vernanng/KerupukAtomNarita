@@ -144,12 +144,24 @@ func writeJSON(w http.ResponseWriter, status int, lang string, payload any) {
 }
 
 func etagMatches(header, etag string) bool {
-	if header == "" {
-		return false
+	if strings.TrimSpace(header) == "*" {
+		return true
 	}
-	for _, candidate := range strings.Split(header, ",") {
-		tag := strings.TrimSpace(candidate)
-		if tag == "*" || tag == etag || strings.TrimPrefix(tag, "W/") == etag {
+	for header != "" {
+		// Commas inside a quoted entity tag are part of the tag.
+		tag := strings.TrimPrefix(strings.TrimLeft(header, " \t,"), "W/")
+		if !strings.HasPrefix(tag, `"`) {
+			return false
+		}
+		end := strings.IndexByte(tag[1:], '"')
+		if end < 0 {
+			return false
+		}
+		tag, header = tag[:end+2], strings.TrimLeft(tag[end+2:], " \t")
+		if header != "" && header[0] != ',' {
+			return false
+		}
+		if tag == etag {
 			return true
 		}
 	}
@@ -171,7 +183,7 @@ func writeCacheableJSON(w http.ResponseWriter, r *http.Request, status int, lang
 	if lang != "" {
 		w.Header().Set("Content-Language", lang)
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if etagMatches(strings.Join(r.Header.Values("If-None-Match"), ","), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
