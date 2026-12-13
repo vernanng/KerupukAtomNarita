@@ -65,8 +65,9 @@ func check(t *testing.T, s Store, id, capacity, balance, stock int64, state stri
 	must(t, err)
 	var units int64
 	must(t, s.DB.QueryRow("SELECT kg FROM online_stock WHERE variant='bulat'").Scan(&units))
-	if l.LimitKg-l.UsedKg != capacity || p.Due != balance || units != stock || p.State != state {
-		t.Fatalf("capacity=%d, balance=%d, stock=%d, state=%s, expected %d/%d/%d/%s", l.LimitKg-l.UsedKg, p.Due, units, p.State, capacity, balance, stock, state)
+	if l.LimitKg-l.UsedKg != capacity || l.Balance != balance || p.Due != balance || units != stock || p.State != state {
+		t.Fatalf("capacity=%d, account balance=%d, pickup due=%d, stock=%d, state=%s, expected %d/%d/%d/%d/%s",
+			l.LimitKg-l.UsedKg, l.Balance, p.Due, units, p.State, capacity, balance, balance, stock, state)
 	}
 }
 
