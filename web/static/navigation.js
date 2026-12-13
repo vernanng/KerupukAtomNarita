@@ -33,6 +33,7 @@
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
   const boundInboxLogs = new WeakSet();
+  const boundInboxShells = new WeakSet();
   let waInboxPollCleanup = null;
 
   function persistConsoleNotices() {
@@ -465,9 +466,10 @@
           }
           bindThreadScrollAck();
           const threadEl = document.getElementById('wa-inbox-thread-live');
-          const replySeenInput = shellEl.querySelector('.wa-reply-form input[name="seen_msg_id"]');
-          if (threadEl && replySeenInput && threadEl.dataset.waLatestMsgId) {
-            replySeenInput.value = threadEl.dataset.waLatestMsgId;
+          if (threadEl && threadEl.dataset.waLatestMsgId) {
+            for (const seenInput of shellEl.querySelectorAll('.wa-composer-wrap input[name="seen_msg_id"]')) {
+              seenInput.value = threadEl.dataset.waLatestMsgId;
+            }
           }
         }
         await acknowledgeDisplayedThread();
@@ -490,6 +492,124 @@
     };
   }
 
+  function formatUploadSize(bytes) {
+    if (bytes >= 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function setupWhatsAppInboxTools() {
+    const shellEl = document.querySelector('.wa-inbox-shell');
+    if (!shellEl || boundInboxShells.has(shellEl)) return;
+    boundInboxShells.add(shellEl);
+
+    const textarea = shellEl.querySelector('#inbox-reply-body');
+    const fileInput = shellEl.querySelector('#inbox-reply-file');
+    const fileChip = shellEl.querySelector('[data-wa-file-chip]');
+    const fileNameOut = shellEl.querySelector('[data-wa-file-name]');
+    const fileClear = shellEl.querySelector('[data-wa-file-clear]');
+    const quoteBanner = shellEl.querySelector('[data-wa-quote-banner]');
+    const quoteSender = shellEl.querySelector('[data-wa-quote-sender]');
+    const quotePreview = shellEl.querySelector('[data-wa-quote-preview]');
+    const quoteClear = shellEl.querySelector('[data-wa-quote-clear]');
+    const replyToInputs = Array.from(shellEl.querySelectorAll('.wa-composer-wrap input[name="reply_to"]'));
+    const templateSelect = shellEl.querySelector('[data-wa-template-select]');
+    const templateLangInput = shellEl.querySelector('#wa-template-lang');
+
+    function setQuoteTarget(id, sender, preview) {
+      for (const input of replyToInputs) input.value = id;
+      if (quoteSender) quoteSender.textContent = sender || '';
+      if (quotePreview) quotePreview.textContent = preview || '';
+      if (quoteBanner) quoteBanner.hidden = !id;
+    }
+
+    shellEl.addEventListener('click', event => {
+      const quickBtn = event.target.closest('.wa-quick-chip[data-wa-insert-body]');
+      if (quickBtn && textarea) {
+        const snippet = quickBtn.dataset.waInsertBody || '';
+        if (snippet) {
+          const existing = textarea.value;
+          const sep = existing.trim() === '' ? '' : (existing.endsWith('\n') ? '\n' : '\n\n');
+          textarea.value = existing + sep + snippet;
+          textarea.dispatchEvent(new Event('input', { bubbles: true }));
+          textarea.focus();
+          textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        }
+        return;
+      }
+
+      const quoteBtn = event.target.closest('.wa-quote-btn[data-wa-reply-to]');
+      if (quoteBtn) {
+        event.preventDefault();
+        setQuoteTarget(
+          quoteBtn.dataset.waReplyTo || '',
+          quoteBtn.dataset.waReplySender || '',
+          quoteBtn.dataset.waReplyPreview || ''
+        );
+        if (textarea) textarea.focus();
+      }
+    });
+
+    if (quoteClear) {
+      quoteClear.addEventListener('click', () => {
+        setQuoteTarget('', '', '');
+      });
+    }
+
+    function syncSelectedFile() {
+      if (!fileInput || !fileChip || !fileNameOut) return;
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        fileInput.setCustomValidity('');
+        fileChip.hidden = true;
+        fileNameOut.textContent = '';
+        return;
+      }
+      const isPDF = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const maxBytes = isPDF ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        const msg = isPDF ? 'PDF files must be 10 MB or smaller.' : 'Images must be 5 MB or smaller.';
+        fileInput.setCustomValidity(msg);
+        fileNameOut.textContent = `${file.name} (${formatUploadSize(file.size)}) — ${msg}`;
+      } else {
+        fileInput.setCustomValidity('');
+        fileNameOut.textContent = `${file.name} (${formatUploadSize(file.size)})`;
+      }
+      fileChip.hidden = false;
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', syncSelectedFile);
+    }
+    if (fileClear && fileInput) {
+      fileClear.addEventListener('click', () => {
+        fileInput.value = '';
+        syncSelectedFile();
+      });
+    }
+
+    if (textarea) {
+      textarea.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          textarea.form?.requestSubmit();
+        }
+      });
+    }
+
+    if (templateSelect && templateLangInput) {
+      const syncTemplateLang = () => {
+        const opt = templateSelect.selectedOptions && templateSelect.selectedOptions[0];
+        if (opt && opt.dataset.lang) {
+          templateLangInput.value = opt.dataset.lang;
+        }
+      };
+      templateSelect.addEventListener('change', syncTemplateLang);
+      if (!templateLangInput.value) syncTemplateLang();
+    }
+  }
+
   function syncPage({ clearAuth = false } = {}) {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
@@ -503,6 +623,7 @@
     setupStockControls();
     setupOrderPopup();
     setupWhatsAppInboxPolling();
+    setupWhatsAppInboxTools();
     syncConsoleNoticesForCurrentRoute({ clearAuth });
   }
 
@@ -549,6 +670,7 @@
   setupStockControls();
   setupOrderPopup();
   setupWhatsAppInboxPolling();
+  setupWhatsAppInboxTools();
   try {
     if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
       sessionStorage.removeItem(PENDING_SIGNOUT_KEY);

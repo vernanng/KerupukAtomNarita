@@ -106,7 +106,12 @@ func registerWhatsApp(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("GET "+whatsappAdminPath, h.adminPage)
 	mux.HandleFunc("GET "+whatsappInboxPath, h.inboxPage)
 	mux.HandleFunc("GET "+whatsappInboxPath+"/media/{mediaID}", h.inboxMedia)
+	mux.HandleFunc("GET "+whatsappInboxPath+"/contact/vcard", h.downloadContactVCard)
 	mux.HandleFunc("POST "+whatsappInboxPath+"/reply", h.replyInbox)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/location", h.sendInboxLocation)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/template", h.sendInboxTemplate)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/contact", h.saveInboxContact)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/quick-replies", h.manageQuickReplies)
 	mux.HandleFunc("POST "+whatsappInboxPath+"/read", h.markInboxRead)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/check", h.checkConnection)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/templates", h.saveTemplate)
@@ -176,7 +181,7 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
-				inserted, err := h.store.RecordInboundWhatsAppMessage(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.Timestamp)
+				inserted, err := h.store.RecordInboundWhatsAppMessageWithMeta(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.MediaFilename, ev.ReplyToProviderID, ev.Timestamp)
 				if err != nil {
 					log.Printf("whatsapp webhook inbound: %v", err)
 					http.Error(w, "Could not store inbound message.", http.StatusInternalServerError)
@@ -199,6 +204,16 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
+func (h *whatsappHTTP) verifyAdminWhatsAppCSRF(w http.ResponseWriter, r *http.Request) bool {
+	session := readCookieToken(r, sessionCookie)
+	if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
+		subtle.ConstantTimeCompare([]byte(whatsappFormToken(session)), []byte(r.PostForm.Get("form_token"))) != 1 {
+		http.Error(w, "Reopen WhatsApp API and try again.", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	actor, _, ok := currentAccount(h.store, r)
 	if !ok {
@@ -210,10 +225,7 @@ func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "The form is invalid.", http.StatusBadRequest)
 		return 0, false
 	}
-	session := readCookieToken(r, sessionCookie)
-	if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
-		subtle.ConstantTimeCompare([]byte(whatsappFormToken(session)), []byte(r.PostForm.Get("form_token"))) != 1 {
-		http.Error(w, "Reopen WhatsApp API and try again.", http.StatusForbidden)
+	if !h.verifyAdminWhatsAppCSRF(w, r) {
 		return 0, false
 	}
 	return actor, true

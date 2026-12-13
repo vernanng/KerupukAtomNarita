@@ -511,3 +511,134 @@ func TestDownloadMediaAndURLValidation(t *testing.T) {
 		t.Fatal("expected invalid media ID rejection")
 	}
 }
+
+func TestUploadMediaSendMediaLocationAndQuoteReply(t *testing.T) {
+	var paths []string
+	var uploadContentType string
+	var uploadFieldProduct, uploadFieldType, uploadFilename string
+	var uploadedBytes []byte
+	var messageBodies []map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v27.0/1495408460319290/media" {
+			uploadContentType = r.Header.Get("Content-Type")
+			mr, err := r.MultipartReader()
+			if err != nil {
+				t.Fatalf("MultipartReader: %v", err)
+			}
+			for {
+				part, err := mr.NextPart()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatalf("NextPart: %v", err)
+				}
+				data, _ := io.ReadAll(part)
+				switch part.FormName() {
+				case "messaging_product":
+					uploadFieldProduct = string(data)
+				case "type":
+					uploadFieldType = string(data)
+				case "file":
+					uploadFilename = part.FileName()
+					uploadedBytes = data
+				}
+			}
+			_, _ = w.Write([]byte(`{"id":"media-up-777"}`))
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		messageBodies = append(messageBodies, body)
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.out.media.1"}]}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(Config{
+		AccessToken:   "secret-inbox-token",
+		PhoneNumberID: "1495408460319290",
+		GraphVersion:  "v27.0",
+		BaseURL:       server.URL,
+	})
+
+	mediaID, err := client.UploadMedia(t.Context(), "../invoice file?.png", "image/png", []byte("png-bytes"))
+	if err != nil {
+		t.Fatalf("UploadMedia failed: %v", err)
+	}
+	if mediaID != "media-up-777" || !strings.HasPrefix(uploadContentType, "multipart/form-data") ||
+		uploadFieldProduct != "whatsapp" || uploadFieldType != "image/png" ||
+		uploadFilename != "invoice_file.png" || string(uploadedBytes) != "png-bytes" {
+		t.Fatalf("unexpected upload request: id=%q ct=%q prod=%q type=%q file=%q data=%q",
+			mediaID, uploadContentType, uploadFieldProduct, uploadFieldType, uploadFilename, string(uploadedBytes))
+	}
+
+	if _, err := client.UploadMedia(t.Context(), "bad.svg", "image/svg+xml", []byte("<svg/>")); err == nil {
+		t.Fatal("expected SVG upload to fail")
+	}
+	if _, err := client.UploadMedia(t.Context(), "huge.png", "image/png", make([]byte, MaxImageUploadBytes+1)); err == nil {
+		t.Fatal("expected >5MB image upload to fail")
+	}
+
+	if _, err := client.SendMedia(t.Context(), MediaSendRequest{
+		To:               "081234567890",
+		MediaType:        "document",
+		MediaID:          mediaID,
+		Caption:          "Struk pesanan #101",
+		Filename:         "struk-101.pdf",
+		ReplyToMessageID: "wamid.in.55",
+	}); err != nil {
+		t.Fatalf("SendMedia failed: %v", err)
+	}
+	if _, err := client.SendText(t.Context(), TextRequest{
+		To:               "081234567890",
+		Body:             "Balasan terutip",
+		ReplyToMessageID: "wamid.in.55",
+	}); err != nil {
+		t.Fatalf("SendText with reply failed: %v", err)
+	}
+	if _, err := client.SendLocation(t.Context(), LocationRequest{
+		To:        "081234567890",
+		Latitude:  0.752988,
+		Longitude: 103.709734,
+		Name:      "Kerupuk Atom Narita",
+		Address:   "Jl. Jend. Sudirman, Moro",
+	}); err != nil {
+		t.Fatalf("SendLocation failed: %v", err)
+	}
+	if _, err := client.SendLocation(t.Context(), LocationRequest{
+		To:        "081234567890",
+		Latitude:  95,
+		Longitude: 103.7,
+		Name:      "Bad",
+		Address:   "Bad",
+	}); err == nil {
+		t.Fatal("expected out-of-range latitude error")
+	}
+
+	if len(messageBodies) != 3 {
+		t.Fatalf("expected 3 message requests, got %d", len(messageBodies))
+	}
+	docObj, _ := messageBodies[0]["document"].(map[string]any)
+	ctxObj, _ := messageBodies[0]["context"].(map[string]any)
+	if messageBodies[0]["type"] != "document" || docObj["id"] != "media-up-777" || docObj["filename"] != "struk-101.pdf" || ctxObj["message_id"] != "wamid.in.55" {
+		t.Fatalf("unexpected document+context payload: %+v", messageBodies[0])
+	}
+	textCtx, _ := messageBodies[1]["context"].(map[string]any)
+	if textCtx["message_id"] != "wamid.in.55" {
+		t.Fatalf("expected text quote context, got %+v", messageBodies[1])
+	}
+	locObj, _ := messageBodies[2]["location"].(map[string]any)
+	if messageBodies[2]["type"] != "location" || locObj["name"] != "Kerupuk Atom Narita" || locObj["latitude"] != 0.752988 {
+		t.Fatalf("unexpected location payload: %+v", messageBodies[2])
+	}
+
+	// Verify ParseWebhook preserves context.id and document filename.
+	events, err := ParseWebhook([]byte(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"1495408460319290"},"messages":[{"id":"wamid.in.q1","from":"6281234567890","timestamp":"1760711500","type":"document","context":{"id":"wamid.out.1"},"document":{"id":"doc-99","filename":"katalog.pdf","caption":"Cek"}}]}}]}]}`))
+	if err != nil || len(events) != 1 || events[0].ReplyToProviderID != "wamid.out.1" || events[0].MediaFilename != "katalog.pdf" {
+		t.Fatalf("expected quote & document metadata from webhook, got %+v (%v)", events, err)
+	}
+}

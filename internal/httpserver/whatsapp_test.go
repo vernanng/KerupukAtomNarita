@@ -1,12 +1,14 @@
 package httpserver
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -999,4 +1001,377 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	if failRec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 on webhook persistence failure, got %d", failRec.Code)
 	}
+}
+
+func TestWhatsAppInboxToolsUploadPhonebookQuickRepliesQuoteLocationTemplate(t *testing.T) {
+	var mu sync.Mutex
+	var mediaUploads int
+	storedMedia := map[string][]byte{}
+	storedTypes := map[string]string{}
+	type apiCall struct {
+		path string
+		body map[string]any
+	}
+	var calls []apiCall
+
+	var mockMeta *httptest.Server
+	mockMeta = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v27.0/1495408460319290/media" && r.Method == http.MethodPost {
+			mr, err := r.MultipartReader()
+			if err != nil {
+				t.Fatalf("MultipartReader: %v", err)
+			}
+			var mimeType string
+			var fileData []byte
+			for {
+				p, err := mr.NextPart()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatalf("NextPart: %v", err)
+				}
+				data, _ := io.ReadAll(p)
+				if p.FormName() == "type" {
+					mimeType = string(data)
+				} else if p.FormName() == "file" {
+					fileData = data
+				}
+			}
+			mu.Lock()
+			mediaUploads++
+			id := fmt.Sprintf("up-media-%d", mediaUploads)
+			storedMedia[id] = fileData
+			storedTypes[id] = mimeType
+			mu.Unlock()
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"id":%q}`, id)))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v27.0/up-media-") && r.Method == http.MethodGet {
+			id := strings.TrimPrefix(r.URL.Path, "/v27.0/")
+			mu.Lock()
+			ct := storedTypes[id]
+			mu.Unlock()
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"url":"%s/bin/%s","mime_type":%q}`, mockMeta.URL, id, ct)))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/bin/") && r.Method == http.MethodGet {
+			id := strings.TrimPrefix(r.URL.Path, "/bin/")
+			mu.Lock()
+			ct := storedTypes[id]
+			data := storedMedia[id]
+			mu.Unlock()
+			w.Header().Set("Content-Type", ct)
+			_, _ = w.Write(data)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		calls = append(calls, apiCall{path: r.URL.Path, body: body})
+		n := len(calls)
+		mu.Unlock()
+		if body["status"] == "read" {
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"messages":[{"id":"wamid.out.tool.%d"}]}`, n)))
+	}))
+	defer mockMeta.Close()
+
+	t.Setenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "verify-narita-123")
+	t.Setenv("WHATSAPP_APP_SECRET", "app-secret-narita")
+	t.Setenv("WHATSAPP_ACCESS_TOKEN", "graph-token-test")
+	t.Setenv("WHATSAPP_PHONE_NUMBER_ID", "1495408460319290")
+	t.Setenv("WHATSAPP_GRAPH_VERSION", "v27.0")
+	t.Setenv("WHATSAPP_API_BASE_URL", mockMeta.URL)
+	t.Setenv("WHATSAPP_PICKUP_TEMPLATE", "narita_pickup_ready")
+	t.Setenv("WHATSAPP_MARKETING_TEMPLATE", "promo_lebaran")
+	t.Setenv("NARITA_ADMIN_EMAIL", fixtureOwner)
+
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner := browser()
+	if _, err := store.Exec(`INSERT INTO google_identities(subject,account_id,linked_at) VALUES('fixture-owner',1,unixepoch()) ON CONFLICT(account_id) DO NOTHING`); err != nil {
+		// Ensure owner exists via google fixture login below.
+	}
+	expectRedirect(t, accessGoogle(owner, g, "signin", "fixture-owner", fixtureOwner, "", true), "/admin")
+
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.handler = handler
+	formToken := whatsappFormToken(owner.cookies[sessionCookie].Value)
+
+	// Helper to submit multipart/form-data to inbox endpoints.
+	postMultipart := func(path string, fields map[string]string, fileField, fileName string, fileBytes []byte) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for k, v := range fields {
+			_ = mw.WriteField(k, v)
+		}
+		if fileName != "" {
+			part, err := mw.CreateFormFile(fileField, fileName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = part.Write(fileBytes)
+		}
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, path, &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: owner.cookies[sessionCookie].Value})
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	now := time.Now().Unix()
+	postWebhook := func(payload []byte) {
+		req := httptest.NewRequest(http.MethodPost, "/webhooks/whatsapp", strings.NewReader(string(payload)))
+		req.Header.Set("X-Hub-Signature-256", signWhatsAppPayload("app-secret-narita", payload))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("webhook failed: HTTP %d %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// Inbound messages in two separate threads (Ibu Sari open, Pak Hendra closed).
+	postWebhook([]byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"contacts": [{"wa_id": "6281211112222", "profile": {"name": "Sari WA"}}],
+			"messages": [{"id": "wamid.sari.1", "from": "6281211112222", "timestamp": "%d", "type": "text", "text": {"body": "Halo admin, pesanan #101 sudah siap?"}}]
+		}}]}]
+	}`, now-60)))
+	postWebhook([]byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"contacts": [{"wa_id": "6281399990000", "profile": {"name": "Pak Hendra"}}],
+			"messages": [{"id": "wamid.hendra.old", "from": "6281399990000", "timestamp": "%d", "type": "text", "text": {"body": "Kapan ready stok baru?"}}]
+		}}]}]
+	}`, now-(26*3600))))
+
+	// 1. SQLite Phonebook CRUD + Phonebook tab + tag search + vCard export.
+	saveContactRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/contact", url.Values{
+		"form_token":   {formToken},
+		"phone":        {"0812-1111-2222"},
+		"display_name": {"Ibu Sari; Grosir, VIP"},
+		"tags":         {"grosir, moro, Grosir"},
+		"notes":        {"Prefers 500g packs\nDeliver Tuesday"},
+	})
+	expectRedirect(t, saveContactRes, "/admin/whatsapp/inbox?notice=contact-saved&phone=6281211112222")
+
+	// Display name override + tags render in thread and conversation list.
+	threadPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222&q=grosir", nil)
+	accessCode(t, threadPage, http.StatusOK, "Ibu Sari; Grosir, VIP")
+	accessCode(t, threadPage, http.StatusOK, "grosir, moro")
+	accessCode(t, threadPage, http.StatusOK, "Prefers 500g packs")
+
+	// Create brand-new phonebook contact and open thread stub cleanly.
+	newContactRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/contact", url.Values{
+		"form_token":   {formToken},
+		"phone":        {"+62 815-7777-8888"},
+		"display_name": {"Toko Pelita"},
+		"tags":         {"reseller"},
+		"notes":        {"Batam buyer"},
+		"open_thread":  {"1"},
+	})
+	expectRedirect(t, newContactRes, "/admin/whatsapp/inbox?notice=contact-saved&phone=6281577778888")
+	phonebookTab := owner.request(http.MethodGet, "/admin/whatsapp/inbox?filter=phonebook&q=reseller", nil)
+	accessCode(t, phonebookTab, http.StatusOK, "Toko Pelita")
+
+	// Download vCard (.vcf) and confirm escaping & security headers.
+	vcardRes := owner.request(http.MethodGet, "/admin/whatsapp/inbox/contact/vcard?phone=6281211112222", nil)
+	if vcardRes.Code != http.StatusOK ||
+		!strings.Contains(vcardRes.Header().Get("Content-Type"), "text/vcard") ||
+		vcardRes.Header().Get("Cache-Control") != "no-store" ||
+		vcardRes.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("unexpected vCard response headers: code=%d headers=%v", vcardRes.Code, vcardRes.Header())
+	}
+	vcardBody := vcardRes.Body.String()
+	if !strings.Contains(vcardBody, `FN:Ibu Sari\; Grosir\, VIP`) || !strings.Contains(vcardBody, "TEL;TYPE=CELL,VOICE:+6281211112222") {
+		t.Fatalf("unexpected vCard body:\n%s", vcardBody)
+	}
+
+	// 2. Quick replies seeded by migration 042 + custom create/delete.
+	accessCode(t, threadPage, http.StatusOK, "Konfirmasi pesanan")
+	qrAddRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/quick-replies", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"title":      {"Ongkir Batam"},
+		"shortcut":   {"/ongkir"},
+		"body":       {"Ongkir ke Batam mengikuti tarif ferry harian ya Kak."},
+	})
+	expectRedirect(t, qrAddRes, "/admin/whatsapp/inbox?notice=quick-reply-saved&phone=6281211112222")
+	qrID, err := func() (int64, error) {
+		var id int64
+		return id, store.QueryRow("SELECT id FROM whatsapp_quick_replies WHERE title='Ongkir Batam'").Scan(&id)
+	}()
+	if err != nil || qrID <= 0 {
+		t.Fatalf("expected persisted quick reply, got id=%d (%v)", qrID, err)
+	}
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil), http.StatusOK, "Ongkir Batam")
+
+	qrDelRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/quick-replies", url.Values{
+		"form_token": {formToken},
+		"action":     {"delete"},
+		"id":         {fmt.Sprintf("%d", qrID)},
+		"phone":      {"6281211112222"},
+	})
+	expectRedirect(t, qrDelRes, "/admin/whatsapp/inbox?notice=quick-reply-deleted&phone=6281211112222")
+
+	// 3. Upload & send PNG + PDF with quote-reply (plus SVG & cross-thread rejection).
+	badSVG := postMultipart("/admin/whatsapp/inbox/reply", map[string]string{
+		"form_token": formToken,
+		"phone":      "6281211112222",
+		"body":       "Keep my caption draft",
+	}, "attachment", "evil.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
+	accessCode(t, badSVG, http.StatusBadRequest, "Only JPEG or PNG images")
+	accessCode(t, badSVG, http.StatusBadRequest, "Keep my caption draft")
+
+	badWebP := postMultipart("/admin/whatsapp/inbox/reply", map[string]string{
+		"form_token": formToken,
+		"phone":      "6281211112222",
+		"body":       "Keep webp draft",
+	}, "attachment", "sticker.webp", []byte("RIFF\x00\x00\x00\x00WEBP\x00\x00\x00\x00"))
+	accessCode(t, badWebP, http.StatusBadRequest, "Only JPEG or PNG images")
+
+	crossThreadQuote := owner.request(http.MethodPost, "/admin/whatsapp/inbox/reply", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"reply_to":   {"wamid.hendra.old"},
+		"body":       {"Should reject cross-thread quote"},
+	})
+	accessCode(t, crossThreadQuote, http.StatusBadRequest, "Quoted message was not found")
+
+	// Valid 1x1 PNG + quote target wamid.sari.1.
+	pngBytes := []byte{
+		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+		0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE,
+	}
+	pngReply := postMultipart("/admin/whatsapp/inbox/reply", map[string]string{
+		"form_token": formToken,
+		"phone":      "6281211112222",
+		"reply_to":   "wamid.sari.1",
+		"body":       "Ini foto stok bulat siap kirim",
+	}, "attachment", "stok-bulat.png", pngBytes)
+	expectRedirect(t, pngReply, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+
+	// Valid PDF attachment.
+	pdfReply := postMultipart("/admin/whatsapp/inbox/reply", map[string]string{
+		"form_token": formToken,
+		"phone":      "6281211112222",
+		"body":       "Nota #101 terlampir",
+	}, "attachment", "nota-101.pdf", []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"))
+	expectRedirect(t, pdfReply, "/admin/whatsapp/inbox?notice=reply-sent&phone=6281211112222")
+
+	// Outbound uploaded PNG serves cleanly via inline media endpoint.
+	mediaFetch := owner.request(http.MethodGet, "/admin/whatsapp/inbox/media/up-media-1", nil)
+	if mediaFetch.Code != http.StatusOK || mediaFetch.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected HTTP 200 image/png for outbound uploaded media, got %d (%q)", mediaFetch.Code, mediaFetch.Header().Get("Content-Type"))
+	}
+	// Quote block + hx-boost="false" + media filename appear in rendered thread.
+	afterMedia := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
+	accessCode(t, afterMedia, http.StatusOK, "wa-msg-quote")
+	accessCode(t, afterMedia, http.StatusOK, `hx-boost="false"`)
+	accessCode(t, afterMedia, http.StatusOK, "Download nota-101.pdf")
+
+	// 4. 1-click store location pin (open 24h succeeds, closed 24h rejected).
+	locRes := owner.request(http.MethodPost, "/admin/whatsapp/inbox/location", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281211112222"},
+		"reply_to":   {"wamid.sari.1"},
+	})
+	expectRedirect(t, locRes, "/admin/whatsapp/inbox?notice=location-sent&phone=6281211112222")
+	closedLoc := owner.request(http.MethodPost, "/admin/whatsapp/inbox/location", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281399990000"},
+	})
+	accessCode(t, closedLoc, http.StatusBadRequest, "24-hour customer service window is closed")
+
+	// 5. In-thread approved template rejects unknown template category, enforces marketing opt-in,
+	// succeeds on closed 24h thread, and preserves selected template language + pricing.
+	unknownTmpl := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
+		"form_token":        {formToken},
+		"phone":             {"6281399990000"},
+		"template_name":     {"unregistered_promo"},
+		"template_language": {"id"},
+	})
+	accessCode(t, unknownTmpl, http.StatusBadRequest, "Save this template&#39;s category under API &amp; Campaigns")
+
+	noConsentMkt := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
+		"form_token":        {formToken},
+		"phone":             {"6281399990000"},
+		"template_name":     {"promo_lebaran"},
+		"template_language": {"id"},
+	})
+	accessCode(t, noConsentMkt, http.StatusBadRequest, "opted in to Narita promos")
+
+	// Pre-populate a pending status for wamid.out.tool.4 to verify atomic reconciliation preserves pricing_category.
+	if err := store.ApplyWhatsAppStatusWebhook(t.Context(), "wamid.out.tool.4", "delivered", "utility", ""); err != nil {
+		t.Fatal(err)
+	}
+	utilityTmpl := owner.request(http.MethodPost, "/admin/whatsapp/inbox/template", url.Values{
+		"form_token":        {formToken},
+		"phone":             {"6281399990000"},
+		"template_name":     {"narita_pickup_ready"},
+		"template_language": {"id"},
+		"body_param":        {"101"},
+	})
+	expectRedirect(t, utilityTmpl, "/admin/whatsapp/inbox?notice=template-sent&phone=6281399990000")
+	accessCode(t, owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281399990000", nil), http.StatusOK, "[Template: narita_pickup_ready] 101")
+
+	var loggedStatus, loggedPricing, inboxStatus string
+	if err := store.QueryRow(`SELECT status, pricing_category FROM whatsapp_messages WHERE phone='6281399990000' AND template_name='narita_pickup_ready'`).Scan(&loggedStatus, &loggedPricing); err != nil || loggedStatus != "delivered" || loggedPricing != "utility" {
+		t.Fatalf("expected delivered/utility in whatsapp_messages, got (%q, %q, %v)", loggedStatus, loggedPricing, err)
+	}
+	if err := store.QueryRow(`SELECT status FROM whatsapp_inbox_messages WHERE provider_message_id='wamid.out.tool.4'`).Scan(&inboxStatus); err != nil || inboxStatus != "delivered" {
+		t.Fatalf("expected delivered in whatsapp_inbox_messages, got (%q, %v)", inboxStatus, err)
+	}
+
+	// Register an en_US template that sorts alphabetically first ("aaa_order_notice") and confirm default language matches it.
+	if err := store.UpsertWhatsAppTemplate(t.Context(), "aaa_order_notice", "en_US", "utility", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	langInitPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281399990000", nil)
+	accessCode(t, langInitPage, http.StatusOK, `id="wa-template-lang" type="text" name="template_language" maxlength="20" value="en_US"`)
+
+	// Enforce quick reply creation limit cleanly.
+	for i := 0; i < sqlite.MaxWhatsAppQuickReplies-3; i++ {
+		if _, err := store.CreateWhatsAppQuickReply(t.Context(), fmt.Sprintf("Extra %03d", i), "", "Body"); err != nil {
+			t.Fatalf("seed quick reply %d: %v", i, err)
+		}
+	}
+	overLimitQR := owner.request(http.MethodPost, "/admin/whatsapp/inbox/quick-replies", url.Values{
+		"form_token": {formToken},
+		"phone":      {"6281399990000"},
+		"title":      {"One Too Many"},
+		"body":       {"Should reject"},
+	})
+	accessCode(t, overLimitQR, http.StatusBadRequest, "Remove an unused quick reply before adding more")
+
+	mu.Lock()
+	if mediaUploads != 2 || len(calls) != 4 {
+		mu.Unlock()
+		t.Fatalf("expected 2 media uploads and 4 /messages calls, got uploads=%d calls=%d", mediaUploads, len(calls))
+	}
+	// Verify location payload coordinates & template payload.
+	locObj, _ := calls[2].body["location"].(map[string]any)
+	if calls[2].body["type"] != "location" || locObj["latitude"] != shopGeoLatitude || locObj["longitude"] != shopGeoLongitude {
+		mu.Unlock()
+		t.Fatalf("unexpected location call: %+v", calls[2])
+	}
+	if calls[3].body["type"] != "template" {
+		mu.Unlock()
+		t.Fatalf("unexpected template call: %+v", calls[3])
+	}
+	mu.Unlock()
 }
