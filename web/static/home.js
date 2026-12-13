@@ -45,6 +45,10 @@ function setupLocation() {
   copyCode.addEventListener('animationend', () => copyCode.classList.remove('copied'));
 }
 
+// HTMX parses noscript contents as live nodes. Keep the fallback out of the swap.
+document.addEventListener('htmx:before:swap', ({detail: {tasks}}) => {
+  for (const {fragment} of tasks) fragment.querySelector('.map-slot noscript')?.remove();
+});
 setupLocation();
 document.addEventListener('htmx:after:swap', setupLocation);
 
