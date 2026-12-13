@@ -2,7 +2,7 @@
 # Exercise ops/finish against a temp origin, the stateful fake gh and a stubbed lsof.
 set -eu
 umask 077
-unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after
+unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after native_missing native_failed
 
 ops=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -17,8 +17,33 @@ state=$tmp/state
 export FAKE_GH_STATE="$state" PATH="$tmp/bin:$PATH" NARITA_AGENT='Codex / Test Model (High)'
 export NARITA_FINISH_CI_SLEEP=0 NARITA_FINISH_CI_TRIES=3
 mkdir -p "$state" "$tmp/bin" "$tmp/home"
-cp "$ops/testlib/fake-gh" "$tmp/bin/gh"
-chmod 700 "$tmp/bin/gh"
+cp "$ops/testlib/fake-gh" "$tmp/bin/fake-gh"
+cat >"$tmp/bin/gh" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+'run list')
+	case "$4" in
+	ios.yml|android.yml)
+		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
+		[ "${native_missing:-}" != "$4" ] || exit 0
+		case "$4" in ios.yml) echo 9002 ;; android.yml) echo 9003 ;; esac
+		exit 0
+		;;
+	esac
+	;;
+'run watch')
+	case "$3" in
+	9002|9003)
+		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
+		[ "${native_failed:-}" != "$3" ]
+		exit "$?"
+		;;
+	esac
+	;;
+esac
+exec "$(dirname "$0")/fake-gh" "$@"
+STUB
+chmod 700 "$tmp/bin/gh" "$tmp/bin/fake-gh"
 export GIT_AUTHOR_NAME="Narita Test" GIT_AUTHOR_EMAIL=test@example.test
 export GIT_COMMITTER_NAME="Narita Test" GIT_COMMITTER_EMAIL=test@example.test
 
@@ -33,7 +58,7 @@ git commit -q -m init
 git push -q -u origin main 2>/dev/null
 git clone -q "$tmp/origin.git" "$state/merger" 2>/dev/null
 
-for n in 42 45 46 47; do
+for n in 42 45 46 47 49; do
 	printf '## Live State\n- **Status:** Backlog\n- **Last checkpoint:** Intake\n\n## Scope\nx\n' >"$state/body-$n"
 done
 
@@ -57,7 +82,7 @@ grep_line() {
 $(cat "$2")"
 }
 claim_with_change() {
-	sh "$ops/claim" "$1" "$2" >/dev/null
+	sh "$ops/claim" "$1" "$2" --files "$2.txt" >/dev/null
 	w=$tmp/home/KerupukAtomNarita-worktrees/issue-$1-$2
 	printf '%s\n' "$2" >"$w/$2.txt"
 	git -C "$w" add "$2.txt"
@@ -110,6 +135,7 @@ grep -qx 'pr checks 500 --watch' "$state/gh.log"
 [ "$(cat "$state/check-polls")" -ge 2 ] || fail 'checks were not retried'
 grep -q "^run list --workflow go-ci.yml --branch main --event push --commit $sha" "$state/gh.log"
 grep -q '^run watch 9001 --exit-status' "$state/gh.log"
+if grep -Eq '^run list --workflow (ios|android)' "$state/gh.log"; then fail 'unaffected native workflow was polled'; fi
 grep_line '- **Status:** Done' "$state/body-42"
 grep_line "- **Last checkpoint:** Merged $short, push CI green" "$state/body-42"
 grep -q 'single-select-option-id OPT_DONE' "$state/gh.log"
@@ -169,4 +195,28 @@ printf '600 issue-48-a OPEN true -\n601 issue-48-b OPEN true -\n' >>"$state/prs"
 run_finish 1 48 --merge
 grep_line 'finish: several open PRs for issue-48-*: #601 #600' "$tmp/err"
 if grep -q '^pr ready\|^pr merge' "$state/gh.log"; then fail 'ambiguous PRs were touched'; fi
+
+# Native path and workflow changes gate Done on both workflows at the merged SHA.
+sh "$ops/claim" 49 native --files "ios/例, .github/workflows/android.yml" >/dev/null
+native=$tmp/home/KerupukAtomNarita-worktrees/issue-49-native
+mkdir -p "$native/ios" "$native/.github/workflows"
+touch "$native/ios/例" "$native/.github/workflows/android.yml"
+git -C "$native" add ios/例 .github/workflows/android.yml
+git -C "$native" commit -q -m native
+git -C "$native" push -q 2>/dev/null
+(native_missing=ios.yml run_finish 1 49 --merge)
+sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
+short=$(printf '%.7s' "$sha")
+grep_line "finish: no ios.yml push run found on main for $short" "$tmp/err"
+if grep -q 'Status:\*\* Done' "$state/body-49"; then fail 'marked Done with missing iOS CI'; fi
+(native_failed=9003 run_finish 1 49)
+grep_line "finish: push CI failed for $short in android.yml (gh run view 9003)" "$tmp/err"
+[ -d "$native" ] || fail 'worktree removed after failed Android CI'
+if grep -q 'Status:\*\* Done' "$state/body-49"; then fail 'marked Done with failing Android CI'; fi
+run_finish 0 49
+for workflow in go-ci ios android; do
+	grep -q "^run list --workflow $workflow.yml --branch main --event push --commit $sha " "$state/gh.log" ||
+		fail "wrong merge revision for $workflow"
+done
+grep_line '- **Status:** Done' "$state/body-49"
 printf 'ok test-finish\n'
