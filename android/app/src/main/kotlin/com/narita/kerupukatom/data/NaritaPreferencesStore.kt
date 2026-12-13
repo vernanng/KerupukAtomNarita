@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.narita.kerupukatom.model.DeliveryOption
+import com.narita.kerupukatom.model.PostalDestination
 import com.narita.kerupukatom.model.StorefrontResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -21,6 +22,7 @@ data class NaritaDraftSnapshot(
     val cachedStorefront: StorefrontResponse? = null,
     val cartQuantities: Map<String, Long> = emptyMap(),
     val deliveryMethod: DeliveryOption = DeliveryOption.PICKUP,
+    val destination: PostalDestination? = null,
     val streetAddress: String = "",
     val recipientName: String = "",
     val whatsappPhone: String = "",
@@ -48,6 +50,7 @@ class NaritaPreferencesStore(
             cachedStorefront = storefront,
             cartQuantities = cart,
             deliveryMethod = delivery,
+            destination = prefs[DESTINATION]?.let { runCatching { naritaJson.decodeFromString<PostalDestination>(it) }.getOrNull() },
             streetAddress = prefs[KEY_STREET_ADDRESS].orEmpty(),
             recipientName = prefs[KEY_RECIPIENT_NAME].orEmpty(),
             whatsappPhone = prefs[KEY_WHATSAPP_PHONE].orEmpty(),
@@ -59,6 +62,19 @@ class NaritaPreferencesStore(
     suspend fun readInitialSnapshot(): NaritaDraftSnapshot = snapshotFlow.first()
 
     suspend fun customerToken(): String? = dataStore.data.first()[CUSTOMER_TOKEN]
+
+    internal suspend fun checkout(owner: Long) = dataStore.data.first()[stringPreferencesKey("checkout_$owner")]
+
+    internal suspend fun saveCheckout(owner: Long, encrypted: String, clearCart: Boolean = false) {
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("checkout_$owner")] = encrypted
+            if (clearCart) {
+                prefs.remove(KEY_CART_QUANTITIES)
+                prefs.remove(KEY_DELIVERY_METHOD)
+                prefs.remove(DESTINATION)
+            }
+        }
+    }
 
     suspend fun saveCustomerToken(encrypted: String?) {
         dataStore.edit { prefs ->
@@ -76,12 +92,14 @@ class NaritaPreferencesStore(
     suspend fun saveCartAndDelivery(
         quantities: Map<String, Long>,
         deliveryMethod: DeliveryOption,
+        destination: PostalDestination? = null,
     ) {
         val cleaned = quantities.filterValues { it > 0L }
         val raw = naritaJson.encodeToString(cleaned)
         dataStore.edit { prefs ->
             prefs[KEY_CART_QUANTITIES] = raw
             prefs[KEY_DELIVERY_METHOD] = deliveryMethod.code
+            if (destination == null) prefs.remove(DESTINATION) else prefs[DESTINATION] = naritaJson.encodeToString(destination)
         }
     }
 
@@ -109,6 +127,7 @@ class NaritaPreferencesStore(
     }
 
     private companion object {
+        val DESTINATION = stringPreferencesKey("postal_destination")
         val CUSTOMER_TOKEN = stringPreferencesKey("encrypted_customer_token")
         val KEY_CACHED_STOREFRONT = stringPreferencesKey("cached_storefront_v2")
         val KEY_CART_QUANTITIES = stringPreferencesKey("cart_quantities_v2")

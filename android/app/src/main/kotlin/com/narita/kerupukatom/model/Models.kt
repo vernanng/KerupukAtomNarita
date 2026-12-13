@@ -178,7 +178,7 @@ enum class DeliveryOption(
     PICKUP(
         code = "pickup",
         title = "Ambil di Toko Moro",
-        subtitle = "Gratis ongkir · Bayar saat ambil atau bayar online",
+        subtitle = "Gratis ongkir · Bayar saat ambil",
     ),
     KANTOR_POS(
         code = "kantor_pos",
@@ -213,4 +213,5 @@ data class CustomerOrderCard(
     val lines: Map<String, Long>,
     val totalAmount: Long,
     val canRecheckPayment: Boolean,
+    val canPay: Boolean = false,
 )
