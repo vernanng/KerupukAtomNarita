@@ -66,5 +66,7 @@ func TestWhatsAppCampaignUnconfirmedDeliveryPagination(t *testing.T) {
 	if len(next) != 2 {
 		t.Fatal("missing cursor to older unconfirmed deliveries")
 	}
-	accessCode(t, owner.request(http.MethodGet, filter+"&before="+next[1], nil), http.StatusOK, "Earliest unconfirmed provider ID")
+	older := owner.request(http.MethodGet, filter+"&before="+next[1], nil)
+	accessCode(t, older, http.StatusOK, "Earliest unconfirmed provider ID")
+	accessCode(t, older, http.StatusOK, "Message #1</small>")
 }

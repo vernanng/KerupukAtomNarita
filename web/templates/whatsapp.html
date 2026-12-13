@@ -161,7 +161,7 @@
       <ul class="desk-list-meta">{{range .Messages}}
         <li class="desk-meta-row">
           <div>
-            <strong>{{.TemplateName}}</strong> <small>{{.Phone}} · {{.TemplateCategory}} → /{{.APIEndpoint}}{{if .OrderID}} · Order #{{.OrderID}} ({{.OrderAlertKind}}){{end}}{{if .CampaignID}} · Campaign #{{.CampaignID}}{{end}}</small>
+            <strong>{{.TemplateName}}</strong> <small>{{.Phone}} · {{.TemplateCategory}} → /{{.APIEndpoint}}{{if .OrderID}} · Order #{{.OrderID}} ({{.OrderAlertKind}}){{end}}{{if .CampaignID}} · Campaign #{{.CampaignID}} · Message #{{.ID}}{{end}}</small>
             {{if .ProviderMessageID}}<small>ID: {{.ProviderMessageID}}{{if .PricingCategory}} · pricing: {{.PricingCategory}}{{end}}</small>{{end}}
             {{if .ErrorDetail}}<small role="alert">{{.ErrorDetail}}</small>{{end}}
             <small>{{.Time}}</small>
