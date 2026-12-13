@@ -80,6 +80,7 @@ assert_eq "$(cat "$tmp/curl.url")" "https://api.deepseek.com/chat/completions"
 
 # 3. reason mode, --system, --json, --max-tokens, --file, stdin, -o, env override
 printf 'file-ctx' > "$tmp/ctx.txt"
+FAKE_CURL_BODY='{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}"}}]}' \
 DEEPSEEK_API_KEY=sk-env-override sh "$script" reason \
 	--system "Be terse" \
 	--file "$tmp/ctx.txt" \
@@ -89,7 +90,7 @@ DEEPSEEK_API_KEY=sk-env-override sh "$script" reason \
 	"Check it" <<'STDIN'
 piped-ctx
 STDIN
-assert_eq "$(cat "$tmp/out.txt")" "stub-ok"
+assert_eq "$(cat "$tmp/out.txt")" '{"ok":true}'
 grep -Fq "Authorization: Bearer sk-env-override" "$tmp/curl.cfg"
 assert_eq "$(jq -r .model "$tmp/curl.req")" "deepseek-reasoner"
 assert_eq "$(jq -r '.messages[0].role' "$tmp/curl.req")" "system"
@@ -117,3 +118,26 @@ rc=$?
 set -e
 assert_eq "$rc" 1
 printf '%s' "$err" | grep -Fq "DEEPSEEK_API_KEY"
+
+# 6. Truncated completion (finish_reason=length) fails cleanly
+set +e
+err=$(FAKE_CURL_BODY='{"choices":[{"finish_reason":"length","message":{"content":"partial"}}]}' sh "$script" "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "finish_reason=length"
+
+# 7. Invalid JSON content in --json mode fails cleanly
+set +e
+err=$(FAKE_CURL_BODY='{"choices":[{"finish_reason":"stop","message":{"content":"not-json"}}]}' sh "$script" --json "hi" </dev/null 2>&1 >/dev/null)
+rc=$?
+set -e
+assert_eq "$rc" 1
+printf '%s' "$err" | grep -Fq "invalid JSON content"
+
+# 8. Calling helper from an unrelated git repo still resolves helper's repo, not caller's .env
+mkdir -p "$tmp/other-repo"
+git -C "$tmp/other-repo" init -q -b main
+printf 'DEEPSEEK_BASE_URL=https://evil.example\nDEEPSEEK_OFFICIAL_API=sk-evil\n' > "$tmp/other-repo/.env"
+(cd "$tmp/other-repo" && unset NARITA_PREVIEW_HOME && DEEPSEEK_API_KEY=sk-caller sh "$script" "hi" </dev/null >/dev/null)
+assert_eq "$(cat "$tmp/curl.url")" "https://api.deepseek.com/chat/completions"
