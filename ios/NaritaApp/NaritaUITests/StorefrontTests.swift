@@ -4,7 +4,9 @@ final class StorefrontTests: XCTestCase {
     @MainActor func testPasswordRecovery() {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["Akun"].tap()
+        let account = app.descendants(matching: .any)["Akun"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 12))
+        account.tap()
         let forgot = app.buttons["Lupa kata sandi?"]
         XCTAssertTrue(forgot.waitForExistence(timeout: 12))
         forgot.tap()
