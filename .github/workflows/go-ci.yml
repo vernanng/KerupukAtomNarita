@@ -38,15 +38,38 @@ jobs:
       - name: Check Go security advisories
         if: matrix.mode == 'standard'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
-      - name: Vet, test, build and verify rollback
+      - name: Vet, test and build
         if: matrix.mode == 'standard'
         run: |
           go vet ./...
           go test ./...
           go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
-          bash ops/test-activate
-          sh ops/test-work-status
-          sh ops/test-codex-run
+      - name: Run ops tests
+        if: matrix.mode == 'standard'
+        run: |
+          node --version
+          failed=
+          for t in ops/test-*; do
+            [ -f "$t" ] || continue
+            case $t in
+              *.cjs) runner=node ;;
+              ops/test-activate) runner=bash ;;
+              *) runner=sh ;;
+            esac
+            echo "::group::$runner $t"
+            if "$runner" "$t"; then
+              echo "::endgroup::"
+              echo "ok   $t"
+            else
+              echo "::endgroup::"
+              echo "::error title=ops test failed::$t"
+              failed="$failed $t"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed ops tests:$failed"
+            exit 1
+          fi
       - name: Run race tests
         if: matrix.mode == 'race'
         run: CGO_ENABLED=1 go test -race ./...
