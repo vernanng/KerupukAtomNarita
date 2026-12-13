@@ -361,9 +361,11 @@ func TestIOSPasswordRecovery(t *testing.T) {
 	const email = "recovery@example.test"
 	const replacement = "a new long password"
 	post := func(action, address, password string) *httptest.ResponseRecorder {
-		return iosAccountRequest(t, mux, "POST", "/api/v1/auth/email/"+action, "", map[string]string{
-			"email": address, "password": password, "customer_name": "Rika", "whatsapp": "08123456789",
-		})
+		body := map[string]string{"email": address, "password": password}
+		if action == "register" {
+			body["customer_name"], body["whatsapp"] = "Rika", "08123456789"
+		}
+		return iosAccountRequest(t, mux, "POST", "/api/v1/auth/email/"+action, "", body)
 	}
 	first := iosAccountDecode[iosSessionResponse](t, post("register", email, samplePassword), 200)
 	id := first.Account.ID
