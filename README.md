@@ -82,6 +82,8 @@ cp ops/daisyui.css .preview/ui/input.css
 
 Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. Operational checks are in `ops/test-*`. Run the Go suite with `go test ./...`.
 
+HTTP tests that need a fresh file-backed store use `fixtureStore(t)`. The test process migrates an empty database once, closes it, then copies its bytes into a private temporary file per fixture. Tests of startup, migrations, admin connection setup and reopening databases still exercise those paths directly.
+
 [Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery, 1 kg Bulat pickup (Bulat dropping from 60 kg to 59 kg for Rp 120.000), and mixed 500 g + 1 kg pickups against shared stock.
 
 Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for 30 warmups and 300 measured homepage requests. The p50 and p95 values include client, server, body read and response validation in microseconds. Compare builds under the same conditions. The [earlier storefront measurements](docs/storefront-benchmark.md) also cover browser rendering, which this HTTP benchmark skips.

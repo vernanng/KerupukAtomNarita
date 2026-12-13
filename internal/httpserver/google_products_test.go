@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -192,11 +191,7 @@ func TestGoogleEcommerceFullFunnelAndPurchaseDeduplication(t *testing.T) {
 	t.Setenv("NARITA_GOOGLE_ADS_PURCHASE_LABEL", "PURCHASELBL")
 	t.Setenv("NARITA_GOOGLE_MERCHANT_TAG_ID", "MC-CUSTOM99")
 
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "funnel.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	if _, err := store.Exec(`UPDATE online_stock SET kg=40 WHERE variant IN ('bulat','panjang')`); err != nil {
 		t.Fatal(err)
 	}
@@ -433,11 +428,7 @@ func TestGoogleAdminConsoleAndDebugValidation(t *testing.T) {
 	}))
 	defer debugServer.Close()
 
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "admin-google.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 
 	gcfg, err := loadGoogleConfig()
 	if err != nil {

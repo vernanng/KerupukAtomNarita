@@ -5,19 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func staffFixture(t *testing.T) (*sqlite.Store, http.Handler) {
 	t.Helper()
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "staff.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	_, err = store.Exec(`INSERT INTO accounts(id,phone,role) VALUES(101,'628123456780','staff'),(102,'628123456781','customer');
+	store := fixtureStore(t)
+	_, err := store.Exec(`INSERT INTO accounts(id,phone,role) VALUES(101,'628123456780','staff'),(102,'628123456781','customer');
  INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key) VALUES
  (41,102,'pickup','',160000,0,160000,2,1000,1900,'a'),
  (42,102,'moro','Moro',240000,0,240000,3,1000,1900,'b'),

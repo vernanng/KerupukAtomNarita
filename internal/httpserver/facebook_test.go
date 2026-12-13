@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -146,11 +145,7 @@ func fbCallbackPath(q url.Values) string {
 
 func authFixtureWithFacebook(t *testing.T, google *googleProvider, fb *facebookProvider, ownerEmail string) (*sqlite.Store, func() *authBrowser) {
 	t.Helper()
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
+	store := fixtureStore(t)
 	h, err := newServerWithAuth(store, google, fb, ownerEmail)
 	if err != nil {
 		t.Fatal(err)
