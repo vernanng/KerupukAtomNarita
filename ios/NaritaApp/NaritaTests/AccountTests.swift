@@ -9,7 +9,8 @@ struct AccountTests {
         #expect(AccountChallenge.oauthChallenge("abc") == "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0")
         let nonce = try AccountChallenge.randomHex()
         #expect(nonce.count == 64)
-        #expect(nonce.allSatisfy(\.isHexDigit))
+        let onlyHexDigits = nonce.allSatisfy(\.isHexDigit)
+        #expect(onlyHexDigits)
     }
 
     @Test func oauthCallbackRequiresMatchingStateAndSingleCode() throws {
