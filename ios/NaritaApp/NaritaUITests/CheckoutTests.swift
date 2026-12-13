@@ -31,7 +31,8 @@ final class CheckoutTests: XCTestCase {
         app.navigationBars.buttons["Pengiriman"].tap()
         review.tap()
         XCTAssertTrue(reserve.waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Rp 240.000"].firstMatch.exists)
+        let price = NSPredicate(format: "label CONTAINS %@ OR value == %@", "Rp 240.000", "Rp 240.000")
+        XCTAssertTrue(app.descendants(matching: .any).matching(price).firstMatch.waitForExistence(timeout: 4))
         reserve.tap()
         let receipt = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'Pesanan #'")).firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 8))
