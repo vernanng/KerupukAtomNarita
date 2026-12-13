@@ -97,7 +97,8 @@ struct CheckoutDeliveryView: View {
                         get: { addresses[delivery, default: ""] },
                         set: { addresses[delivery] = $0 }
                     ), axis: .vertical)
-                    .textContentType(.streetAddressLine1)
+                    .textContentType(delivery == .karimun ? nil : .fullStreetAddress)
+                    .accessibilityIdentifier("checkout-delivery-address")
                     .focused($fieldFocused)
                 }
             }
@@ -175,6 +176,7 @@ struct CheckoutDeliveryView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Brand.muted)
                 TextField("Cari daerah atau kode pos", text: $search)
+                    .textContentType(.postalCode)
                     .autocorrectionDisabled()
                     .focused($fieldFocused)
                 if !search.isEmpty {
