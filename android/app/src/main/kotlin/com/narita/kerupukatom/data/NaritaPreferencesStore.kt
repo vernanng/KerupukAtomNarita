@@ -58,6 +58,14 @@ class NaritaPreferencesStore(
 
     suspend fun readInitialSnapshot(): NaritaDraftSnapshot = snapshotFlow.first()
 
+    suspend fun customerToken(): String? = dataStore.data.first()[CUSTOMER_TOKEN]
+
+    suspend fun saveCustomerToken(encrypted: String?) {
+        dataStore.edit { prefs ->
+            if (encrypted == null) prefs.remove(CUSTOMER_TOKEN) else prefs[CUSTOMER_TOKEN] = encrypted
+        }
+    }
+
     suspend fun saveCachedStorefront(storefront: StorefrontResponse) {
         val raw = encodeStorefrontJson(storefront)
         dataStore.edit { prefs ->
@@ -101,6 +109,7 @@ class NaritaPreferencesStore(
     }
 
     private companion object {
+        val CUSTOMER_TOKEN = stringPreferencesKey("encrypted_customer_token")
         val KEY_CACHED_STOREFRONT = stringPreferencesKey("cached_storefront_v2")
         val KEY_CART_QUANTITIES = stringPreferencesKey("cart_quantities_v2")
         val KEY_DELIVERY_METHOD = stringPreferencesKey("delivery_method")
