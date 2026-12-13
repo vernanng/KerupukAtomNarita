@@ -22,8 +22,12 @@ const iosOAuthExchangeLifetime = time.Minute
 
 var iosOAuthVerifier = regexp.MustCompile(`^[a-zA-Z0-9._~-]{43,128}$`)
 
+func (a *iosAccountsHTTP) iosOAuthEnabled() bool {
+	return a.apple != nil && a.apple.signIn && os.Getenv("NARITA_IOS_OAUTH_ENABLED") == "true"
+}
+
 func (a *iosAccountsHTTP) oauthConfig(r *http.Request, provider string) (config oauth2.Config, enabled bool) {
-	if a.apple == nil || !a.apple.signIn || os.Getenv("NARITA_IOS_OAUTH_ENABLED") != "true" {
+	if !a.iosOAuthEnabled() && os.Getenv("NARITA_ANDROID_OAUTH_ENABLED") != "true" {
 		return config, false
 	}
 	var origin *url.URL

@@ -24,6 +24,79 @@ class CustomerSessionTest {
 
     private suspend fun CustomerSession.idle() = withTimeout(5000) { state.first { !it.busy } }
 
+    @Test fun socialLoginAndRegistrationRequireTheOriginalBrowserState() = runBlocking {
+        MockWebServer().use { server ->
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            try {
+                val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {
+                    folder.root.resolve("social.preferences_pb")
+                })
+                val vault = object : TokenCipher {
+                    override fun encrypt(plaintext: String) = plaintext.reversed()
+                    override fun decrypt(encoded: String) = encoded.reversed()
+                }
+                val http = OkHttpClient()
+                fun session() = CustomerSession(scope, store, http, vault, server.url("/").toString().dropLast(1))
+                var customer = session()
+                customer.idle()
+                server.enqueue(MockResponse().setBody("""{"google":true,"facebook":true}"""))
+                val providers = customer.providers()
+                assertTrue(providers.google && providers.facebook)
+                assertEquals("/api/v1/bootstrap?platform=android", server.takeRequest().path)
+                suspend fun start(provider: String): Map<String, String> {
+                    var url = ""
+                    customer.startSocial(provider) { url = it }
+                    assertNull(customer.idle().error)
+                    assertTrue(url.startsWith(server.url("/api/v1/auth/oauth/$provider/start").toString() + "?"))
+                    return url.substringAfter('?').split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+                }
+                var matched = 0
+                suspend fun finish(result: String, state: String): AccountState {
+                    customer.receiveSocial("narita://auth/callback?$result&state=$state") { matched++ }.join()
+                    return customer.idle()
+                }
+                val google = start("google")
+                val code = "code=" + "c".repeat(64)
+                assertNotNull(finish(code, token).error)
+                assertNotNull(finish("$code&$code", google.getValue("state")).error)
+                assertEquals(1, server.requestCount)
+                assertEquals(0, matched)
+                customer = session()
+                customer.idle()
+                val success = """{"session_token":"$token","account":$profile}"""
+                server.enqueue(MockResponse().setBody(success))
+                assertEquals("Rika", finish(code, google.getValue("state")).profile?.name)
+                assertEquals(1, matched)
+                val exchange = server.takeRequest()
+                assertEquals("/api/v1/auth/oauth/exchange", exchange.path)
+                val fields = naritaJson.decodeFromString<Map<String, String>>(exchange.body.readUtf8())
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(fields.getValue("code_verifier").toByteArray())
+                assertEquals(google["code_challenge"], java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+                assertNull(store.oauthFlow())
+                server.enqueue(MockResponse().setBody("{}"))
+                customer.logout()
+                customer.idle()
+                server.takeRequest()
+                assertNotNull(finish(code, google.getValue("state")).error)
+                assertEquals("Masuk dibatalkan.", finish("error=canceled", start("facebook").getValue("state")).error)
+                val state = start("facebook").getValue("state")
+                server.enqueue(MockResponse().setResponseCode(202).setBody("""{"needs_registration":true,
+                    "registration_ticket":"$token","provider":"facebook","suggested_name":"Rika"}"""))
+                assertEquals("Rika", finish(code, state).registrationName)
+                server.takeRequest()
+                assertNull(store.customerToken())
+                server.enqueue(MockResponse().setBody(success))
+                customer.completeSocial("Rika", "081234567890")
+                assertEquals("Rika", customer.idle().profile?.name)
+                val complete = server.takeRequest()
+                assertEquals("/api/v1/auth/oauth/complete", complete.path)
+                assertTrue(complete.body.readUtf8().contains("facebook"))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test
     fun restoreRetriesAndExpiryLeaveOwnerUntouched() = runBlocking {
         MockWebServer().use { server ->

@@ -826,7 +826,7 @@ fun NaritaApp(
         accountScreen = {
             viewModel.customerSession?.let { session ->
                 val account by session.state.collectAsStateWithLifecycle()
-                CustomerAccountScreen(account, session::authenticate, session::restore, session::logout)
+                CustomerAccountScreen(account, session::authenticate, session::restore, session::logout, session)
             }
         },
         onSwitchMode = viewModel::setMode,

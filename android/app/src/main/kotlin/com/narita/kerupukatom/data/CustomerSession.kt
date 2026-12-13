@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -15,6 +16,22 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+@Serializable
+internal class SocialProviders(val google: Boolean = false, val facebook: Boolean = false)
+
+@Serializable
+private class OAuthFlow(val state: String, val verifier: String, val provider: String, val expires: Long)
+
+@Serializable
+private class Registration(val needs_registration: Boolean = false, val registration_ticket: String = "",
+    val suggested_name: String = "", val provider: String = "")
+
+private val hexToken = Regex("[a-f0-9]{64}")
+private val callback = Regex("""narita://auth/callback\?(code=[a-f0-9]{64}|error=canceled|error=unavailable)&state=([a-f0-9]{64})""")
 
 @Serializable
 data class CustomerProfile(
@@ -39,6 +56,7 @@ data class AccountState(
     val busy: Boolean = false,
     val retryRestore: Boolean = false,
     val error: String? = null,
+    val registrationName: String? = null,
 )
 
 internal class CustomerSession(
@@ -53,6 +71,7 @@ internal class CustomerSession(
     private val current = MutableStateFlow(AccountState())
     val state = current.asStateFlow()
     private var token: String? = null
+    private var registration: Registration? = null
 
     init { restore() }
 
@@ -103,11 +122,70 @@ internal class CustomerSession(
         }
         val mode = if (name == null) "login" else "register"
         val raw = request("auth/email/$mode", naritaJson.encodeToString(fields))
+        acceptSession(raw)
+    }
+
+    private suspend fun acceptSession(raw: String): AccountState {
         val session = naritaJson.decodeFromString<SessionResponse>(raw)
         require(session.token.matches(Regex("[a-fA-F0-9]{64}")))
         store.saveCustomerToken(cipher.encrypt(session.token))
         token = session.token
-        AccountState(session.account)
+        registration = null
+        return AccountState(session.account)
+    }
+
+    suspend fun providers(): SocialProviders = withContext(Dispatchers.IO) {
+        naritaJson.decodeFromString<SocialProviders>(request("bootstrap?platform=android"))
+    }
+
+    fun startSocial(provider: String, open: suspend (String) -> Unit) = runAction {
+        require(provider == "google" || provider == "facebook")
+        check(token == null)
+        val random = SecureRandom()
+        fun secret() = ByteArray(32).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+        val flow = OAuthFlow(secret(), secret(), provider, System.currentTimeMillis() + 600_000)
+        val digest = MessageDigest.getInstance("SHA-256").digest(flow.verifier.toByteArray())
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        store.saveOAuthFlow(cipher.encrypt(naritaJson.encodeToString(flow)))
+        open("$origin/api/v1/auth/oauth/$provider/start?state=${flow.state}&code_challenge=$challenge")
+        AccountState()
+    }
+
+    fun receiveSocial(uri: String, onMatched: suspend () -> Unit) = scope.launch {
+        val account = state.first { !it.busy }
+        if (account.profile != null || account.retryRestore || account.registrationName != null) return@launch
+        runAction {
+            val match = callback.matchEntire(uri)
+            val flow = store.oauthFlow()?.let(cipher::decrypt)?.let { naritaJson.decodeFromString<OAuthFlow>(it) }
+            if (match == null || flow == null || flow.state != match.groupValues[2] || flow.expires < System.currentTimeMillis()) {
+                return@runAction AccountState(error = "Tautan masuk tidak valid atau kedaluwarsa. Coba lagi.")
+            }
+            store.saveOAuthFlow(null)
+            onMatched()
+            val result = match.groupValues[1]
+            if (result == "error=canceled") return@runAction AccountState(error = "Masuk dibatalkan.")
+            if (result == "error=unavailable") return@runAction AccountState(error = "Layanan masuk tidak tersedia.")
+            val raw = request("auth/oauth/exchange", naritaJson.encodeToString(mapOf(
+                "code" to result.removePrefix("code="), "code_verifier" to flow.verifier)))
+            val next = naritaJson.decodeFromString<Registration>(raw)
+            if (!next.needs_registration) return@runAction acceptSession(raw)
+            require(next.provider == flow.provider && next.registration_ticket.matches(hexToken))
+            registration = next
+            AccountState(registrationName = next.suggested_name)
+        }
+    }
+
+    fun completeSocial(name: String, phone: String) = runAction {
+        val pending = checkNotNull(registration)
+        acceptSession(request("auth/oauth/complete", naritaJson.encodeToString(mapOf(
+            "provider" to pending.provider, "registration_ticket" to pending.registration_ticket,
+            "customer_name" to name.trim(), "whatsapp" to phone.trim()))))
+    }
+
+    fun cancelRegistration() {
+        if (current.value.busy || registration == null) return
+        registration = null
+        current.value = AccountState()
     }
 
     fun logout() = runAction {
