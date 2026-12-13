@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -188,11 +188,6 @@ fun CustomerOrdersScreen(
                             )
                         }
 
-                        if (order.canPay) {
-                            Button(onClick = { onPay(order.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text("Bayar via DOKU")
-                            }
-                        }
                         Text(
                             text = order.itemsSummary,
                             style = MaterialTheme.typography.bodyMedium,
@@ -204,45 +199,65 @@ fun CustomerOrdersScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HorizontalDivider()
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Total pesanan", style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 text = formatRupiah(order.totalAmount),
                                 style = MaterialTheme.typography.titleMedium.tabular(),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (order.canRecheckPayment) {
-                                    OutlinedButton(
-                                        onClick = { onRecheckPayment(order.id) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_refresh),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.size(4.dp))
-                                        Text("Periksa status", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                                Button(
-                                    onClick = { onRepeatOrder(order) },
-                                    interactionSource = repeatInteraction,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .higPressScale(repeatInteraction),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        }
+                        if (order.canPay) {
+                            Button(
+                                onClick = { onPay(order.id) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text("Bayar via DOKU")
+                            }
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (order.canRecheckPayment) {
+                                OutlinedButton(
+                                    onClick = { onRecheckPayment(order.id) },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(8.dp),
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_replay),
+                                        painter = painterResource(id = R.drawable.ic_refresh),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(modifier = Modifier.size(4.dp))
-                                    Text("Pesan lagi", style = MaterialTheme.typography.labelMedium)
+                                    Text("Periksa status", style = MaterialTheme.typography.labelMedium)
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = { onRepeatOrder(order) },
+                                interactionSource = repeatInteraction,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .higPressScale(repeatInteraction),
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(8.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_replay),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Pesan lagi", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

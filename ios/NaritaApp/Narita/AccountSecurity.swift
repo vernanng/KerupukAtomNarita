@@ -4,12 +4,12 @@ import Foundation
 import Security
 
 enum KeychainStore {
-    private struct Session: Codable {
+    nonisolated struct Session: Codable {
         let token: String
         let appleUserID: String?
     }
 
-    private static func key(account: String) -> [String: Any] {
+    nonisolated private static func key(account: String) -> [String: Any] {
         var service = Bundle.main.bundleIdentifier ?? "Narita"
         #if DEBUG
         service += ".debug." + API.base.absoluteString
@@ -21,12 +21,12 @@ enum KeychainStore {
         ]
     }
 
-    static func read(account: String = "customer-session") -> String? {
+    static func read(account: String) -> String? {
         session(account: account)?.token
     }
 
-    static func appleUserID() -> String? {
-        session(account: "customer-session")?.appleUserID
+    @concurrent static func customerSession() async -> Session? {
+        session(account: "customer-session")
     }
 
     static func save(_ token: String?, account: String = "customer-session") throws {
@@ -59,7 +59,7 @@ enum KeychainStore {
         guard status == errSecSuccess else { throw AccountError.keychain }
     }
 
-    private static func session(account: String) -> Session? {
+    nonisolated private static func session(account: String) -> Session? {
         var query = key(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -117,8 +117,8 @@ enum AccountChallenge {
 }
 
 extension Shop {
-    func checkAppleSession() async {
-        guard let token, let userID = KeychainStore.appleUserID(),
+    func checkAppleSession(_ session: KeychainStore.Session?) async {
+        guard let token, token == session?.token, let userID = session?.appleUserID,
               let state = try? await ASAuthorizationAppleIDProvider().credentialState(forUserID: userID),
               !Task.isCancelled, token == self.token,
               state == .revoked || state == .notFound else { return }
