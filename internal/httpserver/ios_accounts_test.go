@@ -290,6 +290,30 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 	}
 }
 
+func TestAndroidOAuthDiscoveryWithoutApple(t *testing.T) {
+	store, mux, api := iosAccountFixture(t)
+	registerIOSCatalog(mux, store, false, api.providers)
+	google := newMockGoogle(t, "https://mock-google.invalid/authorize")
+	google.origin, _ = url.Parse("https://narita.example.test")
+	api.google = google.googleProvider
+	req := httptest.NewRequest("GET", "https://narita.example.test/api/v1/bootstrap?platform=android", nil)
+	t.Setenv("NARITA_ANDROID_OAUTH_ENABLED", "")
+	if _, ok := api.oauthConfig(req, "google"); ok {
+		t.Fatal("unexpected provider before enablement")
+	}
+	t.Setenv("NARITA_ANDROID_OAUTH_ENABLED", "true")
+	var config struct{ Google, Facebook bool }
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	if err := json.Unmarshal(response.Body.Bytes(), &config); err != nil || !config.Google || config.Facebook {
+		t.Fatal(response.Body.String(), err)
+	}
+	req.URL.RawQuery = ""
+	if got := strings.Join(api.providers(req), ","); got != "email" {
+		t.Fatal("Android setting changed iOS discovery", got)
+	}
+}
+
 func TestIOSGoogleOAuthCodeRequiresVerifierAndBrowser(t *testing.T) {
 	_, mux, api := iosAccountFixture(t)
 	t.Setenv("NARITA_IOS_OAUTH_ENABLED", "true")

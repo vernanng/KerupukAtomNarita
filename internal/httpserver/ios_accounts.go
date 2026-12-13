@@ -68,6 +68,9 @@ func (a *iosAccountsHTTP) providers(r *http.Request) []string {
 	if a.apple != nil && a.apple.signIn {
 		providers = append(providers, "apple")
 	}
+	if !a.iosOAuthEnabled() && r.URL.Query().Get("platform") != "android" {
+		return providers
+	}
 	for _, name := range []string{"google", "facebook"} {
 		if _, available := a.oauthConfig(r, name); available {
 			providers = append(providers, name)

@@ -76,8 +76,15 @@ class NaritaPreferencesStore(
         }
     }
 
+    internal suspend fun oauthFlow() = dataStore.data.first()[OAUTH_FLOW]
+
+    internal suspend fun saveOAuthFlow(value: String?) {
+        dataStore.edit { if (value == null) it.remove(OAUTH_FLOW) else it[OAUTH_FLOW] = value }
+    }
+
     suspend fun saveCustomerToken(encrypted: String?) {
         dataStore.edit { prefs ->
+            prefs.remove(OAUTH_FLOW)
             if (encrypted == null) prefs.remove(CUSTOMER_TOKEN) else prefs[CUSTOMER_TOKEN] = encrypted
         }
     }
@@ -129,6 +136,7 @@ class NaritaPreferencesStore(
     private companion object {
         val DESTINATION = stringPreferencesKey("postal_destination")
         val CUSTOMER_TOKEN = stringPreferencesKey("encrypted_customer_token")
+        val OAUTH_FLOW = stringPreferencesKey("encrypted_oauth_flow")
         val KEY_CACHED_STOREFRONT = stringPreferencesKey("cached_storefront_v2")
         val KEY_CART_QUANTITIES = stringPreferencesKey("cart_quantities_v2")
         val KEY_DELIVERY_METHOD = stringPreferencesKey("delivery_method")
