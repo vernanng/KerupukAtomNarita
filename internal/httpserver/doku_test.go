@@ -959,15 +959,17 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 		{`UPDATE bon_pickups SET state='collected' WHERE id=1`, nil},
 		{`INSERT INTO bon_lines VALUES(1,'bulat',3,80000)`, nil},
 		{`INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status,payment_method) VALUES
-			(1,1,NULL,'','+628111111111','kantor_pos',?,'Kepulauan Riau',240000,35000,275000,3,?,?,'acct-pos','pending','online'),
+			(1,1,NULL,'','+628111111111','kantor_pos',?,'kepulauan_riau',240000,35000,275000,3,?,?,'acct-pos','pending','online'),
 			(2,NULL,?,'Tamu Rahasia','081234567890','pickup','','',80000,0,80000,1,?,?,'guest-pickup','pending','online'),
-			(3,2,NULL,NULL,NULL,'pickup','','',80000,0,80000,1,?,?,'legacy-acct','pending','online')`,
-			[]any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", unix, unix + 900, hash(guestToken), unix, unix + 900, unix, unix + 900}},
+			(3,2,NULL,NULL,NULL,'pickup','','',80000,0,80000,1,?,?,'legacy-acct','pending','online'),
+			(4,1,NULL,'','+628111111111','kantor_pos','Jl. Sudirman No. 1, Jakarta Pusat, DKI Jakarta 10220','dki_jakarta',80000,20000,100000,1,?,?,'acct-jkt','pending','online')`,
+			[]any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", unix, unix + 900, hash(guestToken), unix, unix + 900, unix, unix + 900, unix, unix + 900}},
 		{`INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES
 			(1,'bulat',2,80000),
 			(1,'warna-warni-panjang',1,80000),
 			(2,'bulat',1,80000),
-			(3,'panjang',1,80000)`, nil},
+			(3,'panjang',1,80000),
+			(4,'bulat',1,80000)`, nil},
 	} {
 		if _, err := s.Exec(stmt.q, stmt.args...); err != nil {
 			t.Fatalf("exec %q: %v", stmt.q, err)
@@ -1038,6 +1040,7 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 	expectRedirect(t, acct1.request(http.MethodPost, "/orders/1/pay", nil), payURL)
 	expectRedirect(t, guest.request(http.MethodPost, "/orders/2/pay", nil), payURL)
 	expectRedirect(t, acct2.request(http.MethodPost, "/orders/3/pay", nil), payURL)
+	expectRedirect(t, acct1.request(http.MethodPost, "/orders/4/pay", nil), payURL)
 	expectRedirect(t, acct1.request(http.MethodPost, "/bon/1/bayar", url.Values{"amount": {"100000"}}), payURL)
 
 	payloadForOrder := func(orderID int64) map[string]any {
@@ -1133,5 +1136,67 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 	}
 	if _, ok := cBon["address"]; ok {
 		t.Fatalf("bon checkout should omit address: %#v", cBon)
+	}
+
+	// 5. Order with dki_jakarta province code resolves to DKI Jakarta without duplicating it in address.
+	p4 := payloadForOrder(4)
+	o4 := p4["order"].(map[string]any)
+	items4 := o4["line_items"].([]any)
+	if items4[1].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" {
+		t.Fatalf("unexpected order 4 shipping item: %#v", items4[1])
+	}
+	c4 := p4["customer"].(map[string]any)
+	if c4["address"] != "Jl. Sudirman No. 1, Jakarta Pusat, DKI Jakarta 10220" {
+		t.Fatalf("unexpected order 4 address (must not duplicate DKI Jakarta): %#v", c4)
+	}
+
+	// 6. End-to-end Quick Pay Kantor Pos submission (POST /pesan/cepat -> ReserveQuote -> DOKU Checkout).
+	if _, err := s.Exec("UPDATE online_stock SET kg=20"); err != nil {
+		t.Fatal(err)
+	}
+	startRes := guest.request(http.MethodGet, "/pesan/cepat/start", nil)
+	accessCode(t, startRes, http.StatusOK, "")
+	var started struct {
+		Key string `json:"key"`
+	}
+	if err := json.Unmarshal(startRes.Body.Bytes(), &started); err != nil || started.Key == "" {
+		t.Fatalf("startQuickOrder decode: %v (%q)", err, startRes.Body.String())
+	}
+	shippingFee, ok := kantorPosShippingFee("dki_jakarta", 2)
+	if !ok {
+		t.Fatal("missing kantorPosShippingFee for dki_jakarta")
+	}
+	totalAmt := 2*pricePerKg + shippingFee
+	quickForm := url.Values{
+		"intent":         {"place"},
+		"key":            {started.Key},
+		"bulat":          {"2"},
+		"method":         {"kantor_pos"},
+		"province":       {"dki_jakarta"},
+		"city":           {"Jakarta Selatan"},
+		"postal_code":    {"12190"},
+		"address":        {"Jl. Gatot Subroto Kav. 10"},
+		"locality":       {"Kuningan Timur, Setiabudi"},
+		"guest_name":     {"Siti Pembeli"},
+		"contact_phone":  {"081311223344"},
+		"payment_method": {"online"},
+		"total":          {fmt.Sprintf("%d", totalAmt)},
+	}
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", quickForm), payURL)
+	var quickOrderID int64
+	if err := s.QueryRow("SELECT MAX(id) FROM orders").Scan(&quickOrderID); err != nil {
+		t.Fatal(err)
+	}
+	pQuick := payloadForOrder(quickOrderID)
+	oQuick := pQuick["order"].(map[string]any)
+	quickItems := oQuick["line_items"].([]any)
+	if len(quickItems) != 2 || quickItems[1].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" {
+		t.Fatalf("unexpected quick order line_items: %#v", quickItems)
+	}
+	cQuick := pQuick["customer"].(map[string]any)
+	if cQuick["name"] != "Siti Pembeli" || cQuick["phone"] != "6281311223344" ||
+		cQuick["address"] != "Jl. Gatot Subroto Kav. 10, Kuningan Timur, Setiabudi, Jakarta Selatan 12190, DKI Jakarta" ||
+		cQuick["country"] != "ID" {
+		t.Fatalf("unexpected quick order customer: %#v", cQuick)
 	}
 }

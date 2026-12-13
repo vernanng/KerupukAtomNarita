@@ -515,10 +515,17 @@ func adminPaymentTime(seconds int64) string {
 	return wibPaymentTime(seconds)
 }
 
+func dokuProvinceName(province string) string {
+	if name := kantorPosProvinceName(province); name != "" {
+		return name
+	}
+	return strings.TrimSpace(province)
+}
+
 func dokuShippingLineName(method, province string) string {
 	switch method {
 	case "kantor_pos":
-		if prov := strings.TrimSpace(province); prov != "" {
+		if prov := dokuProvinceName(province); prov != "" {
 			return "Ongkos Kirim Kantor Pos " + prov
 		}
 		return "Ongkos Kirim Kantor Pos"
@@ -548,7 +555,7 @@ func formatDokuAddress(address, province string) string {
 	if joined == "" {
 		return ""
 	}
-	if prov := strings.TrimSpace(province); prov != "" && !strings.Contains(strings.ToLower(joined), strings.ToLower(prov)) {
+	if prov := dokuProvinceName(province); prov != "" && !strings.Contains(strings.ToLower(joined), strings.ToLower(prov)) {
 		joined += ", " + prov
 	}
 	return joined

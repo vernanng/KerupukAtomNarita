@@ -73,8 +73,8 @@ func TestDokuCheckoutDetailsQueries(t *testing.T) {
 			('dewi@example.com',1,x'01'),
 			('sari@example.com',3,x'02')`, nil},
 		{`INSERT INTO orders(id,account_id,guest_browser_hash,guest_name,contact_phone,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key) VALUES
-			(1,1,NULL,'','+628111111111','kantor_pos',?,'Kepulauan Riau',240000,35000,275000,3,1000,1900,'acct-pos'),
-			(2,NULL,?,'Tamu Budi','628555555555','kantor_pos','Jl. Mawar No. 2','Jawa Barat',80000,25000,105000,1,1000,1900,'guest-pos'),
+			(1,1,NULL,'','+628111111111','kantor_pos',?,'kepulauan_riau',240000,35000,275000,3,1000,1900,'acct-pos'),
+			(2,NULL,?,'Tamu Budi','628555555555','kantor_pos','Jl. Mawar No. 2','jawa_barat',80000,25000,105000,1,1000,1900,'guest-pos'),
 			(3,2,NULL,NULL,NULL,'pickup','', '',80000,0,80000,1,1000,1900,'legacy-acct'),
 			(4,3,NULL,NULL,'628333333333','pickup','', '',80000,0,80000,1,1000,1900,'sari-old'),
 			(5,3,NULL,NULL,'628333333399','pickup','', '',80000,0,80000,1,1000,1900,'sari-new')`, []any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", guestHash}},
@@ -98,7 +98,7 @@ func TestDokuCheckoutDetailsQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DokuOrderDetails(1): %v", err)
 	}
-	if got1.AccountID != 1 || got1.Method != "kantor_pos" || got1.ShippingProvince != "Kepulauan Riau" ||
+	if got1.AccountID != 1 || got1.Method != "kantor_pos" || got1.ShippingProvince != "kepulauan_riau" ||
 		got1.Subtotal != 240000 || got1.ShippingFee != 35000 || got1.Total != 275000 ||
 		got1.CustomerName != "Dewi Pelanggan" || got1.ContactPhone != "+628111111111" || got1.Email != "dewi@example.com" {
 		t.Fatalf("unexpected order 1 details: %+v", got1)
@@ -112,7 +112,7 @@ func TestDokuCheckoutDetailsQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DokuOrderDetails(2): %v", err)
 	}
-	if got2.AccountID != 0 || got2.CustomerName != "Tamu Budi" || got2.ContactPhone != "628555555555" || got2.Email != "" || got2.ShippingProvince != "Jawa Barat" {
+	if got2.AccountID != 0 || got2.CustomerName != "Tamu Budi" || got2.ContactPhone != "628555555555" || got2.Email != "" || got2.ShippingProvince != "jawa_barat" {
 		t.Fatalf("unexpected order 2 details: %+v", got2)
 	}
 
