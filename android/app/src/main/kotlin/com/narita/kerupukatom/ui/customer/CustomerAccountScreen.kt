@@ -4,6 +4,7 @@ import com.narita.kerupukatom.ui.components.ScreenTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,8 +36,8 @@ internal fun CustomerAccountScreen(
 ) {
     val focus = LocalFocusManager.current
     val scroll = rememberScrollState()
-    LaunchedEffect(state.error, state.profile) {
-        if (state.error != null || state.profile != null) scroll.scrollTo(0)
+    LaunchedEffect(state.error, state.profile, state.recovering, state.recoveryReference) {
+        scroll.scrollTo(0)
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
@@ -64,13 +65,21 @@ internal fun CustomerAccountScreen(
             return@Column
         }
 
+        val recovering = state.recovering
+        if (state.recoveryReference != null && session != null) {
+            Text("Nomor referensi", style = MaterialTheme.typography.titleLarge)
+            SelectionContainer { Text(state.recoveryReference) }
+            Text("Tunjukkan nomor ini kepada petugas Narita dalam 24 jam. Kata sandi baru berlaku setelah verifikasi. Jangan bagikan kata sandi Anda.")
+            Button({ session.setRecoveryMode(false) }, button) { Text("Kembali ke masuk") }
+            return@Column
+        }
         var register by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
-        var password by remember(register) { mutableStateOf("") }
+        var password by remember(register, recovering) { mutableStateOf("") }
         val social = state.registrationName != null
         var name by remember(state.registrationName) { mutableStateOf(state.registrationName.orEmpty()) }
         var phone by remember(social) { mutableStateOf("") }
-        if (!social && session != null) {
+        if (!recovering && !social && session != null) {
             var providers by remember { mutableStateOf<SocialProviders?>(null) }
             var retryCount by remember { mutableIntStateOf(0) }
             var failed by remember { mutableStateOf(false) }
@@ -111,17 +120,22 @@ internal fun CustomerAccountScreen(
             if (failed) TextButton({ retryCount++ }, button) { Text("Muat ulang pilihan masuk") }
         }
         Text(
-            if (social) "Lengkapi akun" else if (register) "Daftar dengan email" else "Masuk dengan email",
+            when {
+                recovering -> "Pulihkan akun"
+                social -> "Lengkapi akun"
+                register -> "Daftar dengan email"
+                else -> "Masuk dengan email"
+            },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.primary,
         )
         if (register || social) {
             OutlinedTextField(
-                name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                name, { name = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName }, enabled = !state.busy,
                 label = { Text("Nama lengkap") }, singleLine = true,
             )
             OutlinedTextField(
-                phone, { phone = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                phone, { phone = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.PhoneNumber }, enabled = !state.busy,
                 label = { Text("Nomor WhatsApp Indonesia") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
@@ -141,13 +155,29 @@ internal fun CustomerAccountScreen(
         )
         OutlinedTextField(
             password, { password = it }, Modifier.fillMaxWidth().semantics {
-                contentType = if (register) ContentType.NewPassword else ContentType.Password
+                contentType = if (register || recovering) ContentType.NewPassword else ContentType.Password
             },
-            enabled = !state.busy, label = { Text("Kata sandi") }, singleLine = true,
+            enabled = !state.busy, label = { Text(if (recovering) "Kata sandi baru" else "Kata sandi") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation(),
-            supportingText = if (register) { { Text("Minimal 8 karakter") } } else null,
+            supportingText = when {
+                recovering -> { { Text("Minimal 15 karakter. Perlu verifikasi petugas Narita.") } }
+                register -> { { Text("Minimal 8 karakter") } }
+                else -> null
+            },
         )
+        if (recovering && session != null) {
+            Button(
+                onClick = {
+                    focus.clearFocus()
+                    session.requestRecovery(email, password)
+                },
+                enabled = !state.busy && email.isNotBlank() && password.codePointCount(0, password.length) >= 15,
+                modifier = button,
+            ) { Text("Minta pemulihan") }
+            TextButton({ session.setRecoveryMode(false) }, button, enabled = !state.busy) { Text("Kembali ke masuk") }
+            return@Column
+        }
         Button(
             onClick = {
                 focus.clearFocus()
@@ -157,6 +187,9 @@ internal fun CustomerAccountScreen(
                 (!register || (name.isNotBlank() && phone.isNotBlank())),
             modifier = button,
         ) { Text(if (register) "Buat akun" else "Masuk") }
+        if (!register && session != null) {
+            TextButton({ session.setRecoveryMode(true) }, button, enabled = !state.busy) { Text("Lupa kata sandi?") }
+        }
         TextButton(onClick = { register = !register }, enabled = !state.busy, modifier = button) {
             Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
         }

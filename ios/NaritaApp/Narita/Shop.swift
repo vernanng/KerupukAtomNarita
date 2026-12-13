@@ -72,11 +72,11 @@ struct APIError: LocalizedError {
 }
 
 enum API {
-    static let publicSite = URL(string: "https://kerupukatomnarita.com")!
+    nonisolated static let publicSite = URL(string: "https://kerupukatomnarita.com")!
     #if DEBUG && targetEnvironment(simulator)
-    static let base = URL(string: "http://127.0.0.1:28638")!
+    nonisolated static let base = URL(string: "http://127.0.0.1:28638")!
     #else
-    static let base = publicSite
+    nonisolated static let base = publicSite
     #endif
 
     // Even custom guest and order headers must stay on the API origin.
@@ -98,18 +98,23 @@ enum API {
 
 @Observable final class Shop {
     var config: Bootstrap?
-    var token = KeychainStore.read() {
+    var protectsSavedSignIn = false
+    var token: String? {
         didSet {
             guard oldValue != token else { return }
             checkoutNavigationID = UUID()
             if oldValue != nil {
+                if token == nil { protectsSavedSignIn = false }
                 cart = [:]
                 receiptID = nil
                 receiptToken = nil
             }
         }
     }
-    var products = [Product]()
+    var products = [Product]() {
+        didSet { varieties = ProductVariety.grouped(from: products) }
+    }
+    private(set) var varieties = [ProductVariety]()
     var tab = 0
     var featured = ""
     var checkoutNavigationID = UUID()
@@ -120,6 +125,7 @@ enum API {
         didSet { UserDefaults.standard.set(cart, forKey: "cart") }
     }
     var loadError: String?
+    private var refreshing = false
     #if DEBUG
     private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
     #endif
@@ -145,10 +151,6 @@ enum API {
 
     var estimatedCartSubtotal: Int {
         products.reduce(0) { $0 + (cart[$1.id] ?? 0) * $1.pricePerPack }
-    }
-
-    var varieties: [ProductVariety] {
-        ProductVariety.grouped(from: products)
     }
 
     func request<T: Decodable>(_ path: String, method: String = "GET",
@@ -180,7 +182,7 @@ enum API {
         guard (200...299).contains(status) else {
             if status == 401, sent != nil, token == sent, !path.hasPrefix("/api/v1/auth/") {
                 token = nil
-                try KeychainStore.save(nil)
+                try KeychainStore.clearCustomerSession()
             }
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let detail = object?["error"] as? [String: Any]
@@ -194,6 +196,9 @@ enum API {
     }
 
     func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
         #if DEBUG
         if failNextRefresh {
             failNextRefresh = false
@@ -202,8 +207,9 @@ enum API {
         }
         #endif
         do {
+            async let catalog: [Product] = request("/api/v1/products")
             config = try await request("/api/v1/bootstrap")
-            products = try await request("/api/v1/products")
+            products = try await catalog
             if !products.contains(where: { $0.slug == featured }) { featured = products.first?.slug ?? "" }
             loadError = nil
         } catch {

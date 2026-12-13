@@ -314,6 +314,10 @@ SQLite upgrades validate all foreign keys once before committing any new migrati
 
 ## GitHub triage
 
+If PR runs show **Startup failure** before any jobs start while issue runs succeed, open the failed run summary and check the event policy message. A blocked event never reaches `ops/triage.py`. Use the manual run below to recover missed labels.
+
+GitHub [blocks `pull_request_target` by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target) on public repositories. For automatic PR labeling, scope the Actions event policy to `.github/workflows/triage.yml` alone and allow `issues`, `pull_request_target` and `workflow_dispatch`. Keep both checkouts on trusted `main` and never execute PR content. Remove this exception to restore the default block.
+
 Triage runs on open, edit and reopen for issues and main-bound PRs, plus PR pushes. It reads the current title and up to 100 changed paths. Only trusted main code runs with the temporary repository token. The labeling job has issue and PR write access. Board credentials stay on the Mac.
 
 When either type or area is missing after labeling, a separate read-only job requests advice on open, reopen, title change or manual rerun. Only human authors marked OWNER, MEMBER or COLLABORATOR qualify. OpenRouter receives up to 256 title characters and fixed questions. Keep private data out of titles. Set repository secrets `OPENROUTER_API_KEY` and `OPENROUTER_DECISION` (default `typesafe/jev-1.14`). Calls can cost money. Only the advice step receives the secrets. View its type, area and reviewer suggestions in the Actions summary. No fallback runs and missing credentials or provider errors leave labels intact.

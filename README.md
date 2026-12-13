@@ -1,5 +1,7 @@
 # Kerupuk Atom Narita
 
+**iOS Password AutoFill.** Akun can suggest saved Narita credentials from Apple Passwords after the signed app and website are associated. See [the iOS account guide](docs/ios-accounts.md#password-autofill).
+
 **iOS password recovery.** From **Akun → Lupa kata sandi?**, customers with email sign-in can propose a new password. Staff must [verify ownership and approve the reference](ops/README.md#ios-password-recovery) within 24 hours. Approval signs out all sessions.
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
@@ -61,6 +63,8 @@ WhatsApp campaigns are queued in SQLite for every shopper opted in at submission
 
 Open **Akun** after signing in to see the three newest orders, manage sign-in methods, view or complete your customer name and WhatsApp contact, and opt in or out of **Promo WhatsApp**. Ordering never changes the WhatsApp marketing preference. [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
 
+On iPhone and iPad with Face ID, turn on **Aktifkan Face ID** in **Akun** to protect your saved sign-in when the app restarts. Use Face ID, your device passcode when offered, or regular sign-in to return. See the [iOS account guide](docs/ios-accounts.md#unlock-a-saved-sign-in-with-face-id).
+
 Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar** in Akun. SQLite filters before selecting the first five or three matching orders. Each row includes the saved varieties and weights. HTMX enhances the same filter URLs used for native navigation.
 
 Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
@@ -106,23 +110,29 @@ Use a dedicated directory under the Git-ignored `.preview/` with a disposable SQ
 
 Start with [Android CLI and the Android skills](.agents/skills/android-skill/SKILL.md). The `$android-skill` workflow looks for `android-cli` and task-specific guides in this worktree and the primary checkout. From `android/`, use `android build` for the debug app and `android run` on a disposable emulator. Use the Gradle tasks below for specific test and release artifacts.
 
-The Android app always uses the light theme for shoppers and owners, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders, account and stock. The owner overview keeps its English labels and uses the brand red for key figures. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
+The Android app always uses the light theme for shoppers, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders and account. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
 
 Android can display its saved catalog at startup. The Go API sends `Cache-Control: public, no-cache` so online refreshes revalidate saved responses. The catalog, destination search and shipping quote endpoints return an empty `304` when a strong or weak ETag matches anywhere in the `If-None-Match` list, including repeated header lines. When the last pack sells, the next catalog refresh returns `200` with updated availability and a new ETag.
 
-The native Android app lives in [android/](android) (`com.narita.kerupukatom`, `minSdk = 26`, `targetSdk = 37`) using Kotlin, Jetpack Compose Material 3, OkHttp (HTTP/2 + disk `Cache` with `ETag` `304 Not Modified`), Jetpack DataStore (cached catalog + persistent cart/contact draft), AndroidKeyStore AES-256-GCM owner token encryption, R8 full minification (`1.89 MiB` release APK), Baseline Profiles, and a `:benchmark` Macrobenchmark module. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`, web storefront palette with 500 g Rp 60.000 & 1 kg Rp 120.000 pack selection) and the English **Owner Console** (`NaritaAdminTheme`), backed by Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `inStock500g` / `inStock1Kg` (`Tersedia` / `Stok habis`) availability while keeping exact kilogram counts in the owner console.
+The native Android app lives in [android/](android) (`com.narita.kerupukatom`, `minSdk = 26`, `targetSdk = 37`) using Kotlin, Jetpack Compose Material 3, OkHttp (HTTP/2 + disk `Cache` with `ETag` `304 Not Modified`), Jetpack DataStore (cached catalog + persistent cart/contact draft), AndroidKeyStore AES-256-GCM customer credential encryption, R8 full minification (`1.89 MiB` release APK), Baseline Profiles, and a `:benchmark` Macrobenchmark module.
 
-Android release builds default to `https://kerupukatomnarita.com`. Debug builds use `http://10.0.2.2:8080` on the emulator. Customer sign-in uses the build’s default server independently of the owner console settings.
+The iOS and Android apps show customer screens only, including for store owners. Use the web console for administration. Android ignores previously saved owner credentials and custom servers. It skips catalogs cached from a custom server and keeps the customer cart and contact draft.
+
+Android release builds default to `https://kerupukatomnarita.com`. Debug builds use `http://10.0.2.2:8080` on the emulator.
 
 The **Akun** tab supports email login, registration with a name and Indonesian WhatsApp number, and logout. Guest browsing stays available. The session token is stored encrypted. Startup verifies it with `GET /api/v1/account`. An expired session prompts login and a connection failure offers retry or local logout. Logout clears local credentials before requesting server revocation.
+
+**Password recovery on Android.** Use **Akun → Lupa kata sandi?** to propose a new password of at least 15 characters. Show the reference to Narita staff within 24 hours. The receipt does not sign you in or confirm whether an account exists. Staff approval changes the password and revokes existing sessions. This requires the server with `POST /api/v1/auth/email/recover`.
+
+Android autofill can suggest names and phone numbers during registration and checkout, plus the street address at checkout. Shoppers still select the shipping destination manually.
 
 **Google and Facebook on Android.** Google uses a multicolor G on white. Facebook uses a white logo on blue. Akun shows **Masuk dengan Google** and **Masuk dengan Facebook** for providers enabled by `GET /api/v1/bootstrap?platform=android`. Configure the existing provider on the canonical HTTPS origin and register its callback at `/api/v1/auth/oauth/google/callback` or `/api/v1/auth/oauth/facebook/callback`. Set `NARITA_ANDROID_OAUTH_ENABLED=true` to enable mobile OAuth without Apple setup. The existing iOS mobile OAuth configuration also works. Android-only enablement leaves iOS discovery unchanged.
 
 The system browser returns to `narita://auth/callback`. Android keeps the pending state and PKCE verifier encrypted across process restarts, accepts the matching return once within ten minutes, and exchanges the code on the fixed customer origin. New customers confirm their name and Indonesian WhatsApp number. If registration is interrupted, start sign-in again. Test real provider redirects with the configured HTTPS origin. Local debug builds use the emulator loopback server.
 
-**Checkout on Android.** Guests and signed-in customers use **Keranjang → Tinjau pesanan** to see the server subtotal, freight, total and payment method. **Ubah** returns to the cart. **Konfirmasi pesanan** reserves stock using the reviewed quote key. Pickup uses payment at the store. Delivery requires online payment availability and offers the DOKU link from the receipt. The checkout uses the same fixed origin as customer login. A custom owner server must be reset before checkout.
+**Checkout on Android.** Guests and signed-in customers use **Keranjang → Tinjau pesanan** to see the server subtotal, freight, total and payment method. **Ubah** returns to the cart. **Konfirmasi pesanan** reserves stock using the reviewed quote key. Pickup uses payment at the store. Delivery requires online payment availability and offers the DOKU link from the receipt. The checkout uses the same fixed origin as customer login.
 
-A shortage or invalid quote keeps the cart intact. If confirmation is interrupted, **Coba lagi** reuses the encrypted pending quote, including after restart. Reopen a dismissed retry under **Pesanan → Lanjutkan konfirmasi**. A changed cart is preserved when the earlier reservation succeeds. Guests see only receipts created on this device. For signed-in customers, opening **Pesanan** or tapping **Perbarui pesanan** loads all pages of account history from Go. If a page fails, the previous encrypted receipts and any pending confirmation remain available. Use **Periksa status** to refresh fulfillment and payment from Go. Opening a payment link alone never marks an order paid.
+A shortage or invalid quote keeps the cart intact. If confirmation is interrupted, **Coba lagi** reuses the encrypted pending quote, including after restart. Reopen a dismissed retry under **Pesanan → Lanjutkan konfirmasi**. A changed cart is preserved when the earlier reservation succeeds. Guests see only receipts created on this device. For signed-in customers, opening **Pesanan** or tapping **Perbarui pesanan** loads all pages of account history from Go. If a page fails, the previous encrypted receipts and any pending confirmation remain available. In **Pesanan Saya**, review the items, delivery method and total before tapping **Bayar via DOKU** on a payable order. If the browser cannot open, close the message and retry from the same order. **Pesan lagi** copies available items into the cart. Use **Periksa status** to refresh fulfillment and payment from Go. Opening a payment link alone never marks an order paid.
 
 To exercise the account flow, run the Go server on loopback port 8080 with a disposable SQLite database. Install the debug and Android test APKs on a fresh emulator, then run `adb shell am instrument -w -e class com.narita.kerupukatom.AccountFlowTest -e disposable yes com.narita.kerupukatom.test/androidx.test.runner.AndroidJUnitRunner`. This creates a synthetic account and checks registration, activity recreation, logout and rejected and accepted logins.
 
@@ -144,7 +154,7 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 ## Request a feature
 
-[GitHub triage](ops/README.md#github-triage) adds labels automatically. Run `python3 -IB ops/triage.py` on the Mac to preview board sorting and review suggestions.
+[GitHub triage](ops/README.md#github-triage) labels issues and PRs automatically. To retry a missed item, run **Actions → Triage → Run workflow** on `main` with its number. Run `python3 -IB ops/triage.py` on the Mac to preview board sorting and review suggestions.
 
 Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
 
@@ -153,6 +163,19 @@ Use `sh ops/check --plan internal/httpserver/checkout.go web/templates/home.html
 Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub CLI access. Use the same script on clean checkouts with the same tools and GitHub access. Relative report paths resolve inside the target. Compare the recorded file bytes for matching scenarios. Token estimates divide bytes by four. Pattern matches and helper presence describe source text, without measuring agent usage or commands saved.
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
+
+### Mobile test slot
+
+All agents on this Mac account share **one** Android emulator or iOS Simulator session across chats, clones and worktrees. Build-only and JVM checks can run separately.
+
+- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold. Xcode manages the test destination during this command. Check for a leftover simulator before starting a different device. Never infer ownership from a simulator name or shut down another agent’s device.
+- For MobileBuildMCP, boot, launch or several CLI steps, run `python3 ops/mobile-slot --hold` in a persistent interactive terminal (Codex: `tty=true`, short initial yield). Wait for **ACQUIRED** with a live process. Keep that terminal open while using other tools. If waiting, poll without sending input. Never nest locks.
+- Check for older sessions running outside the lock. If another device test is active, wait. Run one target and one suite at a time, including retries, profiling and recording. Reuse an idle compatible device when safe. Use disposable data and preserve other sessions’ devices and app state.
+- Finish or cancel the runner and shut down any device you started before pressing Enter to release. Keep the slot for a requested live device preview. If the holder exits unexpectedly, stop your work, check for orphaned runners and reacquire before continuing.
+
+The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile-<uid>.lock` to bypass a wait. If access fails, resolve permissions before testing. Commands launched outside this workflow do not participate.
+
+The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
 For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
 
