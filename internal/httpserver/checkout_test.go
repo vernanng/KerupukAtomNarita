@@ -72,7 +72,7 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 	expectRedirect(t, staff.request("POST", stockPath, stockForm(initial, beforeColor)), stockSavedPath)
 	checkStock(5, 0, 0)
 	checkPage(staff.request("GET", "/admin/stok", nil), 200, "Warna Warni Bulat", `id="stock-warna-warni-bulat" name="warna-warni-bulat"`)
-	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Stok online habis</p>")
+	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p class=\"checkout-product__stock\">Stok habis</p>")
 	for _, invalid := range []string{"-1", "1.5", "1&warna-warni-bulat=2", "4294967296"} {
 		checkPage(guest.request("GET", "/pesan/keranjang?bulat=2&"+variant+"="+invalid, nil), 400, "Masukkan jumlah kilogram bulat", "Rp 160.000")
 	}
@@ -108,7 +108,10 @@ func TestWarnaWarniBulatCheckout(t *testing.T) {
 
 	beforeReserve := [4]string{"5", "0", "0", "3"}
 	expectRedirect(t, staff.request("POST", stockPath, stockForm(beforeColor, beforeReserve)), stockSavedPath)
-	checkPage(guest.request("GET", "/checkout", nil), 200, "Warna Warni Bulat</h2>\n<p>Stok online 3 kg</p>")
+	restocked := checkPage(guest.request("GET", "/checkout", nil), 200, `aria-label="+1 kg Warna Warni Bulat" >+1</button>`)
+	if strings.Contains(restocked, "Stok online") || strings.Contains(restocked, "Warna Warni Bulat</h2>\n<p class=\"checkout-product__stock\">Stok habis</p>") {
+		t.Fatalf("restocked /checkout still showed stock count or sold-out badge: %s", restocked)
+	}
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	expectRedirect(t, customer.request("POST", quote+"/reserve", nil), "/orders/1")
 	checkPage(customer.request("GET", "/orders/1", nil), 200, "Bulat · 2 kg", "Warna Warni Bulat · 1 kg", "Rp 240.000")
@@ -193,8 +196,11 @@ func TestShopperCheckoutAndFulfillment(t *testing.T) {
 	exec("UPDATE online_stock SET kg=5 WHERE variant='panjang'")
 	exec("INSERT INTO moro_delivery_eligibility VALUES (1)")
 	exec("UPDATE accounts SET customer_name='Agus Prabayar' WHERE id=1")
-	assertPage(guest.request("GET", "/checkout", nil), 200, "Pesan Kerupuk Atom", "Stok online 30 kg",
-		"Stok online 5 kg", `name="panjang"`)
+	checkoutRes := guest.request("GET", "/checkout", nil)
+	assertPage(checkoutRes, 200, "Pesan Kerupuk Atom", `name="panjang"`)
+	if strings.Contains(checkoutRes.Body.String(), "Stok online") {
+		t.Fatalf("/checkout unexpectedly showed online stock count")
+	}
 	const selection = "?bulat=19&panjang=1"
 	assertPage(guest.request("GET", "/pesan/keranjang"+selection, nil), 200, "Rp 1.600.000", "Lanjut ke pengiriman", `name="panjang"`)
 	expectRedirect(t, guest.request("GET", "/pesan/keranjang"+selection+"&lanjut=1", nil), "/pesan/checkout"+selection)

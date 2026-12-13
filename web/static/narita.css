@@ -249,14 +249,14 @@ html:has(#narita-page[lang=id]) {
   .et-detail:hover { background: var(--ink); color: white; }
   .et-price { margin-top: auto; font-weight: 670; font-variant-numeric: tabular-nums; }
   .et-price small { color: var(--muted); }
-  .quick-stock { margin-block: .3rem .9rem; }
+  .quick-stock { margin-block: .3rem 0; }
   .kg {
     display: flex;
     width: 100%;
     background: var(--soft);
     border: 1px solid var(--line);
     border-radius: .95rem;
-    margin-top: 0;
+    margin-top: .75rem;
   }
   .kg button { border-radius: 0; background: transparent; }
   .kg button:enabled:last-child { background: var(--red); color: white; }

@@ -59,7 +59,7 @@
 <a class="et-choice__img" href="/produk/{{.Key}}"><img src="/static/{{.Image}}" srcset="{{staticAsset (printf "static/etalase-%s.webp" .Key)}} 288w, {{staticAsset (printf "static/varian-%s.webp" .Key)}} 640w" sizes="(max-width: 820px) 45vw, (max-width: 1280px) 23vw, 340px" width="256" height="256" loading="lazy" decoding="async" alt="{{.Alt}}"></a>
 <div class="et-choice__head"><strong class="du-card-title">{{.Name}}</strong><a class="et-detail du-btn du-btn-circle" href="/produk/{{.Key}}" aria-label="Detail {{.Name}}"><span aria-hidden="true">↗</span></a></div>
 <span class="et-price">{{rupiah $.Price}} <small>/ kg</small></span>
-<p class="quick-stock" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{end}}{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}{{if .Available}}Stok online {{.Available}} kg{{else}}Stok online habis{{end}}{{end}}{{else}}Stok diperiksa saat memesan{{end}}</p>
+<p class="quick-stock{{with $.Quick}}{{with index .Cart.Lines $index}}{{if gt .Kg .Available}} quick-stock-warning{{end}}{{end}}{{end}}" id="quick-stock-{{.Key}}" data-stock-label{{with $.Quick}}{{with index .Cart.Lines $index}} data-available="{{.Available}}"{{if and (gt .Available 0) (le .Kg .Available)}} hidden{{end}}{{end}}{{else}} hidden{{end}}>{{with $.Quick}}{{with index .Cart.Lines $index}}{{if eq .Available 0}}Stok habis{{else if gt .Kg .Available}}Tersedia {{.Available}} kg{{end}}{{end}}{{end}}</p>
 {{template "store-number-field" (storeNumberField $product $index $.Quick)}}
 </article>
 {{end}}
@@ -181,7 +181,7 @@
       <p class="variant-sheet__description">Kerupuk ikan tenggiri dari Moro, Kepulauan Riau. Foto menampilkan kemasan 500 g. Pemesanan per kilogram.</p>
       <div class="variant-sheet__offer">
         <p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ kg</span></p>
-        <p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">Stok online {{.Available}} kg</p>
+        <p class="variant-sheet__stock" data-availability="{{if gt .Available 0}}in-stock{{else}}out-of-stock{{end}}">{{if gt .Available 0}}Tersedia{{else}}Stok habis{{end}}</p>
       </div>
       {{if gt .Available 0}}
       <a class="variant-sheet__buy" href="/?{{.Key}}=1#quick-order">Pesan 1 kg {{.Name}} <span aria-hidden="true">→</span></a>

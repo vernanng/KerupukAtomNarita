@@ -845,7 +845,7 @@ dd { text-align: end; font-weight: 650; margin: 0; }
   line-height: 1.15;
   text-wrap: balance;
 }
-#narita-page[lang=id] .checkout-product h2 + p { font-size: .8125rem; }
+#narita-page[lang=id] .checkout-product .checkout-product__stock { font-size: .8125rem; }
 
 #narita-page[lang=id] .checkout .quantity-edit {
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(3rem, 1.25fr) repeat(2, minmax(0, 1fr));
@@ -912,7 +912,8 @@ dd { text-align: end; font-weight: 650; margin: 0; }
     align-items: start;
     padding: .75rem;
   }
-  #narita-page[lang=id] .checkout-product img { grid-area: 1 / 1 / 4; aspect-ratio: 1; }
+  #narita-page[lang=id] .checkout-product img { grid-area: 1 / 1 / 3; aspect-ratio: 1; }
+  #narita-page[lang=id] .checkout-product:has(.checkout-product__stock) img { grid-area: 1 / 1 / 4; }
   #narita-page[lang=id] .checkout-product > div { display: contents; }
   #narita-page[lang=id] .checkout-product > div > span { position: absolute; }
   #narita-page[lang=id] .checkout-product :is(h2, p) { grid-column: 2; margin-block-end: .25rem; }

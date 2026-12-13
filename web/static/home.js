@@ -293,9 +293,14 @@ function setupStorePicker() {
         const short = amount > available;
         stock.classList.toggle('quick-stock-warning', short);
         if (available === 0) {
-          stock.textContent = 'Stok online habis';
+          stock.textContent = 'Stok habis';
+          stock.hidden = false;
+        } else if (short) {
+          stock.textContent = 'Tersedia ' + available + ' kg';
+          stock.hidden = false;
         } else {
-          stock.textContent = short ? 'Tersedia ' + available + ' kg' : 'Stok online ' + available + ' kg';
+          stock.textContent = '';
+          stock.hidden = true;
         }
         if (short) {
           stockMessage = available === 0
@@ -546,7 +551,13 @@ function setupStorePicker() {
             const remaining = Math.max(0, Number(stock.dataset.available) - ordered);
             stock.dataset.available = String(remaining);
             stock.classList.remove('quick-stock-warning');
-            stock.textContent = remaining === 0 ? 'Stok online habis' : 'Stok online ' + remaining + ' kg';
+            if (remaining === 0) {
+              stock.textContent = 'Stok habis';
+              stock.hidden = false;
+            } else {
+              stock.textContent = '';
+              stock.hidden = true;
+            }
           }
           input.closest('.kg').hidden = true;
           input.disabled = true;
