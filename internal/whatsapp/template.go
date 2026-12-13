@@ -67,6 +67,7 @@ type Config struct {
 	PickupTemplate         string
 	DispatchTemplate       string
 	MarketingTemplate      string
+	marketingTestPhones    []string
 }
 
 func ConfigFromEnv() Config {
@@ -112,6 +113,7 @@ func ConfigFromEnv() Config {
 		PickupTemplate:         strings.TrimSpace(os.Getenv("WHATSAPP_PICKUP_TEMPLATE")),
 		DispatchTemplate:       strings.TrimSpace(os.Getenv("WHATSAPP_DISPATCH_TEMPLATE")),
 		MarketingTemplate:      strings.TrimSpace(os.Getenv("WHATSAPP_MARKETING_TEMPLATE")),
+		marketingTestPhones:    strings.Split(os.Getenv("WHATSAPP_MARKETING_TEST_RECIPIENTS"), ","),
 	}
 }
 
@@ -122,6 +124,15 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func (c Config) AllowsMarketingTestPhone(phone string) bool {
+	for _, raw := range c.marketingTestPhones {
+		if phone != "" && phone == NormalizeRecipientPhone(raw) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c Config) SenderConfigured() bool {

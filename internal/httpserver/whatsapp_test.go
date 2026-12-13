@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"example.com/go-web-app/internal/sqlite"
+	"example.com/go-web-app/internal/whatsapp"
+	"example.com/go-web-app/internal/whatsappcampaign"
 )
 
 func signWhatsAppPayload(secret string, body []byte) string {
@@ -244,7 +246,7 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 		"action":        {"opt_in"},
 	}), "/admin/whatsapp?notice=consent-updated")
 
-	// Send marketing campaign via /marketing_messages.
+	// Queue the campaign, then run the same worker used by cmd/server.
 	expectRedirect(t, owner.request(http.MethodPost, "/admin/whatsapp/campaigns", url.Values{
 		"form_token":        {formToken},
 		"template_name":     {"promo_lebaran"},
@@ -253,7 +255,20 @@ func TestWhatsAppWebhookAndAdminCampaignFlow(t *testing.T) {
 		"ttl_seconds":       {"86400"},
 		"product_policy":    {"STRICT"},
 		"target_mode":       {"opted_in"},
-	}), "/admin/whatsapp?notice=campaign-sent")
+	}), "/admin/whatsapp?notice=campaign-queued")
+
+	mu.Lock()
+	if len(captured) != 0 {
+		mu.Unlock()
+		t.Fatal("campaign form contacted the provider before the queue was processed")
+	}
+	mu.Unlock()
+	cfg := whatsapp.ConfigFromEnv()
+	for range 2 {
+		if worked, err := whatsappcampaign.DeliverNext(t.Context(), store, cfg, whatsapp.NewClient(cfg)); err != nil || !worked {
+			t.Fatalf("deliver queued message: worked=%v err=%v", worked, err)
+		}
+	}
 
 	mu.Lock()
 	if len(captured) != 2 {

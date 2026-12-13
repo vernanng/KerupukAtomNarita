@@ -40,6 +40,8 @@ type WhatsAppCampaign struct {
 	RecipientCount   int64
 	AcceptedCount    int64
 	FailedCount      int64
+	QueuedCount      int64
+	UnknownCount     int64
 	CreatedAt        int64
 }
 
@@ -295,24 +297,12 @@ func (s *Store) AccountWhatsAppConsent(ctx context.Context, accountID int64) (ph
 	return acctPhone, optedIn, nil
 }
 
-func (s *Store) ListOptedInWhatsAppConsents(ctx context.Context) ([]WhatsAppConsent, error) {
-	return s.listWhatsAppConsents(ctx, true, 500)
-}
-
 func (s *Store) ListWhatsAppConsents(ctx context.Context, limit int) ([]WhatsAppConsent, error) {
-	return s.listWhatsAppConsents(ctx, false, limit)
-}
-
-func (s *Store) listWhatsAppConsents(ctx context.Context, onlyOptedIn bool, limit int) ([]WhatsAppConsent, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	where := ""
-	if onlyOptedIn {
-		where = "WHERE opted_in=1 "
-	}
 	rows, err := s.QueryContext(ctx, `SELECT phone,COALESCE(account_id,0),customer_name,opted_in=1,source,updated_at
-		FROM whatsapp_marketing_consents `+where+`ORDER BY updated_at DESC, phone ASC LIMIT ?`, limit)
+		FROM whatsapp_marketing_consents ORDER BY updated_at DESC, phone ASC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -609,34 +599,21 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 	return tx.Commit()
 }
 
-func (s *Store) CreateWhatsAppCampaign(ctx context.Context, c WhatsAppCampaign) (int64, error) {
-	var createdBy sql.NullInt64
-	if c.CreatedBy > 0 {
-		createdBy = sql.NullInt64{Int64: c.CreatedBy, Valid: true}
-	}
-	res, err := s.ExecContext(ctx, `INSERT INTO whatsapp_campaigns(
-		template_name,template_language,body_param,ttl_seconds,product_policy,target_mode,created_by,recipient_count,created_at)
-		VALUES(?,?,?,?,?,?,?,?,unixepoch())`,
-		c.TemplateName, c.TemplateLanguage, c.BodyParam, c.TTLSeconds, c.ProductPolicy, c.TargetMode, createdBy, c.RecipientCount)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-func (s *Store) FinishWhatsAppCampaign(ctx context.Context, id, acceptedCount, failedCount int64) error {
-	_, err := s.ExecContext(ctx, `UPDATE whatsapp_campaigns SET accepted_count=?, failed_count=? WHERE id=?`,
-		acceptedCount, failedCount, id)
-	return err
-}
-
 func (s *Store) ListWhatsAppCampaigns(ctx context.Context, limit int) ([]WhatsAppCampaign, error) {
 	if limit <= 0 {
 		limit = 15
 	}
-	rows, err := s.QueryContext(ctx, `SELECT id,template_name,template_language,body_param,ttl_seconds,product_policy,target_mode,
-		COALESCE(created_by,0),recipient_count,accepted_count,failed_count,created_at
-		FROM whatsapp_campaigns ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.QueryContext(ctx, `WITH recent AS (
+		SELECT * FROM whatsapp_campaigns ORDER BY id DESC LIMIT ?
+	)
+	SELECT c.id,c.template_name,c.template_language,c.body_param,c.ttl_seconds,c.product_policy,c.target_mode,
+		COALESCE(c.created_by,0),c.recipient_count,
+		CASE WHEN c.sender_phone_id='' THEN c.accepted_count ELSE COUNT(m.provider_message_id) END,
+		CASE WHEN c.sender_phone_id='' THEN c.failed_count ELSE COUNT(CASE WHEN m.status='failed' AND m.provider_message_id IS NULL THEN 1 END) END,
+		COUNT(CASE WHEN m.status='queued' THEN 1 END),
+		COUNT(CASE WHEN m.status='unknown' THEN 1 END),c.created_at
+	FROM recent c LEFT JOIN whatsapp_messages m ON c.sender_phone_id<>'' AND m.campaign_id=c.id
+	GROUP BY c.id ORDER BY c.id DESC`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -645,7 +622,7 @@ func (s *Store) ListWhatsAppCampaigns(ctx context.Context, limit int) ([]WhatsAp
 	for rows.Next() {
 		var c WhatsAppCampaign
 		if err := rows.Scan(&c.ID, &c.TemplateName, &c.TemplateLanguage, &c.BodyParam, &c.TTLSeconds, &c.ProductPolicy, &c.TargetMode,
-			&c.CreatedBy, &c.RecipientCount, &c.AcceptedCount, &c.FailedCount, &c.CreatedAt); err != nil {
+			&c.CreatedBy, &c.RecipientCount, &c.AcceptedCount, &c.FailedCount, &c.QueuedCount, &c.UnknownCount, &c.CreatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, c)

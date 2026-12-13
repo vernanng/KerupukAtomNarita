@@ -4,12 +4,12 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -88,11 +88,9 @@ type whatsappAdminPage struct {
 }
 
 var whatsappAdminNotices = map[string]string{
-	"template-saved":   "Template routing category saved.",
-	"consent-updated":  "WhatsApp marketing preference updated.",
-	"campaign-sent":    "Marketing campaign sent via /marketing_messages.",
-	"campaign-partial": "Marketing campaign finished with some failed deliveries. Check the delivery log.",
-	"campaign-failed":  "Marketing campaign failed for all recipients. Check the delivery log.",
+	"template-saved":  "Template routing category saved.",
+	"consent-updated": "WhatsApp marketing preference updated.",
+	"campaign-queued": "Marketing campaign queued. Check Recent campaigns for delivery progress.",
 }
 
 func whatsappFormToken(session string) string {
@@ -541,29 +539,15 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
-	var recipients []string
+	testPhone := ""
 	if targetMode == "test_phone" {
-		phone := normalizedPhone(testPhoneRaw)
-		if phone == "" {
-			fail(http.StatusBadRequest, "Enter a valid test recipient WhatsApp number.")
-			return
-		}
-		recipients = []string{phone}
-	} else {
-		consents, err := h.store.ListOptedInWhatsAppConsents(ctx)
-		if err != nil {
-			http.Error(w, "Could not load opted-in recipients.", http.StatusInternalServerError)
-			return
-		}
-		for _, c := range consents {
-			recipients = append(recipients, c.Phone)
-		}
-		if len(recipients) == 0 {
-			fail(http.StatusBadRequest, "There are no opted-in WhatsApp recipients yet.")
+		testPhone = normalizedPhone(testPhoneRaw)
+		if testPhone == "" || !cfg.AllowsMarketingTestPhone(testPhone) {
+			fail(http.StatusBadRequest, "Enter a valid test number listed in WHATSAPP_MARKETING_TEST_RECIPIENTS.")
 			return
 		}
 	}
+	ctx := r.Context()
 
 	if existingCat, err := h.store.TemplateCategory(ctx, tmpl, ""); err == nil && existingCat == "" {
 		_ = h.store.UpsertWhatsAppTemplate(ctx, tmpl, lang, string(whatsapp.CategoryMarketing), "manual")
@@ -573,7 +557,7 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 	if effectivePolicy == "" {
 		effectivePolicy = cfg.MarketingProductPolicy
 	}
-	campaignID, err := h.store.CreateWhatsAppCampaign(ctx, sqlite.WhatsAppCampaign{
+	err := h.store.QueueWhatsAppCampaign(ctx, sqlite.WhatsAppCampaign{
 		TemplateName:     tmpl,
 		TemplateLanguage: lang,
 		BodyParam:        bodyParam,
@@ -581,62 +565,15 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		ProductPolicy:    effectivePolicy,
 		TargetMode:       targetMode,
 		CreatedBy:        actor,
-		RecipientCount:   int64(len(recipients)),
-	})
-	if err != nil {
-		http.Error(w, "Could not record campaign.", http.StatusInternalServerError)
+	}, cfg.PhoneNumberID, testPhone)
+	if errors.Is(err, sqlite.ErrNoCampaignRecipients) {
+		fail(http.StatusBadRequest, "There are no opted-in WhatsApp recipients yet.")
 		return
 	}
-
-	var components []map[string]any
-	if bodyParam != "" {
-		components = []map[string]any{{
-			"type":       "body",
-			"parameters": []map[string]string{{"type": "text", "text": bodyParam}},
-		}}
+	if err != nil {
+		log.Printf("queue WhatsApp campaign: %v", err)
+		http.Error(w, "Could not queue campaign.", http.StatusInternalServerError)
+		return
 	}
-
-	client := whatsapp.NewClient(cfg)
-	var acceptedCount, failedCount int64
-	for _, phone := range recipients {
-		msgID, _ := h.store.CreateWhatsAppMessage(ctx, sqlite.WhatsAppMessage{
-			CampaignID:       campaignID,
-			Phone:            phone,
-			TemplateName:     tmpl,
-			TemplateLanguage: lang,
-			TemplateCategory: string(whatsapp.CategoryMarketing),
-			APIEndpoint:      string(whatsapp.EndpointMarketingMessages),
-			Status:           "queued",
-			TTLSeconds:       ttl,
-		})
-		res, sendErr := client.SendTemplate(ctx, whatsapp.TemplateRequest{
-			To:            phone,
-			Template:      tmpl,
-			Language:      lang,
-			Category:      whatsapp.CategoryMarketing,
-			Components:    components,
-			TTLSeconds:    ttl,
-			ProductPolicy: effectivePolicy,
-		})
-		if sendErr != nil {
-			failedCount++
-			if msgID > 0 {
-				_ = h.store.UpdateWhatsAppMessageOutcome(ctx, msgID, "", "failed", sendErr.Error())
-			}
-			continue
-		}
-		acceptedCount++
-		if msgID > 0 {
-			_ = h.store.UpdateWhatsAppMessageOutcome(ctx, msgID, res.MessageID, "accepted", "")
-		}
-	}
-	_ = h.store.FinishWhatsAppCampaign(ctx, campaignID, acceptedCount, failedCount)
-
-	notice := "campaign-sent"
-	if acceptedCount == 0 {
-		notice = "campaign-failed"
-	} else if failedCount > 0 {
-		notice = "campaign-partial"
-	}
-	redirectPage(w, r, whatsappAdminPath+"?notice="+url.QueryEscape(notice))
+	redirectPage(w, r, whatsappAdminPath+"?notice=campaign-queued")
 }

@@ -5,6 +5,7 @@ import (
 	"example.com/go-web-app/internal/httpserver"
 	"example.com/go-web-app/internal/orderalerts"
 	"example.com/go-web-app/internal/sqlite"
+	"example.com/go-web-app/internal/whatsappcampaign"
 	"flag"
 	"log"
 	"net"
@@ -64,6 +65,7 @@ func main() {
 	}
 	if !sandbox {
 		go orderalerts.Run(context.Background(), store)
+		go whatsappcampaign.Run(context.Background(), store)
 	}
 	server := http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	if err := store.ExpireOrders(context.Background(), time.Now().Unix()); err != nil {
