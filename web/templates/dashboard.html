@@ -28,7 +28,7 @@
     </a>
     <a class="admin-kpi du-stat du-card" href="/admin/stok">
       <span class="admin-kpi-label du-stat-title">Online stock</span>
-      <strong class="admin-kpi-value du-stat-value">{{if .Console.Stock}}{{.Console.TotalStockKg}} kg{{else}}—{{end}}</strong>
+      <strong class="admin-kpi-value du-stat-value">{{if .Console.Stock}}{{.Console.TotalStockLabel}}{{else}}—{{end}}</strong>
       <span class="admin-kpi-meta du-stat-desc"{{if not .Console.Stock}}{{else if gt .Console.SoldOutCount 0}} data-tone="danger"{{else if gt .Console.LowStockCount 0}} data-tone="warn"{{else}} data-tone="ok"{{end}}>{{if not .Console.Stock}}Stock unavailable{{else if gt .Console.SoldOutCount 0}}{{.Console.SoldOutCount}} sold out{{else if gt .Console.LowStockCount 0}}{{.Console.LowStockCount}} low stock{{else}}All varieties stocked{{end}}</span>
     </a>
   </section>
@@ -75,9 +75,9 @@
           <li class="desk-stock">
             <img src="{{staticAsset (printf "static/etalase-%s.webp" .Variant)}}" alt="" width="44" height="44">
             <span class="desk-stock-name">{{productName .Variant}}</span>
-            {{if eq .Kg 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
-            {{else if le .Kg 5}}<span class="desk-pill" data-status="low-stock">{{.Kg}} kg · Low</span>
-            {{else}}<strong>{{.Kg}} kg</strong>{{end}}
+            {{if eq .Grams 0}}<span class="desk-pill" data-status="sold-out">Sold out</span>
+            {{else if le .Grams 5000}}<span class="desk-pill" data-status="low-stock">{{.StockLabel}} · Low</span>
+            {{else}}<strong>{{.StockLabel}}</strong>{{end}}
           </li>
         {{end}}</ul>
       {{else}}<p role="status">Online stock is unavailable.</p>{{end}}

@@ -4,7 +4,7 @@ Open **Masuk** and use the configured owner’s Google account. The verified own
 
 ## Prepare and hand over orders
 
-**Admin Console** shows operational summary cards for **Needs attention**, **Store pickup**, **Delivery & ports**, and **Online stock**, along with the five oldest actionable tickets. Use **Store pickup** for pickups at the shop or **Delivery & ports** for other destinations without losing your place on the page. **All** restores the combined queue. Each view shows the five oldest matching tickets with customer label, ready badge when packed, varieties and weights. Select a ticket to open its quick-action popup dialog directly over the console (or use **Open full page** to inspect it in the full queue). **Prepare orders** opens the full queue. The **Online stock** panel shows the kilograms available per variety with stock-level indicators (`Sold out` at `0 kg`, `Low` at `1–5 kg`). If either list fails to load, use its direct link to retry. Only a successful empty queue shows “You’re all caught up.”
+**Admin Console** shows operational summary cards for **Needs attention**, **Store pickup**, **Delivery & ports**, and **Online stock**, along with the five oldest actionable tickets. Use **Store pickup** for pickups at the shop or **Delivery & ports** for other destinations without losing your place on the page. **All** restores the combined queue. Each view shows the five oldest matching tickets with customer label, ready badge when packed, varieties and weights. Select a ticket to open its quick-action popup dialog directly over the console (or use **Open full page** to inspect it in the full queue). **Prepare orders** opens the full queue. The **Online stock** panel shows the stock available per variety (in 0.5 kg steps, shared across 500 g and 1 kg packs) with stock-level indicators (`Sold out` at `0 kg`, `Low` at `0.5–5 kg`). If either list fails to load, use its direct link to retry. Only a successful empty queue shows “You’re all caught up.”
 
 Start in **Needs attention** or choose **Prepare orders** in the top navigation bar (or **Menu** on narrow screens). Find the customer by registered name or Narita account number, then check the saved items, total, WhatsApp contact, and fulfillment method. **Order history** contains completed orders and canceled pickups. Preserve the saved shipping details on existing Moro delivery orders.
 
@@ -18,7 +18,7 @@ For an uncollected, unpaid pickup, use **Cancel order** to release stock. Repeat
 
 ## Update online stock
 
-Open **Online stock** in the navigation bar or **Edit stock** from the overview. Enter the unreserved whole kilograms available for new online orders (or use the `+1`, `+5`, `−1`, `−5` steppers when JavaScript is active) and choose **Save**. Changes you make save together. If a different edit or order reservation has changed one of those stock quantities in the meantime, the page displays the current values so you can review and try again.
+Open **Online stock** in the navigation bar or **Edit stock** from the overview. Enter the unreserved kilograms available for new online orders in `0.5 kg` steps (shared by 500 g and 1 kg packs; or use the `+0.5`, `−0.5`, `+1`, `−1`, `+5`, `−5` steppers when JavaScript is active) and choose **Save**. Changes you make save together. If a different edit or order reservation has changed one of those stock quantities in the meantime, the page displays the current values so you can review and try again.
 
 ## Settle existing records
 

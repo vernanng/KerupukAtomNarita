@@ -22,51 +22,164 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const pricePerKg int64 = 80000
-const quoteLifetime = 24 * time.Hour
-const invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar produk."
+const (
+	pricePerKg     int64 = 120000
+	pricePer500g   int64 = 60000
+	quoteLifetime        = 24 * time.Hour
+	invalidVariant       = "Varian produk tidak valid. Pilih varian dari daftar produk."
+)
 
-var errStaleDeliveryQuote = errors.New("delivery quote no longer valid")
+var (
+	errStaleDeliveryQuote       = errors.New("delivery quote no longer valid")
+	errInvalidQuote             = errors.New("quote invalid")
+	errOnlinePaymentUnavailable = errors.New("online payment unavailable")
+)
 
 type cartLine struct {
 	product
-	Kg, Amount, Available int64
+	CartKey               string
+	PackGrams, UnitPrice  int64
+	Qty, Kg, Amount       int64
+	Grams, AvailableGrams int64
+	VarietyRequestedGrams int64
 	Quantity              string
 	Entered               bool
 }
 
 type cart struct {
-	Lines         []cartLine
-	Weight, Total int64
-	Query, Error  string
+	Lines              []cartLine
+	WeightGrams, Total int64
+	Query, Error       string
+}
+
+func (c cart) HasWeight() bool        { return c.WeightGrams > 0 }
+func (c cart) BillableKg() int64      { return catalog.BillableKg(c.WeightGrams) }
+func (c cart) WeightLabel() string    { return catalog.FormatGramsID(c.WeightGrams) }
+func (c cart) NeedsCeilingNote() bool { return c.WeightGrams > 0 && c.WeightGrams%1000 != 0 }
+
+func (c cart) SinglePackShortcut() bool {
+	var packs int64
+	for _, line := range c.Lines {
+		packs += line.Qty
+	}
+	return packs == 1
+}
+
+func (c cart) LineFor(varietyKey string, packGrams int64) cartLine {
+	for _, line := range c.Lines {
+		if line.Key == varietyKey && line.PackGrams == packGrams {
+			return line
+		}
+	}
+	return cartLine{}
+}
+
+func (c cart) VarietyGrams(varietyKey string) int64 {
+	for _, line := range c.Lines {
+		if line.Key == varietyKey {
+			return line.VarietyRequestedGrams
+		}
+	}
+	return 0
+}
+
+func (c cart) VarietyStockGrams(varietyKey string) int64 {
+	for _, line := range c.Lines {
+		if line.Key == varietyKey {
+			return line.AvailableGrams
+		}
+	}
+	return 0
+}
+
+type cartVariety struct {
+	product
+	Pack500g              cartLine
+	Pack1Kg               cartLine
+	AvailableGrams        int64
+	VarietyRequestedGrams int64
+}
+
+func (v cartVariety) IsShort() bool {
+	return v.VarietyRequestedGrams > v.AvailableGrams
+}
+
+func (v cartVariety) AvailableLabel() string {
+	return catalog.FormatGramsID(v.AvailableGrams)
+}
+
+func (c cart) Varieties() []cartVariety {
+	out := make([]cartVariety, 0, len(products))
+	for _, p := range products {
+		p500 := c.LineFor(p.Key, catalog.Pack500g)
+		p1000 := c.LineFor(p.Key, catalog.Pack1Kg)
+		out = append(out, cartVariety{
+			product:               p,
+			Pack500g:              p500,
+			Pack1Kg:               p1000,
+			AvailableGrams:        p1000.AvailableGrams,
+			VarietyRequestedGrams: p1000.VarietyRequestedGrams,
+		})
+	}
+	return out
+}
+
+func (c cart) VarietyShort(varietyKey string) bool {
+	return c.VarietyGrams(varietyKey) > c.VarietyStockGrams(varietyKey)
+}
+
+func (c cart) VarietyStockLabel(varietyKey string) string {
+	return catalog.FormatGramsID(c.VarietyStockGrams(varietyKey))
 }
 
 func readCart(values url.Values, controls ...string) cart {
 	var c cart
 	selected := make(url.Values)
+	varietyGrams := make(map[string]int64, len(products))
 	for _, p := range products {
-		line := cartLine{product: p, Quantity: "0"}
-		if entries := quantityValues(values, p); len(entries) != 0 {
-			line.Quantity = entries[0]
-			line.Entered = len(entries) > 1 || (line.Quantity != "" && line.Quantity != "0")
-			if len(entries) != 1 {
-				c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
-			} else if entries[0] != "" {
-				kg, err := strconv.ParseUint(entries[0], 10, 32)
-				if err != nil {
-					c.Error = "Masukkan jumlah kilogram bulat, minimal 0."
-				} else {
-					line.Kg = int64(kg)
+		for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+			unitPrice := pricePerKg
+			if packGrams == catalog.Pack500g {
+				unitPrice = pricePer500g
+			}
+			cartKey := catalog.PackKey(p.Key, packGrams)
+			line := cartLine{
+				product:   p,
+				CartKey:   cartKey,
+				PackGrams: packGrams,
+				UnitPrice: unitPrice,
+				Quantity:  "0",
+			}
+			if entries := quantityValues(values, p, packGrams); len(entries) != 0 {
+				line.Quantity = entries[0]
+				line.Entered = len(entries) > 1 || (line.Quantity != "" && line.Quantity != "0")
+				if len(entries) != 1 {
+					c.Error = "Masukkan jumlah kemasan bulat, minimal 0."
+				} else if entries[0] != "" {
+					qty, err := strconv.ParseUint(entries[0], 10, 32)
+					if err != nil {
+						c.Error = "Masukkan jumlah kemasan bulat, minimal 0."
+					} else {
+						line.Qty = int64(qty)
+						if packGrams == catalog.Pack1Kg {
+							line.Kg = line.Qty
+						}
+					}
 				}
 			}
+			if line.Qty > 0 {
+				selected.Set(cartKey, strconv.FormatInt(line.Qty, 10))
+				line.Grams = line.Qty * packGrams
+				line.Amount = line.Qty * unitPrice
+				c.WeightGrams += line.Grams
+				c.Total += line.Amount
+				varietyGrams[p.Key] += line.Grams
+			}
+			c.Lines = append(c.Lines, line)
 		}
-		if line.Kg > 0 {
-			selected.Set(p.Key, strconv.FormatInt(line.Kg, 10))
-			line.Amount = line.Kg * pricePerKg
-			c.Weight += line.Kg
-			c.Total += line.Amount
-		}
-		c.Lines = append(c.Lines, line)
+	}
+	for i := range c.Lines {
+		c.Lines[i].VarietyRequestedGrams = varietyGrams[c.Lines[i].Key]
 	}
 	c.Query = selected.Encode()
 	if !validQuantityFields(values, controls...) {
@@ -85,8 +198,8 @@ func (c cart) link(path string) string {
 func (c cart) storedQuery() string {
 	selected := make(url.Values)
 	for _, line := range c.Lines {
-		if line.Kg > 0 {
-			selected.Set(catalog.StorageKey(line.Key), strconv.FormatInt(line.Kg, 10))
+		if line.Qty > 0 {
+			selected.Set(catalog.PackKey(catalog.StorageKey(line.Key), line.PackGrams), strconv.FormatInt(line.Qty, 10))
 		}
 	}
 	return selected.Encode()
@@ -110,15 +223,66 @@ type checkoutPage struct {
 	SEO                seoMeta
 }
 
-func (line cartLine) CanAddOne() bool  { return line.Kg < 4294967295 && line.Available-line.Kg >= 1 }
-func (line cartLine) CanAddFive() bool { return line.Kg <= 4294967295-5 && line.Available-line.Kg >= 5 }
-
-func (line cartLine) Less() int64           { return max(line.Kg-1, 0) }
-func (line cartLine) More(step int64) int64 { return min(line.Kg+step, 4294967295) }
-func (line cartLine) AvailablePrice() int64 { return line.Available * pricePerKg }
-func (p checkoutPage) LosesBatam(line cartLine) bool {
-	return p.Cart.Weight%20 == 0 && (p.Cart.Weight-line.Kg+line.Available)%20 != 0
+func (line cartLine) PackLabel() string {
+	if line.PackGrams == catalog.Pack500g {
+		return "500 g"
+	}
+	return "1 kg"
 }
+
+func (line cartLine) QuantityLabel() string {
+	return catalog.FormatLineQty(line.PackGrams, line.Qty)
+}
+
+func (line cartLine) LegacyCartKey() string {
+	if key := line.LegacyKey(); key != "" {
+		return catalog.PackKey(key, line.PackGrams)
+	}
+	return ""
+}
+
+func (line cartLine) RemainingForVariety() int64 {
+	otherGrams := line.VarietyRequestedGrams - line.Grams
+	return max(line.AvailableGrams-otherGrams, 0)
+}
+
+func (line cartLine) IsShort() bool {
+	return line.Qty > 0 && line.VarietyRequestedGrams > line.AvailableGrams
+}
+
+func (line cartLine) MaxOfferableQty() int64 {
+	return min(line.Qty, line.RemainingForVariety()/line.PackGrams)
+}
+
+func (line cartLine) MaxOfferableGrams() int64 {
+	return line.MaxOfferableQty() * line.PackGrams
+}
+
+func (line cartLine) MaxOfferableLabel() string {
+	return catalog.FormatLineQty(line.PackGrams, line.MaxOfferableQty())
+}
+
+func (line cartLine) MaxOfferablePrice() int64 {
+	return line.MaxOfferableQty() * line.UnitPrice
+}
+
+func (line cartLine) CanAddOne() bool {
+	return line.Qty < 4294967295 && line.RemainingForVariety()-line.Grams >= line.PackGrams
+}
+
+func (line cartLine) CanAddFive() bool {
+	return line.Qty <= 4294967295-5 && line.RemainingForVariety()-line.Grams >= 5*line.PackGrams
+}
+
+func (line cartLine) Less() int64           { return max(line.Qty-1, 0) }
+func (line cartLine) More(step int64) int64 { return min(line.Qty+step, 4294967295) }
+func (line cartLine) AvailablePrice() int64 { return line.MaxOfferablePrice() }
+
+func (p checkoutPage) LosesBatam(line cartLine) bool {
+	usableGrams := line.MaxOfferableQty() * line.PackGrams
+	return p.Cart.WeightGrams%shippingBlockGrams == 0 && (p.Cart.WeightGrams-line.Grams+usableGrams)%shippingBlockGrams != 0
+}
+
 func (p checkoutPage) PickerURL() string { return p.Cart.link("/pesan") }
 func (p checkoutPage) CartURL() string   { return p.Cart.link("/pesan/keranjang") }
 func (p checkoutPage) DeliveryURL() string {
@@ -140,14 +304,15 @@ func (p checkoutPage) ReturnPath() string {
 	case "quote":
 		return "/checkout/quotes/" + url.PathEscape(p.Quote.ID)
 	case "delivery":
-		if p.Cart.Weight > 0 {
+		if p.Cart.WeightGrams > 0 {
 			return p.DeliveryURL()
 		}
 	}
 	return p.PickerURL()
 }
 
-func (p checkoutPage) UnitPrice() int64 { return pricePerKg }
+func (p checkoutPage) UnitPrice() int64     { return pricePerKg }
+func (p checkoutPage) UnitPrice500g() int64 { return pricePer500g }
 
 type shopperCheckout struct {
 	analytics    *storeAnalytics
@@ -204,9 +369,9 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		p.Cart.Error = "Jumlah produk tidak valid."
 	}
 	p.Account = account
-	if r.URL.Path == "/checkout" && p.Cart.Weight == 0 || r.URL.Path == "/pesan" || r.URL.Path == "/pesan/keranjang" {
+	if r.URL.Path == "/checkout" && p.Cart.WeightGrams == 0 || r.URL.Path == "/pesan" || r.URL.Path == "/pesan/keranjang" {
 		b, _ := requestBuyer(c.store, r)
-		explicit := p.Cart.Weight != 0 || p.Cart.Error != ""
+		explicit := p.Cart.WeightGrams != 0 || p.Cart.Error != ""
 		if explicit {
 			p.Base = p.Cart.Query
 		}
@@ -224,13 +389,13 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
-	case r.URL.Path == "/pesan/checkout", r.URL.Path == "/checkout" && p.Cart.Weight > 0:
+	case r.URL.Path == "/pesan/checkout", r.URL.Path == "/checkout" && p.Cart.WeightGrams > 0:
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
-		if p.Cart.Weight == 0 && p.Error == "" {
-			status, p.Error = http.StatusBadRequest, "Pilih minimal 1 kg untuk melanjutkan."
+		if p.Cart.WeightGrams == 0 && p.Error == "" {
+			status, p.Error = http.StatusBadRequest, "Pilih minimal 500 g untuk melanjutkan."
 		}
 		if p.Error == "" {
-			p.Delivery, err = optionsFor(r.Context(), c.store, account, p.Cart.Weight)
+			p.Delivery, err = optionsFor(r.Context(), c.store, account, p.Cart.WeightGrams)
 			if err != nil {
 				http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 				return
@@ -258,7 +423,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		}
 	case r.URL.Path == "/pesan/keranjang":
 		p.Step, p.Title = "cart", "Keranjang"
-		if p.Error == "" && p.Cart.Weight > 0 && query.Get("lanjut") == "1" {
+		if p.Error == "" && p.Cart.WeightGrams > 0 && query.Get("lanjut") == "1" {
 			redirectPage(w, r, p.DeliveryURL())
 			return
 		}
@@ -274,7 +439,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, line := range p.Cart.Lines {
-		if line.Kg > line.Available {
+		if line.IsShort() {
 			p.Short = true
 		}
 	}
@@ -292,7 +457,7 @@ func (c shopperCheckout) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c shopperCheckout) renderDelivery(w http.ResponseWriter, r *http.Request, status int, p checkoutPage) {
-	if !p.SignedIn && p.Cart.Weight > 0 && p.Cart.Error == "" {
+	if !p.SignedIn && p.Cart.WeightGrams > 0 && p.Cart.Error == "" {
 		p.Google = loginView{Next: p.Cart.link("/pesan/checkout"), GoogleReady: c.auth.googleAvailable(r), GoogleAction: checkoutGooglePath, GoogleIntent: "register"}
 		if p.Google.GoogleReady {
 			var err error
@@ -309,12 +474,12 @@ func (c shopperCheckout) renderDelivery(w http.ResponseWriter, r *http.Request, 
 }
 
 func (c shopperCheckout) readStock(r *http.Request, basket *cart) error {
-	available, err := c.store.OnlineStock(r.Context())
+	available, err := c.store.OnlineStockGrams(r.Context())
 	if err != nil {
 		return err
 	}
 	for i := range basket.Lines {
-		basket.Lines[i].Available = available[catalog.StorageKey(basket.Lines[i].Key)]
+		basket.Lines[i].AvailableGrams = available[catalog.StorageKey(basket.Lines[i].Key)]
 	}
 	return nil
 }
@@ -340,20 +505,25 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 	if adjust != "" {
 		key, step, ok := strings.Cut(adjust, ":")
 		quantity, e := strconv.ParseUint(r.PostForm.Get(key), 10, 32)
-		if !ok || !catalog.ValidStorageKey(catalog.StorageKey(key)) || (step != "5" && step != "-5") || e != nil || len(r.PostForm[key]) != 1 || len(r.PostForm["adjust"]) != 1 {
+		if !ok || !catalog.ValidCartKey(key) || (step != "1" && step != "-1" && step != "5" && step != "-5") || e != nil || len(r.PostForm[key]) != 1 || len(r.PostForm["adjust"]) != 1 {
 			http.Error(w, invalidVariant, 400)
 			return
 		}
-		kg := int64(quantity)
-		if step == "5" {
-			kg = min(kg+5, 4294967295)
-		} else {
-			kg = max(kg-5, 0)
+		qty := int64(quantity)
+		switch step {
+		case "1":
+			qty = min(qty+1, 4294967295)
+		case "-1":
+			qty = max(qty-1, 0)
+		case "5":
+			qty = min(qty+5, 4294967295)
+		case "-5":
+			qty = max(qty-5, 0)
 		}
-		r.PostForm.Set(key, strconv.FormatInt(kg, 10))
+		r.PostForm.Set(key, strconv.FormatInt(qty, 10))
 	}
 	basket := readCart(r.PostForm, "adjust", "review", "key", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "total", "whatsapp_marketing_opt_in")
-	options, err := optionsFor(r.Context(), c.store, b.account, basket.Weight)
+	options, err := optionsFor(r.Context(), c.store, b.account, basket.WeightGrams)
 	if err != nil {
 		http.Error(w, "Pilihan pengiriman belum tersedia.", http.StatusInternalServerError)
 		return
@@ -383,8 +553,8 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, line := range p.Cart.Lines {
-		if adjust != "" && line.Kg > line.Available {
-			p.Error = fmt.Sprintf("%s: %d kg diminta, %d kg tersedia.", line.Name, line.Kg, line.Available)
+		if adjust != "" && line.IsShort() {
+			p.Error = fmt.Sprintf("%s: %s diminta, %s tersedia.", line.Name, catalog.FormatGramsID(line.VarietyRequestedGrams), catalog.FormatGramsID(line.AvailableGrams))
 			err = errors.New(p.Error)
 			break
 		}
@@ -409,7 +579,7 @@ func (c shopperCheckout) createQuote(w http.ResponseWriter, r *http.Request) {
 			if basket.Error != "" {
 				p.Error = basket.Error
 			}
-			if basket.Weight == 0 {
+			if basket.WeightGrams == 0 {
 				p.Error = "Keranjang kosong. Pilih produk untuk melanjutkan."
 			}
 			switch method {
@@ -499,11 +669,12 @@ func quoteWithContact(basket cart, method, province, city, postalCode, address, 
 func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer, basket cart, q deliveryQuote) (accepted, created bool, err error) {
 	now := time.Now()
 	storedCart := basket.storedQuery()
+	billableKg := basket.BillableKg()
 	result, err := c.store.ExecContext(ctx, `INSERT INTO delivery_quotes
-		(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
-		VALUES(?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
+		(id,account_id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,total_grams,created_at,contact_phone,guest_browser_hash,guest_name,payment_method)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''),?)
 		ON CONFLICT(id) DO NOTHING`, q.ID, b.accountValue(), storedCart, q.Method, q.Address, q.ShippingProvince, basket.Total,
-		q.ShippingFee, basket.Weight, now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod)
+		q.ShippingFee, billableKg, basket.WeightGrams, now.Unix(), q.ContactPhone, b.guest, q.GuestName, q.PaymentMethod)
 	if err != nil {
 		return false, false, err
 	}
@@ -516,10 +687,10 @@ func (c shopperCheckout) saveDeliveryQuote(ctx context.Context, b checkoutBuyer,
 	}
 	err = c.store.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM delivery_quotes
 		WHERE id=? AND account_id IS ? AND guest_browser_hash IS ? AND guest_name IS NULLIF(?,'')
-		  AND cart=? AND method=? AND address=? AND shipping_province=? AND subtotal=? AND shipping_fee=? AND total_kg=?
+		  AND cart=? AND method=? AND address=? AND shipping_province=? AND subtotal=? AND shipping_fee=? AND total_kg=? AND total_grams=?
 		  AND contact_phone IS NULLIF(?,'') AND payment_method=? AND created_at>=?)`,
 		q.ID, b.accountValue(), b.guest, q.GuestName, storedCart, q.Method, q.Address, q.ShippingProvince, basket.Total,
-		q.ShippingFee, basket.Weight, q.ContactPhone, q.PaymentMethod, now.Add(-quoteLifetime).Unix()).Scan(&accepted)
+		q.ShippingFee, billableKg, basket.WeightGrams, q.ContactPhone, q.PaymentMethod, now.Add(-quoteLifetime).Unix()).Scan(&accepted)
 	return accepted, false, err
 }
 
@@ -545,14 +716,15 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	var q deliveryQuote
 	var query string
-	var subtotal, kg int64
+	var subtotal, kg, totalGrams int64
 	var order sql.NullInt64
-	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,payment_method,
+	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,
+		CASE WHEN total_grams>0 THEN total_grams ELSE total_kg*1000 END,payment_method,
 		COALESCE(contact_phone,''),COALESCE(guest_name,''),
 		(SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
 		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
 		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &q.ShippingProvince, &subtotal, &q.ShippingFee, &kg, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
+		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &q.ShippingProvince, &subtotal, &q.ShippingFee, &kg, &totalGrams, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -561,9 +733,13 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "Rincian belum tersedia.", http.StatusInternalServerError)
 		return
 	}
+	if order.Valid {
+		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
+		return
+	}
 	values, err := url.ParseQuery(query)
 	basket := readCart(values)
-	if err != nil || basket.Error != "" || basket.Total != subtotal || basket.Weight != kg {
+	if err != nil || basket.Error != "" || basket.Total != subtotal || basket.WeightGrams != totalGrams || basket.BillableKg() != kg {
 		http.Error(w, "Rincian tidak valid. Buka kembali keranjang.", http.StatusConflict)
 		return
 	}
@@ -572,13 +748,9 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		q.ShippingStreet, q.ShippingCity, q.ShippingPostalCode = splitKantorPosAddress(q.Address)
 	}
 	q.ContactPhone = normalizedPhone(q.ContactPhone)
-	deliveryIssue := savedDeliveryIssue(q.Method, q.ShippingProvince, basket.Weight, q.ShippingFee)
+	deliveryIssue := savedDeliveryIssue(q.Method, q.ShippingProvince, basket.WeightGrams, q.ShippingFee)
 	p := checkoutPage{Cart: basket, Quote: q, SignedIn: b.account > 0, Step: "quote", Title: "Periksa pesanan"}
 	edit := queryValues.Get("ubah") == "1"
-	if order.Valid {
-		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
-		return
-	}
 	if err := c.readStock(r, &p.Cart); err != nil {
 		authUnavailable(w)
 		return
@@ -586,7 +758,7 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	missingContact := q.ContactPhone == ""
 	if edit || ((c.ready || q.PaymentMethod == payAtPickup) && missingContact) {
 		p.EditPath = p.DeliveryURL()
-		p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.Weight)
+		p.Delivery, err = optionsFor(r.Context(), c.store, b.account, basket.WeightGrams)
 		if err == nil {
 			p.Quote.ID, err = checkoutKey()
 		}
@@ -647,8 +819,6 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	c.render(w, http.StatusOK, p)
 }
 
-var errOnlinePaymentUnavailable = errors.New("online payment unavailable")
-
 func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	b, _ := requestBuyer(c.store, r)
@@ -667,7 +837,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &shortage):
 		var names []string
 		for _, line := range basket.Lines {
-			if slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) {
+			if line.Qty > 0 && slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) && !slices.Contains(names, line.Name) {
 				names = append(names, line.Name)
 			}
 		}
@@ -680,7 +850,8 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		c.render(w, http.StatusConflict, p)
 	case errors.Is(err, errStaleDeliveryQuote):
 		redirectPage(w, r, "/checkout/quotes/"+r.PathValue("key"))
-
+	case errors.Is(err, errInvalidQuote):
+		http.Error(w, "Rincian tidak valid. Buka kembali keranjang.", http.StatusConflict)
 	case errors.Is(err, errOnlinePaymentUnavailable):
 		http.Error(w, "Pembayaran online sementara tidak tersedia.", http.StatusServiceUnavailable)
 	case errors.Is(err, sql.ErrNoRows):
@@ -689,7 +860,7 @@ func (c shopperCheckout) reserve(w http.ResponseWriter, r *http.Request) {
 		log.Printf("checkout reservation: %v", err)
 		http.Error(w, "Stok belum dapat disisihkan.", http.StatusInternalServerError)
 	default:
-		if basket.Weight > 0 {
+		if basket.WeightGrams > 0 {
 			c.meta.recordOrderAttribution(w, r, id)
 		}
 		if strings.HasSuffix(r.URL.Path, "/reserve/pay") {
@@ -721,13 +892,13 @@ func (c shopperCheckout) reserveOrder(ctx context.Context, b checkoutBuyer, key,
 			return nil, "", err
 		}
 		basket = readCart(values)
-		if basket.Error != "" || basket.Total != q.Subtotal || basket.Weight != q.Kg {
-			return nil, "", errors.New("quote invalid")
+		if basket.Error != "" || basket.Total != q.Subtotal || basket.WeightGrams != q.TotalGrams || basket.BillableKg() != q.Kg {
+			return nil, "", errInvalidQuote
 		}
 		if q.PaymentMethod == payOnline && !c.ready {
 			return nil, "", errOnlinePaymentUnavailable
 		}
-		if savedDeliveryIssue(q.Method, q.ShippingProvince, q.Kg, q.ShippingFee) != "" {
+		if savedDeliveryIssue(q.Method, q.ShippingProvince, q.TotalGrams, q.ShippingFee) != "" {
 			return nil, "", errStaleDeliveryQuote
 		}
 		phone := normalizedPhone(q.ContactPhone)
@@ -736,8 +907,14 @@ func (c shopperCheckout) reserveOrder(ctx context.Context, b checkoutBuyer, key,
 		}
 		var lines []sqlite.ReservationLine
 		for _, line := range basket.Lines {
-			if line.Kg > 0 {
-				lines = append(lines, sqlite.ReservationLine{Variant: catalog.StorageKey(line.Key), Kg: line.Kg, UnitPrice: pricePerKg})
+			if line.Qty > 0 {
+				lines = append(lines, sqlite.ReservationLine{
+					Variant:   catalog.StorageKey(line.Key),
+					Kg:        line.Kg,
+					PackGrams: line.PackGrams,
+					Quantity:  line.Qty,
+					UnitPrice: line.UnitPrice,
+				})
 			}
 		}
 		return lines, phone, nil

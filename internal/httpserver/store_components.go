@@ -1,10 +1,17 @@
 package httpserver
 
+import "example.com/go-web-app/internal/catalog"
+
 // storeNumberFieldView supplies the native ReUI Number Field template.
 type storeNumberFieldView struct {
+	InputID     string
 	Name        string
+	VarietyKey  string
 	VariantKey  string
 	VariantID   string
+	PackGrams   int64
+	PackLabel   string
+	UnitPrice   int64
 	Description string
 	Value       string
 	Invalid     bool
@@ -19,20 +26,27 @@ type storeNumberFieldButton struct {
 	Glyph  string
 }
 
-func storeNumberField(item product, index int, checkout *quickOrderPage) storeNumberFieldView {
+func storeNumberField(item product, packGrams int64, checkout *quickOrderPage) storeNumberFieldView {
+	packLabel := item.PackLabel(packGrams)
+	cartKey := catalog.PackKey(item.Key, packGrams)
 	field := storeNumberFieldView{
-		Name:        item.Name,
-		VariantKey:  item.Key,
-		VariantID:   item.ShopifyVariant,
+		InputID:     "qty-" + cartKey,
+		Name:        item.Name + " " + packLabel,
+		VarietyKey:  item.Key,
+		VariantKey:  cartKey,
+		VariantID:   item.PackID(packGrams),
+		PackGrams:   packGrams,
+		PackLabel:   packLabel,
+		UnitPrice:   item.PackPrice(packGrams),
 		Description: "quick-stock-" + item.Key,
 		Value:       "0",
-		Decrement:   storeNumberFieldButton{-1, "decrement", "Kurangi " + item.Name + " 1 kg", "−"},
-		Increment:   storeNumberFieldButton{1, "increment", "Tambah " + item.Name + " 1 kg", "+"},
+		Decrement:   storeNumberFieldButton{-1, "decrement", "Kurangi " + item.Name + " " + packLabel, "−"},
+		Increment:   storeNumberFieldButton{1, "increment", "Tambah " + item.Name + " " + packLabel, "+"},
 	}
 	if checkout == nil {
 		return field
 	}
-	field.Value = checkout.Cart.Lines[index].Quantity
+	field.Value = checkout.Cart.LineFor(item.Key, packGrams).Quantity
 	if checkout.ErrorField == "products" {
 		field.Description += " quick-order-error"
 		field.Invalid = true

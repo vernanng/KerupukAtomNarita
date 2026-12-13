@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -54,12 +55,12 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 		"@id":                origin + "/#store",
 		"name":               shop.Name,
 		"url":                origin + "/",
-		"description":        "Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g dengan penjualan per kilogram.",
+		"description":        "Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
 		"image":              origin + "/static/" + products[0].FeedImage,
 		"logo":               origin + "/static/narita-mark.svg",
 		"telephone":          storePhoneE164,
 		"email":              storeEmail,
-		"priceRange":         "Rp 80.000 / kg",
+		"priceRange":         "Rp 60.000 - Rp 120.000",
 		"currenciesAccepted": "IDR",
 		"paymentAccepted":    "Cash, Bank Transfer, QRIS, Virtual Account, Credit Card",
 		"hasMap":             shop.MapsURL,
@@ -100,21 +101,26 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 }
 
 func catalogItemListSchema(origin, id string) map[string]any {
-	elements := make([]map[string]any, 0, len(products))
-	for i, item := range products {
-		elements = append(elements, map[string]any{
-			"@type":    "ListItem",
-			"position": i + 1,
-			"name":     "Kerupuk Atom Narita " + item.Name + " 1 kg",
-			"url":      origin + "/produk/" + item.Key,
-			"image":    origin + "/static/" + item.FeedImage,
-		})
+	elements := make([]map[string]any, 0, len(products)*2)
+	pos := 1
+	for _, item := range products {
+		for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+			packKey := catalog.PackKey(item.Key, packGrams)
+			elements = append(elements, map[string]any{
+				"@type":    "ListItem",
+				"position": pos,
+				"name":     item.PackTitle(packGrams),
+				"url":      origin + "/produk/" + packKey,
+				"image":    origin + "/static/" + item.FeedImage,
+			})
+			pos++
+		}
 	}
 	return map[string]any{
 		"@type":           "ItemList",
 		"@id":             id,
-		"name":            "Varian Kerupuk Atom Narita 1 kg",
-		"numberOfItems":   len(products),
+		"name":            "Varian Kerupuk Atom Narita 500 g dan 1 kg",
+		"numberOfItems":   len(elements),
 		"itemListElement": elements,
 	}
 }
@@ -140,7 +146,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 		PublicOrigin:  origin,
 		CanonicalPath: "/",
 		Title:         "Narita · Kerupuk Atom dari Moro",
-		Description:   "Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli Rp 80.000/kg untuk pengambilan di Moro atau pengiriman tersedia.",
+		Description:   "Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli Rp 60.000 (500 g) dan Rp 120.000 (1 kg) untuk pengambilan di Moro atau pengiriman tersedia.",
 		OGType:        "website",
 		ImagePath:     "/static/" + products[0].FeedImage,
 		ImageAlt:      products[0].Alt,
@@ -156,7 +162,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bisa pesan beberapa varian sekaligus?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Bisa. Isi jumlah kilogram untuk setiap varian. Semua pilihan masuk ke satu pesanan.",
+				"text":  "Bisa. Pilih kemasan 500 g (Rp 60.000) atau 1 kg (Rp 120.000) untuk setiap varian. Semua pilihan masuk ke satu pesanan.",
 			},
 		},
 		{
@@ -164,7 +170,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana pengemasannya?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Foto menunjukkan kemasan 500 g. Harga dihitung per kilogram. Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.",
+				"text":  "Foto menunjukkan kemasan 500 g. Tersedia ukuran 500 g (Rp 60.000) dan 1 kg (Rp 120.000). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.",
 			},
 		},
 		{
@@ -209,15 +215,17 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 	return seo
 }
 
-func variantSEO(origin string, item product, available int64) seoMeta {
+func variantSEO(origin string, item product, packGrams, availableGrams int64) seoMeta {
 	availability := "out of stock"
-	if available > 0 {
+	if availableGrams >= packGrams {
 		availability = "in stock"
 	}
+	packKey := catalog.PackKey(item.Key, packGrams)
+	packLabel := item.PackLabel(packGrams)
 	seo := seoMeta{
 		PublicOrigin:  origin,
-		CanonicalPath: "/produk/" + item.Key,
-		Title:         "Kerupuk Atom " + item.Name + " 1 kg · Narita",
+		CanonicalPath: "/produk/" + packKey,
+		Title:         "Kerupuk Atom " + item.Name + " " + packLabel + " · Narita",
 		Description:   item.Description,
 		OGType:        "product",
 		ImagePath:     "/static/" + item.FeedImage,
@@ -228,9 +236,9 @@ func variantSEO(origin string, item product, available int64) seoMeta {
 			Brand:          "Narita",
 			Availability:   availability,
 			Condition:      "new",
-			PriceAmount:    strconv.FormatInt(pricePerKg, 10),
+			PriceAmount:    strconv.FormatInt(item.PackPrice(packGrams), 10),
 			PriceCurrency:  "IDR",
-			RetailerItemID: item.ShopifyVariant,
+			RetailerItemID: item.PackID(packGrams),
 			ItemGroupID:    storefrontProductGroup,
 			Category:       storeCategory,
 		},
@@ -241,11 +249,11 @@ func variantSEO(origin string, item product, available int64) seoMeta {
 	breadcrumb := breadcrumbListSchema(
 		[2]string{"Beranda", origin + "/"},
 		[2]string{"Produk", origin + "/#produk"},
-		[2]string{item.Name, origin + "/produk/" + item.Key},
+		[2]string{item.Name + " " + packLabel, origin + "/produk/" + packKey},
 	)
 	breadcrumb["@context"] = "https://schema.org"
 	seo.Schemas = []any{
-		productGroupSchema(origin, item, available),
+		productGroupSchema(origin, item, packGrams, availableGrams),
 		breadcrumb,
 	}
 	return seo

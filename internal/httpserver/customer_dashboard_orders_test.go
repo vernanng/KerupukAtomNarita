@@ -18,7 +18,7 @@ func TestCustomerDashboardOrders(t *testing.T) {
 		(16,91,'pickup','',80000,0,80000,1,1000,1900,'f','paid','online'),
 		(17,91,'pickup','',80000,0,80000,1,1000,1900,'g','cancelled','online'),
 		(18,92,'pickup','',80000,0,80000,1,1000,unixepoch()+900,'h','pending','online');
-		INSERT INTO order_lines VALUES (13,'bulat',1,80000),(13,'warna-warna-bulat',2,80000);`)
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES (13,'bulat',1,80000),(13,'warna-warna-bulat',2,80000);`)
 
 	r := httptest.NewRequest("GET", "/masuk", nil)
 	for _, tc := range []struct {

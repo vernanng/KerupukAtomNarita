@@ -80,7 +80,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key) VALUES
 		(1,1,'pickup','',80000,0,80000,1,?,?,'main'),
 		(2,1,'pickup','',80000,0,80000,1,?,?,'late')`, unix, unix+600, unix, unix+600)
-	exec("INSERT INTO order_lines VALUES(1,'bulat',1,80000),(2,'panjang',1,80000)")
+	exec("INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',1,80000),(2,'panjang',1,80000)")
 	exec("UPDATE buku_bon_handover SET happened_at=?,known_by=? WHERE pickup_id=1", example.Add(-24*time.Hour).Unix(), example.Add(-24*time.Hour).Unix())
 	secret, err := doku.NewReference()
 	if err != nil {
@@ -346,7 +346,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	// The same request ID now carries a valid payment for a different order.
 	exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
 		VALUES(3,1,'pickup','',80000,0,80000,1,?,?,'refund-payout-offset')`, unix, unix+600)
-	exec("INSERT INTO order_lines VALUES(3,'bulat',1,80000); UPDATE online_stock SET kg=kg-1 WHERE variant='bulat'")
+	exec("INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(3,'bulat',1,80000); UPDATE online_stock SET kg=kg-1 WHERE variant='bulat'")
 	check(customer, "POST", "/orders/3/pay", nil, 303, "")
 	offset := orderAttempt(3)
 	notify(offset, "late-success", merchant, "SUCCESS", "", "IDR", 80000, example, false)
@@ -548,7 +548,7 @@ func TestOrderStatusAndDokuErrorUX(t *testing.T) {
 		(2,NULL,?,'Tamu Narita','628111111111','pickup','',80000,0,80000,1,?,?,'guest-pickup','pickup_unpaid','at_pickup')`, unix, unix+600, hash(guestToken), unix, unix+600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Exec(`INSERT INTO order_lines VALUES(1,'bulat',1,80000),(2,'bulat',1,80000)`); err != nil {
+	if _, err := s.Exec(`INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',1,80000),(2,'bulat',1,80000)`); err != nil {
 		t.Fatal(err)
 	}
 	p := &dokuPayments{
@@ -696,7 +696,7 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 			(1,1,NULL,NULL,?,'batam',?,1600000,40000,1640000,20,?,?,'acct-order','pending','online'),
 			(2,NULL,?,'Tamu Rahasia',?,'pickup','',80000,0,80000,1,?,?,'guest-order','pending','online')`,
 			[]any{secretPhone, secretAddress, unix, unix + 900, hash(guestToken), secretPhone, unix, unix + 900}},
-		{`INSERT INTO order_lines VALUES(1,'bulat',20,80000),(2,'bulat',1,80000)`, nil},
+		{`INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',20,80000),(2,'bulat',1,80000)`, nil},
 	} {
 		if _, err := s.Exec(stmt.q, stmt.args...); err != nil {
 			t.Fatal(err)
@@ -1150,8 +1150,8 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 		t.Fatalf("unexpected order 4 address (must not duplicate DKI Jakarta): %#v", c4)
 	}
 
-	// 6. End-to-end Quick Pay Kantor Pos submission (POST /pesan/cepat -> ReserveQuote -> DOKU Checkout).
-	if _, err := s.Exec("UPDATE online_stock SET kg=20"); err != nil {
+	// 6. End-to-end Quick Pay Kantor Pos submission (mixed 1 kg + 500 g = 1.5 kg, billed 2 kg -> ReserveQuote -> DOKU Checkout).
+	if _, err := s.Exec("UPDATE online_stock SET kg=20, grams=20000"); err != nil {
 		t.Fatal(err)
 	}
 	startRes := guest.request(http.MethodGet, "/pesan/cepat/start", nil)
@@ -1162,15 +1162,16 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 	if err := json.Unmarshal(startRes.Body.Bytes(), &started); err != nil || started.Key == "" {
 		t.Fatalf("startQuickOrder decode: %v (%q)", err, startRes.Body.String())
 	}
-	shippingFee, ok := kantorPosShippingFee("dki_jakarta", 2)
+	shippingFee, ok := kantorPosShippingFeeGrams("dki_jakarta", 1500)
 	if !ok {
-		t.Fatal("missing kantorPosShippingFee for dki_jakarta")
+		t.Fatal("missing kantorPosShippingFeeGrams for dki_jakarta")
 	}
-	totalAmt := 2*pricePerKg + shippingFee
+	totalAmt := pricePerKg + pricePer500g + shippingFee
 	quickForm := url.Values{
 		"intent":         {"place"},
 		"key":            {started.Key},
-		"bulat":          {"2"},
+		"bulat":          {"1"},
+		"bulat-500g":     {"1"},
 		"method":         {"kantor_pos"},
 		"province":       {"dki_jakarta"},
 		"city":           {"Jakarta Selatan"},
@@ -1190,8 +1191,24 @@ func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {
 	pQuick := payloadForOrder(quickOrderID)
 	oQuick := pQuick["order"].(map[string]any)
 	quickItems := oQuick["line_items"].([]any)
-	if len(quickItems) != 2 || quickItems[1].(map[string]any)["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" {
-		t.Fatalf("unexpected quick order line_items: %#v", quickItems)
+	if len(quickItems) != 3 {
+		t.Fatalf("unexpected mixed quick order line_items len=%d: %#v", len(quickItems), quickItems)
+	}
+	var quickSum int64
+	for _, rawItem := range quickItems {
+		it := rawItem.(map[string]any)
+		quickSum += int64(it["price"].(float64)) * int64(it["quantity"].(float64))
+	}
+	if quickSum != totalAmt {
+		t.Fatalf("mixed quick order line_items sum = %d, want %d: %#v", quickSum, totalAmt, quickItems)
+	}
+	it500 := quickItems[0].(map[string]any)
+	it1kg := quickItems[1].(map[string]any)
+	itShip := quickItems[2].(map[string]any)
+	if it500["id"] != "bulat-500g" || it500["sku"] != "bulat-500g" || it500["name"] != "Kerupuk Atom Narita Bulat 500 g" || it500["price"] != float64(pricePer500g) || it500["quantity"] != float64(1) ||
+		it1kg["id"] != "bulat" || it1kg["sku"] != products[0].ShopifyVariant || it1kg["name"] != "Kerupuk Atom Narita Bulat 1 kg" || it1kg["price"] != float64(pricePerKg) || it1kg["quantity"] != float64(1) ||
+		itShip["name"] != "Ongkos Kirim Kantor Pos DKI Jakarta" || itShip["price"] != float64(shippingFee) || itShip["quantity"] != float64(1) {
+		t.Fatalf("unexpected mixed quick order line_items: %#v", quickItems)
 	}
 	cQuick := pQuick["customer"].(map[string]any)
 	if cQuick["name"] != "Siti Pembeli" || cQuick["phone"] != "6281311223344" ||

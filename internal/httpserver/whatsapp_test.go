@@ -47,7 +47,7 @@ func TestCheckoutLeavesWhatsAppPreferencesUnchanged(t *testing.T) {
 	key := startQuickOrderFixture(t, guest)
 	form := quickOrderFixture()
 	form.Set("intent", "place")
-	form.Set("total", "240000")
+	form.Set("total", "360000")
 	form.Set("key", key)
 	form.Set("whatsapp_marketing_opt_in", "1")
 	res := guest.request(http.MethodPost, "/pesan/cepat", form)
@@ -66,7 +66,7 @@ func TestCheckoutLeavesWhatsAppPreferencesUnchanged(t *testing.T) {
 	key2 := startQuickOrderFixture(t, guest)
 	form2 := quickOrderFixture()
 	form2.Set("intent", "place")
-	form2.Set("total", "240000")
+	form2.Set("total", "360000")
 	form2.Set("key", key2)
 	res2 := guest.request(http.MethodPost, "/pesan/cepat", form2)
 	if res2.Code != http.StatusSeeOther {
@@ -79,7 +79,7 @@ func TestCheckoutLeavesWhatsAppPreferencesUnchanged(t *testing.T) {
 	// Invalid opt-in value is rejected cleanly.
 	bad := quickOrderFixture()
 	bad.Set("intent", "place")
-	bad.Set("total", "240000")
+	bad.Set("total", "360000")
 	bad.Set("key", startQuickOrderFixture(t, guest))
 	bad.Set("whatsapp_marketing_opt_in", "maybe")
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", bad), http.StatusBadRequest, "Pilihan promo WhatsApp tidak valid.")

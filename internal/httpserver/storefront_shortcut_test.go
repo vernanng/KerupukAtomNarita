@@ -12,8 +12,9 @@ func TestStorefrontShortcuts(t *testing.T) {
 		page := guest.request("GET", "/?"+item.Key+"=1", nil)
 		body := page.Body.String()
 		if page.Code != 200 || page.Header().Get("Cache-Control") != "private, no-store" ||
-			!strings.Contains(body, `data-variant="`+item.ShopifyVariant+`" value="1"`) ||
-			!strings.Contains(body, `data-order-weight>1 kg`) || !strings.Contains(body, `data-order-total>Rp 80.000`) ||
+			!strings.Contains(body, `data-variant="`+item.ShopifyVariant+`"`) ||
+			!strings.Contains(body, `data-pack-grams="1000" data-price="120000" value="1"`) ||
+			!strings.Contains(body, `data-order-weight>1 kg`) || !strings.Contains(body, `data-order-total>Rp 120.000`) ||
 			!strings.Contains(body, item.Name+" · 1 kg") || !strings.Contains(body, `name="contact_phone"`) {
 			t.Errorf("incomplete shortcut %s: %d", item.Key, page.Code)
 		}

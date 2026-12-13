@@ -67,7 +67,7 @@ type rssItem struct {
 }
 
 func loadCatalogStock(w http.ResponseWriter, r *http.Request, store *sqlite.Store) (map[string]int64, bool) {
-	stock, err := store.OnlineStock(r.Context())
+	stock, err := store.OnlineStockGrams(r.Context())
 	if err != nil {
 		http.Error(w, "Katalog belum dapat dimuat.", http.StatusServiceUnavailable)
 		return nil, false
@@ -85,56 +85,58 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 		if !ok {
 			return
 		}
-		items := make([]rssItem, 0, len(products))
-		price := fmt.Sprintf("%d IDR", pricePerKg)
+		items := make([]rssItem, 0, len(products)*2)
 		for _, item := range products {
-			kg := stock[catalog.StorageKey(item.Key)]
-			availability := "out_of_stock"
-			if kg > 0 {
-				availability = "in_stock"
+			grams := stock[catalog.StorageKey(item.Key)]
+			for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+				packKey := catalog.PackKey(item.Key, packGrams)
+				availability := "out_of_stock"
+				if grams >= packGrams {
+					availability = "in_stock"
+				}
+				items = append(items, rssItem{
+					ID:                     item.PackID(packGrams),
+					ItemGroupID:            storefrontProductGroup,
+					Title:                  item.PackTitle(packGrams),
+					Description:            item.Description,
+					Link:                   origin + "/produk/" + packKey,
+					ImageLink:              origin + "/static/" + item.FeedImage,
+					Availability:           availability,
+					Condition:              "new",
+					Price:                  fmt.Sprintf("%d IDR", item.PackPrice(packGrams)),
+					Brand:                  "Narita",
+					MPN:                    packKey,
+					IdentifierExists:       "no",
+					Color:                  item.Color,
+					GoogleProductCategory:  storeCategory,
+					ProductType:            storeProductType,
+					UnitPricingMeasure:     item.PackLabel(packGrams),
+					UnitPricingBaseMeasure: "1 kg",
+					Adult:                  "no",
+					IsBundle:               "no",
+					ShippingWeight:         item.PackLabel(packGrams),
+					ShippingLabel:          "moro-pickup-kantor-pos-or-20kg-cargo",
+					MinHandlingTime:        0,
+					MaxHandlingTime:        1,
+					MinTransitTime:         4,
+					MaxTransitTime:         14,
+					Shipping: []rssShipping{
+						{
+							Country: "ID",
+							Service: "Ambil di toko Narita, Moro",
+							Price:   "0 IDR",
+						},
+						{
+							Country: "ID",
+							Service: "Pos Indonesia (Pos Reguler · 500 g-50 kg seluruh Indonesia)",
+							Price:   fmt.Sprintf("%d IDR", kantorPosMaxRatePerKg()),
+						},
+					},
+					CustomLabel0: "ikan-tenggiri",
+					CustomLabel1: "buatan-moro",
+					CustomLabel2: strings.ToLower(item.Shape),
+				})
 			}
-			items = append(items, rssItem{
-				ID:                     item.ShopifyVariant,
-				ItemGroupID:            storefrontProductGroup,
-				Title:                  "Kerupuk Atom Narita " + item.Name + " 1 kg",
-				Description:            item.Description,
-				Link:                   origin + "/produk/" + item.Key,
-				ImageLink:              origin + "/static/" + item.FeedImage,
-				Availability:           availability,
-				Condition:              "new",
-				Price:                  price,
-				Brand:                  "Narita",
-				MPN:                    item.Key,
-				IdentifierExists:       "no",
-				Color:                  item.Color,
-				GoogleProductCategory:  storeCategory,
-				ProductType:            storeProductType,
-				UnitPricingMeasure:     "1 kg",
-				UnitPricingBaseMeasure: "1 kg",
-				Adult:                  "no",
-				IsBundle:               "no",
-				ShippingWeight:         "1 kg",
-				ShippingLabel:          "moro-pickup-kantor-pos-or-20kg-cargo",
-				MinHandlingTime:        0,
-				MaxHandlingTime:        1,
-				MinTransitTime:         4,
-				MaxTransitTime:         14,
-				Shipping: []rssShipping{
-					{
-						Country: "ID",
-						Service: "Ambil di toko Narita, Moro",
-						Price:   "0 IDR",
-					},
-					{
-						Country: "ID",
-						Service: "Pos Indonesia (Pos Reguler · 1-50 kg seluruh Indonesia)",
-						Price:   fmt.Sprintf("%d IDR", kantorPosMaxRatePerKg()),
-					},
-				},
-				CustomLabel0: "ikan-tenggiri",
-				CustomLabel1: "buatan-moro",
-				CustomLabel2: strings.ToLower(item.Shape),
-			})
 		}
 
 		var buf bytes.Buffer
@@ -174,32 +176,35 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 			"google_product_category", "product_type", "mpn", "identifier_exists",
 			"shipping_weight", "inventory",
 		})
-		price := fmt.Sprintf("%d IDR", pricePerKg)
 		for _, item := range products {
-			kg := max(stock[catalog.StorageKey(item.Key)], 0)
-			availability := "out of stock"
-			if kg > 0 {
-				availability = "in stock"
+			grams := max(stock[catalog.StorageKey(item.Key)], 0)
+			for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+				packKey := catalog.PackKey(item.Key, packGrams)
+				packs := grams / packGrams
+				availability := "out of stock"
+				if packs > 0 {
+					availability = "in stock"
+				}
+				_ = cw.Write([]string{
+					item.PackID(packGrams),
+					storefrontProductGroup,
+					item.PackTitle(packGrams),
+					item.Description,
+					availability,
+					"new",
+					fmt.Sprintf("%d IDR", item.PackPrice(packGrams)),
+					origin + "/produk/" + packKey,
+					origin + "/static/" + item.FeedImage,
+					"Narita",
+					item.Color,
+					storeCategory,
+					storeProductType,
+					packKey,
+					"no",
+					item.PackLabel(packGrams),
+					strconv.FormatInt(packs, 10),
+				})
 			}
-			_ = cw.Write([]string{
-				item.ShopifyVariant,
-				storefrontProductGroup,
-				"Kerupuk Atom Narita " + item.Name + " 1 kg",
-				item.Description,
-				availability,
-				"new",
-				price,
-				origin + "/produk/" + item.Key,
-				origin + "/static/" + item.FeedImage,
-				"Narita",
-				item.Color,
-				storeCategory,
-				storeProductType,
-				item.Key,
-				"no",
-				"1 kg",
-				strconv.FormatInt(kg, 10),
-			})
 		}
 		cw.Flush()
 		if err := cw.Error(); err != nil {
@@ -218,42 +223,50 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 			return
 		}
 		type catalogItem struct {
-			ProductID     string `json:"productID"`
-			SKU           string `json:"sku"`
-			Name          string `json:"name"`
-			Description   string `json:"description"`
-			Color         string `json:"color"`
-			Shape         string `json:"shape"`
-			URL           string `json:"url"`
-			Image         string `json:"image"`
-			ImageWebp     string `json:"imageWebp"`
-			Price         int64  `json:"price"`
-			PriceCurrency string `json:"priceCurrency"`
-			Availability  string `json:"availability"`
-			InventoryKg   int64  `json:"inventoryKg"`
+			ProductID      string `json:"productID"`
+			SKU            string `json:"sku"`
+			Name           string `json:"name"`
+			Description    string `json:"description"`
+			Color          string `json:"color"`
+			Shape          string `json:"shape"`
+			PackGrams      int64  `json:"packGrams"`
+			URL            string `json:"url"`
+			Image          string `json:"image"`
+			ImageWebp      string `json:"imageWebp"`
+			Price          int64  `json:"price"`
+			PriceCurrency  string `json:"priceCurrency"`
+			Availability   string `json:"availability"`
+			InventoryPacks int64  `json:"inventoryPacks"`
+			InventoryKg    int64  `json:"inventoryKg"`
 		}
-		variants := make([]catalogItem, 0, len(products))
+		variants := make([]catalogItem, 0, len(products)*2)
 		for _, item := range products {
-			kg := max(stock[catalog.StorageKey(item.Key)], 0)
-			availability := "https://schema.org/OutOfStock"
-			if kg > 0 {
-				availability = "https://schema.org/InStock"
+			grams := max(stock[catalog.StorageKey(item.Key)], 0)
+			for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+				packKey := catalog.PackKey(item.Key, packGrams)
+				packs := grams / packGrams
+				availability := "https://schema.org/OutOfStock"
+				if packs > 0 {
+					availability = "https://schema.org/InStock"
+				}
+				variants = append(variants, catalogItem{
+					ProductID:      item.PackID(packGrams),
+					SKU:            packKey,
+					Name:           item.PackTitle(packGrams),
+					Description:    item.Description,
+					Color:          item.Color,
+					Shape:          item.Shape,
+					PackGrams:      packGrams,
+					URL:            origin + "/produk/" + packKey,
+					Image:          origin + "/static/" + item.FeedImage,
+					ImageWebp:      origin + "/static/" + item.Image,
+					Price:          item.PackPrice(packGrams),
+					PriceCurrency:  "IDR",
+					Availability:   availability,
+					InventoryPacks: packs,
+					InventoryKg:    grams / 1000,
+				})
 			}
-			variants = append(variants, catalogItem{
-				ProductID:     item.ShopifyVariant,
-				SKU:           item.Key,
-				Name:          "Kerupuk Atom Narita " + item.Name + " 1 kg",
-				Description:   item.Description,
-				Color:         item.Color,
-				Shape:         item.Shape,
-				URL:           origin + "/produk/" + item.Key,
-				Image:         origin + "/static/" + item.FeedImage,
-				ImageWebp:     origin + "/static/" + item.Image,
-				Price:         pricePerKg,
-				PriceCurrency: "IDR",
-				Availability:  availability,
-				InventoryKg:   kg,
-			})
 		}
 		storeInfo := map[string]any{
 			"name":     shop.Name,
@@ -293,7 +306,7 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 			"@context":       "https://schema.org",
 			"@type":          "ProductGroup",
 			"productGroupID": storefrontProductGroup,
-			"name":           "Kerupuk Atom Narita 1 kg",
+			"name":           "Kerupuk Atom Narita",
 			"brand":          "Narita",
 			"category":       storeCategory,
 			"store":          storeInfo,
@@ -305,10 +318,12 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 				{"method": "tanjung_batu", "label": "Ambil di pelabuhan Tanjung Batu (kelipatan 20 kg)", "fee": portShippingRate("tanjung_batu"), "blockKg": shippingBlockKg, "currency": "IDR"},
 				{
 					"method":           "kantor_pos",
-					"label":            "Kirim via Kantor Pos (Pos Reguler · seluruh Indonesia · 1–50 kg)",
+					"label":            "Kirim via Kantor Pos (Pos Reguler · seluruh Indonesia · 500 g–50 kg)",
 					"carrier":          "Pos Indonesia",
 					"service":          "Pos Reguler",
 					"originPostalCode": kantorPosOriginPostalCode,
+					"minGrams":         kantorPosMinGrams,
+					"maxGrams":         kantorPosMaxGrams,
 					"minKg":            kantorPosMinKg,
 					"maxKg":            kantorPosMaxKg,
 					"provincesCovered": len(kantorPosProvinces),
@@ -338,16 +353,19 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "# %s\n\n", shop.Name)
-		b.WriteString("> Kerupuk atom ikan tenggiri asli buatan keluarga Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Kemasan foto 500 g, dijual dan dihitung per kilogram (Rp 80.000/kg).\n\n")
+		b.WriteString("> Kerupuk atom ikan tenggiri asli buatan keluarga Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).\n\n")
 		b.WriteString("## Varian Produk\n\n")
 		for _, item := range products {
-			kg := max(stock[catalog.StorageKey(item.Key)], 0)
-			status := fmt.Sprintf("Tersedia (%d kg)", kg)
-			if kg == 0 {
-				status = "Habis"
+			grams := max(stock[catalog.StorageKey(item.Key)], 0)
+			for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+				packKey := catalog.PackKey(item.Key, packGrams)
+				status := fmt.Sprintf("Tersedia (%s)", catalog.FormatGramsID(grams))
+				if grams < packGrams {
+					status = "Habis"
+				}
+				fmt.Fprintf(&b, "- [%s](%s/produk/%s): %s | %s | %s | ID: %s\n",
+					item.PackTitle(packGrams), origin, packKey, rupiah(item.PackPrice(packGrams))+"/"+item.PackLabel(packGrams), status, item.Description, item.PackID(packGrams))
 			}
-			fmt.Fprintf(&b, "- [Kerupuk Atom Narita %s 1 kg](%s/produk/%s): %s | %s | %s | ID: %s\n",
-				item.Name, origin, item.Key, rupiah(pricePerKg)+"/kg", status, item.Description, item.ShopifyVariant)
 		}
 		b.WriteString("\n## Lokasi & Kontak Toko\n\n")
 		fmt.Fprintf(&b, "- Alamat: %s, %s (Plus Code: %s Moro)\n", shop.Street, shop.Area, shop.PlusCode)
@@ -384,26 +402,28 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 			_ = cw.Write([]string{
 				"store_code", "id", "price", "availability", "quantity", "pickup_method", "pickup_sla",
 			})
-			price := fmt.Sprintf("%d IDR", pricePerKg)
 			for _, item := range products {
-				kg := max(stock[catalog.StorageKey(item.Key)], 0)
-				availability := "out_of_stock"
-				pickupMethod := ""
-				pickupSLA := ""
-				if kg > 0 {
-					availability = "in_stock"
-					pickupMethod = "buy"
-					pickupSLA = "same_day"
+				grams := max(stock[catalog.StorageKey(item.Key)], 0)
+				for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+					packs := grams / packGrams
+					availability := "out_of_stock"
+					pickupMethod := ""
+					pickupSLA := ""
+					if packs > 0 {
+						availability = "in_stock"
+						pickupMethod = "buy"
+						pickupSLA = "same_day"
+					}
+					_ = cw.Write([]string{
+						gcfg.StoreCode,
+						item.PackID(packGrams),
+						fmt.Sprintf("%d IDR", item.PackPrice(packGrams)),
+						availability,
+						strconv.FormatInt(packs, 10),
+						pickupMethod,
+						pickupSLA,
+					})
 				}
-				_ = cw.Write([]string{
-					gcfg.StoreCode,
-					item.ShopifyVariant,
-					price,
-					availability,
-					strconv.FormatInt(kg, 10),
-					pickupMethod,
-					pickupSLA,
-				})
 			}
 			cw.Flush()
 			if err := cw.Error(); err != nil {

@@ -90,6 +90,60 @@ func newReservationFixture(t *testing.T, panjangStock int64) *Store {
 	return store
 }
 
+func TestReserveQuoteMixed500gAndExpiry(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "mixed-500g.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := store.Exec(`INSERT INTO accounts(id,phone) VALUES(1,'6281234567890');
+		UPDATE online_stock SET grams=1500, kg=1 WHERE variant='bulat';
+		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,total_grams,created_at,contact_phone)
+		VALUES('q-mix',1,'bulat=1&bulat-500g=1','pickup','',180000,0,2,1500,99900,'6281234567890'),
+		      ('q-over',1,'bulat=1&bulat-500g=2','pickup','',240000,0,2,2000,99900,'6281234567890');`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ordering 1 kg + 2 x 500 g = 2 kg exceeds 1.5 kg shared stock.
+	_, err = store.ReserveQuote(t.Context(), ReservationRequest{
+		Key: "q-over", AccountID: sql.NullInt64{Int64: 1, Valid: true}, Now: 100_000, OldestQuote: 10_000,
+	}, func(ReservationQuote) ([]ReservationLine, string, error) {
+		return []ReservationLine{
+			{Variant: "bulat", Kg: 1, PackGrams: 1000, Quantity: 1, UnitPrice: 120_000},
+			{Variant: "bulat", Kg: 0, PackGrams: 500, Quantity: 2, UnitPrice: 60_000},
+		}, "6281234567890", nil
+	})
+	var shortage *StockShortage
+	if !errors.As(err, &shortage) || !slices.Equal(shortage.Variants, []string{"bulat"}) {
+		t.Fatalf("expected bulat shortage, got %v", err)
+	}
+	requireReservationValue(t, store, 1500, "SELECT grams FROM online_stock WHERE variant='bulat'")
+
+	// Ordering 1 kg + 1 x 500 g = 1.5 kg succeeds atomically.
+	orderID, err := store.ReserveQuote(t.Context(), ReservationRequest{
+		Key: "q-mix", AccountID: sql.NullInt64{Int64: 1, Valid: true}, Now: 100_000, OldestQuote: 10_000,
+	}, func(ReservationQuote) ([]ReservationLine, string, error) {
+		return []ReservationLine{
+			{Variant: "bulat", Kg: 1, PackGrams: 1000, Quantity: 1, UnitPrice: 120_000},
+			{Variant: "bulat", Kg: 0, PackGrams: 500, Quantity: 1, UnitPrice: 60_000},
+		}, "6281234567890", nil
+	})
+	if err != nil || orderID == 0 {
+		t.Fatalf("mixed reservation failed: id=%d err=%v", orderID, err)
+	}
+	requireReservationValue(t, store, 0, "SELECT grams FROM online_stock WHERE variant='bulat'")
+	requireReservationValue(t, store, 0, "SELECT kg FROM online_stock WHERE variant='bulat'")
+	requireReservationValue(t, store, 1500, "SELECT total_grams FROM orders WHERE id=?", orderID)
+	requireReservationValue(t, store, 2, "SELECT count(*) FROM order_lines WHERE order_id=?", orderID)
+
+	// Expiring the order returns exact 1500 g.
+	if err := store.ExpireOrders(t.Context(), 100_901); err != nil {
+		t.Fatal(err)
+	}
+	requireReservationValue(t, store, 1500, "SELECT grams FROM online_stock WHERE variant='bulat'")
+	requireReservationValue(t, store, 1, "SELECT kg FROM online_stock WHERE variant='bulat'")
+}
+
 func requireReservationValue(t *testing.T, store *Store, want int64, query string, args ...any) {
 	t.Helper()
 	var got int64

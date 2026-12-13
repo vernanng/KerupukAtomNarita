@@ -17,8 +17,8 @@ func TestBatamCheckout(t *testing.T) {
 	if _, err := store.Exec(`
 		UPDATE online_stock SET kg=50;
 		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-		VALUES('old-weight',1,'bulat=21','batam','Batam Kota',1680000,50000,21,unixepoch()),
-		      ('old-fee',1,'bulat=40','batam','Batam Kota',3200000,50000,40,unixepoch()),
+		VALUES('old-weight',1,'bulat=21','batam','Batam Kota',2520000,50000,21,unixepoch()),
+		      ('old-fee',1,'bulat=40','batam','Batam Kota',4800000,50000,40,unixepoch()),
 		      ('old-ordered',1,'bulat=21','batam','Batam Kota',1680000,50000,21,unixepoch());
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'batam','Batam Kota',1680000,50000,1730000,21,1000,1900,'old-ordered','paid');
@@ -95,12 +95,12 @@ func TestBatamCheckout(t *testing.T) {
 	form.Del("shipping_fee")
 	expectRedirect(t, guest.request("POST", formPath, form), quote)
 	review := guest.request("GET", quote, nil)
-	accessCode(t, review, 200, "Rp 3.280.000")
+	accessCode(t, review, 200, "Rp 4.880.000")
 	accessCode(t, review, 200, reserveButton)
 	accessCode(t, guest.request("POST", quote+"/reserve", url.Values{"shipping_fee": {"1"}}), 400, invalidVariant)
 	expectRedirect(t, guest.request("POST", quote+"/reserve", nil), "/orders/2")
 	expectRedirect(t, guest.request("POST", quote+"/reserve", nil), "/orders/2")
-	accessCode(t, guest.request(http.MethodGet, "/orders/2", nil), 200, "Rp 3.280.000")
+	accessCode(t, guest.request(http.MethodGet, "/orders/2", nil), 200, "Rp 4.880.000")
 	accessCode(t, customer.request(http.MethodGet, "/orders/2", nil), 404, "")
 
 	for _, check := range []struct {
@@ -112,10 +112,10 @@ func TestBatamCheckout(t *testing.T) {
 		{"SELECT COUNT(*) FROM orders", 2},
 		{"SELECT shipping_fee FROM orders WHERE id=1", 50_000},
 		{"SELECT total FROM orders WHERE id=1", 1_730_000},
-		{"SELECT subtotal FROM orders WHERE id=2", 4 * 10 * 80_000},
+		{"SELECT subtotal FROM orders WHERE id=2", 4 * 10 * 120_000},
 		{"SELECT shipping_fee FROM orders WHERE id=2", 2 * 40_000},
-		{"SELECT total FROM orders WHERE id=2 AND method='batam' AND account_id IS NULL", 4*10*80_000 + 2*40_000},
-		{"SELECT COUNT(*) FROM order_lines WHERE order_id=2 AND kg=10 AND unit_price=80000", 4},
+		{"SELECT total FROM orders WHERE id=2 AND method='batam' AND account_id IS NULL", 4*10*120_000 + 2*40_000},
+		{"SELECT COUNT(*) FROM order_lines WHERE order_id=2 AND kg=10 AND unit_price=120000", 4},
 		{"SELECT COUNT(*) FROM online_stock WHERE kg=40", 4},
 	} {
 		var got int

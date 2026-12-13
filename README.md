@@ -2,7 +2,7 @@
 
 Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
 
-Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (1–50 kg across all 38 provinces) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`+62 812 6841 5522`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
+Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (500 g–50 kg across all 38 provinces, billed rounded up to the next whole kilogram) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`+62 812 6841 5522`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
 
 Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
 
@@ -26,15 +26,15 @@ On the homepage, browsers with WebMCP can call `list_narita_products` with `{}` 
 
 Customer footers open [Facebook](https://www.facebook.com/kerupukatomnarita) and [Instagram](https://www.instagram.com/kerupukatomnarita/) in a new tab.
 
-The four pack photographs are local WebP versions of the supplied images. The packaging shown reads 500 g. Prices, quantity inputs and stock are per kilogram. On `/pesan` and `/pesan/keranjang`, type whole kilograms between the ±1 buttons or use the outer ±5 buttons. Keep the variant keys aligned across the homepage, product metadata, cart and order lines. Refresh both image sizes and the cache version in `internal/httpserver/storefront.go` when replacing an image.
+The four pack photographs are local WebP versions of the supplied images. Each variety comes in **500 g** (`Rp 60.000`, e.g., `bulat-500g`) and **1 kg** (`Rp 120.000`, e.g., `bulat`) packs sharing one per-variety online stock balance (`1 kg = 2 × 500 g`). On `/pesan` and `/pesan/keranjang`, enter whole pack counts between the `−1` / `+1` buttons (and outer `−5` / `+5` buttons on 1 kg packs). Keep the variant keys aligned across the homepage, product metadata, cart and order lines. Refresh both image sizes and the cache version in `internal/httpserver/storefront.go` when replacing an image.
 
 The storefront renders the [ReUI number field and shadcn/ui button ports](web/licenses/store-components.md) as Go templates. Native quantity entry works before JavaScript loads. Customer storefront views omit exact online stock kilogram counts (showing `Tersedia` or `Stok habis` while still enforcing live stock limits during ordering, and keeping exact stock counts in the Admin Console). The homepage links to the Moro journal at `/blog` and omits the posts. The journal highlights one story alongside two smaller cards and opens each story in a focused reading view. Share a story with `/blog#blog-<slug>`. Native fragments work without JavaScript. Older `/blog/<slug>` URLs redirect to the corresponding story. New stories belong in `web/posts` with matching entries in `internal/httpserver/blog.go`.
 
-When online payment is available, Quick Pay, product links, and cart checkout default to **Kantor Pos** for 1–50 kg. Select a province to see shipping. Editing a review keeps the chosen method.
+When online payment is available, Quick Pay, product links, and cart checkout default to **Kantor Pos** for `500 g–50 kg` (billed at the whole-kg ceiling). Select a province to see shipping. Editing a review keeps the chosen method.
 
-Select **Pesan 1 kg Bulat** on the homepage for Rp 80.000 before shipping. For free pickup, choose **Ambil di toko Narita, Moro** and **Bayar saat ambil di toko**, enter the recipient name and WhatsApp number, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
+Select **Pesan 1 kg Bulat** on the homepage for Rp 120.000 before shipping (or choose 500 g at Rp 60.000 in the catalog). For free pickup, choose **Ambil di toko Narita, Moro** and **Bayar saat ambil di toko**, enter the recipient name and WhatsApp number, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page (`/produk/<variant>` or `/produk/<variant>-500g`) opens the same form with 1 pack of that size and variety. Opening a shortcut never reserves stock.
 
-Choose the kilograms for each variety under **Produk**. In **Pesanan Anda**, enter your order contact and choose free store pickup or—when online payment is available—nationwide **Kantor Pos (Pos Reguler)** shipping across all 38 Indonesian provinces (1–50 kg, dispatched from Kantor Pos Moro `29663`). Selecting Kantor Pos automatically sets payment to **Bayar online**, and submitting **Bayar online** reserves stock and redirects straight to the DOKU payment page (sending per-transaction customer contact details and itemized product/shipping or Bon installment line items without re-prompting for buyer details on DOKU). Open full cart checkout (`/pesan/checkout`) for regional 20 kg routes (Batam, Karimun, Tanjung Batu) as well as Kantor Pos, or open **Grosir** (`/grosir`) to contact Narita on WhatsApp for wholesale inquiries. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
+Choose the 500 g (Rp 60.000) or 1 kg (Rp 120.000) pack quantities for each variety under **Produk**. In **Pesanan Anda**, enter your order contact and choose free store pickup or—when online payment is available—nationwide **Kantor Pos (Pos Reguler)** shipping across all 38 Indonesian provinces (500 g–50 kg, dispatched from Kantor Pos Moro `29663`, billed rounded up per kg). Selecting Kantor Pos automatically sets payment to **Bayar online**, and submitting **Bayar online** reserves stock and redirects straight to the DOKU payment page (sending per-transaction customer contact details and itemized product/shipping or Bon installment line items without re-prompting for buyer details on DOKU). Open full cart checkout (`/pesan/checkout`) for regional 20 kg routes (Batam, Karimun, Tanjung Batu) as well as Kantor Pos, or open **Grosir** (`/grosir`) to contact Narita on WhatsApp for wholesale inquiries. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
 
 Open **Kontak → Hubungi Kami**, **Grosir**, or the homepage **Chat WhatsApp** link to message Narita on WhatsApp at +62 812 6841 5522, or email `store@kerupuknarita.com`.
 
@@ -62,7 +62,7 @@ The shopper header keeps Masuk or Akun and Pesan available when discovery links 
 
 In **Akun saya**, switch between **Terbaru** and **Belum dibayar**, open a receipt or view order history, and manage profile and WhatsApp preferences. The English Admin Console links fulfillment counts to the queue and shows online stock. Motion follows the device’s reduced-motion setting. Both order forms show an example WhatsApp number until typing begins.
 
-Swipe the featured package on a phone or use the arrows on the home page to compare the four packages. The first quick order uses the displayed variant. Once quantities are selected, the shortcut returns to the current order without changing it. The catalog shows a running product subtotal before shipping. With JavaScript disabled, product links, kilogram inputs and native order review still work.
+Swipe the featured package on a phone or use the arrows on the home page to compare the four packages. The first quick order uses the displayed variant. Once quantities are selected, the shortcut returns to the current order without changing it. The catalog shows a running product subtotal before shipping. With JavaScript disabled, product links, pack quantity inputs and native order review still work.
 
 The [project daisyUI skill](.agents/skills/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button, join, badge, tab and stat styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).
 
@@ -77,7 +77,7 @@ cp ops/daisyui.css .preview-ui/input.css
 
 Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. Operational checks are in `ops/test-*`. Run the Go suite with `go test ./...`.
 
-[Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery and a 1 kg Bulat pickup. Only Bulat should drop from 60 to 59 kg, with one unpaid order for Rp 80.000.
+[Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery, 1 kg Bulat pickup (Bulat dropping from 60 kg to 59 kg for Rp 120.000), and mixed 500 g + 1 kg pickups against shared stock.
 
 Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for 30 warmups and 300 measured homepage requests. The p50 and p95 values include client, server, body read and response validation in microseconds. Compare builds under the same conditions. The [earlier storefront measurements](docs/storefront-benchmark.md) also cover browser rendering, which this HTTP benchmark skips.
 
@@ -88,6 +88,20 @@ Run `go test ./internal/httpserver -run '^$' -bench '^BenchmarkHTMXFragment$' -b
 Storefront and staff tabs use [the Narita mark](web/static/narita-mark.svg). When changing it, also export 16, 32 and 48 pixel versions into [favicon.ico](web/static/favicon.ico). The server serves this fallback at `/favicon.ico`.
 
 Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
+
+## Android app
+
+The native Android app lives in [android/](android) (`com.narita.kerupukatom`) using Kotlin and Jetpack Compose Material 3. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`) and the English **Owner Console** (`NaritaAdminTheme`), reusing the product WebP assets and Narita mark alongside Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `Tersedia` / `Stok habis` availability while keeping exact kilogram counts in the owner console.
+
+Run Android JVM unit tests, build the debug APK, and render Compose `@Preview` screens from `android/`:
+
+```sh
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+cd android
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+android preview render gradle://.?:app@debug --fqn com.narita.kerupukatom.ui.previews.NaritaVisualPreviewsKt.CustomerHomePreview
+```
 
 ## Local preview toolbar
 
