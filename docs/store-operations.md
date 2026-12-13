@@ -32,7 +32,7 @@ A paid order that has insufficient stock appears in the owner’s queue. Open th
 
 ## Meta Conversions API diagnostics
 
-Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access token, Graph API version, and public-origin readiness, send a test event with a required Meta Test Event Code, and inspect recent Conversions API dispatches (`events_received`, `fbtrace_id`, and any error detail). Paid-only `Purchase` events fire once when DOKU verifies payment or when staff choose **Record payment and pickup** on a pay-at-pickup order, provided the shopper granted Meta consent. [Meta measurement setup](../ops/README.md#meta-measurement)
+Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access token, Graph API version, and public-origin readiness, send a test event with a required Meta Test Event Code, and inspect recent Conversions API dispatches (`events_received`, `fbtrace_id`, and any error detail). Paid-only `Purchase` events fire once when DOKU verifies payment or when staff choose **Record payment and pickup** on a pay-at-pickup order, provided Meta measurement was enabled for the order and attribution was not revoked. [Meta measurement setup](../ops/README.md#meta-measurement)
 
 ## Manage owner access and Google Products
 

@@ -30,52 +30,73 @@ function enableLocationCopy() {
 enableLocationCopy();
 document.addEventListener('htmx:after:swap', enableLocationCopy);
 
+// Keep the automatic default distinct from an explicit choice on Privasi.
+function measurementEnabled(name, age, host, input, onChange) {
+  const read = () => document.cookie.split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1);
+  const write = value => {
+    document.cookie = name + '=' + value + '; Path=/; Max-Age=' + age + '; SameSite=Lax; Secure';
+  };
+  const enabled = () => ['auto', 'yes'].includes(read());
+  if ((host || input) && read() === undefined) write('auto');
+  if (input && !input.dataset.ready) {
+    input.dataset.ready = 'true';
+    input.checked = enabled();
+    input.closest('p').hidden = false;
+    input.addEventListener('change', () => {
+      write(input.checked ? 'yes' : 'no');
+      input.checked = enabled();
+      onChange(input.checked);
+    });
+  }
+  return enabled();
+}
+
 function setupStoreStatistics() {
-  const purchase = document.querySelector('[data-google-purchase]');
-  if (purchase && document.cookie.split('; ').includes('narita_statistik=yes') && !purchase.dataset.googleMeasured) {
-    purchase.dataset.googleMeasured = 'true';
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.title = 'Statistik toko';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = '/statistik/toko';
-    purchase.append(frame);
-  }
-  const control = document.querySelector('[data-store-statistics]');
-  if (!control || control.dataset.ready) return;
-  control.dataset.ready = 'true';
-  const input = control.querySelector('input');
-  input.checked = document.cookie.split('; ').includes('narita_statistik=yes');
-  function updateFrame() {
-    control.querySelector('iframe')?.remove();
-    if (!input.checked) return;
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.title = 'Statistik toko';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = '/statistik/toko';
-    control.append(frame);
-  }
-  input.addEventListener('change', () => {
-    document.cookie = 'narita_statistik=' + (input.checked ? 'yes' : 'no') + '; Path=/; Max-Age=15552000; SameSite=Lax; Secure';
-    if (!input.checked) {
+  const host = document.querySelector('[data-store-statistics]');
+  const input = document.querySelector('[data-google-preference]');
+  const enabled = measurementEnabled('narita_statistik', 15552000, host, input, active => {
+    if (!active) {
       for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
         document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
       }
     }
-    updateFrame();
   });
-  control.hidden = false;
-  updateFrame();
+  const parent = host || document.querySelector('[data-google-purchase]');
+  if (!enabled || !parent || parent.dataset.googleMeasured) return;
+  parent.dataset.googleMeasured = 'true';
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.title = 'Statistik toko';
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = '/statistik/toko';
+  parent.append(frame);
 }
-setupStoreStatistics();
-document.addEventListener('htmx:after:swap', () => {
-  // HTMX updates the public URL and title after dispatching the swap event.
-  queueMicrotask(setupStoreStatistics);
-});
 
 function setupMetaMeasurement() {
-  const granted = () => document.cookie.split('; ').includes('narita_meta_consent=yes');
+  const host = document.querySelector('[data-meta-statistics]');
+  const input = document.querySelector('[data-meta-preference]');
+  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+    .filter(name => name.startsWith('narita_meta_pending_'));
+  const enabled = measurementEnabled('narita_meta_consent', 7776000, host, input, active => {
+    if (active) {
+      setupMetaMeasurement();
+      return;
+    }
+    const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
+    for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
+      document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+    }
+    document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+    if (host) delete host.dataset.ready;
+    navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
+  });
+  if (!enabled) return;
+  // Give concurrent page and checkout requests the same first browser ID.
+  if (host && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
+    const random = crypto.getRandomValues(new Uint32Array(1))[0];
+    document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
+      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+  }
   const measurement = (parent, params) => {
     const frame = document.createElement('iframe');
     frame.hidden = true;
@@ -83,50 +104,26 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
-  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
-    .filter(name => name.startsWith('narita_meta_pending_'));
-  if (granted() && pending().length) measurement(document.body, { pending: 1 });
+  if (pending().length) measurement(document.body, { pending: 1 });
   const purchase = document.querySelector('[data-meta-purchase]');
-  if (purchase && granted() && !purchase.dataset.metaMeasured) {
+  if (purchase && !purchase.dataset.metaMeasured) {
     purchase.dataset.metaMeasured = 'true';
     measurement(purchase, { purchase: purchase.dataset.metaPurchase });
   }
-  const control = document.querySelector('[data-meta-statistics]');
-  if (!control || control.dataset.ready) return;
-  control.dataset.ready = 'true';
-  const input = control.querySelector('input');
-  input.checked = granted();
+  if (!host || host.dataset.ready) return;
+  host.dataset.ready = 'true';
   const page = location.pathname;
   const click = new URLSearchParams(location.search).get('fbclid');
-  function measurePage() {
-    control.querySelector('iframe')?.remove();
-    if (input.checked) measurement(control, click ? {page, click} : {page});
-  }
-  input.addEventListener('change', () => {
-    // Give concurrent page and checkout requests the same first browser ID.
-    if (input.checked && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
-      const random = crypto.getRandomValues(new Uint32Array(1))[0];
-      document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
-        '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
-    }
-    document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
-      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
-    if (!input.checked) {
-      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
-        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
-      }
-      document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
-      navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
-    }
-    measurePage();
-  });
-  control.hidden = false;
-  measurePage();
+  measurement(host, click ? {page, click} : {page});
 }
 
-setupMetaMeasurement();
-document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMetaMeasurement));
+function setupMeasurement() {
+  setupStoreStatistics();
+  setupMetaMeasurement();
+}
+setupMeasurement();
+// HTMX updates the public URL and title after dispatching the swap event.
+document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMeasurement));
 
 function setupPackSwipe(stage, step) {
   let drag;

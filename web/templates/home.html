@@ -163,7 +163,7 @@
 </html>{{end}}
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
 {{define "product-image-note"}}<p>Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.</p>{{end}}
-{{define "store-statistics"}}{{if googleEvents}}<div data-store-statistics hidden><label><input type="checkbox"> Izinkan Google mengukur kunjungan, keranjang, dan kinerja iklan Narita</label></div>{{end}}{{end}}
+{{define "store-statistics"}}{{if googleEvents}}<div data-store-statistics hidden></div>{{end}}{{end}}
 {{define "variant-page"}}<!doctype html>
 <html lang="id">
 <head>
@@ -207,7 +207,7 @@
     </div>
   </div>
 </main>
-{{if or (googleEvents) (metaEvents)}}<footer class="wrap">{{template "store-statistics"}}{{template "meta-statistics"}}</footer>{{end}}
+{{template "store-statistics"}}{{template "meta-statistics"}}
 </div>
 </div>
 </body>
