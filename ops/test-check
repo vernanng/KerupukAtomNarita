@@ -98,6 +98,8 @@ has 'confirm scope manually'
 (
 	git clone -q "$tmp/repo" "$tmp/routes"
 	cd "$tmp/routes"
+	git config user.name "Narita Test"
+	git config user.email "test@example.test"
 	echo '/.preview/' >.gitignore
 	mkdir -p ios android web/posts docs
 	echo guide >ios/README.md

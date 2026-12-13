@@ -26,6 +26,11 @@ case "$1 $2" in
 	*headRefOid,baseRefOid*)
 		head=$("$(dirname "$0")/fake-gh" "$@") || exit 1
 		base=$(git rev-parse origin/main)
+		merged=$(awk -v n="$3" '$1 == n && $3 == "MERGED" {print $5}' "$FAKE_GH_STATE/prs")
+		if [ -n "$merged" ]; then
+			base=$(git -C "$FAKE_GH_STATE/merger" rev-parse "$merged^1")
+		fi
+		[ -z "${mismatch:-}" ] || base=$head
 		echo "$head $base"
 		echo "pull_request $3 $base" >"$FAKE_GH_STATE/expected"
 		exit 0 ;;
@@ -180,6 +185,8 @@ rm "$tmp/bin/lsof"
 
 # Re-running is idempotent; a failing push run is reported.
 rm -f "$state/polls"
+(mismatch=1 run_finish 1 42)
+grep -q 'merged parents differ' "$tmp/err"
 (stale_pr=1 run_finish 1 42)
 grep -q 'no go-ci.yml pull_request run' "$tmp/err"
 (pr_rc=1 run_finish 1 42)

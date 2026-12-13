@@ -75,12 +75,12 @@ watch_run() {
 	workflow=$1
 	query='.[0].databaseId // empty'
 	if [ "$event" = pull_request ]; then
-		query=".[0] | select(.displayTitle == \"pull_request $number $pr_base\") | .databaseId"
+		query="map(select(.displayTitle == \"pull_request $number $pr_base\")) | .[0].databaseId // empty"
 	fi
 	run=
 	i=0
 	while [ "$i" -lt "$tries" ]; do
-		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 1 \
+		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 20 \
 			--json databaseId,displayTitle --jq "$query" 2>/dev/null) || run=
 		[ -z "$run" ] || break
 		i=$((i + 1))
@@ -174,7 +174,11 @@ git -C "$root" merge-base --is-ancestor "$sha" origin/main || fail "merged revis
 git -C "$root" diff --no-renames --name-only "$sha^" "$sha" >"$tmp/paths" ||
 	fail "cannot read changed paths for $short"
 # A rebase merge can push several commits. Its last commit may omit paths present in the PR.
-if ! git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
+if git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
+	[ "$(git -C "$root" rev-parse "$sha^1")" = "$pr_base" ] &&
+		[ "$(git -C "$root" rev-parse "$sha^2")" = "$head" ] ||
+		fail "merged parents differ from the verified PR revisions; review $sha before Done"
+else
 	pr_paths >>"$tmp/paths"
 fi
 
