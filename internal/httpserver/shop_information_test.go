@@ -122,7 +122,7 @@ func TestShopifyProductGroupAndCampaignRedirect(t *testing.T) {
 			} `json:"hasVariant"`
 		}
 		if !ok || !end || json.Unmarshal([]byte(raw), &value) != nil || value.Type != "ProductGroup" ||
-			value.Group != storefrontProductGroup || len(value.Variants) != len(products) {
+			value.Group != storefrontProductGroup || len(value.Variants) != len(products)*2 {
 			t.Fatalf("wrong product group schema %s", raw)
 		}
 		primary := value.Variants[0]

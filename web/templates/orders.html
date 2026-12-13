@@ -43,7 +43,7 @@
 <aside class="checkout-panel checkout-summary" aria-labelledby="order-summary">
 <h2 id="order-summary">Ringkasan pesanan</h2>
 {{if .Lines}}<ul class="checkout-summary-items">
-{{range .Lines}}<li><span>{{.Name}} · {{.Kg}} kg</span><strong>{{rupiah .Amount}}</strong></li>{{end}}
+{{range .Lines}}<li><span>{{.Name}} · {{.QuantityLabel}}</span><strong>{{rupiah .Amount}}</strong></li>{{end}}
 </ul>{{end}}
 <dl class="checkout-costs">
 <div><dt>Subtotal produk</dt><dd>{{rupiah .Subtotal}}</dd></div>

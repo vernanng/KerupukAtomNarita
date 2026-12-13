@@ -18,7 +18,7 @@ func TestHistoricalPaymentHolds(t *testing.T) {
 		UPDATE online_stock SET kg=9 WHERE variant='bulat';
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
 		VALUES(1,1,'pickup','',80000,0,80000,1,unixepoch(),unixepoch()+900,'old-order');
-		INSERT INTO order_lines VALUES(1,'bulat',1,80000);
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',1,80000);
 		INSERT INTO order_payment_holds VALUES(1);
 		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total)
 		VALUES(1,1,'old-bon','counter','requested',2,160000);

@@ -17,12 +17,13 @@ type ReservationRequest struct {
 
 type ReservationQuote struct {
 	Cart, Method, ShippingProvince, ContactPhone, PaymentMethod string
-	Subtotal, ShippingFee, Kg                                   int64
+	Subtotal, ShippingFee, Kg, TotalGrams                       int64
 }
 
 type ReservationLine struct {
-	Variant       string
-	Kg, UnitPrice int64
+	Variant             string
+	Kg, UnitPrice       int64
+	PackGrams, Quantity int64
 }
 
 type StockShortage struct {
@@ -30,6 +31,19 @@ type StockShortage struct {
 }
 
 func (s *StockShortage) Error() string { return "stock unavailable" }
+
+func normalizedReservationLine(line ReservationLine) (packGrams, qty, kgCol int64) {
+	packGrams = line.PackGrams
+	qty = line.Quantity
+	if packGrams == 0 {
+		packGrams = 1000
+		qty = line.Kg
+	}
+	if packGrams == 1000 {
+		kgCol = qty
+	}
+	return packGrams, qty, kgCol
+}
 
 // ReserveQuote validates an unreserved quote inside the transaction. The
 // validator uses the supplied fields to return stock lines and the normalized
@@ -57,9 +71,10 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 	var contact, guestName sql.NullString
 	var account sql.NullInt64
 	var guestHash []byte
-	err = tx.QueryRowContext(ctx, `SELECT account_id,guest_browser_hash,guest_name,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,contact_phone,payment_method
+	err = tx.QueryRowContext(ctx, `SELECT account_id,guest_browser_hash,guest_name,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,
+		CASE WHEN total_grams>0 THEN total_grams ELSE total_kg*1000 END,contact_phone,payment_method
         FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, request.Key, request.AccountID, request.GuestHash, request.OldestQuote).
-		Scan(&account, &guestHash, &guestName, &q.Cart, &q.Method, &address, &q.ShippingProvince, &q.Subtotal, &q.ShippingFee, &q.Kg, &contact, &q.PaymentMethod)
+		Scan(&account, &guestHash, &guestName, &q.Cart, &q.Method, &address, &q.ShippingProvince, &q.Subtotal, &q.ShippingFee, &q.Kg, &q.TotalGrams, &contact, &q.PaymentMethod)
 	if err != nil {
 		return 0, err
 	}
@@ -68,9 +83,26 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 	if err != nil {
 		return 0, err
 	}
-	var shortage StockShortage
+	// Combine shared stock deductions per variety before updating online_stock.
+	type variantNeed struct {
+		variant string
+		grams   int64
+	}
+	var needs []variantNeed
+	needIndex := make(map[string]int, len(lines))
 	for _, line := range lines {
-		result, err := tx.ExecContext(ctx, "UPDATE online_stock SET kg=kg-? WHERE variant=? AND kg>=?", line.Kg, line.Variant, line.Kg)
+		packGrams, qty, _ := normalizedReservationLine(line)
+		grams := packGrams * qty
+		if idx, ok := needIndex[line.Variant]; ok {
+			needs[idx].grams += grams
+		} else {
+			needIndex[line.Variant] = len(needs)
+			needs = append(needs, variantNeed{variant: line.Variant, grams: grams})
+		}
+	}
+	var shortage StockShortage
+	for _, need := range needs {
+		result, err := tx.ExecContext(ctx, "UPDATE online_stock SET grams=grams-?, kg=(grams-?)/1000 WHERE variant=? AND grams>=?", need.grams, need.grams, need.variant, need.grams)
 		if err != nil {
 			return 0, err
 		}
@@ -79,18 +111,22 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 			return 0, err
 		}
 		if affected == 0 {
-			shortage.Variants = append(shortage.Variants, line.Variant)
+			shortage.Variants = append(shortage.Variants, need.variant)
 		}
 	}
 	if len(shortage.Variants) > 0 {
 		return 0, &shortage
 	}
+	totalGrams := q.TotalGrams
+	if totalGrams <= 0 {
+		totalGrams = q.Kg * 1000
+	}
 	expires, status := request.Now+900, "pending"
 	if q.PaymentMethod == "at_pickup" {
 		expires, status = 0, "pickup_unpaid"
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name,payment_method,status)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, q.Method, address, q.ShippingProvince, q.Subtotal, q.ShippingFee, q.Subtotal+q.ShippingFee, q.Kg, request.Now, expires, request.Key, phone, guestHash, guestName, q.PaymentMethod, status)
+	result, err := tx.ExecContext(ctx, `INSERT INTO orders(account_id,method,address,shipping_province,subtotal,shipping_fee,total,total_kg,total_grams,created_at,expires_at,request_key,contact_phone,guest_browser_hash,guest_name,payment_method,status)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, account, q.Method, address, q.ShippingProvince, q.Subtotal, q.ShippingFee, q.Subtotal+q.ShippingFee, q.Kg, totalGrams, request.Now, expires, request.Key, phone, guestHash, guestName, q.PaymentMethod, status)
 	if err != nil {
 		return 0, err
 	}
@@ -99,7 +135,8 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 		return 0, err
 	}
 	for _, line := range lines {
-		if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(?,?,?,?)", order, line.Variant, line.Kg, line.UnitPrice); err != nil {
+		packGrams, qty, kgCol := normalizedReservationLine(line)
+		if _, err = tx.ExecContext(ctx, "INSERT INTO order_lines(order_id,variant,kg,unit_price,pack_grams,quantity) VALUES(?,?,?,?,?,?)", order, line.Variant, kgCol, line.UnitPrice, packGrams, qty); err != nil {
 			return 0, err
 		}
 	}

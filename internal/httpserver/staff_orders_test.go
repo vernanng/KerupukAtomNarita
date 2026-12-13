@@ -84,8 +84,8 @@ func TestStaffOrderPages(t *testing.T) {
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key)
 		SELECT id,102,'batam','Synthetic',160000,40000,200000,2,1000,2000,
 		CASE WHEN id=100 THEN 'pending' WHEN id=101 THEN 'late_paid' ELSE 'paid' END,'staff-page-'||id FROM ids;
-		INSERT INTO order_lines SELECT id,'bulat',1,80000 FROM orders WHERE id>=100;
-		INSERT INTO order_lines SELECT id,'panjang',1,80000 FROM orders WHERE id>=100;
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) SELECT id,'bulat',1,80000 FROM orders WHERE id>=100;
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) SELECT id,'panjang',1,80000 FROM orders WHERE id>=100;
 		INSERT INTO order_alerts(order_id,kind) SELECT id,'dispatched' FROM orders WHERE id BETWEEN 148 AND 160;`)
 	if err != nil {
 		t.Fatal(err)

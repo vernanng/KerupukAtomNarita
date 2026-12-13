@@ -191,9 +191,20 @@ function setupStorePicker() {
   if (location.pathname === '/' && new URLSearchParams(location.search).get('belanja') === 'baru') {
     history.replaceState(history.state, '', '/' + location.hash);
   }
+  const cards = Array.from(form.querySelectorAll('.choice'));
   const inputs = Array.from(form.querySelectorAll('.choice input[type="number"]'));
   const currency = new Intl.NumberFormat('id-ID');
   const money = amount => 'Rp ' + currency.format(amount);
+  const formatGramsID = grams => {
+    if (grams <= 0) return '0 kg';
+    if (grams < 1000) return grams + ' g';
+    const whole = Math.floor(grams / 1000);
+    const rem = grams % 1000;
+    if (rem === 0) return whole + ' kg';
+    if (rem === 500) return whole + ',5 kg';
+    return whole + ',' + String(rem).padStart(3, '0') + ' kg';
+  };
+  const formatLineQty = (packGrams, qty) => (packGrams === 500 ? qty + ' × 500 g' : qty + ' kg');
   const action = form.querySelector('[data-quick-action]');
   const method = form.elements.method;
   const kantorPosWraps = Array.from(form.querySelectorAll('[data-kantor-pos-field]'));
@@ -225,9 +236,10 @@ function setupStorePicker() {
   let browsed = false;
   const showPack = index => {
     const packs = gallery.parentElement.querySelectorAll('[data-pack]');
-    featured = (index + inputs.length) % inputs.length;
-    for (const pack of packs) pack.hidden = pack.dataset.pack !== inputs[featured].name;
-    gallery.querySelector('span').textContent = inputs[featured].closest('.choice').querySelector('strong').textContent;
+    featured = (index + cards.length) % cards.length;
+    const varietyKey = cards[featured].dataset.variety;
+    for (const pack of packs) pack.hidden = pack.dataset.pack !== varietyKey;
+    gallery.querySelector('span').textContent = cards[featured].querySelector('strong').textContent;
   };
   if (gallery && shortcut) {
     gallery.hidden = false;
@@ -275,42 +287,67 @@ function setupStorePicker() {
     });
   }
   let lastAddressMethod = method.value === 'kantor_pos' ? 'kantor_pos' : '';
+  function cardAvailableGrams(card) {
+    const stock = card.querySelector('[data-stock-label]');
+    if (!stock) return undefined;
+    if (stock.dataset.availableGrams !== undefined) return Number(stock.dataset.availableGrams);
+    if (stock.dataset.available !== undefined) return Number(stock.dataset.available) * 1000;
+    return undefined;
+  }
+
   function update() {
     const selected = [];
-    let kg = 0;
-    for (const input of inputs) {
-      const amount = Math.max(0, input.valueAsNumber || 0);
-      kg += amount;
-      const card = input.closest('.choice');
+    let totalGrams = 0;
+    let subtotal = 0;
+    for (const card of cards) {
       const name = card.querySelector('strong').textContent.trim();
-      if (amount > 0) selected.push(name + ' × ' + amount + ' kg');
-      card.classList.toggle('picked', amount > 0);
       const stock = card.querySelector('[data-stock-label]');
-      let stockMessage = '';
-      if (stock.dataset.available !== undefined) {
-        const available = Number(stock.dataset.available);
-        input.max = String(available);
-        const short = amount > available;
+      const availableGrams = cardAvailableGrams(card);
+      const cardInputs = Array.from(card.querySelectorAll('input[type="number"]'));
+      let cardGrams = 0;
+      for (const input of cardInputs) {
+        const qty = Math.max(0, Math.trunc(input.valueAsNumber || 0));
+        const packGrams = Number(input.dataset.packGrams || 1000);
+        const unitPrice = Number(input.dataset.price || form.dataset.price);
+        cardGrams += qty * packGrams;
+        subtotal += qty * unitPrice;
+        if (qty > 0) selected.push(name + ' · ' + formatLineQty(packGrams, qty));
+      }
+      totalGrams += cardGrams;
+      card.classList.toggle('picked', cardGrams > 0);
+      const short = availableGrams !== undefined && cardGrams > availableGrams;
+      if (stock && availableGrams !== undefined) {
         stock.classList.toggle('quick-stock-warning', short);
-        if (available === 0) {
+        if (availableGrams < 500) {
           stock.textContent = 'Stok habis';
           stock.hidden = false;
         } else if (short) {
-          stock.textContent = 'Tersedia ' + available + ' kg';
+          stock.textContent = 'Tersedia ' + formatGramsID(availableGrams);
           stock.hidden = false;
         } else {
           stock.textContent = '';
           stock.hidden = true;
         }
-        if (short) {
-          stockMessage = available === 0
-            ? 'Stok ' + name + ' sedang habis.'
-            : 'Stok ' + name + ' tersedia ' + available + ' kg.';
-        }
       }
-      input.setCustomValidity(stockMessage);
-      input.previousElementSibling.disabled = amount === 0;
-      input.nextElementSibling.disabled = amount >= Number(input.max);
+      let stockMessage = '';
+      if (short) {
+        stockMessage = availableGrams < 500
+          ? 'Stok ' + name + ' sedang habis.'
+          : 'Stok ' + name + ' tersedia ' + formatGramsID(availableGrams) + '.';
+      }
+      for (const input of cardInputs) {
+        const qty = Math.max(0, Math.trunc(input.valueAsNumber || 0));
+        const packGrams = Number(input.dataset.packGrams || 1000);
+        const otherGrams = cardGrams - qty * packGrams;
+        const remainingGrams = availableGrams !== undefined ? Math.max(availableGrams - otherGrams, 0) : Infinity;
+        const maxPacks = availableGrams !== undefined ? Math.floor(remainingGrams / packGrams) : 4294967295;
+        input.max = String(maxPacks);
+        input.setCustomValidity(short ? stockMessage : '');
+        input.previousElementSibling.disabled = qty === 0;
+        input.nextElementSibling.disabled = availableGrams !== undefined
+          ? (remainingGrams - qty * packGrams < packGrams)
+          : qty >= 4294967295;
+      }
     }
     // Only quantities travel in navigation URLs. Contact details stay in the form.
     const quantities = new URLSearchParams();
@@ -327,8 +364,8 @@ function setupStorePicker() {
     }
     pickedLines.hidden = !selected.length;
     pickedLines.textContent = selected.join(' · ');
-    if (kg === 0) {
-      inputs[0].setCustomValidity('Pilih minimal 1 kg untuk memesan.');
+    if (totalGrams === 0) {
+      inputs[0].setCustomValidity('Pilih minimal 500 g untuk memesan.');
     }
     const shipping = method.value !== 'pickup';
     const isKantorPos = method.value === 'kantor_pos';
@@ -370,27 +407,28 @@ function setupStorePicker() {
     }
     let validShipping = true;
     let fee = 0;
-    const subtotal = kg * Number(form.dataset.price);
+    const billableKg = Math.ceil(totalGrams / 1000);
     if (isKantorPos) {
       const selectedProvince = provinceSelect?.selectedOptions?.[0];
       const perKgRate = Number(selectedProvince?.dataset.rate || 0);
       const etaDays = selectedProvince?.dataset.eta || '';
-      const validWeight = kg >= 1 && kg <= 50;
+      const validWeight = totalGrams >= 500 && totalGrams <= 50000;
       const hasProvince = Boolean(provinceSelect?.value) && perKgRate > 0;
       validShipping = validWeight && hasProvince;
       if (shipNote) {
         shipNote.hidden = false;
-        if (!validWeight && kg > 50) {
-          shipNote.textContent = 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.';
+        if (totalGrams > 50000) {
+          shipNote.textContent = 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 500 g–50 kg.';
         } else if (hasProvince) {
-          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + money(perKgRate) + '/kg · estimasi ' + etaDays + ' hari · pembayaran online.';
+          const ceilingInfo = totalGrams > 0 && totalGrams % 1000 !== 0 ? ' (dihitung ' + billableKg + ' kg)' : '';
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · ' + money(perKgRate) + '/kg' + ceilingInfo + ' · estimasi ' + etaDays + ' hari · pembayaran online.';
         } else {
-          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · 1–50 kg ke seluruh Indonesia · pilih provinsi untuk melihat ongkir.';
+          shipNote.textContent = 'Pos Reguler dari Kantor Pos Moro (29663) · 500 g–50 kg ke seluruh Indonesia · pilih provinsi untuk melihat ongkir.';
         }
       }
-      method.setCustomValidity(kg > 50 ? 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 1–50 kg.' : '');
+      method.setCustomValidity(totalGrams > 50000 ? 'Pengiriman Kantor Pos (Pos Reguler) tersedia untuk berat 500 g–50 kg.' : '');
       provinceSelect?.setCustomValidity(hasProvince ? '' : 'Pilih provinsi tujuan untuk pengiriman Kantor Pos.');
-      fee = validShipping ? kg * perKgRate : 0;
+      fee = validShipping ? billableKg * perKgRate : 0;
     } else {
       validShipping = true;
       method.setCustomValidity('');
@@ -410,7 +448,7 @@ function setupStorePicker() {
     }
     const total = subtotal + fee;
     if (shortcut) {
-      if (kg > 0) {
+      if (totalGrams > 0) {
         const pickedInput = inputs.find(field => field.valueAsNumber > 0) || inputs[0];
         shortcut.dataset.quickBuy = pickedInput.name;
         shortcut.setAttribute('href', '#quick-order');
@@ -418,23 +456,29 @@ function setupStorePicker() {
         shortcut.lastElementChild.hidden = false;
         shortcut.lastElementChild.textContent = validShipping ? money(total) : 'Cek ongkir';
       } else {
-        const variant = inputs[featured];
-        const available = Number(variant.max) > 0;
-        const name = variant.closest('.choice').querySelector('strong').textContent.trim();
-        shortcut.dataset.quickBuy = available ? variant.name : '';
-        shortcut.setAttribute('href', available ? '/?' + variant.name + '=1#quick-order' : '#produk');
-        shortcut.firstElementChild.textContent = available ? 'Pesan 1 kg ' + name : 'Lihat varian tersedia';
-        shortcut.lastElementChild.hidden = !available;
+        const card = cards[featured];
+        const availableGrams = cardAvailableGrams(card);
+        const input1kg = card.querySelector('input[data-pack-grams="1000"]');
+        const input500g = card.querySelector('input[data-pack-grams="500"]');
+        const chosen = (availableGrams === undefined || availableGrams >= 1000) ? input1kg
+          : (availableGrams >= 500 ? input500g : null);
+        const name = card.querySelector('strong').textContent.trim();
+        shortcut.dataset.quickBuy = chosen ? chosen.name : '';
+        shortcut.setAttribute('href', chosen ? '/?' + chosen.name + '=1#quick-order' : '#produk');
+        const packLabel = chosen?.dataset.packGrams === '500' ? '500 g' : '1 kg';
+        shortcut.firstElementChild.textContent = chosen ? ('Pesan ' + packLabel + ' ' + name) : 'Lihat varian tersedia';
+        shortcut.lastElementChild.hidden = !chosen;
         const rate = isKantorPos ? Number(provinceSelect.selectedOptions[0]?.dataset.rate) : 0;
-        shortcut.lastElementChild.textContent = isKantorPos && !rate ? 'Cek ongkir' : money(Number(form.dataset.price) + rate);
+        const unitPrice = chosen ? Number(chosen.dataset.price || form.dataset.price) : Number(form.dataset.price);
+        shortcut.lastElementChild.textContent = isKantorPos && !rate ? 'Cek ongkir' : money(unitPrice + rate);
       }
     }
-    jump.hidden = !kg;
-    jump.firstElementChild.textContent = kg + ' kg · ' + (validShipping ? money(total) : 'Cek ongkir');
-    weightOutput.textContent = kg + ' kg';
+    jump.hidden = !totalGrams;
+    jump.firstElementChild.textContent = formatGramsID(totalGrams) + ' · ' + (validShipping ? money(total) : 'Cek ongkir');
+    weightOutput.textContent = formatGramsID(totalGrams);
     subtotalOutput.textContent = money(subtotal);
     if (isKantorPos) {
-      if (kg > 50) {
+      if (totalGrams > 50000) {
         shippingOutput.textContent = 'Maksimal 50 kg';
       } else if (!provinceSelect?.value) {
         shippingOutput.textContent = 'Pilih provinsi';
@@ -459,20 +503,23 @@ function setupStorePicker() {
     try {
       const { res: response, text } = await window.naritaRequest('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
       if (!response.ok || !form.isConnected) return;
-      const {key, contact_phone: contact, guest_name: recipientName, stock} = JSON.parse(text);
+      const {key, contact_phone: contact, guest_name: recipientName, stock, stock_grams: stockGrams} = JSON.parse(text);
       if (typeof key === 'string') checkoutKey.value = key;
       if (!form.elements.contact_phone.value && typeof contact === 'string') form.elements.contact_phone.value = contact;
       if (form.elements.guest_name && !form.elements.guest_name.value && typeof recipientName === 'string') {
         form.elements.guest_name.value = recipientName;
       }
-      for (const input of inputs) {
-        const available = stock?.[input.name];
-        if (Number.isSafeInteger(available) && available >= 0) {
-          input.closest('.choice').querySelector('[data-stock-label]').dataset.available = String(available);
+      for (const card of cards) {
+        const variety = card.dataset.variety;
+        const grams = Number.isSafeInteger(stockGrams?.[variety]) ? stockGrams[variety]
+          : (Number.isSafeInteger(stock?.[variety]) ? stock[variety] * 1000 : undefined);
+        if (grams !== undefined && grams >= 0) {
+          card.querySelector('[data-stock-label]').dataset.availableGrams = String(grams);
         }
       }
-      if (gallery && shortcut && !browsed && stock?.[inputs[0].name] === 0) {
-        const firstAvailable = inputs.findIndex(input => stock[input.name] > 0);
+      const firstGrams = cardAvailableGrams(cards[0]);
+      if (gallery && shortcut && !browsed && firstGrams !== undefined && firstGrams < 500) {
+        const firstAvailable = cards.findIndex(card => (cardAvailableGrams(card) ?? 0) >= 500);
         if (firstAvailable > 0) showPack(firstAvailable);
       }
       update();
@@ -542,16 +589,22 @@ function setupStorePicker() {
       const result = new DOMParser().parseFromString(text, 'text/html');
       const receipt = result.querySelector('.quick-receipt');
       if (response.ok && receipt) {
-        for (const input of inputs) {
-          const ordered = Math.max(0, Number(pickupBody?.get(input.name) || 0));
-          const card = input.closest('.choice');
+        for (const card of cards) {
           card.classList.remove('picked');
           const stock = card.querySelector('[data-stock-label]');
-          if (stock?.dataset.available !== undefined && ordered > 0) {
-            const remaining = Math.max(0, Number(stock.dataset.available) - ordered);
-            stock.dataset.available = String(remaining);
+          let orderedGrams = 0;
+          for (const input of card.querySelectorAll('input[type="number"]')) {
+            const ordered = Math.max(0, Number(pickupBody?.get(input.name) || 0));
+            const packGrams = Number(input.dataset.packGrams || 1000);
+            orderedGrams += ordered * packGrams;
+            input.closest('.kg').hidden = true;
+            input.disabled = true;
+          }
+          if (stock?.dataset.availableGrams !== undefined && orderedGrams > 0) {
+            const remaining = Math.max(0, Number(stock.dataset.availableGrams) - orderedGrams);
+            stock.dataset.availableGrams = String(remaining);
             stock.classList.remove('quick-stock-warning');
-            if (remaining === 0) {
+            if (remaining < 500) {
               stock.textContent = 'Stok habis';
               stock.hidden = false;
             } else {
@@ -559,8 +612,6 @@ function setupStorePicker() {
               stock.hidden = true;
             }
           }
-          input.closest('.kg').hidden = true;
-          input.disabled = true;
         }
         form.dataset.orderReceived = 'true';
         shortcut?.remove();

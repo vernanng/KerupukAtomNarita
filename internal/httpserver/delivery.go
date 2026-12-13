@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -25,6 +26,7 @@ type deliveryOptions struct {
 const checkoutPhoneError = "Masukkan nomor WhatsApp yang valid, misalnya 081234567890."
 const moroDeliveryError = "Pengantaran di Kecamatan Moro sudah dihentikan. Pilih ambil di toko atau pengiriman ke Batam jika tersedia."
 const shippingBlockKg = 20
+const shippingBlockGrams = shippingBlockKg * 1000
 const batamDeliveryBlockFee = 40_000
 const batamDeliveryError = "Pengiriman ke Batam hanya tersedia jika total berat keranjang tepat 20 kg, 40 kg, 60 kg, dan seterusnya."
 
@@ -35,10 +37,17 @@ func batamShippingFee(kg int64) int64 {
 	return kg / shippingBlockKg * batamDeliveryBlockFee
 }
 
-func optionsFor(ctx context.Context, store *sqlite.Store, account int64, kg int64) (deliveryOptions, error) {
+func batamShippingFeeGrams(grams int64) int64 {
+	if grams <= 0 || grams%shippingBlockGrams != 0 {
+		return 0
+	}
+	return grams / shippingBlockGrams * batamDeliveryBlockFee
+}
+
+func optionsFor(ctx context.Context, store *sqlite.Store, account int64, grams int64) (deliveryOptions, error) {
 	o := deliveryOptions{
-		BatamFee:       batamShippingFee(kg),
-		KantorPosReady: kg >= kantorPosMinKg && kg <= kantorPosMaxKg,
+		BatamFee:       batamShippingFeeGrams(grams),
+		KantorPosReady: grams >= kantorPosMinGrams && grams <= kantorPosMaxGrams,
 	}
 	if account > 0 {
 		var name string
@@ -131,18 +140,18 @@ func newQuote(b cart, method, province, city, postalCode, address, payment strin
 	case "moro":
 		return q, &deliveryError{"delivery-method", moroDeliveryError}
 	case "batam":
-		q.ShippingFee = batamShippingFee(b.Weight)
+		q.ShippingFee = batamShippingFeeGrams(b.WeightGrams)
 		if q.ShippingFee == 0 {
 			return q, &deliveryError{"delivery-method", batamDeliveryError}
 		}
 	case "karimun", "tanjung_batu":
 		// Partial-block port pricing is pending confirmation.
-		if b.Weight%shippingBlockKg != 0 {
+		if b.WeightGrams%shippingBlockGrams != 0 {
 			return q, &deliveryError{"delivery-method", "Ongkir untuk berat ini belum tersedia. Hubungi toko Narita."}
 		}
-		q.ShippingFee = b.Weight / shippingBlockKg * portShippingRate(method)
+		q.ShippingFee = b.WeightGrams / shippingBlockGrams * portShippingRate(method)
 	case "kantor_pos":
-		if b.Weight < kantorPosMinKg || b.Weight > kantorPosMaxKg {
+		if b.WeightGrams < kantorPosMinGrams || b.WeightGrams > kantorPosMaxGrams {
 			return q, &deliveryError{"delivery-method", kantorPosWeightError}
 		}
 		prov, ok := lookupKantorPosProvince(province)
@@ -150,7 +159,7 @@ func newQuote(b cart, method, province, city, postalCode, address, payment strin
 			return q, &deliveryError{"shipping-province", kantorPosProvinceError}
 		}
 		q.ShippingProvince = prov.Code
-		q.ShippingFee = b.Weight * prov.RatePerKg
+		q.ShippingFee = catalog.BillableKg(b.WeightGrams) * prov.RatePerKg
 		q.Total += q.ShippingFee
 		formatted, field, errMsg := validateKantorPosDestination(prov, city, postalCode, address)
 		if errMsg != "" {
@@ -177,16 +186,16 @@ func newQuote(b cart, method, province, city, postalCode, address, payment strin
 	return q, nil
 }
 
-func savedDeliveryIssue(method, province string, kg, fee int64) string {
+func savedDeliveryIssue(method, province string, grams, fee int64) string {
 	switch method {
 	case "karimun", "tanjung_batu":
-		if kg <= 0 || kg%shippingBlockKg != 0 || fee != kg/shippingBlockKg*portShippingRate(method) {
+		if grams <= 0 || grams%shippingBlockGrams != 0 || fee != grams/shippingBlockGrams*portShippingRate(method) {
 			return "Ongkir pelabuhan tidak sesuai. Tinjau ulang pilihan pengiriman."
 		}
 	case "moro":
 		return moroDeliveryError
 	case "batam":
-		currentFee := batamShippingFee(kg)
+		currentFee := batamShippingFeeGrams(grams)
 		if currentFee == 0 {
 			return batamDeliveryError
 		}
@@ -194,10 +203,10 @@ func savedDeliveryIssue(method, province string, kg, fee int64) string {
 			return "Ongkir Batam pada tinjauan ini sudah tidak berlaku. Tinjau ulang untuk melihat ongkir terbaru."
 		}
 	case "kantor_pos":
-		if kg < kantorPosMinKg || kg > kantorPosMaxKg {
+		if grams < kantorPosMinGrams || grams > kantorPosMaxGrams {
 			return kantorPosWeightError
 		}
-		currentFee, ok := kantorPosShippingFee(province, kg)
+		currentFee, ok := kantorPosShippingFeeGrams(province, grams)
 		if !ok {
 			return kantorPosProvinceError
 		}
@@ -228,14 +237,14 @@ func adminDeliveryLabel(method string) string {
 
 func (p checkoutPage) PreviewFee(method string) int64 {
 	if method == "batam" {
-		return batamShippingFee(p.Cart.Weight)
+		return batamShippingFeeGrams(p.Cart.WeightGrams)
 	}
 	if method == "kantor_pos" {
-		fee, _ := kantorPosShippingFee(p.Quote.ShippingProvince, p.Cart.Weight)
+		fee, _ := kantorPosShippingFeeGrams(p.Quote.ShippingProvince, p.Cart.WeightGrams)
 		return fee
 	}
-	if p.Cart.Weight%shippingBlockKg == 0 {
-		return p.Cart.Weight / shippingBlockKg * portShippingRate(method)
+	if p.Cart.WeightGrams%shippingBlockGrams == 0 {
+		return p.Cart.WeightGrams / shippingBlockGrams * portShippingRate(method)
 	}
 	return 0
 }

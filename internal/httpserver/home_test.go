@@ -29,7 +29,7 @@ func TestStorefrontShowcase(t *testing.T) {
 				`aria-label="Navigasi utama"`, `Lewati ke konten utama`, `Ikan Tenggiri`,
 				`id="konten-utama" tabindex="-1"`, `id="produk"`, `class="et-hero"`, `class="order-jump" href="#quick-order" hidden`, `aria-label="Varian berikutnya"`,
 				`fetchpriority="high"`, `src="/static/halal-mark.webp?v=`, `alt="Logo Halal"`, `data-slot="number-field-group"`, `data-slot="button"`,
-				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Harga dan jumlah pesanan dihitung per kilogram.`,
+				`class="warisan-order"`, `alt="Kerupuk Atom Narita Bulat dalam kemasan 500 g"`, `Foto menampilkan kemasan 500 g. Tersedia ukuran 500 g (Rp 60.000) dan 1 kg (Rp 120.000) dari stok yang sama.`,
 				`src="/static/htmx.min.js?v=`, `hx-boost:inherited="true"`, `hx-select:inherited="#narita-page"`,
 				`Pilih varian kerupuk`, `Resep turun-temurun`, `title="Peta Kerupuk Atom Narita"`, `Buka Google Maps`,
 				`target="_blank" rel="noopener noreferrer">Buka Google Maps`,
@@ -87,7 +87,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		"INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES(1,1,'old-pickup','online','requested',2,160000)",
 		"INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000)",
 		`INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-		VALUES('stale',1,'bulat=2','pickup','',160000,0,2,unixepoch())`,
+		VALUES('stale',1,'bulat=2','pickup','',240000,0,2,unixepoch())`,
 	} {
 		if _, err := store.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -144,7 +144,7 @@ func TestUnavailableCheckoutPreservesOrdersAndStock(t *testing.T) {
 		{browser(), "/checkout?lang=en", "Pesan Kerupuk Atom", "Buat pesanan"},
 		{customer, "/pesan/checkout?bulat=1", "Lihat Pesanan</button>", `value="online"`},
 		{customer, "/pesan/keranjang?bulat=2", "Lanjut ke pengiriman</button>", "Bayar online</button>"},
-		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "1 kg diminta, 0 kg tersedia", "Lanjut ke pengiriman</button>"},
+		{customer, "/pesan/keranjang?bulat=2&warna-warni-bulat=1", "1 kg Warna Warni Bulat diminta, 0 kg tersedia", "Lanjut ke pengiriman</button>"},
 		{customer, "/pesan/checkout?warna-warni-bulat=1", "Lihat Pesanan</button>", `value="online"`},
 		{customer, "/checkout/quotes/stale", "Periksa pesanan", "Bayar online</button>"},
 		{customer, "/orders", `href="/orders/1"`, "Pesan produk"},
@@ -212,9 +212,9 @@ func TestStorefrontHidesOnlineStockCount(t *testing.T) {
 	}
 
 	quickRes := guest.request(http.MethodGet, "/?bulat=1", nil)
-	accessCode(t, quickRes, http.StatusOK, `id="quick-stock-bulat" data-stock-label data-available="47" hidden></p>`)
+	accessCode(t, quickRes, http.StatusOK, `id="quick-stock-bulat" data-stock-label data-available-grams="47000" hidden></p>`)
 	quickBody := quickRes.Body.String()
-	if !strings.Contains(quickBody, `id="quick-stock-panjang" data-stock-label data-available="0">Stok habis</p>`) {
+	if !strings.Contains(quickBody, `id="quick-stock-panjang" data-stock-label data-available-grams="0">Stok habis</p>`) {
 		t.Fatalf("GET /?bulat=1 missing sold-out indicator for panjang")
 	}
 	if strings.Contains(quickBody, "Stok online") || strings.Contains(quickBody, "47 kg") {
@@ -250,7 +250,7 @@ func TestStorefrontHidesOnlineStockCount(t *testing.T) {
 	if strings.Contains(cartBody, "Stok online") || strings.Contains(cartBody, "47 kg") {
 		t.Fatalf("GET /pesan/keranjang?bulat=2 exposed online stock count")
 	}
-	accessCode(t, guest.request(http.MethodGet, "/pesan/keranjang?bulat=60", nil), http.StatusOK, "60 kg diminta, 47 kg tersedia.")
+	accessCode(t, guest.request(http.MethodGet, "/pesan/keranjang?bulat=60", nil), http.StatusOK, "60 kg Bulat diminta, 47 kg tersedia.")
 
 	form := url.Values{
 		"intent": {"order"}, "bulat": {"60"}, "method": {"pickup"}, "payment_method": {"at_pickup"},
@@ -260,8 +260,8 @@ func TestStorefrontHidesOnlineStockCount(t *testing.T) {
 	accessCode(t, shortRes, http.StatusConflict, "Stok Bulat tersedia 47 kg. Ubah jumlah dan coba lagi.")
 	shortBody := shortRes.Body.String()
 	for _, want := range []string{
-		`class="quick-stock quick-stock-warning" id="quick-stock-bulat" data-stock-label data-available="47">Tersedia 47 kg</p>`,
-		`id="quick-stock-warna-warni-bulat" data-stock-label data-available="10" hidden></p>`,
+		`class="quick-stock quick-stock-warning" id="quick-stock-bulat" data-stock-label data-available-grams="47000">Tersedia 47 kg</p>`,
+		`id="quick-stock-warna-warni-bulat" data-stock-label data-available-grams="10000" hidden></p>`,
 	} {
 		if !strings.Contains(shortBody, want) {
 			t.Fatalf("POST /pesan/cepat 409 missing %q", want)

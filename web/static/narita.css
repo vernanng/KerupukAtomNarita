@@ -247,16 +247,16 @@ html:has(#narita-page[lang=id]) {
     font-size: 1.15rem;
   }
   .et-detail:hover { background: var(--ink); color: white; }
-  .et-price { margin-top: auto; font-weight: 670; font-variant-numeric: tabular-nums; }
+  .et-price { margin-top: 0; font-weight: 670; font-variant-numeric: tabular-nums; }
   .et-price small { color: var(--muted); }
-  .quick-stock { margin-block: .3rem 0; }
+  .quick-stock { margin-block: .25rem .45rem; }
   .kg {
     display: flex;
     width: 100%;
     background: var(--soft);
     border: 1px solid var(--line);
     border-radius: .95rem;
-    margin-top: .75rem;
+    margin-top: .15rem;
   }
   .kg button { border-radius: 0; background: transparent; }
   .kg button:enabled:last-child { background: var(--red); color: white; }

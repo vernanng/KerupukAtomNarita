@@ -189,7 +189,7 @@ func TestCartImportAfterSignIn(t *testing.T) {
 	}
 	page := b.request("GET", "/pesan/keranjang", nil)
 	accessCode(t, page, 200, "7 kg")
-	accessCode(t, page, 200, "Rp 560.000")
+	accessCode(t, page, 200, "Rp 840.000")
 }
 
 func TestNavigationScriptsAndStylesContracts(t *testing.T) {
