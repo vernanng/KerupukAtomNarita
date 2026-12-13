@@ -146,7 +146,7 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 ## Request a feature
 
-[GitHub triage](ops/README.md#github-triage) adds labels automatically. Run `python3 -IB ops/triage.py` on the Mac to preview board sorting and review suggestions.
+[GitHub triage](ops/README.md#github-triage) labels issues and PRs automatically. To retry a missed item, run **Actions → Triage → Run workflow** on `main` with its number. Run `python3 -IB ops/triage.py` on the Mac to preview board sorting and review suggestions.
 
 Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
 
