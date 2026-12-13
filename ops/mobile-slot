@@ -1,0 +1,27 @@
+"""One Narita device session per Mac user, across clones and worktrees."""
+import fcntl
+import os
+import stat
+import sys
+
+if len(sys.argv) < 2:
+    sys.exit("Usage: python3 ops/mobile-slot --hold | COMMAND [ARG ...]")
+
+path = f"/tmp/narita-mobile-{os.getuid()}.lock"
+fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+with os.fdopen(fd, "r+") as lock:
+    info = os.fstat(fd)
+    if info.st_uid != os.getuid() or not stat.S_ISREG(info.st_mode):
+        sys.exit("Unsafe mobile lock file")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("WAITING for Narita mobile slot", flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+    if sys.argv[1:] == ["--hold"]:
+        print("ACQUIRED Narita mobile slot. Press Enter to release.", flush=True)
+        sys.stdin.readline()
+    else:
+        os.set_inheritable(lock.fileno(), True)
+        os.execvp(sys.argv[1], sys.argv[1:])

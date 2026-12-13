@@ -160,6 +160,17 @@ Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
 
+### Mobile test slot
+
+All agents on this Mac account share **one** Android emulator or iOS Simulator session across chats, clones and worktrees. Build-only and JVM checks can run separately.
+
+- For one foreground command that exits after device cleanup, use `python3 ops/mobile-slot COMMAND [ARG ...]` from the repository root. `sh ops/check` wraps its iOS test automatically. Run it outside any manual hold.
+- For MobileBuildMCP, boot, launch or several CLI steps, run `python3 ops/mobile-slot --hold` in a persistent interactive terminal (Codex: `tty=true`, short initial yield). Wait for **ACQUIRED** with a live process. Keep that terminal open while using other tools. If waiting, poll without sending input. Never nest locks.
+- Check for older sessions running outside the lock. If another device test is active, wait. Run one target and one suite at a time, including retries, profiling and recording. Reuse an idle compatible device when safe. Use disposable data and preserve other sessions’ devices and app state.
+- Finish or cancel the runner and shut down any device you started before pressing Enter to release. Keep the slot for a requested live device preview. If the holder exits unexpectedly, stop your work, check for orphaned runners and reacquire before continuing.
+
+The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile-<uid>.lock` to bypass a wait. If access fails, resolve permissions before testing. Commands launched outside this workflow do not participate.
+
 For native app work on the MacBook, try `$ios-skill preview the cart on iPad` or `$android-skill diagnose catalog scroll jank on the emulator`. The [iOS workflow](.agents/skills/ios-skill/SKILL.md) uses MobileBuildMCP first, with Xcode as the fallback for blocked steps. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI.
 
 On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.

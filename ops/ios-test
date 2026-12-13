@@ -1,0 +1,26 @@
+"""Run under mobile-slot. Leave already booted simulators alone."""
+import json
+import subprocess
+import sys
+
+destination = sys.argv[1]
+fields = dict(item.split("=", 1) for item in destination.split(",") if "=" in item)
+
+def booted():
+    devices = json.loads(subprocess.check_output(
+        ["xcrun", "simctl", "list", "devices", "booted", "-j"]
+    ))["devices"]
+    return {d["udid"] for runtime in devices.values() for d in runtime
+            if (d["udid"] == fields["id"] if "id" in fields else d["name"] == fields.get("name"))}
+
+before = booted()
+try:
+    sys.exit(subprocess.call(["xcodebuild", "test-without-building", "-parallel-testing-enabled",
+                              "NO", "-quiet", "-project", "ios/NaritaApp/Narita.xcodeproj",
+                              "-scheme", "Narita", "-destination", destination, "-only-testing:NaritaTests"]))
+finally:
+    started = booted() - before
+    if len(started) == 1:
+        subprocess.run(["xcrun", "simctl", "shutdown", started.pop()], check=True)
+    elif started:
+        sys.exit("Multiple new matching simulators. Check ownership before shutdown.")

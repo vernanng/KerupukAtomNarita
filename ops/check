@@ -225,7 +225,7 @@ if [ "$ios_changed" = 1 ]; then
 	if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
 		dest=${NARITA_IOS_DESTINATION:-platform=iOS Simulator,name=iPhone Air}
 		step 'ios build' xcodebuild build-for-testing -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest"
-		step 'ios test' xcodebuild test-without-building -quiet -project ios/NaritaApp/Narita.xcodeproj -scheme Narita -destination "$dest" -only-testing:NaritaTests
+		step 'ios test' python3 ops/mobile-slot python3 ops/ios-test "$dest"
 	else
 		skip ios 'Xcode (xcodebuild) not available'
 	fi

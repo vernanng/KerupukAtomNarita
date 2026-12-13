@@ -31,7 +31,23 @@ export PATH="$tmp/bin:$PATH"
 printf '#!/bin/sh\necho Linux\n' > "$tmp/bin/uname"
 chmod 700 "$tmp/bin/uname"
 
+cat >"$tmp/bin/xcrun" <<'STUB'
+#!/bin/sh
+case "$2" in
+list)
+    if [ -f "$log.booted" ]; then
+        echo '{"devices":{"iOS":[{"name":"iPhone Air","udid":"existing"},{"name":"iPhone Air","udid":"new"}]}}'
+    else
+        touch "$log.booted"
+        echo '{"devices":{"iOS":[{"name":"iPhone Air","udid":"existing"}]}}'
+    fi ;;
+shutdown) echo "shutdown $3" >>"$log" ;;
+esac
+STUB
+chmod 700 "$tmp/bin/xcrun"
 cd "$tmp/repo"
+cp "$(dirname "$script")/ios-test" ops/
+sed "s|/tmp/narita-mobile-|$tmp/narita-mobile-|" "$(dirname "$script")/mobile-slot" >ops/mobile-slot
 git init -q -b main
 git config user.name "Narita Test"
 git config user.email "test@example.test"
@@ -161,7 +177,9 @@ printf 'x\n' >android/file.kt
 expect_rc 1
 has '^PASS ios build'
 has '^PASS ios test'
-grep -q 'xcodebuild test-without-building .*-only-testing:NaritaTests' "$log"
+grep -q '^shutdown new$' "$log"
+if grep -q '^shutdown existing$' "$log"; then exit 1; fi
+grep -q 'xcodebuild test-without-building -parallel-testing-enabled NO .*-only-testing:NaritaTests' "$log"
 has '^FAIL android \(0s\): no usable Java'
 (xcode_rc=1 expect_rc 1)
 has '^FAIL ios \(0s\): Xcode'
