@@ -20,7 +20,9 @@ def fetch():
         runs=gh("run", "list", "--branch", "main", "--event", "push", "--limit", "150",
                 "--json", "workflowName,headSha,conclusion,updatedAt"),
         issues=gh("issue", "list", "--state", "all", "--limit", "200", "--json", "number,createdAt,body",
-                  "--jq", '[.[] | {number,createdAt,events:[.body | scan("(?im)^(?:Regression|Rework) of: #[0-9]+")]}]'))
+                  "--jq", '[.[] | {number,createdAt,'
+                  r'scope:([.body | split("\n")[] | select(startswith("- **Claimed files / areas:** ")) '
+                  ' | ltrimstr("- **Claimed files / areas:** ")][0] // ""),events:[.body | scan("(?im)^(?:Regression|Rework) of: #[0-9]+")]}]'))
 
 
 def instant(value):
@@ -103,10 +105,24 @@ def replay(paths, slots, scheduler=None, share=False):
 
 def report(prs, runs, issues):
     from team import schedule
+    from team import paths as parse_scope, overlap
     paths = {p["number"]: {f["path"] for f in p["files"]} for p in sorted(prs, key=lambda p: p["number"])}
     if not prs or any(not paths[p["number"]] or len(paths[p["number"]]) != p["changedFiles"] for p in prs):
         raise ValueError("empty or incomplete PR scopes")
-    return dict(observed=observed(prs, runs, issues, paths),
+    metrics = observed(prs, runs, issues, paths)
+    scopes = {i["number"]: i["scope"] for i in issues if "scope" in i}
+    sampled = valid = covered = 0
+    for pr in prs:
+        match = re.match(r"issue-(\d+)-", pr["headRefName"])
+        if match and int(match[1]) in scopes:
+            sampled += 1
+            wanted, invalid = parse_scope(scopes[int(match[1])])
+            if wanted and not invalid:
+                valid += 1
+                covered += all(any(overlap(path, claimed) for claimed in wanted)
+                               for path in paths[pr["number"]] - {"README.md"})
+    metrics["scope_audit"] = dict(sampled=sampled, parseable=valid, covered_except_root_readme=covered)
+    return dict(observed=metrics,
                 simulated={slots: dict(fifo=replay(paths, slots), exclusive=replay(paths, slots, schedule),
                                        shared_readme=replay(paths, slots, schedule, True))
                            for slots in (2, 3, 5)})

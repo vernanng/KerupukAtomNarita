@@ -13,9 +13,10 @@ prs = [pr(1,"ios/a"), pr(2,"ios/a"), pr(3,"b"), pr(4,"android/c")]
 runs = [dict(headSha=str(n), workflowName=name, conclusion=result, updatedAt="2026-01-01T00:10:00Z")
         for n,name,result in [(1,"Go CI","success"),(2,"Go CI","success"),(2,"iOS","failure"),
                               (3,"Go CI","success"),(4,"Android","success")]]
-issues = [dict(number=3, createdAt="2026-01-01T00:00:00Z", events=["Rework of: #2","Regression of: #9"])]
+issues = [dict(number=3, scope="b", createdAt="2026-01-01T00:00:00Z", events=["Rework of: #2","Regression of: #9"])]
 data = report(prs,runs,issues)
 obs = data["observed"]
+assert obs["scope_audit"] == dict(sampled=1,parseable=1,covered_except_root_readme=1)
 assert obs["failed_push"] == [2] and obs["incomplete_or_cancelled"] == [1,4]
 assert obs["green_go_without_native_success"] == [1,2]
 assert obs["verified_by_utc_day"] == {"2026-01-01":1} and obs["median_minutes"] == 10
