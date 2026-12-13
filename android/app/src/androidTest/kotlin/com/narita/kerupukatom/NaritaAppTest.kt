@@ -21,6 +21,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.narita.kerupukatom.data.OrderLine
+import com.narita.kerupukatom.data.Receipt
+import com.narita.kerupukatom.ui.state.OrdersUiState
+import kotlinx.collections.immutable.persistentListOf
+import org.junit.Assert.assertTrue
 import com.narita.kerupukatom.data.AccountState
 import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
@@ -39,6 +45,41 @@ import org.junit.Test
 class NaritaAppTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun paymentFollowsTotalAndDisappearsAfterRefresh() {
+        val receipt = Receipt(11, "pending", 838800, "kantor_pos",
+            listOf(OrderLine("panjang", 6, 1000)), "", "2026-12-13", can_pay = true)
+        val order = androidx.compose.runtime.mutableStateOf(receipt.card())
+        var paidId = 0L
+        var repeatId = 0L
+        composeTestRule.setContent {
+            NaritaAppShell(
+                navState = NavigationUiState(customerTab = CustomerTab.ORDERS),
+                ordersState = OrdersUiState(orders = persistentListOf(order.value)),
+                onPay = { paidId = it },
+                onRecheckOrder = {
+                    assertEquals(receipt.id, it)
+                    order.value = receipt.copy(status = "paid", can_pay = false).card()
+                },
+                onRepeatOrder = { repeatId = it.id },
+            )
+        }
+        val pay = composeTestRule.onNodeWithText("Bayar via DOKU")
+        pay.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val total = composeTestRule.onNodeWithText("Rp 838.800")
+        assertTrue(total.getUnclippedBoundsInRoot().bottom <= pay.getUnclippedBoundsInRoot().top)
+        pay.performClick()
+        assertEquals(11L, paidId)
+        composeTestRule.onNodeWithText("Menunggu pembayaran").assertExists()
+        composeTestRule.onNodeWithText("Periksa status").performScrollTo().performClick()
+        pay.assertDoesNotExist()
+        composeTestRule.onNodeWithText("Lunas").assertExists()
+        composeTestRule.onNodeWithText("Pesan lagi").performScrollTo().performClick()
+        assertEquals(11L, repeatId)
+        composeTestRule.onNodeWithText("Belum dibayar").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Tidak ada tagihan aktif").assertExists()
+    }
 
     @Test
     fun systemNightModeKeepsBothRolesLight() {

@@ -524,7 +524,12 @@ class NaritaViewModel(
     }
 
     fun payOrder(orderId: Long, open: (String) -> Unit) = orderAction { owner, record ->
-        open(payment(owner, record.receipts.single { it.id == orderId && it.can_pay }))
+        val url = payment(owner, record.receipts.single { it.id == orderId && it.can_pay })
+        try {
+            open(url)
+        } catch (_: IllegalArgumentException) {
+            checkoutError = "Halaman DOKU tidak dapat dibuka. Pastikan peramban tersedia, lalu coba lagi."
+        }
     }
 
     fun repeatCustomerOrder(order: CustomerOrderCard) {
