@@ -20,7 +20,7 @@ To verify discovery in Codex @Browser, open the site port directly at the top of
 
 | Guide | What it covers |
 | --- | --- |
-| [Native iOS app](ios/README.md) | Preview the Moro storefront, test the three-step checkout and configure sign-in and payment returns |
+| [Native iOS app](ios/README.md) | Preview the Moro storefront, measure launch time, test checkout and configure sign-in and payment returns |
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |

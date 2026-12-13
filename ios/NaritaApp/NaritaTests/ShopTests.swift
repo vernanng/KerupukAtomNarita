@@ -27,6 +27,9 @@ import Testing
         #expect(shop.receiptID == 17)
         #expect(shop.tab == 2)
         shop.open(API.publicSite.appending(path: "orders/42"))
+        shop.token = "restored-session"
+        #expect(shop.receiptID == 42)
+        #expect(shop.tab == 2)
         #expect(shop.receiptToken == nil)
         shop.open(API.publicSite.appending(path: "produk/panjang"))
         #expect(shop.featured == "panjang")
@@ -49,20 +52,23 @@ import Testing
         ]
         """#
         let products = try JSONDecoder().decode([Product].self, from: Data(payload.utf8))
-        let varieties = ProductVariety.grouped(from: products)
+        let shop = Shop()
+        shop.products = products
+        let varieties = shop.varieties
         #expect(varieties.count == 2)
         #expect(varieties[0].packs.map(\.packGrams) == [1000, 500])
         #expect(varieties[0].inStock)
         #expect(!varieties[1].inStock)
 
-        let shop = Shop()
         let saved = shop.cart
         defer { shop.cart = saved }
-        shop.products = products
         shop.cart = ["bulat": 1, "bulat-500g": 2]
         #expect(shop.totalCartPacks == 3)
         #expect(shop.totalCartGrams == 2000)
         #expect(shop.estimatedCartSubtotal == 240000)
+        shop.products = [products[2]]
+        #expect(shop.varieties.map(\.slug) == ["panjang"])
+        #expect(!shop.varieties[0].inStock)
     }
 
     @Test func bundleImageCacheCachesDecodedAssets() {

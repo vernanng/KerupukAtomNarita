@@ -26,6 +26,10 @@ If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to
 
 ### Test coverage
 
+At launch, Narita reads the saved session off the main thread before enabling the tabs. It requests store settings and the live catalog in parallel, then groups packs once per catalog update. Prices and availability still come from the server. A failed first load offers **Coba lagi**.
+
+For a launch comparison, run MobileBuildMCP `test_sim` with `-only-testing:NaritaUITests/StorefrontTests/testLaunchPerformance` on the same simulator before and after a change. Compare the XCTest AppLaunch samples separately from build time and time to load the catalog.
+
 The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
 
 A new store starts with no stock. Use disposable stock data to try checkout. With DOKU disabled, choose pickup in Moro and pay at the store. One 1 kg and one 500 g pack of Bulat total Rp 180.000 and consume 1,500 grams from shared stock. Retrying the same reservation returns the same order. Changing the payment method after reservation fails.
