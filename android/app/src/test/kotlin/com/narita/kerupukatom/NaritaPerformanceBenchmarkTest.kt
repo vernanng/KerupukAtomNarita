@@ -71,7 +71,7 @@ class NaritaPerformanceBenchmarkTest {
     }
 
     @Test
-    fun benchmarkOkHttpColdVsDiskCacheHit() = runTest {
+    fun benchmarkOkHttpColdVsRevalidation() = runTest {
         val rawStorefront = encodeStorefrontJson(PreviewFixtures.storefront)
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -82,7 +82,7 @@ class NaritaPerformanceBenchmarkTest {
                     MockResponse()
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
-                        .setHeader("Cache-Control", "public, max-age=30")
+                        .setHeader("Cache-Control", "public, no-cache")
                         .setHeader("ETag", "\"bench-etag\"")
                         .setBody(rawStorefront)
                 }
@@ -102,13 +102,14 @@ class NaritaPerformanceBenchmarkTest {
             val cacheHitSamplesUs = LongArray(60)
             for (i in coldSamplesUs.indices) {
                 val t0 = System.nanoTime()
-                coldClient.fetchStorefrontWithMetrics().getOrThrow()
+                val cold = coldClient.fetchStorefrontWithMetrics().getOrThrow()
                 coldSamplesUs[i] = (System.nanoTime() - t0) / 1_000L
 
                 val t1 = System.nanoTime()
                 val res = cachedClient.fetchStorefrontWithMetrics().getOrThrow()
                 cacheHitSamplesUs[i] = (System.nanoTime() - t1) / 1_000L
-                assertTrue(res.fromCache)
+                assertTrue(!cold.fromCache && cold.networkStatus == 200)
+                assertTrue(res.fromCache && res.networkStatus == 304)
             }
             coldSamplesUs.sort()
             cacheHitSamplesUs.sort()
@@ -119,9 +120,7 @@ class NaritaPerformanceBenchmarkTest {
             val cacheP95 = cacheHitSamplesUs[(cacheHitSamplesUs.size * 95) / 100]
 
             println("BENCHMARK_ANDROID_OKHTTP_200: p50=${coldP50}us p95=${coldP95}us")
-            println("BENCHMARK_ANDROID_OKHTTP_CACHE_HIT: p50=${cacheP50}us p95=${cacheP95}us")
-
-            assertTrue("Cache hit p50 ($cacheP50 us) should be faster than cold 200 ($coldP50 us)", cacheP50 <= coldP50)
+            println("BENCHMARK_ANDROID_OKHTTP_304: p50=${cacheP50}us p95=${cacheP95}us")
         } finally {
             server.shutdown()
         }

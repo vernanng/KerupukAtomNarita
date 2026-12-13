@@ -47,8 +47,8 @@ Measured on JVM against `NaritaApiClient` (`OkHttp` + `MockWebServer` + `kotlinx
 | :--- | :--- | :--- | :--- |
 | `StorefrontResponse` JSON decode (`1,000` iterations) | **`10.92 µs`** | **`109.04 µs`** | Zero reflection (`kotlinx.serialization` compile-time serializer) |
 | Mixed `500 g + 1 kg` Cart & Kantor Pos math (`5,000` iterations) | **`0.79 µs`** | **`3.88 µs`** | Integer Rupiah + billable kg ceiling arithmetic |
-| `OkHttp` cold `200 OK` over loopback `MockWebServer` (`60` iterations) | **`5,539 µs`** (`5.54 ms`) | **`11,185 µs`** (`11.19 ms`) | Full HTTP payload transfer & parse |
-| `OkHttp` disk-cache `ETag` `304 Not Modified` hit (`60` iterations) | **`1,717 µs`** (`1.72 ms`) | **`5,809 µs`** (`5.81 ms`) | **3.23× faster p50** vs cold `200 OK`, zero JSON body re-transfer |
+| `OkHttp` cold `200 OK` over loopback `MockWebServer` (60 iterations) | 3,381 µs | 29,967 µs | Full payload transfer and parse |
+| `OkHttp` ETag revalidation (60 iterations) | 5,196 µs | 100,854 µs | Each request received a network `304` and reused the cached body. Revalidation saves response bytes but can take longer. |
 
 ---
 

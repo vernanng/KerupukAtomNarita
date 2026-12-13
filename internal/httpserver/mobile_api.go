@@ -301,7 +301,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 				InStock1Kg:  in1Kg,
 			})
 		}
-		writeCacheableJSON(w, r, http.StatusOK, "id", "public, max-age=30, stale-while-revalidate=120", apiStorefrontResponse{
+		writeCacheableJSON(w, r, http.StatusOK, "id", "public, no-cache", apiStorefrontResponse{
 			Shop: apiShopInfo{
 				Name:     shop.Name,
 				Street:   shop.Street,
