@@ -636,18 +636,6 @@ function setupStorePicker() {
     if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');
     update();
   });
-  const onPageShow = event => {
-    if (!form.isConnected) {
-      window.removeEventListener('pageshow', onPageShow);
-      return;
-    }
-    if (event.persisted && !form.dataset.orderReceived) {
-      checkoutKey.value = '';
-      update();
-      prepareOrder();
-    }
-  };
-  window.addEventListener('pageshow', onPageShow);
   update();
   prepareOrder();
 }

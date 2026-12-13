@@ -291,7 +291,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		if created {
 			c.meta.beginCheckout(w, r, q.ID, basket, "/")
 		}
-		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
+		reviewPath := "/pesan/cepat/" + q.ID
+		if p.Grosir && method == "kantor_pos" {
+			reviewPath += "?from=grosir"
+		}
+		redirectPage(w, r, reviewPath+"#quick-order")
 		return
 	}
 

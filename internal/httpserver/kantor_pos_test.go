@@ -652,7 +652,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	invalidFrom := url.Values{"bulat": {"1"}, "from": {"unexpected"}, "intent": {"order"}}
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", invalidFrom), http.StatusBadRequest, "Formulir tidak valid.")
 
-	// Grosir validation errors stay on Grosir.
+	// Grosir validation errors stay on Grosir, and Grosir native review/edit preserves Grosir origin.
 	badGrosir := url.Values{
 		"from": {"grosir"}, "bulat": {"3"}, "method": {"kantor_pos"}, "province": {"kepulauan_riau"},
 		"city": {"Kota Tanjungpinang"}, "postal_code": {"29111"},
@@ -660,6 +660,16 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"contact_phone": {"081234567890"}, "intent": {"order"},
 	}
 	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badGrosir), http.StatusBadRequest, kantorPosAddressError, "Pesanan grosir")
+	badGrosir.Set("address", "Jl. Merdeka No. 12")
+	grosirReview := guest.request(http.MethodPost, "/pesan/cepat", badGrosir)
+	if grosirReview.Code != http.StatusSeeOther || !strings.Contains(grosirReview.Header().Get("Location"), "?from=grosir#quick-order") {
+		t.Fatalf("grosir kantor_pos native review returned %d (%q)", grosirReview.Code, grosirReview.Header().Get("Location"))
+	}
+	grosirReviewPath, _, _ := strings.Cut(grosirReview.Header().Get("Location"), "#")
+	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath, nil), http.StatusOK,
+		"Kota Tanjungpinang 29111", "?ubah=1&amp;from=grosir#quick-order")
+	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath+"&ubah=1", nil), http.StatusOK,
+		"Pesanan grosir", `name="from" value="grosir"`, `value="batam"`, `value="kantor_pos" selected`, `value="Kota Tanjungpinang"`)
 
 	// No-JS native review path on homepage Quick Pay stays on homepage and redirects through reserve/pay to DOKU.
 	reviewForm := url.Values{
@@ -710,6 +720,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 
 	placeForm.Set("total", strconv.Itoa(370_950))
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
+	guestReturnURL := returnURL
 
 	// Confirm the no-JS review /reserve/pay -> /orders/2/pay -> DOKU payment page redirect.
 	reservePay := guest.request(http.MethodPost, "/checkout/quotes/"+reviewKey+"/reserve/pay", nil)
@@ -736,6 +747,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"key": {startQuickOrderFixture(t, signedQuick)}, "total": {strconv.Itoa(370_950)},
 	}
 	expectRedirect(t, signedQuick.request(http.MethodPost, "/pesan/cepat", signedPlaceForm), payURL)
+	signedReturnURL := returnURL
 	var savedMethod, savedProv, savedStatus, savedCheckoutURL string
 	var savedAccountID, savedFee, savedTotal, bulatStock int64
 	if err := store.QueryRow(`SELECT o.account_id, o.method, o.shipping_province, o.shipping_fee, o.total, o.status, COALESCE(a.checkout_url,''), (SELECT kg FROM online_stock WHERE variant='bulat')
@@ -748,15 +760,22 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	}
 
 	// Unauthenticated DOKU return view must hide address, destination province, and recipient name.
-	parsedReturn, err := url.Parse(returnURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
-	expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
-	for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", "Tamu Pos"} {
-		if strings.Contains(thankYou.Body.String(), secretText) {
-			t.Fatalf("unauthenticated DOKU return page leaked %q", secretText)
+	for _, tc := range []struct {
+		rawURL, recipient string
+	}{
+		{guestReturnURL, "Tamu Pos"},
+		{signedReturnURL, "Siti Cepat"},
+	} {
+		parsedReturn, err := url.Parse(tc.rawURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
+		expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
+		for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", tc.recipient} {
+			if strings.Contains(thankYou.Body.String(), secretText) {
+				t.Fatalf("unauthenticated DOKU return page for %s leaked %q", tc.recipient, secretText)
+			}
 		}
 	}
 }

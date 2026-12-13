@@ -137,7 +137,11 @@ func (p storefrontPage) ReturnPath() string {
 		return p.Quick.EditPath
 	}
 	if p.Quick.Review {
-		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
+		path := "/pesan/cepat/" + p.Quick.Quote.ID
+		if p.Grosir() && p.Quick.Quote.Method == "kantor_pos" {
+			path += "?from=grosir"
+		}
+		return path + "#quick-order"
 	}
 	if p.Grosir() {
 		return p.Quick.Cart.link("/grosir")
