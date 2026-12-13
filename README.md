@@ -72,10 +72,10 @@ Swipe the featured package on a phone or use the arrows on the home page to comp
 The [vendored daisyUI guide](.agents/design-library/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button, join, badge, tab and stat styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).
 
 ```sh
-mkdir -p .preview-ui
-npm install --prefix .preview-ui --no-save --ignore-scripts --no-audit --no-fund daisyui@5.8.3 tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
-cp ops/daisyui.css .preview-ui/input.css
-.preview-ui/node_modules/.bin/tailwindcss -i .preview-ui/input.css -o web/static/daisyui.css --minify
+mkdir -p .preview/ui
+npm install --prefix .preview/ui --no-save --ignore-scripts --no-audit --no-fund daisyui@5.8.3 tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
+cp ops/daisyui.css .preview/ui/input.css
+.preview/ui/node_modules/.bin/tailwindcss -i .preview/ui/input.css -o web/static/daisyui.css --minify
 ```
 
 ## Tests and benchmarks
@@ -92,7 +92,7 @@ Run `go test ./internal/httpserver -run '^$' -bench '^BenchmarkHTMXFragment$' -b
 
 Storefront and staff tabs use [the Narita mark](web/static/narita-mark.svg). When changing it, also export 16, 32 and 48 pixel versions into [favicon.ico](web/static/favicon.ico). The server serves this fallback at `/favicon.ico`.
 
-Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
+Use a dedicated directory under the Git-ignored `.preview/` with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
 
 ## Android app
 

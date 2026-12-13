@@ -20,7 +20,7 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 ## Verify a merged release
 
 1. Record the merged revision and the **Go CI** push run for that revision. If a later push cancels the run, confirm the later successful revision contains the merge.
-2. Build the merged checkout on the MacBook. Start a loopback preview with synthetic data in an ignored `.preview-*` directory. Use the resizable toolbar to exercise the changed path at desktop and phone widths. Check an ordinary link or form submission when the workflow supports it.
+2. Build the merged checkout on the MacBook. Start a loopback preview with synthetic data in an ignored `.preview/<name>` directory. Use the resizable toolbar to exercise the changed path at desktop and phone widths. Check an ordinary link or form submission when the workflow supports it.
 3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment changes, verify the saved receipt and repeat the provider response or form submit to check that it applies once.
 4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references and Bon balances. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
 
@@ -53,8 +53,8 @@ Use the SQLite snapshot command for a consistent copy while the source is runnin
 
 ```sh
 go test -count=1 -v ./cmd/sqlite-snapshot
-go run ./cmd/sqlite-snapshot -db .preview-recovery/source.db -out .preview-recovery/snapshot.db
-go run ./cmd/sqlite-snapshot -db .preview-recovery/snapshot.db -out .preview-recovery/restored.db
+go run ./cmd/sqlite-snapshot -db .preview/recovery/source.db -out .preview/recovery/snapshot.db
+go run ./cmd/sqlite-snapshot -db .preview/recovery/snapshot.db -out .preview/recovery/restored.db
 ```
 
 Schedule backups under an account that can read the database and its SQLite sidecars. Use a fresh timestamped name per run, monitor exit status and missing runs, and set retention and frequency to suit the amount of transaction history the business can recover. If syncing the destination directory fails, inspect the requested path because a complete copy can already exist. Retry with a fresh filename. Remove abandoned `.narita-snapshot-*` staging directories only after confirming the associated job ended.
@@ -68,7 +68,7 @@ With the app running on a synthetic database, set `drill` to its existing privat
 ```sh
 (
   set -eu
-  drill=.preview-recovery
+  drill=.preview/recovery
   go build -o "$drill/sqlite-snapshot" ./cmd/sqlite-snapshot
   for copy in 1 2; do
     sleep 5
@@ -155,8 +155,8 @@ A customer with an active session can link another method from **Akun**. A signe
 Run the recovery tool on the intended existing database only after matching the specific request to the verified legacy account. This example uses synthetic IDs.
 
 ```sh
-go build -o .preview-recovery/narita-account-recovery ./cmd/account-recovery
-.preview-recovery/narita-account-recovery -db .preview-recovery/source.db -request 12 -account 34
+go build -o .preview/recovery/narita-account-recovery ./cmd/account-recovery
+.preview/recovery/narita-account-recovery -db .preview/recovery/source.db -request 12 -account 34
 ```
 
 The tool rejects expired or previously approved requests, occupied credentials and attempts to change an already linked method. After approval, the claimant signs in from **Masuk**.

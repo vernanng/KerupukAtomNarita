@@ -2,16 +2,18 @@
 
 ## Run a MacBook preview
 
+When upgrading an existing checkout, stop its previews first. Move each root `.preview-<name>` directory to `.preview/<name>/`, including `mac` for certificates and `local-<port>` for databases. Check for destination conflicts before moving. Use `git worktree move` for linked worktrees.
+
 Use the Go version in [go.mod](../go.mod). From the repository root, run the suite and start a disposable storefront with synthetic data.
 
 ```sh
 go test ./...
-mkdir -p .preview-dev
-go build -o .preview-dev/narita ./cmd/server
-.preview-dev/narita -addr 127.0.0.1:18478 -db .preview-dev/preview.db
+mkdir -p .preview/dev
+go build -o .preview/dev/narita ./cmd/server
+.preview/dev/narita -addr 127.0.0.1:18478 -db .preview/dev/preview.db
 ```
 
-That command binds to loopback. Open `http://127.0.0.1:18478/`. New SQLite files use owner-only permissions. Use a fresh `.preview-*` directory, database, and port for each independent comparison. Separate concurrent implementations with Git worktrees.
+That command binds to loopback. Open `http://127.0.0.1:18478/`. New SQLite files use owner-only permissions. Use a fresh `.preview/<name>` directory, database, and port for each independent comparison. Separate concurrent implementations with Git worktrees.
 
 For HTTPS with the private Google sign-in test client, configure the primary checkout’s `.env` and trusted loopback certificate as described in the [Google sign-in runbook](../ops/README.md#google-sign-in-activation), then run:
 
@@ -19,7 +21,7 @@ For HTTPS with the private Google sign-in test client, configure the primary che
 sh ops/local-preview 18478
 ```
 
-Pass a disposable SQLite file as the second argument to reuse its data. Use `sh ops/local-preview --doku-sandbox 18478` for the [DOKU Sandbox checkout rehearsal](../ops/README.md#doku-sandbox-preview). Local previews keep search indexing and Google store events disabled.
+The launcher stores the binary and default database in `.preview/local-<port>/` and reads TLS files from `.preview/mac/` in the primary checkout. Pass a disposable SQLite file as the second argument to reuse its data. Use `sh ops/local-preview --doku-sandbox 18478` for the [DOKU Sandbox checkout rehearsal](../ops/README.md#doku-sandbox-preview). Local previews keep search indexing and Google store events disabled.
 
 ## Local preview toolbar
 
@@ -29,7 +31,7 @@ In a second terminal, start the width control for the site port:
 go run ./ops/preview-width -site-port 18478 -port 18498
 ```
 
-For the HTTPS launcher, add `-tls-cert .preview-mac/cert.pem -tls-key .preview-mac/key.pem` from the primary checkout. Use the same protocol for the site and toolbar. Open `http://127.0.0.1:18498/` or `https://127.0.0.1:18498/` in Codex’s built-in @Browser. Append the shopper route to open it directly. Drag **Lebar pratinjau** or use its arrow keys to resize. Open provider flows that require a top-level page through the preview’s direct site URL.
+For the HTTPS launcher, add `-tls-cert .preview/mac/cert.pem -tls-key .preview/mac/key.pem` from the primary checkout. Use the same protocol for the site and toolbar. Open `http://127.0.0.1:18498/` or `https://127.0.0.1:18498/` in Codex’s built-in @Browser. Append the shopper route to open it directly. Drag **Lebar pratinjau** or use its arrow keys to resize. Open provider flows that require a top-level page through the preview’s direct site URL.
 
 For storefront changes, try direct links, HTMX navigation, ordinary navigation without JavaScript, and keyboard controls. Exercise the same action above and below each affected layout change. Check the subtotal and the relevant stock or payment outcome against disposable SQLite for money or inventory changes. For a migration, test the upgrade on an older copy and run the previous binary against that upgraded copy.
 

@@ -7,12 +7,12 @@ Open [Narita.xcodeproj](NaritaApp/Narita.xcodeproj) in Xcode 27.2 and select the
 Run these commands from the repository root with a disposable SQLite database.
 
 ```sh
-mkdir -p .preview-ios
-go build -o .preview-ios/narita ./cmd/server
-.preview-ios/narita -addr 127.0.0.1:28638 -db .preview-ios/preview.db
+mkdir -p .preview/ios
+go build -o .preview/ios/narita ./cmd/server
+.preview/ios/narita -addr 127.0.0.1:28638 -db .preview/ios/preview.db
 ```
 
-Choose an iPhone simulator, seed disposable stock (`sqlite3 .preview-ios/preview.db "UPDATE online_stock SET kg=25;"`), then Run or Test in Xcode (or via `xcodebuild test`). The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
+Choose an iPhone simulator, seed disposable stock (`sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"`), then Run or Test in Xcode (or via `xcodebuild test`). The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
 
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \

@@ -27,7 +27,7 @@ This file is the single source for delivery rules. Other skills link here and do
 ## 2. Build and self-verify
 
 - Start from uncommitted work. Trace the existing route, template, storage and response before changing them.
-- Preview on loopback, using a project-local `.preview-*` directory and a disposable database ([MacBook setup](../../../docs/development.md#run-a-macbook-preview)).
+- Preview on loopback, using a project-local `.preview/<name>` directory and a disposable database ([MacBook setup](../../../docs/development.md#run-a-macbook-preview)).
 - Exercise normal navigation, HTMX (where it applies), the no-JS fallback and the failure path.
 - For stock and money, calculate the expected result independently and inspect the committed SQLite rows. For migrations, upgrade an old copy and run the previous binary against it. When checkout or payment changes, read the [order brief](references/narita-orders.md).
 - Run `sh ops/check` (affected checks, quiet output) and fix every `FAIL`.
