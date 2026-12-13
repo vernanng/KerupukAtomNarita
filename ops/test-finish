@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 tmp=$(cd "$tmp" && pwd -P)
 state=$tmp/state
-export FAKE_GH_STATE="$state" PATH="$tmp/bin:$PATH" NARITA_AGENT='Antigravity / Test Model (High)'
+export FAKE_GH_STATE="$state" PATH="$tmp/bin:$PATH" NARITA_AGENT='Codex / Test Model (High)'
 export NARITA_FINISH_CI_SLEEP=0 NARITA_FINISH_CI_TRIES=3
 mkdir -p "$state" "$tmp/bin" "$tmp/home"
 cp "$ops/testlib/fake-gh" "$tmp/bin/gh"

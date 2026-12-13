@@ -46,12 +46,12 @@ expect_rc() {
 	fi
 }
 
-expect_rc 0 7 status='In Progress' checkpoint='Tests green & pushed \1 "ok"' owner='Antigravity / Model (High)'
+expect_rc 0 7 status='In Progress' checkpoint='Tests green & pushed \1 "ok"' owner='Codex / Model (High)'
 grep -qx 'live-state: #7 updated status, checkpoint, owner' "$tmp/out"
 cat >"$tmp/want" <<'EOF'
 ## Live State
 - **Status:** In Progress
-- **Owner / Tool / Model:** Antigravity / Model (High)
+- **Owner / Tool / Model:** Codex / Model (High)
 - **Branch / Worktree:** pending
 - **PR:** pending
 - **Claimed files / areas:** none

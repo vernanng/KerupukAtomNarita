@@ -24,7 +24,7 @@ To verify discovery in Codex @Browser, open the site port directly at the top of
 | [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
 | [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
 | [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
-| [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
+| [Development guide](docs/development.md) | MacBook previews, standalone Codex commands, verification, code layout, performance, and delivery |
 | [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
 
 Change pack prices in `internal/httpserver/storefront.go`. Catalog pages and current carts use those prices. Existing orders keep their saved prices.

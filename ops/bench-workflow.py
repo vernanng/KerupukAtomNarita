@@ -23,18 +23,17 @@ def instructions():
     feature = agents + [skills / "feature/SKILL.md"]
     backend = feature + [skills / "feature/references/narita-orders.md"]
     ui = feature + [skills / "narita-design/SKILL.md"]
-    collab = skills / "codex-collab/SKILL.md"
     references = [library / "CATALOG.md", library / "ask-emil/SKILL.md"]
     references += [daisy / f for f in ("SKILL.md", "usage/SKILL.md", "colors/SKILL.md",
                                        "components/button.md", "components/card.md")]
     result = {}
     for name, files in {"always_loaded": agents, "backend_orders": backend, "ui_core": ui,
-                        "ui_with_references": ui + references, "multi_model_orders": backend + [collab]}.items():
+                        "ui_with_references": ui + references}.items():
         sizes = {str(f): f.stat().st_size for f in files}
         total = sum(sizes.values())
         result[name] = dict(file_bytes=sizes, bytes=total, approx_tokens=round(total / 4))
 
-    texts = [f.read_text() for f in ui + [collab]]
+    texts = [f.read_text() for f in ui]
     patterns = ("ops/work-status", "Live State", "git worktree remove", "fresh-context",
                 "Closes #", "model-name|human-readable model")
     hits = {p: sum(bool(re.search(p, t)) for t in texts) for p in patterns}
