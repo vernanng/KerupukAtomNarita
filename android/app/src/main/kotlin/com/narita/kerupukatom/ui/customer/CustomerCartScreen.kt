@@ -66,7 +66,6 @@ import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
 import com.narita.kerupukatom.ui.state.CartUiState
-import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
@@ -100,7 +99,6 @@ fun CustomerCartScreen(
 ) {
     var showPostalSheet by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val isDark = LocalNaritaColors.current.isDark
 
     val selectedLines = remember(variants, cartState.packQuantities, pricePerKg, pricePer500g) {
         buildList {
@@ -180,8 +178,8 @@ fun CustomerCartScreen(
             item(key = "checkout_banner") {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) NaritaColors.StatusSuccessBgDark else NaritaColors.StatusSuccessBg,
-                    contentColor = if (isDark) NaritaColors.StatusSuccessFgDark else NaritaColors.StatusSuccessFg,
+                    color = NaritaColors.StatusSuccessBg,
+                    contentColor = NaritaColors.StatusSuccessFg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

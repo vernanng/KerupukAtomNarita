@@ -41,7 +41,6 @@ import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
 import com.narita.kerupukatom.ui.state.OwnerUiState
-import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
@@ -56,7 +55,6 @@ fun OwnerStockScreen(
     val baselineStock = ownerState.adminOverview.stock
     val drafts = ownerState.stockDraft
     val saving = ownerState.stockSaving
-    val isDark = LocalNaritaColors.current.isDark
 
     val draftTotalGrams = remember(baselineStock, drafts) {
         baselineStock.sumOf { line -> drafts[line.key]?.desiredGrams ?: line.grams }
@@ -97,18 +95,8 @@ fun OwnerStockScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = when {
-                            isErr && isDark -> NaritaColors.StatusErrorBgDark
-                            isErr -> NaritaColors.StatusErrorBg
-                            isDark -> NaritaColors.StatusSuccessBgDark
-                            else -> NaritaColors.StatusSuccessBg
-                        },
-                        contentColor = when {
-                            isErr && isDark -> NaritaColors.StatusErrorFgDark
-                            isErr -> NaritaColors.StatusErrorFg
-                            isDark -> NaritaColors.StatusSuccessFgDark
-                            else -> NaritaColors.StatusSuccessFg
-                        },
+                        color = if (isErr) NaritaColors.StatusErrorBg else NaritaColors.StatusSuccessBg,
+                        contentColor = if (isErr) NaritaColors.StatusErrorFg else NaritaColors.StatusSuccessFg,
                     ) {
                         Text(
                             text = ownerState.stockBannerMessage,

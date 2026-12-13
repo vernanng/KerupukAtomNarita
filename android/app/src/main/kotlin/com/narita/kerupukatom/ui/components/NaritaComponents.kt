@@ -42,7 +42,6 @@ import com.narita.kerupukatom.R
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.formatRupiah
-import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
@@ -70,13 +69,12 @@ fun StatusPill(
     tone: PillTone,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LocalNaritaColors.current.isDark
     val (bg, fg) = when (tone) {
-        PillTone.SUCCESS -> if (isDark) NaritaColors.StatusSuccessBgDark to NaritaColors.StatusSuccessFgDark else NaritaColors.StatusSuccessBg to NaritaColors.StatusSuccessFg
-        PillTone.WARNING -> if (isDark) NaritaColors.StatusWarningBgDark to NaritaColors.StatusWarningFgDark else NaritaColors.StatusWarningBg to NaritaColors.StatusWarningFg
-        PillTone.ERROR -> if (isDark) NaritaColors.StatusErrorBgDark to NaritaColors.StatusErrorFgDark else NaritaColors.StatusErrorBg to NaritaColors.StatusErrorFg
-        PillTone.NEUTRAL -> if (isDark) NaritaColors.StatusNeutralBgDark to NaritaColors.StatusNeutralFgDark else NaritaColors.StatusNeutralBg to NaritaColors.StatusNeutralFg
-        PillTone.INFO -> if (isDark) NaritaColors.StatusInfoBgDark to NaritaColors.StatusInfoFgDark else NaritaColors.StatusInfoBg to NaritaColors.StatusInfoFg
+        PillTone.SUCCESS -> NaritaColors.StatusSuccessBg to NaritaColors.StatusSuccessFg
+        PillTone.WARNING -> NaritaColors.StatusWarningBg to NaritaColors.StatusWarningFg
+        PillTone.ERROR -> NaritaColors.StatusErrorBg to NaritaColors.StatusErrorFg
+        PillTone.NEUTRAL -> NaritaColors.StatusNeutralBg to NaritaColors.StatusNeutralFg
+        PillTone.INFO -> NaritaColors.StatusInfoBg to NaritaColors.StatusInfoFg
     }
     Surface(
         modifier = modifier,
@@ -274,11 +272,10 @@ fun FloatingBasketBar(
     modifier: Modifier = Modifier,
 ) {
     val ctaInteraction = remember { MutableInteractionSource() }
-    val basketColor = LocalNaritaColors.current.basketPill
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = basketColor,
+        color = NaritaColors.StoreInkLight,
         contentColor = Color.White,
         border = BorderStroke(1.dp, Color(0xFFFFF9EC).copy(alpha = 0.16f)),
         shadowElevation = 10.dp,

@@ -1,6 +1,11 @@
 package com.narita.kerupukatom
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,12 +30,32 @@ import com.narita.kerupukatom.ui.NaritaAppShell
 import com.narita.kerupukatom.ui.NaritaViewModel
 import com.narita.kerupukatom.ui.state.NavigationUiState
 import com.narita.kerupukatom.ui.state.StorefrontUiState
+import com.narita.kerupukatom.ui.theme.NaritaAdminTheme
+import com.narita.kerupukatom.ui.theme.NaritaStorefrontTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 class NaritaAppTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun systemNightModeKeepsBothRolesLight() {
+        composeTestRule.setContent {
+            val night = Configuration(LocalConfiguration.current).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            }
+            CompositionLocalProvider(LocalConfiguration provides night) {
+                NaritaStorefrontTheme {
+                    assertEquals(Color.White, MaterialTheme.colorScheme.background)
+                }
+                NaritaAdminTheme {
+                    assertEquals(Color.White, MaterialTheme.colorScheme.surface)
+                }
+            }
+        }
+    }
 
     @Test
     fun customerHomeShowsBrandAndCatalog() {
@@ -47,7 +72,7 @@ class NaritaAppTest {
 
     @Test
     fun nextVariantOpensItsPackOptionsAndSoldOutPackCannotBeAdded() {
-        composeTestRule.setContent { NaritaAppShell(darkThemeOverride = true) }
+        composeTestRule.setContent { NaritaAppShell() }
         composeTestRule.onNodeWithContentDescription("Varian berikutnya").performClick()
         composeTestRule.onNodeWithText("Lihat pilihan kemasan").performClick()
         composeTestRule.onNode(hasContentDescription("Kemasan 1 kg stok habis") and hasAnyAncestor(hasTestTag("packs-warna-warni-bulat"))).performClick()
@@ -105,7 +130,6 @@ class NaritaAppTest {
         composeTestRule.setContent {
             NaritaAppShell(
                 navState = NavigationUiState(customerTab = CustomerTab.ACCOUNT),
-                darkThemeOverride = true,
                 accountScreen = {
                     CustomerAccountScreen(AccountState(retryRestore = true, error = "Koneksi gagal"), { _, _, _, _ -> }, {}, {})
                 },
