@@ -2,29 +2,40 @@ import Foundation
 
 struct CheckoutLine: Codable, Hashable, Identifiable {
     let variant: String
-    let kg: Int
+    let quantity, packGrams: Int
     let unitPrice: Int?
 
-    init(variant: String, kg: Int, unitPrice: Int? = nil) {
+    init(variant: String, quantity: Int, packGrams: Int, unitPrice: Int? = nil) {
         self.variant = variant
-        self.kg = kg
+        self.quantity = quantity
+        self.packGrams = packGrams
         self.unitPrice = unitPrice
     }
 
-    var id: String { variant }
-    var requestBody: [String: Any] { ["variant": variant, "kg": kg] }
+    var id: String { packGrams == 500 ? variant + "-500g" : variant }
+    var requestBody: [String: Any] {
+        ["variant": variant, "quantity": quantity, "pack_grams": packGrams]
+    }
+    var weight: Int { quantity * packGrams }
 
     enum CodingKeys: String, CodingKey {
-        case variant, kg
-        case unitPrice = "unit_price"
+        case variant, quantity
+        case packGrams = "pack_grams", unitPrice = "unit_price"
     }
 
-    static func cart(_ quantities: [String: Int]) -> [Self] {
-        quantities.keys.sorted().compactMap { slug in
-            guard let kg = quantities[slug], kg > 0 else { return nil }
-            return Self(variant: slug, kg: kg)
+    static func cart(_ packs: [String: Int]) -> [Self] {
+        packs.keys.sorted().compactMap { id in
+            guard let quantity = packs[id], quantity > 0 else { return nil }
+            let isHalfKilo = id.hasSuffix("-500g")
+            let slug = isHalfKilo ? String(id.dropLast("-500g".count)) : id
+            return Self(variant: slug, quantity: quantity, packGrams: isHalfKilo ? 500 : 1000)
         }
     }
+}
+
+func checkoutWeight(_ grams: Int) -> String {
+    let kilograms = Double(grams) / 1000
+    return kilograms.formatted(.number.locale(Locale(identifier: "id_ID"))) + " kg"
 }
 
 struct CheckoutSavedCart: Decodable {
