@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -50,17 +51,18 @@ func feedAssetPath(asset string) string {
 
 func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 	gcfg, _ := loadGoogleConfig()
+	price500g, price1kg := rupiah(pricePer500g), rupiah(pricePerKg)
 	node := map[string]any{
 		"@type":              "Store",
 		"@id":                origin + "/#store",
 		"name":               shop.Name,
 		"url":                origin + "/",
-		"description":        "Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
+		"description":        fmt.Sprintf("Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g (%s) dan 1 kg (%s).", price500g, price1kg),
 		"image":              origin + "/static/" + products[0].FeedImage,
 		"logo":               origin + "/static/narita-mark.svg",
 		"telephone":          storePhoneE164,
 		"email":              storeEmail,
-		"priceRange":         "Rp 60.000 - Rp 120.000",
+		"priceRange":         price500g + " - " + price1kg,
 		"currenciesAccepted": "IDR",
 		"paymentAccepted":    "Cash, Bank Transfer, QRIS, Virtual Account, Credit Card",
 		"hasMap":             shop.MapsURL,
@@ -142,11 +144,12 @@ func breadcrumbListSchema(items ...[2]string) map[string]any {
 }
 
 func homeSEO(origin string, shop sqlite.Shop) seoMeta {
+	price500g, price1kg := rupiah(pricePer500g), rupiah(pricePerKg)
 	seo := seoMeta{
 		PublicOrigin:  origin,
 		CanonicalPath: "/",
 		Title:         "Narita · Kerupuk Atom dari Moro",
-		Description:   "Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli Rp 60.000 (500 g) dan Rp 120.000 (1 kg) untuk pengambilan di Moro atau pengiriman tersedia.",
+		Description:   fmt.Sprintf("Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli %s (500 g) dan %s (1 kg) untuk pengambilan di Moro atau pengiriman tersedia.", price500g, price1kg),
 		OGType:        "website",
 		ImagePath:     "/static/" + products[0].FeedImage,
 		ImageAlt:      products[0].Alt,
@@ -162,7 +165,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bisa pesan beberapa varian sekaligus?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Bisa. Pilih kemasan 500 g (Rp 60.000) atau 1 kg (Rp 120.000) untuk setiap varian. Semua pilihan masuk ke satu pesanan.",
+				"text":  fmt.Sprintf("Bisa. Pilih kemasan 500 g (%s) atau 1 kg (%s) untuk setiap varian. Semua pilihan masuk ke satu pesanan.", price500g, price1kg),
 			},
 		},
 		{
@@ -170,7 +173,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana pengemasannya?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Foto menunjukkan kemasan 500 g. Tersedia ukuran 500 g (Rp 60.000) dan 1 kg (Rp 120.000). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.",
+				"text":  fmt.Sprintf("Foto menunjukkan kemasan 500 g. Tersedia ukuran 500 g (%s) dan 1 kg (%s). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.", price500g, price1kg),
 			},
 		},
 		{

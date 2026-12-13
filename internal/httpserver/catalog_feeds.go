@@ -353,7 +353,7 @@ func registerCatalogFeeds(mux *http.ServeMux, store *sqlite.Store, shop sqlite.S
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "# %s\n\n", shop.Name)
-		b.WriteString("> Kerupuk atom ikan tenggiri asli buatan keluarga Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).\n\n")
+		fmt.Fprintf(&b, "> Kerupuk atom ikan tenggiri asli buatan keluarga Narita di Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia kemasan 500 g (%s) dan 1 kg (%s).\n\n", rupiah(pricePer500g), rupiah(pricePerKg))
 		b.WriteString("## Varian Produk\n\n")
 		for _, item := range products {
 			grams := max(stock[catalog.StorageKey(item.Key)], 0)
