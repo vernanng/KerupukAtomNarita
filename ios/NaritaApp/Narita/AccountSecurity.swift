@@ -9,7 +9,7 @@ enum KeychainStore {
         let appleUserID: String?
     }
 
-    private static var key: [String: Any] {
+    private static func key(account: String) -> [String: Any] {
         var service = Bundle.main.bundleIdentifier ?? "Narita"
         #if DEBUG
         service += ".debug." + API.base.absoluteString
@@ -17,23 +17,28 @@ enum KeychainStore {
         return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: "customer-session"
+            kSecAttrAccount as String: account
         ]
     }
 
-    static func read() -> String? {
-        session()?.token
+    static func read(account: String = "customer-session") -> String? {
+        session(account: account)?.token
     }
 
     static func appleUserID() -> String? {
-        session()?.appleUserID
+        session(account: "customer-session")?.appleUserID
     }
 
-    static func save(_ token: String?) throws {
-        try save(token, appleUserID: nil)
+    static func save(_ token: String?, account: String = "customer-session") throws {
+        try save(token, appleUserID: nil, account: account)
     }
 
     static func save(_ token: String?, appleUserID: String?) throws {
+        try save(token, appleUserID: appleUserID, account: "customer-session")
+    }
+
+    private static func save(_ token: String?, appleUserID: String?, account: String) throws {
+        let key = key(account: account)
         guard let token else {
             let status = SecItemDelete(key as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {
@@ -54,8 +59,8 @@ enum KeychainStore {
         guard status == errSecSuccess else { throw AccountError.keychain }
     }
 
-    private static func session() -> Session? {
-        var query = key
+    private static func session(account: String) -> Session? {
+        var query = key(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
