@@ -96,6 +96,7 @@ struct CheckoutView: View {
         .navigationTitle("Pesan")
         .sensoryFeedback(.selection, trigger: lines)
         .task(id: shop.token) { await fetchSavedCart() }
+        .refreshable { await fetchSavedCart() }
         .onChange(of: lines) { _, newCart in queueCartSave(newCart) }
     }
 
@@ -180,7 +181,10 @@ struct CheckoutView: View {
                 pendingCart = nil
                 let (owner, next) = pending
                 guard shop.token == owner else { continue }
-                if savedCartOwner == owner, next == lastSavedCart { continue }
+                if savedCartOwner == owner, next == lastSavedCart {
+                    cartError = nil
+                    continue
+                }
                 do {
                     let _: CheckoutSavedCart = try await shop.request(
                         "/api/v1/cart", method: "PUT", body: ["items": next.map(\.requestBody)]

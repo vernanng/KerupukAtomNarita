@@ -120,6 +120,7 @@ enum CheckoutPaymentMethod: String, Identifiable {
 struct CheckoutOrder: Decodable, Identifiable {
     let id: Int
     let status, paymentMethod, deliveryMethod: String
+    let fulfillmentStatus: String?
     let address: String?
     let recipientName: String?
     let subtotal, shippingFee, total: Int
@@ -146,8 +147,18 @@ struct CheckoutOrder: Decodable, Identifiable {
         }
     }
 
+    var fulfillmentLabel: String? {
+        switch fulfillmentStatus {
+        case "pickup_ready": "Siap diambil"
+        case "dispatched": "Dikirim"
+        case "collected": "Selesai"
+        default: nil
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, status, subtotal, total, items, address
+        case fulfillmentStatus = "fulfillment_status"
         case paymentMethod = "payment_method", deliveryMethod = "delivery_method"
         case recipientName = "recipient_name"
         case shippingFee = "shipping_fee", expiresAt = "expires_at"

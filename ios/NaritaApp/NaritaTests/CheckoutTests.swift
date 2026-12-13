@@ -22,7 +22,7 @@ import Testing
     @Test func guestReceiptUsesOrderAccessToken() throws {
         let payload = #"""
         {
-          "id":12,"status":"pickup_unpaid","payment_method":"pay_at_store","delivery_method":"moro_pickup",
+          "id":12,"status":"pickup_unpaid","fulfillment_status":"pickup_ready","payment_method":"pay_at_store","delivery_method":"moro_pickup",
           "subtotal":60000,"shipping_fee":0,"total":60000,
           "items":[{"variant":"bulat","quantity":1,"pack_grams":500,"unit_price":60000}],
           "order_access_token":"guest-token","can_pay":false,"can_check_payment":false
@@ -33,6 +33,7 @@ import Testing
         #expect(pack.id == "bulat-500g")
         #expect(pack.unitPrice == 60000)
         #expect(order.statusLabel == "Bayar saat diambil")
+        #expect(order.fulfillmentLabel == "Siap diambil")
         #expect(!order.canPay)
         let guestReceipt = CheckoutReceipt(id: order.id, accessToken: order.accessToken)
         #expect(guestReceipt.headers == ["X-Order-Token": "guest-token"])
