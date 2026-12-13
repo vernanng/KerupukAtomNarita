@@ -270,6 +270,17 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 	if revokeCalls != 2 {
 		t.Fatal("account deletion did not retry Apple revocation")
 	}
+	email := map[string]string{
+		"email": "relay@privaterelay.appleid.com", "password": samplePassword,
+		"customer_name": "Akun lama", "whatsapp": "08123456789",
+	}
+	existing := iosAccountDecode[iosSessionResponse](t, iosAccountRequest(t, mux, "POST", "/api/v1/auth/email/register", "", email), 200)
+	accessCode(t, iosAccountRequest(t, mux, "POST", sessionPath, "", credential), 409, "email_linked")
+	linked := iosAccountDecode[iosAccountView](t,
+		iosAccountRequest(t, mux, "POST", "/api/v1/account/identities/apple", existing.Token, credential), 200)
+	if linked.ID != existing.Account.ID || strings.Join(linked.Providers, ",") != "email,apple" {
+		t.Fatal("signed-in account did not retain both credentials")
+	}
 }
 
 func TestIOSGoogleOAuthCodeRequiresVerifierAndBrowser(t *testing.T) {
