@@ -44,8 +44,9 @@ func registerIOSOrders(mux *http.ServeMux, store *sqlite.Store, payments *dokuPa
 }
 
 type iosCartItem struct {
-	Variant string `json:"variant"`
-	Kg      int64  `json:"kg"`
+	Variant   string `json:"variant"`
+	Quantity  int64  `json:"quantity"`
+	PackGrams int64  `json:"pack_grams"`
 }
 
 type iosCart struct {
@@ -56,10 +57,15 @@ func iosReadCart(items []iosCartItem) cart {
 	values := url.Values{}
 	for _, item := range items {
 		key := catalog.StorageKey(item.Variant)
-		if !catalog.ValidStorageKey(key) || values.Has(key) || item.Kg <= 0 {
+		if !catalog.ValidStorageKey(key) || item.Quantity <= 0 ||
+			(item.PackGrams != catalog.Pack500g && item.PackGrams != catalog.Pack1Kg) {
 			return cart{Error: invalidVariant}
 		}
-		values.Set(key, strconv.FormatInt(item.Kg, 10))
+		packKey := catalog.PackKey(key, item.PackGrams)
+		if values.Has(packKey) {
+			return cart{Error: invalidVariant}
+		}
+		values.Set(packKey, strconv.FormatInt(item.Quantity, 10))
 	}
 	return readCart(values)
 }
@@ -67,17 +73,15 @@ func iosReadCart(items []iosCartItem) cart {
 func iosCartFromBasket(c cart) iosCart {
 	items := make([]iosCartItem, 0, len(c.Lines))
 	for _, line := range c.Lines {
-		if line.Kg != 0 {
-			items = append(items, iosCartItem{line.Key, line.Kg})
+		if line.Qty != 0 {
+			items = append(items, iosCartItem{line.Key, line.Qty, line.PackGrams})
 		}
 	}
 	return iosCart{items}
 }
 
 func iosOrderJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	writeJSON(w, status, "id", v)
 }
 
 func iosOrderError(w http.ResponseWriter, status int, code, message string, fields map[string]string) {
@@ -165,7 +169,7 @@ func (a iosOrderAPI) cart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	if basket.Weight == 0 {
+	if !basket.HasWeight() {
 		_, err = store.ExecContext(ctx, "DELETE FROM saved_carts WHERE owner=?", b.cartOwner())
 	} else {
 		_, err = store.ExecContext(ctx, `INSERT INTO saved_carts(owner,cart) VALUES(?,?)
@@ -208,7 +212,7 @@ func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	basket := iosReadCart(input.Items)
-	if basket.Error != "" || basket.Weight == 0 {
+	if basket.Error != "" || !basket.HasWeight() {
 		iosOrderError(w, http.StatusBadRequest, "invalid_cart", "Periksa kembali jumlah pesanan.", nil)
 		return
 	}
@@ -246,12 +250,16 @@ func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
 		iosOrderError(w, http.StatusBadRequest, "invalid_quote", err.Error(), fields)
 		return
 	}
+	if err = a.checkout.store.ExpireOrders(r.Context(), time.Now().Unix()); err != nil {
+		iosOrderFault(w, err)
+		return
+	}
 	if err = a.checkout.readStock(r, &basket); err != nil {
 		iosOrderFault(w, err)
 		return
 	}
 	for _, line := range basket.Lines {
-		if line.Kg > line.Available {
+		if line.IsShort() {
 			iosOrderError(w, http.StatusConflict, "out_of_stock", "Stok tidak cukup untuk "+line.Name+". Ubah jumlah dan coba lagi.", nil)
 			return
 		}
@@ -323,7 +331,7 @@ func (a iosOrderAPI) reserve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.As(err, &shortage):
 		iosOrderError(w, http.StatusConflict, "out_of_stock", "Stok tidak cukup. Ubah jumlah dan coba lagi.", nil)
-	case errors.Is(err, errStaleDeliveryQuote):
+	case errors.Is(err, errStaleDeliveryQuote), errors.Is(err, errInvalidQuote):
 		iosOrderError(w, http.StatusConflict, "stale_quote", "Tinjau ulang pesanan sebelum melanjutkan.", nil)
 	case errors.Is(err, errOnlinePaymentUnavailable):
 		iosOrderError(w, http.StatusServiceUnavailable, "payment_unavailable", "Pembayaran online sementara tidak tersedia.", nil)
@@ -334,7 +342,7 @@ func (a iosOrderAPI) reserve(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		iosOrderFault(w, err)
 	default:
-		a.writeReceipt(w, r, b, id, http.StatusOK, b.guest != nil)
+		a.writeReceipt(w, r, b, id, b.guest != nil)
 	}
 }
 
