@@ -1,5 +1,6 @@
 package com.narita.kerupukatom.ui.admin
 
+import com.narita.kerupukatom.ui.components.ScreenTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,11 +77,7 @@ fun OwnerStockScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Online Stock",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
+                        ScreenTitle("Online Stock", R.drawable.ic_inventory)
                         Text(
                             text = "Unreserved stock for online orders. Stepper numbers count 500 g packs.",
                             style = MaterialTheme.typography.bodySmall,
@@ -128,9 +125,9 @@ fun OwnerStockScreen(
                 item(key = "stock_empty") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier
@@ -174,7 +171,7 @@ fun OwnerStockScreen(
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
                             width = if (modified) 1.5.dp else 1.dp,
@@ -234,7 +231,7 @@ fun OwnerStockScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 8.dp,
         ) {
             Row(

@@ -1,7 +1,12 @@
 package com.narita.kerupukatom.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -11,6 +16,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.narita.kerupukatom.ui.components.ProvideHigMotionPreferences
 import kotlinx.collections.immutable.ImmutableList
+
+private val NaritaShapes = Shapes(
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
 
 @Immutable
 data class NaritaExtendedColors(
@@ -88,7 +100,7 @@ private val StorefrontDarkColorScheme = darkColorScheme(
 private val AdminLightColorScheme = lightColorScheme(
     primary = NaritaColors.AdminAccent,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7EDFF),
+    primaryContainer = NaritaColors.StoreBlush,
     onPrimaryContainer = NaritaColors.AdminInk,
     secondary = NaritaColors.AdminInk,
     onSecondary = Color.White,
@@ -97,6 +109,7 @@ private val AdminLightColorScheme = lightColorScheme(
     background = NaritaColors.AdminBackground,
     onBackground = NaritaColors.AdminInk,
     surface = NaritaColors.AdminSurface,
+    surfaceContainer = NaritaColors.AdminSurface,
     onSurface = NaritaColors.AdminInk,
     surfaceVariant = NaritaColors.AdminSoft,
     onSurfaceVariant = NaritaColors.AdminMuted,
@@ -110,8 +123,8 @@ private val AdminLightColorScheme = lightColorScheme(
 
 private val AdminDarkColorScheme = darkColorScheme(
     primary = NaritaColors.AdminAccentLight,
-    onPrimary = Color(0xFF0A1B4D),
-    primaryContainer = Color(0xFF233566),
+    onPrimary = Color(0xFF280306),
+    primaryContainer = NaritaColors.StoreBlushDark,
     onPrimaryContainer = NaritaColors.AdminInkDark,
     secondary = NaritaColors.AdminInkDark,
     onSecondary = NaritaColors.AdminBackgroundDark,
@@ -120,6 +133,7 @@ private val AdminDarkColorScheme = darkColorScheme(
     background = NaritaColors.AdminBackgroundDark,
     onBackground = NaritaColors.AdminInkDark,
     surface = NaritaColors.AdminSurfaceDark,
+    surfaceContainer = NaritaColors.AdminSurfaceDark,
     onSurface = NaritaColors.AdminInkDark,
     surfaceVariant = NaritaColors.AdminSoftDark,
     onSurfaceVariant = NaritaColors.AdminMutedDark,
@@ -163,10 +177,11 @@ fun NaritaStorefrontTheme(
     ProvideHigMotionPreferences {
         CompositionLocalProvider(LocalNaritaColors provides extended) {
             MaterialTheme(
+                shapes = NaritaShapes,
                 colorScheme = if (darkTheme) StorefrontDarkColorScheme else StorefrontLightColorScheme,
                 typography = NaritaTypography.copy(displaySmall = NaritaTypography.displaySmall.copy(
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.ExtraBold,
                 )),
                 content = content,
             )
@@ -193,6 +208,7 @@ fun NaritaAdminTheme(
     ProvideHigMotionPreferences {
         CompositionLocalProvider(LocalNaritaColors provides extended) {
             MaterialTheme(
+                shapes = NaritaShapes,
                 colorScheme = if (darkTheme) AdminDarkColorScheme else AdminLightColorScheme,
                 typography = NaritaTypography,
                 content = content,

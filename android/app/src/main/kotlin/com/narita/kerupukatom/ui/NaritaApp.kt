@@ -11,6 +11,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -760,6 +761,13 @@ fun NaritaApp(
 }
 
 @Composable
+private fun naritaNavigationColors() = NavigationBarItemDefaults.colors(
+    indicatorColor = MaterialTheme.colorScheme.primary,
+    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+    selectedTextColor = MaterialTheme.colorScheme.primary,
+)
+
+@Composable
 fun NaritaAppShell(
     navState: NavigationUiState = NavigationUiState(),
     storefrontState: StorefrontUiState = StorefrontUiState(),
@@ -799,22 +807,25 @@ fun NaritaAppShell(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
+                        val navigationColors = naritaNavigationColors()
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.customerTab == CustomerTab.HOME,
                                 onClick = { onSelectCustomerTab(CustomerTab.HOME) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_storefront),
                                         contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 label = { Text("Beranda") },
                             )
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.customerTab == CustomerTab.CART,
                                 onClick = { onSelectCustomerTab(CustomerTab.CART) },
                                 icon = {
@@ -830,25 +841,27 @@ fun NaritaAppShell(
                                         Icon(
                                             painter = painterResource(id = R.drawable.ic_shopping_bag),
                                             contentDescription = null,
-                                            modifier = Modifier.size(22.dp),
+                                            modifier = Modifier.size(24.dp),
                                         )
                                     }
                                 },
                                 label = { Text("Keranjang") },
                             )
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.customerTab == CustomerTab.ORDERS,
                                 onClick = { onSelectCustomerTab(CustomerTab.ORDERS) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_receipt),
                                         contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 label = { Text("Pesanan") },
                             )
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.customerTab == CustomerTab.ACCOUNT,
                                 onClick = { onSelectCustomerTab(CustomerTab.ACCOUNT) },
                                 icon = { Icon(painterResource(R.drawable.ic_account), contentDescription = null) },
@@ -908,29 +921,32 @@ fun NaritaAppShell(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
+                        val navigationColors = naritaNavigationColors()
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.ownerTab == OwnerTab.OVERVIEW,
                                 onClick = { onSelectOwnerTab(OwnerTab.OVERVIEW) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_dashboard),
                                         contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 label = { Text("Overview") },
                             )
                             NavigationBarItem(
+                                colors = navigationColors,
                                 selected = navState.ownerTab == OwnerTab.STOCK,
                                 onClick = { onSelectOwnerTab(OwnerTab.STOCK) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_inventory),
                                         contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 label = { Text("Stock") },

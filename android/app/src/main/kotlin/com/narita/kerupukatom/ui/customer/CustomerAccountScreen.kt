@@ -1,5 +1,6 @@
 package com.narita.kerupukatom.ui.customer
 
+import com.narita.kerupukatom.ui.components.ScreenTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.R
 import com.narita.kerupukatom.data.AccountState
 
 @Composable
@@ -31,15 +33,15 @@ internal fun CustomerAccountScreen(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Akun Saya", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        ScreenTitle("Akun Saya", R.drawable.ic_account)
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
         }
-        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        val button = Modifier.fillMaxWidth().heightIn(min = 56.dp)
         if (state.profile != null || state.retryRestore) {
             state.profile?.let { profile ->
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(profile.name.ifBlank { "Pelanggan Narita" }, style = MaterialTheme.typography.titleLarge)
                         if (profile.whatsapp.isNotBlank()) Text("WhatsApp · ${profile.whatsapp}")
@@ -61,6 +63,7 @@ internal fun CustomerAccountScreen(
         Text(
             if (register) "Daftar dengan email" else "Masuk dengan email",
             style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
         )
         if (register) {
             OutlinedTextField(
