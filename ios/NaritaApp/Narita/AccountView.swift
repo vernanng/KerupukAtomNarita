@@ -223,7 +223,7 @@ struct AccountView: View {
     private var emailField: some View {
         TextField("Alamat email", text: $email)
             .keyboardType(.emailAddress)
-            .textContentType(.emailAddress)
+            .textContentType(.username)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .focused($fieldFocused)
