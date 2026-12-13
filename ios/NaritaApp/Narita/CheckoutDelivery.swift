@@ -325,7 +325,7 @@ private struct CheckoutReviewView: View {
             }
             shop.receiptToken = newOrder.accessToken
             shop.receiptID = newOrder.id
-            autoPay = method == .doku
+            autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
             order = newOrder
         } catch let issue as APIError {
             if (400..<500).contains(issue.status), issue.status != 408, issue.status != 429 {
