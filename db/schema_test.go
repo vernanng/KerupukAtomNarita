@@ -433,3 +433,100 @@ func TestMigration039WhatsAppInbox(t *testing.T) {
 		t.Fatal("expected foreign key rejection for nonexistent sent_by account")
 	}
 }
+
+func TestMigration040PricingAnd500gVariant(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre040.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "040_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role) VALUES(1,'62811111001','customer');
+		UPDATE online_stock SET kg=CASE variant WHEN 'bulat' THEN 12 WHEN 'panjang' THEN 5 ELSE 0 END;
+		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('pre040-quote',1,'bulat=2','pickup','',160000,0,2,1000,'62811111001','at_pickup');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(1,1,'pickup','',160000,0,160000,2,1000,0,'pickup_unpaid','pre040-quote','62811111001','at_pickup');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000);`)
+	for i := 0; i < 2; i++ {
+		if err := Migrate(conn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var table string
+	if err := conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table); err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s (%v)", table, err)
+	}
+	var grams, kg int64
+	if err := conn.QueryRow("SELECT grams, kg FROM online_stock WHERE variant='bulat'").Scan(&grams, &kg); err != nil || grams != 12000 || kg != 12 {
+		t.Fatalf("backfilled stock bulat = (%d g, %d kg), err=%v", grams, kg, err)
+	}
+	var quoteGrams, orderGrams int64
+	if err := conn.QueryRow("SELECT total_grams FROM delivery_quotes WHERE id='pre040-quote'").Scan(&quoteGrams); err != nil || quoteGrams != 2000 {
+		t.Fatalf("backfilled quote total_grams = %d, err=%v", quoteGrams, err)
+	}
+	if err := conn.QueryRow("SELECT total_grams FROM orders WHERE id=1").Scan(&orderGrams); err != nil || orderGrams != 2000 {
+		t.Fatalf("backfilled order total_grams = %d, err=%v", orderGrams, err)
+	}
+	var packGrams, qty, lineKg, unitPrice int64
+	if err := conn.QueryRow("SELECT pack_grams, quantity, kg, unit_price FROM order_lines WHERE order_id=1 AND variant='bulat'").Scan(&packGrams, &qty, &lineKg, &unitPrice); err != nil ||
+		packGrams != 1000 || qty != 2 || lineKg != 2 || unitPrice != 80000 {
+		t.Fatalf("migrated order line = (%d g, qty %d, kg %d, price %d), err=%v", packGrams, qty, lineKg, unitPrice, err)
+	}
+
+	// Verify 500 g + 1 kg lines on the same variety in one order and loyalty trigger compatibility.
+	exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,total_grams,created_at,contact_phone,payment_method)
+		VALUES('mix-quote',1,'bulat=1&bulat-500g=1','pickup','',180000,0,2,1500,2000,'62811111001','online');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,total_grams,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(2,1,'pickup','',180000,0,180000,2,1500,2000,2900,'pending','mix-quote','62811111001','online');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price,pack_grams,quantity)
+		VALUES(2,'bulat',1,120000,1000,1),(2,'bulat',0,60000,500,1);
+		UPDATE orders SET status='paid' WHERE id=2;`)
+	var paidKg int64
+	if err := conn.QueryRow("SELECT kg FROM moro_paid_weights WHERE order_id=2").Scan(&paidKg); err != nil || paidKg != 2 {
+		t.Fatalf("moro_paid_weights for mixed order = %d, err=%v", paidKg, err)
+	}
+
+	// Verify legacy 4-column order_lines insert and legacy kg update triggers stay synchronized.
+	exec(`INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at,contact_phone,payment_method)
+		VALUES('legacy-after-upgrade',1,'panjang=1','pickup','',80000,0,1,3000,'62811111001','at_pickup');
+		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone,payment_method)
+		VALUES(3,1,'pickup','',80000,0,80000,1,3000,0,'pickup_unpaid','legacy-after-upgrade','62811111001','at_pickup');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(3,'panjang',1,80000);
+		UPDATE online_stock SET kg=kg-1 WHERE variant='panjang' AND kg>=1;`)
+	if err := conn.QueryRow("SELECT total_grams FROM delivery_quotes WHERE id='legacy-after-upgrade'").Scan(&quoteGrams); err != nil || quoteGrams != 1000 {
+		t.Fatalf("legacy quote trigger total_grams = %d, err=%v", quoteGrams, err)
+	}
+	if err := conn.QueryRow("SELECT total_grams FROM orders WHERE id=3").Scan(&orderGrams); err != nil || orderGrams != 1000 {
+		t.Fatalf("legacy order trigger total_grams = %d, err=%v", orderGrams, err)
+	}
+	if err := conn.QueryRow("SELECT pack_grams, quantity FROM order_lines WHERE order_id=3 AND variant='panjang'").Scan(&packGrams, &qty); err != nil || packGrams != 1000 || qty != 1 {
+		t.Fatalf("legacy order_line trigger = (%d, %d), err=%v", packGrams, qty, err)
+	}
+	if err := conn.QueryRow("SELECT grams, kg FROM online_stock WHERE variant='panjang'").Scan(&grams, &kg); err != nil || grams != 4000 || kg != 4 {
+		t.Fatalf("legacy stock update trigger = (%d g, %d kg), err=%v", grams, kg, err)
+	}
+}

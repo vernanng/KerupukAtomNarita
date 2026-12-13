@@ -72,7 +72,7 @@ func (c shopperCheckout) latestOrder(ctx context.Context, db cartDB, b checkoutB
 		o.Cart = readCart(values)
 		return
 	}
-	rows, e := db.QueryContext(ctx, "SELECT variant,kg FROM order_lines WHERE order_id=?", o.ID)
+	rows, e := db.QueryContext(ctx, "SELECT variant,pack_grams,quantity FROM order_lines WHERE order_id=?", o.ID)
 	if e != nil {
 		err = e
 		return
@@ -80,11 +80,12 @@ func (c shopperCheckout) latestOrder(ctx context.Context, db cartDB, b checkoutB
 	defer rows.Close()
 	items := url.Values{}
 	for rows.Next() {
-		var key, kg string
-		if err = rows.Scan(&key, &kg); err != nil {
+		var key, qty string
+		var packGrams int64
+		if err = rows.Scan(&key, &packGrams, &qty); err != nil {
 			return
 		}
-		items.Set(catalog.Slug(key), kg)
+		items.Set(catalog.PackKey(catalog.Slug(key), packGrams), qty)
 	}
 	o.Cart = readCart(items)
 	err = rows.Err()
@@ -117,7 +118,7 @@ func (c shopperCheckout) loadPicker(r *http.Request, p *checkoutPage, b checkout
 	if !explicit {
 		p.Cart = saved
 	}
-	p.ResumeGuest = b.account == 0 && skipped != 0 && saved.Weight > 0
+	p.ResumeGuest = b.account == 0 && skipped != 0 && saved.WeightGrams > 0
 	if b.account > 0 && b.guest != nil {
 		guest, skip, err := savedCart(ctx, c.store, (checkoutBuyer{guest: b.guest}).cartOwner())
 		if err != nil {
@@ -134,11 +135,11 @@ func (c shopperCheckout) loadPicker(r *http.Request, p *checkoutPage, b checkout
 func mergeCarts(a, b cart) (cart, error) {
 	values := url.Values{}
 	for i, line := range a.Lines {
-		kg := line.Kg + b.Lines[i].Kg
-		if kg > 4294967295 {
+		qty := line.Qty + b.Lines[i].Qty
+		if qty > 4294967295 {
 			return cart{}, fmt.Errorf("jumlah terlalu besar")
 		}
-		values.Set(line.Key, strconv.FormatInt(kg, 10))
+		values.Set(line.CartKey, strconv.FormatInt(qty, 10))
 	}
 	return readCart(values), nil
 }
@@ -194,9 +195,9 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	beforeKg := make(map[string]int64, len(basket.Lines))
+	beforeQty := make(map[string]int64, len(basket.Lines))
 	for _, line := range basket.Lines {
-		beforeKg[line.Key] = line.Kg
+		beforeQty[line.CartKey] = line.Qty
 	}
 	variant, _, adjusting := strings.Cut(action, ":")
 	if (adjusting && r.PostForm.Has(variant)) || action == "update" || action == "cart" || action == "delivery" {
@@ -241,7 +242,7 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 			redirectPage(w, r, fmt.Sprintf("/orders/%d", id))
 			return
 		}
-		if (action == "repeat" || action == "pay") && basket.Weight > 0 {
+		if (action == "repeat" || action == "pay") && basket.WeightGrams > 0 {
 			if tx.Commit() != nil {
 				authUnavailable(w)
 				return
@@ -279,7 +280,7 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 		}
 		if action == "skip" {
 			_, err = tx.ExecContext(ctx, "UPDATE saved_carts SET skipped_by=? WHERE owner=?", b.account, guestOwner)
-		} else if guest.Weight > 0 {
+		} else if guest.WeightGrams > 0 {
 			basket, err = mergeCarts(basket, guest)
 			if err == nil {
 				_, err = tx.ExecContext(ctx, "DELETE FROM saved_carts WHERE owner=?", guestOwner)
@@ -293,50 +294,56 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	case "resume":
 	default:
 		key, op, ok := strings.Cut(action, ":")
-		if !ok || !catalog.ValidStorageKey(catalog.StorageKey(key)) {
+		if !ok || !catalog.ValidCartKey(key) {
 			http.Error(w, invalidVariant, 400)
 			return
 		}
 		values, _ := url.ParseQuery(basket.Query)
 		for _, line := range basket.Lines {
-			if line.Key != key {
+			if line.CartKey != key {
 				continue
 			}
-			kg := line.Kg
+			qty := line.Qty
 			op, rawOffer, _ := strings.Cut(op, ":")
 			switch op {
 			case "1":
-				kg = line.More(1)
+				qty = line.More(1)
 			case "5":
-				kg = line.More(5)
+				qty = line.More(5)
 			case "-5":
-				kg = max(kg-5, 0)
+				qty = max(qty-5, 0)
 			case "-1":
-				kg = line.Less()
+				qty = line.Less()
 			case "remove":
-				kg = 0
+				qty = 0
 			case "available":
-				var available int64
-				if e := tx.QueryRowContext(ctx, "SELECT kg FROM online_stock WHERE variant=?", catalog.StorageKey(key)).Scan(&available); e != nil {
+				var availableGrams int64
+				if e := tx.QueryRowContext(ctx, "SELECT grams FROM online_stock WHERE variant=?", catalog.StorageKey(line.Key)).Scan(&availableGrams); e != nil {
 					authUnavailable(w)
 					return
 				}
-				offered, e := strconv.ParseUint(rawOffer, 10, 32)
+				offeredGrams, e := strconv.ParseUint(rawOffer, 10, 63)
 				if e != nil {
 					http.Error(w, invalidVariant, 400)
 					return
 				}
-				if available < int64(offered) {
+				if availableGrams < int64(offeredGrams) {
 					http.Error(w, "Stok berubah. Buka kembali keranjang.", 409)
 					return
 				}
-				kg = min(kg, int64(offered))
+				otherGrams := line.VarietyRequestedGrams - line.Grams
+				usableGrams := max(int64(offeredGrams)-otherGrams, 0)
+				qty = min(qty, usableGrams/line.PackGrams)
 			default:
 				http.Error(w, invalidVariant, 400)
 				return
 			}
-			values.Set(key, strconv.FormatInt(kg, 10))
-			dest += "#product-" + key
+			values.Set(key, strconv.FormatInt(qty, 10))
+			anchor := line.Key
+			if dest == "/pesan/keranjang" {
+				anchor = line.CartKey
+			}
+			dest += "#product-" + anchor
 		}
 		basket = readCart(values)
 	}
@@ -344,7 +351,7 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Keranjang belum dapat disimpan.", 409)
 		return
 	}
-	if basket.Weight == 0 {
+	if basket.WeightGrams == 0 {
 		_, err = tx.ExecContext(ctx, "DELETE FROM saved_carts WHERE owner=?", owner)
 	} else {
 		_, err = tx.ExecContext(ctx, "INSERT INTO saved_carts(owner,cart) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET cart=excluded.cart,skipped_by=NULL", owner, basket.storedQuery())
@@ -355,24 +362,24 @@ func (c shopperCheckout) editCart(w http.ResponseWriter, r *http.Request) {
 	}
 	addedValues := url.Values{}
 	for _, line := range basket.Lines {
-		if delta := line.Kg - beforeKg[line.Key]; delta > 0 {
-			addedValues.Set(line.Key, strconv.FormatInt(delta, 10))
+		if delta := line.Qty - beforeQty[line.CartKey]; delta > 0 {
+			addedValues.Set(line.CartKey, strconv.FormatInt(delta, 10))
 		}
 	}
 	if len(addedValues) > 0 {
 		c.meta.addToCart(w, r, readCart(addedValues))
 	}
-	if (action == "repeat" || action == "merge" || action == "replace" || action == "import") && basket.Weight > 0 {
+	if (action == "repeat" || action == "merge" || action == "replace" || action == "import") && basket.WeightGrams > 0 {
 		c.analytics.addToCart(r, basket)
 	}
-	if action == "delivery" && basket.Weight > 0 {
+	if action == "delivery" && basket.WeightGrams > 0 {
 		dest = basket.link("/pesan/checkout")
 		if err := c.readStock(r, &basket); err != nil {
 			authUnavailable(w)
 			return
 		}
 		for _, line := range basket.Lines {
-			if line.Kg > line.Available {
+			if line.IsShort() {
 				dest = "/pesan/keranjang"
 				break
 			}

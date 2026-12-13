@@ -253,24 +253,43 @@
     const dirtyBadge = form.querySelector('[data-stock-dirty]');
     const inputs = Array.from(form.querySelectorAll('.stock-control input[type="number"]'));
 
-    function readWholeKg(input) {
-      const raw = input.value.trim();
-      if (raw === '') return { valid: false, empty: true, kg: 0 };
-      const n = input.valueAsNumber;
-      const min = Number(input.min || '0');
-      const max = Number(input.max || '4294967295');
-      if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) {
-        return { valid: false, empty: false, kg: 0 };
+    function parseHalfKgValue(raw, minRaw, maxRaw) {
+      const normalized = raw.trim().replace(',', '.');
+      if (normalized === '') return { valid: false, empty: true, halfKg: 0 };
+      if (!/^\d+(?:\.[05])?$/.test(normalized)) return { valid: false, empty: false, halfKg: 0 };
+      const n = Number(normalized);
+      const minHalf = Math.round(Number(minRaw || '0') * 2);
+      const maxHalf = Math.round(Number(maxRaw || '4294967295') * 2);
+      const halfKg = Math.round(n * 2);
+      if (!Number.isFinite(halfKg) || halfKg < minHalf || halfKg > maxHalf) {
+        return { valid: false, empty: false, halfKg: 0 };
       }
-      return { valid: true, empty: false, kg: n };
+      return { valid: true, empty: false, halfKg };
+    }
+
+    function readHalfKg(input) {
+      if (input.validity && input.validity.badInput) {
+        return { valid: false, empty: false, halfKg: 0 };
+      }
+      const parsed = parseHalfKgValue(input.value, input.min, input.max);
+      if (parsed.valid && !Number.isFinite(input.valueAsNumber)) {
+        return { valid: false, empty: false, halfKg: 0 };
+      }
+      return parsed;
+    }
+
+    function formatHalfKg(halfKg) {
+      const whole = Math.floor(halfKg / 2);
+      return halfKg % 2 === 0 ? String(whole) : whole + '.5';
     }
 
     function syncStockSummary() {
-      let total = 0;
+      let totalHalfKg = 0;
       let hasInvalid = false;
       let dirty = false;
       for (const input of inputs) {
-        const parsed = readWholeKg(input);
+        const parsed = readHalfKg(input);
+        const prevParsed = parseHalfKgValue(input.dataset.previous || '0', '0', input.max);
         const badge = input.closest('.stock-field')?.querySelector('[data-stock-badge]');
         if (!parsed.valid) {
           hasInvalid = true;
@@ -281,16 +300,16 @@
           }
           continue;
         }
-        const kg = parsed.kg;
-        total += kg;
-        if (String(kg) !== (input.dataset.previous || '')) {
+        const halfKg = parsed.halfKg;
+        totalHalfKg += halfKg;
+        if (!prevParsed.valid || halfKg !== prevParsed.halfKg) {
           dirty = true;
         }
         if (badge) {
-          if (kg === 0) {
+          if (halfKg === 0) {
             badge.dataset.status = 'sold-out';
             badge.textContent = 'Sold out';
-          } else if (kg <= 5) {
+          } else if (halfKg <= 10) {
             badge.dataset.status = 'low-stock';
             badge.textContent = 'Low stock';
           } else {
@@ -299,7 +318,7 @@
           }
         }
       }
-      if (totalOut) totalOut.textContent = hasInvalid ? '—' : String(total);
+      if (totalOut) totalOut.textContent = hasInvalid ? '—' : formatHalfKg(totalHalfKg);
       if (dirtyBadge) dirtyBadge.hidden = !dirty;
     }
 
@@ -308,13 +327,13 @@
       button.addEventListener('click', () => {
         const input = button.closest('.stock-control')?.querySelector('input[type="number"]');
         if (!input) return;
-        const parsed = readWholeKg(input);
+        const parsed = readHalfKg(input);
         if (!parsed.valid && !parsed.empty) return;
-        const step = Number.parseInt(button.dataset.stockStep || '0', 10);
-        const min = Number(input.min || '0');
-        const max = Number(input.max || '4294967295');
-        const base = parsed.valid ? parsed.kg : 0;
-        input.value = String(Math.min(max, Math.max(min, base + step)));
+        const stepHalf = Math.round(Number.parseFloat(button.dataset.stockStep || '0') * 2);
+        const minHalf = Math.round(Number(input.min || '0') * 2);
+        const maxHalf = Math.round(Number(input.max || '4294967295') * 2);
+        const base = parsed.valid ? parsed.halfKg : 0;
+        input.value = formatHalfKg(Math.min(maxHalf, Math.max(minHalf, base + stepHalf)));
         syncStockSummary();
       });
     }

@@ -17,7 +17,7 @@ func TestReplacementStock(t *testing.T) {
 	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
 	if _, err := store.Exec(`INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'batam','Batam Kota',1600000,40000,1640000,20,1000,1900,'late-stock','late_paid');
-		INSERT INTO order_lines VALUES(1,'bulat',20,80000);
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'bulat',20,80000);
 		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency,state)
 		VALUES('late-stock-invoice','late-stock-request',1,1640000,'IDR','paid');
 		INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)

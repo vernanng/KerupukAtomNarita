@@ -38,7 +38,7 @@
       <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{with kantorPosProvinceName .ShippingProvince}} · {{.}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
     </div>
   </div>
-  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.Kg}} kg</span></li>{{end}}</ul>
+  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.QuantityLabel}}</span></li>{{end}}</ul>
   {{if .Payment.Provider}}{{template "admin-payment-details" .Payment}}{{end}}
   {{if eq .Alert "unknown"}}<p class="ticket-warn">The staff notification is unconfirmed. Check WhatsApp before contacting the customer again.</p>{{end}}
   {{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}

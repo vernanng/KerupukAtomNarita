@@ -351,7 +351,7 @@ func googleCheckoutDestination(next string) string {
 	}
 	values, err := url.ParseQuery(u.RawQuery)
 	basket := readCart(values)
-	if err != nil || basket.Error != "" || basket.Weight == 0 {
+	if err != nil || basket.Error != "" || basket.WeightGrams == 0 {
 		return ""
 	}
 	return basket.link("/pesan/checkout")

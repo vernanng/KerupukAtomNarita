@@ -70,36 +70,41 @@
   }
   if (isHome) {
     const cards = Array.from(shop.querySelectorAll('.choice'));
-    const items = cards.map(card => ({
-      item_id: card.querySelector('[data-variant]').dataset.variant,
-      item_name: card.querySelector('strong').textContent.trim(),
-      price: Number(shop.dataset.price)
-    }));
+    const variantNodes = cards.flatMap(card => {
+      const nodes = Array.from(card.querySelectorAll('[data-variant]'));
+      return nodes.map(node => ({
+        id: node.dataset.variant,
+        name: node.dataset.variantName || card.querySelector('strong').textContent.trim(),
+        price: Number(node.dataset.price || shop.dataset.price),
+        input: node.tagName === 'INPUT' ? node : card.querySelector('input[type="number"]')
+      }));
+    });
+    const items = variantNodes.map(({id, name, price}) => ({item_id: id, item_name: name, price}));
     tag('event', 'view_item_list', {send_to: stream, item_list_name: 'Varian Narita', items});
 
     const prevQuantities = new Map();
-    for (const card of cards) {
-      const id = card.querySelector('[data-variant]').dataset.variant;
-      const input = card.querySelector('input[type="number"]');
+    for (const {id, input} of variantNodes) {
       prevQuantities.set(id, Math.max(0, Math.trunc(Number(input?.value) || 0)));
     }
     if (typeof shop.addEventListener === 'function') {
       shop.addEventListener('change', () => {
         if (!hasConsent()) return;
         const added = [];
-        for (const card of shop.querySelectorAll('.choice')) {
-          const id = card.querySelector('[data-variant]').dataset.variant;
-          const input = card.querySelector('input[type="number"]');
-          const next = Math.max(0, Math.trunc(Number(input?.value) || 0));
-          const prev = prevQuantities.get(id) ?? 0;
-          prevQuantities.set(id, next);
-          if (next > prev) {
-            added.push({
-              item_id: id,
-              item_name: card.querySelector('strong').textContent.trim(),
-              price: Number(shop.dataset.price),
-              quantity: next - prev
-            });
+        for (const currentCard of shop.querySelectorAll('.choice')) {
+          for (const node of currentCard.querySelectorAll('[data-variant]')) {
+            const id = node.dataset.variant;
+            const input = node.tagName === 'INPUT' ? node : currentCard.querySelector('input[type="number"]');
+            const next = Math.max(0, Math.trunc(Number(input?.value) || 0));
+            const prev = prevQuantities.get(id) ?? 0;
+            prevQuantities.set(id, next);
+            if (next > prev) {
+              added.push({
+                item_id: id,
+                item_name: node.dataset.variantName || currentCard.querySelector('strong').textContent.trim(),
+                price: Number(node.dataset.price || shop.dataset.price),
+                quantity: next - prev
+              });
+            }
           }
         }
         if (added.length > 0) {

@@ -77,12 +77,16 @@ func TestDokuCheckoutDetailsQueries(t *testing.T) {
 			(2,NULL,?,'Tamu Budi','628555555555','kantor_pos','Jl. Mawar No. 2','jawa_barat',80000,25000,105000,1,1000,1900,'guest-pos'),
 			(3,2,NULL,NULL,NULL,'pickup','', '',80000,0,80000,1,1000,1900,'legacy-acct'),
 			(4,3,NULL,NULL,'628333333333','pickup','', '',80000,0,80000,1,1000,1900,'sari-old'),
-			(5,3,NULL,NULL,'628333333399','pickup','', '',80000,0,80000,1,1000,1900,'sari-new')`, []any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", guestHash}},
+			(5,3,NULL,NULL,'628333333399','pickup','', '',80000,0,80000,1,1000,1900,'sari-new'),
+			(6,1,NULL,'','+628111111111','kantor_pos','Jl. Kenanga No. 5','dki_jakarta',180000,87300,267300,2,1000,1900,'acct-mixed-500g')`, []any{"Jl. Melati No. 10\nKec. Lubuk Baja, Kota Batam", guestHash}},
 		{`INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES
 			(1,'bulat',2,80000),
 			(1,'warna-warna-bulat',1,80000),
 			(2,'panjang',1,80000),
 			(3,'bulat',1,80000)`, nil},
+		{`INSERT INTO order_lines(order_id,variant,kg,unit_price,pack_grams,quantity) VALUES
+			(6,'bulat',0,60000,500,1),
+			(6,'bulat',1,120000,1000,1)`, nil},
 		{`INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total) VALUES
 			(1,1,'bon-1','counter','requested',2,160000),
 			(2,2,'bon-2','counter','requested',1,80000),
@@ -145,5 +149,16 @@ func TestDokuCheckoutDetailsQueries(t *testing.T) {
 	}
 	if _, err := s.DokuBonDetails(t.Context(), 999); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("expected sql.ErrNoRows for missing bon pickup, got %v", err)
+	}
+
+	// Mixed 500 g + 1 kg order lines preserve distinct pack_grams, quantity, and unit_price.
+	got6, err := s.DokuOrderDetails(t.Context(), 6)
+	if err != nil {
+		t.Fatalf("DokuOrderDetails(6): %v", err)
+	}
+	if len(got6.Lines) != 2 ||
+		got6.Lines[0] != (DokuOrderLine{Variant: "bulat", Kg: 0, PackGrams: 500, Quantity: 1, UnitPrice: 60000}) ||
+		got6.Lines[1] != (DokuOrderLine{Variant: "bulat", Kg: 1, PackGrams: 1000, Quantity: 1, UnitPrice: 120000}) {
+		t.Fatalf("unexpected mixed order 6 lines: %+v", got6.Lines)
 	}
 }

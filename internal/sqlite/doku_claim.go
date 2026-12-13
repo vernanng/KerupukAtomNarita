@@ -109,8 +109,8 @@ func (s *Store) ClaimDokuAttempt(ctx context.Context, account sql.NullInt64, gue
 }
 
 type DokuOrderLine struct {
-	Variant       string
-	Kg, UnitPrice int64
+	Variant                            string
+	Kg, PackGrams, Quantity, UnitPrice int64
 }
 
 type DokuOrderDetails struct {
@@ -145,15 +145,21 @@ func (s *Store) DokuOrderDetails(ctx context.Context, orderID int64) (DokuOrderD
 	if err != nil {
 		return DokuOrderDetails{}, err
 	}
-	rows, err := s.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
+	rows, err := s.QueryContext(ctx, `SELECT variant, kg, pack_grams, quantity, unit_price FROM order_lines WHERE order_id=? ORDER BY variant, pack_grams`, orderID)
 	if err != nil {
 		return DokuOrderDetails{}, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var line DokuOrderLine
-		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
+		if err := rows.Scan(&line.Variant, &line.Kg, &line.PackGrams, &line.Quantity, &line.UnitPrice); err != nil {
 			return DokuOrderDetails{}, err
+		}
+		if line.PackGrams <= 0 {
+			line.PackGrams = 1000
+		}
+		if line.Quantity <= 0 {
+			line.Quantity = line.Kg
 		}
 		d.Lines = append(d.Lines, line)
 	}

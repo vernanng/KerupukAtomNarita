@@ -609,17 +609,27 @@ func (p *dokuPayments) checkoutDetails(ctx context.Context, id, amount int64, in
 	items := make([]doku.LineItem, 0, len(info.Lines)+1)
 	for _, line := range info.Lines {
 		slug := catalog.Slug(line.Variant)
-		sku := slug
+		packGrams := line.PackGrams
+		if packGrams <= 0 {
+			packGrams = catalog.Pack1Kg
+		}
+		qty := line.Quantity
+		if qty <= 0 {
+			qty = line.Kg
+		}
+		packKey := catalog.PackKey(slug, packGrams)
+		sku := packKey
 		name := productName(line.Variant)
+		title := "Kerupuk Atom Narita " + name + " " + catalog.FormatGramsID(packGrams)
 		if prod, ok := productByStorageKey(line.Variant); ok {
-			sku = prod.ShopifyVariant
-			name = prod.Name
+			sku = prod.PackID(packGrams)
+			title = prod.PackTitle(packGrams)
 		}
 		items = append(items, doku.LineItem{
-			ID:       slug,
-			Name:     "Kerupuk Atom Narita " + name + " 1 kg",
+			ID:       packKey,
+			Name:     title,
 			Price:    doku.Amount(line.UnitPrice),
-			Quantity: line.Kg,
+			Quantity: qty,
 			SKU:      sku,
 			Category: "food-and-beverage",
 		})

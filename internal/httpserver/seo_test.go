@@ -172,8 +172,8 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if err := xml.Unmarshal(sitemapRes.Body.Bytes(), &parsedSitemap); err != nil {
 		t.Fatalf("invalid sitemap.xml: %v", err)
 	}
-	if len(parsedSitemap.URLs) != 4+len(products)+len(shopInformationPages) {
-		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 4+len(products)+len(shopInformationPages))
+	if len(parsedSitemap.URLs) != 4+len(products)*2+len(shopInformationPages) {
+		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 4+len(products)*2+len(shopInformationPages))
 	}
 	imageChecks := map[string]bool{}
 	for _, u := range parsedSitemap.URLs {
@@ -339,7 +339,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 			`<meta property="product:brand" content="Narita">`,
 			`<meta property="product:availability" content="` + wantAvail + `">`,
 			`<meta property="product:condition" content="new">`,
-			`<meta property="product:price:amount" content="80000">`,
+			`<meta property="product:price:amount" content="120000">`,
 			`<meta property="product:price:currency" content="IDR">`,
 			`<meta property="product:retailer_item_id" content="` + item.ShopifyVariant + `">`,
 			`<meta property="product:item_group_id" content="` + storefrontProductGroup + `">`,
@@ -388,22 +388,30 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 			} `xml:"item"`
 		} `xml:"channel"`
 	}
-	if err := xml.Unmarshal(xmlFeedRes.Body.Bytes(), &parsedXML); err != nil || len(parsedXML.Channel.Items) != len(products) {
+	if err := xml.Unmarshal(xmlFeedRes.Body.Bytes(), &parsedXML); err != nil || len(parsedXML.Channel.Items) != len(products)*2 {
 		t.Fatalf("invalid XML feed (%d items): %v", len(parsedXML.Channel.Items), err)
 	}
 	for i, got := range parsedXML.Channel.Items {
-		want := products[i]
+		want := products[i/2]
+		packGrams := int64(500)
+		wantPrice := "60000 IDR"
+		wantLink := origin + "/produk/" + want.Key + "-500g"
+		if i%2 == 1 {
+			packGrams = 1000
+			wantPrice = "120000 IDR"
+			wantLink = origin + "/produk/" + want.Key
+		}
 		wantAvail := "in_stock"
 		if want.Key == "panjang" {
 			wantAvail = "out_of_stock"
 		}
-		if got.ID != want.ShopifyVariant || got.ItemGroupID != storefrontProductGroup ||
-			got.Link != origin+"/produk/"+want.Key || got.ImageLink != origin+"/static/"+want.FeedImage ||
-			got.Availability != wantAvail || got.Price != "80000 IDR" ||
+		if got.ID != want.PackID(packGrams) || got.ItemGroupID != storefrontProductGroup ||
+			got.Link != wantLink || got.ImageLink != origin+"/static/"+want.FeedImage ||
+			got.Availability != wantAvail || got.Price != wantPrice ||
 			got.IdentifierExists != "no" || got.MaxHandlingTime != 1 || got.MinTransitTime != 4 || got.MaxTransitTime != 14 ||
 			len(got.Shipping) != 2 || got.Shipping[0].Country != "ID" || got.Shipping[0].Price != "0 IDR" ||
 			got.Shipping[1].Country != "ID" || got.Shipping[1].Price != "192600 IDR" {
-			t.Errorf("XML item %s mismatch: %+v", want.Key, got)
+			t.Errorf("XML item %s (%dg) mismatch: %+v", want.Key, packGrams, got)
 		}
 	}
 
@@ -412,18 +420,22 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		t.Fatalf("/feeds/products.csv returned %d", csvRes.Code)
 	}
 	rows, err := csv.NewReader(strings.NewReader(csvRes.Body.String())).ReadAll()
-	if err != nil || len(rows) != 1+len(products) {
+	if err != nil || len(rows) != 1+len(products)*2 {
 		t.Fatalf("invalid CSV feed (%d rows): %v", len(rows), err)
 	}
-	wantStockByID := map[string][2]string{
-		products[0].ShopifyVariant: {"in stock", "12"},
-		products[1].ShopifyVariant: {"in stock", "5"},
-		products[2].ShopifyVariant: {"out of stock", "0"},
-		products[3].ShopifyVariant: {"in stock", "3"},
+	wantStockByID := map[string][3]string{
+		products[0].PackID(500):  {"in stock", "24", "60000 IDR"},
+		products[0].PackID(1000): {"in stock", "12", "120000 IDR"},
+		products[1].PackID(500):  {"in stock", "10", "60000 IDR"},
+		products[1].PackID(1000): {"in stock", "5", "120000 IDR"},
+		products[2].PackID(500):  {"out of stock", "0", "60000 IDR"},
+		products[2].PackID(1000): {"out of stock", "0", "120000 IDR"},
+		products[3].PackID(500):  {"in stock", "6", "60000 IDR"},
+		products[3].PackID(1000): {"in stock", "3", "120000 IDR"},
 	}
 	for _, row := range rows[1:] {
 		expected, ok := wantStockByID[row[0]]
-		if !ok || row[4] != expected[0] || row[16] != expected[1] || row[6] != "80000 IDR" || !strings.HasSuffix(row[8], ".jpg") {
+		if !ok || row[4] != expected[0] || row[16] != expected[1] || row[6] != expected[2] || !strings.HasSuffix(row[8], ".jpg") {
 			t.Errorf("unexpected CSV row %v", row)
 		}
 	}
@@ -440,19 +452,23 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 			SameAs   []string `json:"sameAs"`
 		} `json:"store"`
 		HasVariant []struct {
-			ProductID    string `json:"productID"`
-			SKU          string `json:"sku"`
-			Image        string `json:"image"`
-			ImageWebp    string `json:"imageWebp"`
-			Price        int64  `json:"price"`
-			Availability string `json:"availability"`
-			InventoryKg  int64  `json:"inventoryKg"`
+			ProductID      string `json:"productID"`
+			SKU            string `json:"sku"`
+			Image          string `json:"image"`
+			ImageWebp      string `json:"imageWebp"`
+			Price          int64  `json:"price"`
+			Availability   string `json:"availability"`
+			InventoryPacks int64  `json:"inventoryPacks"`
+			InventoryKg    int64  `json:"inventoryKg"`
 		} `json:"hasVariant"`
 	}
-	if err := json.Unmarshal(jsonRes.Body.Bytes(), &parsedJSON); err != nil || parsedJSON.ProductGroupID != storefrontProductGroup || len(parsedJSON.HasVariant) != len(products) {
+	if err := json.Unmarshal(jsonRes.Body.Bytes(), &parsedJSON); err != nil || parsedJSON.ProductGroupID != storefrontProductGroup || len(parsedJSON.HasVariant) != len(products)*2 {
 		t.Fatalf("invalid JSON catalog: %v", err)
 	}
-	if parsedJSON.HasVariant[0].InventoryKg != 12 || parsedJSON.HasVariant[2].InventoryKg != 0 || parsedJSON.HasVariant[2].Availability != "https://schema.org/OutOfStock" {
+	if parsedJSON.HasVariant[0].Price != 60000 || parsedJSON.HasVariant[0].InventoryPacks != 24 ||
+		parsedJSON.HasVariant[1].Price != 120000 || parsedJSON.HasVariant[1].InventoryKg != 12 ||
+		parsedJSON.HasVariant[4].InventoryPacks != 0 || parsedJSON.HasVariant[5].InventoryKg != 0 ||
+		parsedJSON.HasVariant[5].Availability != "https://schema.org/OutOfStock" {
 		t.Fatalf("JSON catalog stock mismatch: %+v", parsedJSON.HasVariant)
 	}
 	if parsedJSON.Store.Phone != "+6281268415522" || parsedJSON.Store.WhatsApp != "https://wa.me/6281268415522" || !slices.Contains(parsedJSON.Store.SameAs, "https://wa.me/6281268415522") {
@@ -497,7 +513,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	metaRes := httptest.NewRecorder()
 	metaMux.ServeHTTP(metaRes, metaReq)
 	pixel := metaPixelValues(t, metaRes.Body.String())
-	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
+	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat 1 kg" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
 		t.Fatalf("Meta ViewContent missing content_name/category: %v", pixel["ViewContent"])
 	}
 	m.slots <- struct{}{}
