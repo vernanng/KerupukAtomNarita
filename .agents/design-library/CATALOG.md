@@ -27,3 +27,4 @@ Upstream revision [emilkowalski/skills at `f2a50de0df80919bea4a498af1c7d2b38bce5
 | Looking up React Native or Expo motion patterns | [Animate Expo](animate-expo/SKILL.md) | [Recipes](animate-expo/RECIPES.md) |
 | Looking up native Swift guidance | [Write Swift](write-swift/SKILL.md) | |
 | Turning design feedback into a proposed project preference | [Learn Taste](learn-taste/SKILL.md) | |
+| Using or regenerating the embedded daisyUI subset | [daisyUI](daisyui/SKILL.md) | [Usage](daisyui/usage/SKILL.md), [components](daisyui/components/) |
