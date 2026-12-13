@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
@@ -22,7 +24,22 @@ const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
 
 type quickOrderPage struct {
 	checkoutPage
-	Review bool
+	Review    bool
+	Grosir    bool
+	Locality  string
+	HasLookup bool
+}
+
+func (c shopperCheckout) initialQuickQuote(basket cart, grosir bool) deliveryQuote {
+	// Empty forms can start on Pos before the shopper chooses a quantity.
+	if c.ready && basket.Weight <= kantorPosMaxKg {
+		return deliveryQuote{Method: "kantor_pos", PaymentMethod: payOnline, Total: basket.Total}
+	}
+	if grosir {
+		fee := batamShippingFee(basket.Weight)
+		return deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
+	}
+	return deliveryQuote{Method: "pickup", PaymentMethod: payAtPickup, Total: basket.Total}
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
@@ -39,9 +56,8 @@ func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPa
 			return
 		}
 		page := checkoutPage{Cart: basket, SignedIn: signedIn}
-		fee := batamShippingFee(basket.Weight)
-		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+		page.Quote = c.initialQuickQuote(basket, true)
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page, Grosir: true})
 	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
@@ -156,13 +172,18 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	fields := []string{"intent", "from", "key", "total", "method", "province", "city", "postal_code", "address", "locality", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
 			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 			return
 		}
+	}
+	from := r.PostForm.Get("from")
+	if from != "" && from != "grosir" {
+		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+		return
 	}
 	intent := r.PostForm.Get("intent")
 	if intent == "cart" && basket.Error == "" {
@@ -182,12 +203,27 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
 	q, err := quoteWithContact(basket, method, province, city, postalCode, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
-	optIn, optErr := parseMarketingOptIn(r.PostForm)
-	if err == nil && optErr != nil {
-		err = optErr
+	// Keep the street validation and its 350-character allowance independent of lookup text.
+	locality := ""
+	if method == "kantor_pos" {
+		locality = strings.TrimSpace(r.PostForm.Get("locality"))
+		if !utf8.ValidString(locality) || utf8.RuneCountInString(locality) > 150 || strings.ContainsAny(locality, "\r\n\x00") {
+			locality = ""
+			err = &deliveryError{"delivery-address", "Pilih kembali daerah tujuan atau isi alamat secara manual."}
+		}
+		if err == nil && locality != "" {
+			q.ShippingStreet += "\n" + locality
+			q.Address = q.ShippingStreet + ", " + q.ShippingCity + " " + q.ShippingPostalCode
+		}
 	}
-	q.MarketingOptIn = optIn
-	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
+	if err == nil {
+		err = validateLegacyPromoField(r.PostForm)
+	}
+	p := quickOrderPage{
+		Locality:     locality,
+		checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn},
+		Grosir:       from == "grosir" || method == "batam" || portShippingRate(method) > 0,
+	}
 	renderError := func(status int, message, field string) {
 		p.Error, p.ErrorField = message, field
 		if !p.Review {
@@ -271,13 +307,6 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
 	}
-	if q.MarketingOptIn {
-		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
-			log.Printf("quick order whatsapp opt-in: %v", err)
-			authUnavailable(w)
-			return
-		}
-	}
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
@@ -286,7 +315,18 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		if created {
 			c.meta.beginCheckout(w, r, q.ID, basket, "/")
 		}
-		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
+		reviewPath := "/pesan/cepat/" + q.ID
+		params := url.Values{}
+		if p.Grosir && method == "kantor_pos" {
+			params.Set("from", "grosir")
+		}
+		if locality != "" {
+			params.Set("lookup", "1")
+		}
+		if len(params) > 0 {
+			reviewPath += "?" + params.Encode()
+		}
+		redirectPage(w, r, reviewPath+"#quick-order")
 		return
 	}
 

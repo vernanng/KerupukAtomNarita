@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -267,4 +268,32 @@ func TestStaffAccessRequiresMailboxAndRevokesSessions(t *testing.T) {
 	accessCode(t, accessPost(owner, "tambah", csrf, url.Values{"email": {fixtureStaff}}), 303, "")
 	accessCode(t, accessPost(owner, "cabut", csrf, url.Values{"kind": {"email"}, "id": {grantID}}), 409, "")
 	accessCode(t, owner.request(http.MethodGet, accessPath, nil), 200, "Awaiting verification")
+}
+
+func TestStaffAccessHTMXInviteKeepsResultAnchor(t *testing.T) {
+	g := newMockGoogle(t, "https://mock-google.invalid/auth")
+	_, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
+	owner := browser()
+	expectRedirect(t, accessGoogle(owner, g, "signin", "owner-sub", fixtureOwner, "", true), "/admin")
+	form := url.Values{"email": {fixtureStaff}, "form_token": {accessToken(t, owner)}}
+	req := httptest.NewRequest(http.MethodPost, testOrigin+accessPath+"/tambah", strings.NewReader(form.Encode()))
+	for _, cookie := range owner.cookies {
+		req.AddCookie(cookie)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("HX-Request", "true")
+
+	rec := httptest.NewRecorder()
+	owner.handler.ServeHTTP(rec, req)
+	accessCode(t, rec, http.StatusNoContent, "")
+	var location map[string]string
+	dest := accessPath + "?status=ditambahkan#hasil-akses"
+	if err := json.Unmarshal([]byte(rec.Header().Get("HX-Location")), &location); err != nil ||
+		location["path"] != dest || location["push"] != dest {
+		t.Fatalf("expected HTMX redirect to %q, got %q (%v)", dest, rec.Header().Get("HX-Location"), err)
+	}
+	result := owner.request(http.MethodGet, accessPath+"?status=ditambahkan", nil)
+	accessCode(t, result, http.StatusOK, `id="hasil-akses"`)
+	accessCode(t, result, http.StatusOK, "Staff email added. Awaiting Google verification.")
 }

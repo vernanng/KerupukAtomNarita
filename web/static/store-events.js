@@ -1,6 +1,6 @@
 // This document lives only inside the public storefront or consented order confirmation.
 (() => {
-  const hasConsent = () => document.cookie.split('; ').includes('narita_statistik=yes');
+  const hasConsent = () => document.cookie.split('; ').some(c => c === 'narita_statistik=auto' || c === 'narita_statistik=yes');
   if (!hasConsent()) return;
   const {stream, ads, adsViewItem, adsPurchase, merchant} = document.documentElement.dataset;
   const parentPage = window.parent.document;

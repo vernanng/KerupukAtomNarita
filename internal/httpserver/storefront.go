@@ -142,7 +142,7 @@ type storefrontPage struct {
 }
 
 func (p storefrontPage) Grosir() bool {
-	return p.Quick != nil && (p.Quick.Quote.Method == "batam" || p.Quick.Quote.Method == "kantor_pos" || portShippingRate(p.Quick.Quote.Method) > 0)
+	return p.Quick != nil && (p.Quick.Grosir || p.Quick.Quote.Method == "batam" || portShippingRate(p.Quick.Quote.Method) > 0)
 }
 
 func (p storefrontPage) ReturnPath() string {
@@ -153,7 +153,11 @@ func (p storefrontPage) ReturnPath() string {
 		return p.Quick.EditPath
 	}
 	if p.Quick.Review {
-		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
+		path := "/pesan/cepat/" + p.Quick.Quote.ID
+		if p.Grosir() && p.Quick.Quote.Method == "kantor_pos" {
+			path += "?from=grosir"
+		}
+		return path + "#quick-order"
 	}
 	if p.Grosir() {
 		return p.Quick.Cart.link("/grosir")
@@ -218,9 +222,7 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 					return
 				}
 				page := checkoutPage{Cart: basket, SignedIn: signedIn}
-				page.Quote.Total = basket.Total
-				page.Quote.Method = "pickup"
-				page.Quote.PaymentMethod = payAtPickup
+				page.Quote = checkout.initialQuickQuote(basket, false)
 				checkout.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
 				return
 			}

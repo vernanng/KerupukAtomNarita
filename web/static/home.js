@@ -30,52 +30,77 @@ function enableLocationCopy() {
 enableLocationCopy();
 document.addEventListener('htmx:after:swap', enableLocationCopy);
 
-function setupStoreStatistics() {
-  const purchase = document.querySelector('[data-google-purchase]');
-  if (purchase && document.cookie.split('; ').includes('narita_statistik=yes') && !purchase.dataset.googleMeasured) {
-    purchase.dataset.googleMeasured = 'true';
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.title = 'Statistik toko';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = '/statistik/toko';
-    purchase.append(frame);
+// Keep the automatic default distinct from an explicit choice on Privasi.
+function measurementEnabled(name, age, host, input, onChange) {
+  const read = () => document.cookie.split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1);
+  const write = value => {
+    document.cookie = name + '=' + value + '; Path=/; Max-Age=' + age + '; SameSite=Lax; Secure';
+  };
+  const enabled = () => ['auto', 'yes'].includes(read());
+  if ((host || input) && read() === undefined) write('auto');
+  if (input && !input.dataset.ready) {
+    input.dataset.ready = 'true';
+    input.checked = enabled();
+    input.closest('p').hidden = false;
+    input.addEventListener('change', () => {
+      write(input.checked ? 'yes' : 'no');
+      input.checked = enabled();
+      onChange(input.checked);
+    });
   }
-  const control = document.querySelector('[data-store-statistics]');
-  if (!control || control.dataset.ready) return;
-  control.dataset.ready = 'true';
-  const input = control.querySelector('input');
-  input.checked = document.cookie.split('; ').includes('narita_statistik=yes');
-  function updateFrame() {
-    control.querySelector('iframe')?.remove();
-    if (!input.checked) return;
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.title = 'Statistik toko';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = '/statistik/toko';
-    control.append(frame);
-  }
-  input.addEventListener('change', () => {
-    document.cookie = 'narita_statistik=' + (input.checked ? 'yes' : 'no') + '; Path=/; Max-Age=15552000; SameSite=Lax; Secure';
-    if (!input.checked) {
-      for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
-        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
-      }
-    }
-    updateFrame();
-  });
-  control.hidden = false;
-  updateFrame();
+  return enabled();
 }
-setupStoreStatistics();
-document.addEventListener('htmx:after:swap', () => {
-  // HTMX updates the public URL and title after dispatching the swap event.
-  queueMicrotask(setupStoreStatistics);
-});
+
+function setupStoreStatistics() {
+  const host = document.querySelector('[data-store-statistics]');
+  const input = document.querySelector('[data-google-preference]');
+  const enabled = measurementEnabled('narita_statistik', 15552000, host, input, active => {
+    if (active) {
+      setupStoreStatistics();
+      return;
+    }
+    for (const cookie of ['narita_ga_client', 'narita_ga_session']) {
+      document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+    }
+    document.querySelectorAll('iframe[title="Statistik toko"]').forEach(frame => frame.remove());
+    if (host) delete host.dataset.googleMeasured;
+  });
+  const parent = host || document.querySelector('[data-google-purchase]');
+  if (!enabled || !parent || parent.dataset.googleMeasured) return;
+  parent.dataset.googleMeasured = 'true';
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.title = 'Statistik toko';
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = '/statistik/toko';
+  parent.append(frame);
+}
 
 function setupMetaMeasurement() {
-  const granted = () => document.cookie.split('; ').includes('narita_meta_consent=yes');
+  const host = document.querySelector('[data-meta-statistics]');
+  const input = document.querySelector('[data-meta-preference]');
+  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
+    .filter(name => name.startsWith('narita_meta_pending_'));
+  const enabled = measurementEnabled('narita_meta_consent', 7776000, host, input, active => {
+    if (active) {
+      setupMetaMeasurement();
+      return;
+    }
+    const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
+    for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
+      document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+    }
+    document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
+    if (host) delete host.dataset.ready;
+    navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
+  });
+  if (!enabled) return;
+  // Give concurrent page and checkout requests the same first browser ID.
+  if (host && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
+    const random = crypto.getRandomValues(new Uint32Array(1))[0];
+    document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
+      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
+  }
   const measurement = (parent, params) => {
     const frame = document.createElement('iframe');
     frame.hidden = true;
@@ -83,50 +108,26 @@ function setupMetaMeasurement() {
     frame.src = '/statistik/meta?' + new URLSearchParams(params);
     parent.append(frame);
   };
-  const pending = () => document.cookie.split('; ').map(cookie => cookie.split('=')[0])
-    .filter(name => name.startsWith('narita_meta_pending_'));
-  if (granted() && pending().length) measurement(document.body, { pending: 1 });
+  if (pending().length) measurement(document.body, { pending: 1 });
   const purchase = document.querySelector('[data-meta-purchase]');
-  if (purchase && granted() && !purchase.dataset.metaMeasured) {
+  if (purchase && !purchase.dataset.metaMeasured) {
     purchase.dataset.metaMeasured = 'true';
     measurement(purchase, { purchase: purchase.dataset.metaPurchase });
   }
-  const control = document.querySelector('[data-meta-statistics]');
-  if (!control || control.dataset.ready) return;
-  control.dataset.ready = 'true';
-  const input = control.querySelector('input');
-  input.checked = granted();
+  if (!host || host.dataset.ready) return;
+  host.dataset.ready = 'true';
   const page = location.pathname;
   const click = new URLSearchParams(location.search).get('fbclid');
-  function measurePage() {
-    control.querySelector('iframe')?.remove();
-    if (input.checked) measurement(control, click ? {page, click} : {page});
-  }
-  input.addEventListener('change', () => {
-    // Give concurrent page and checkout requests the same first browser ID.
-    if (input.checked && !document.cookie.split('; ').some(c => c.startsWith('narita_meta_fbp='))) {
-      const random = crypto.getRandomValues(new Uint32Array(1))[0];
-      document.cookie = 'narita_meta_fbp=fb.1.' + Date.now() + '.' + random +
-        '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
-    }
-    document.cookie = 'narita_meta_consent=' + (input.checked ? 'yes' : 'no') +
-      '; Path=/; Max-Age=7776000; SameSite=Lax; Secure';
-    if (!input.checked) {
-      const fbp = document.cookie.split('; ').find(cookie => cookie.startsWith('narita_meta_fbp='));
-      for (const cookie of ['narita_meta_fbp', 'narita_meta_fbc', ...pending()]) {
-        document.cookie = cookie + '=; Path=/; Max-Age=0; SameSite=Lax; Secure';
-      }
-      document.querySelectorAll('iframe[title="Statistik Meta"]').forEach(frame => frame.remove());
-      navigator.sendBeacon('/statistik/meta/revoke', new URLSearchParams({fbp: fbp?.split('=')[1] || ''}));
-    }
-    measurePage();
-  });
-  control.hidden = false;
-  measurePage();
+  measurement(host, click ? {page, click} : {page});
 }
 
-setupMetaMeasurement();
-document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMetaMeasurement));
+function setupMeasurement() {
+  setupStoreStatistics();
+  setupMetaMeasurement();
+}
+setupMeasurement();
+// HTMX updates the public URL and title after dispatching the swap event.
+document.addEventListener('htmx:after:swap', () => queueMicrotask(setupMeasurement));
 
 function setupPackSwipe(stage, step) {
   let drag;
@@ -242,12 +243,39 @@ function setupStorePicker() {
     });
     setupPackSwipe(gallery.parentElement, step);
   }
+  const isGrosir = form.dataset.grosir === 'true';
+  const atPickupOption = payment?.tagName === 'SELECT' ? payment.querySelector('option[value="at_pickup"]') : null;
+  let pickupPayment = method.value === 'pickup' && payment?.value === 'online' ? 'online' : 'at_pickup';
   const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#brand-navigation a[href="/pesan"]');
   const grosirLink = document.querySelector('#brand-navigation a[href="/grosir"]');
   const pickedLines = form.querySelector('[data-picked-lines]');
   const addressDrafts = new Map();
+  // Keep lookup text separate from the required street, including after validation errors.
+  const area = document.createElement('small');
+  const locality = form.elements.locality;
+  if (provinceSelect && address) {
+    const street = form.elements.address;
+    address.prepend(area);
+    if (method.value === 'kantor_pos' && locality.hasAttribute('data-lookup')) {
+      const saved = street.value.match(/\n(Desa\/Kel\. .+, Kec\. .+)$/);
+      if (saved && street.value.slice(0, saved.index).trim().length >= 5) {
+        locality.value = saved[1];
+        street.value = street.value.slice(0, saved.index);
+      }
+    }
+    form.addEventListener('postal-selection', event => {
+      const place = event.detail;
+      locality.value = 'Desa/Kel. ' + place.Village + ', Kec. ' + place.District;
+      update();
+    });
+    form.addEventListener('input', event => {
+      if (event.target.matches('#shipping-province, #shipping-city, #shipping-postal-code')) {
+        locality.value = '';
+      }
+    });
+  }
   let lastAddressMethod = ['batam', 'karimun', 'kantor_pos'].includes(method.value) ? method.value : '';
   function update() {
     const selected = [];
@@ -292,7 +320,7 @@ function setupStorePicker() {
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
     if (grosirLink) grosirLink.href = quantities.size ? '/grosir?' + quantities : '/grosir';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
+      const next = isGrosir ? '/grosir' + (quantities.size ? '?' + quantities : '')
         : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
       accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
@@ -303,6 +331,10 @@ function setupStorePicker() {
     }
     const shipping = method.value !== 'pickup';
     const isKantorPos = method.value === 'kantor_pos';
+    if (locality) {
+      locality.disabled = !isKantorPos;
+      area.textContent = locality.value;
+    }
     const search = form.querySelector('.postal-search');
     if (search) search.hidden = !isKantorPos;
     for (const wrap of kantorPosWraps) {
@@ -331,14 +363,16 @@ function setupStorePicker() {
       address.hidden = !needsAddress;
       field.disabled = !needsAddress;
       field.required = needsAddress;
+      if (!needsAddress) field.setCustomValidity('');
       if (method.value === 'karimun') {
         wording.textContent = 'Nama pelabuhan tujuan';
       } else if (isKantorPos) {
-        wording.textContent = 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
+        wording.textContent = area.textContent ? 'Alamat jalan, nomor rumah, RT/RW' : 'Alamat jalan, nomor rumah, RT/RW, kelurahan/kecamatan';
       } else {
         wording.textContent = 'Alamat pengiriman di Batam';
       }
-      address.querySelector('small').hidden = true;
+      address.querySelector('small:last-child').hidden = true;
+      area.hidden = !isKantorPos || !area.textContent;
     }
     let validShipping = true;
     let fee = 0;
@@ -366,15 +400,28 @@ function setupStorePicker() {
     } else {
       const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
       validShipping = validBlock;
+      method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
       if (shipNote) {
-        shipNote.hidden = !shipping;
-        shipNote.textContent = method.value === 'karimun'
-          ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
-          : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
-        method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
+        shipNote.hidden = false;
+        if (!shipping) {
+          shipNote.textContent = 'Ambil di toko Narita, Moro · gratis. Untuk pengiriman Batam/Karimun (kelipatan 20 kg), pilih Kirim via Grosir.';
+        } else {
+          shipNote.textContent = method.value === 'karimun'
+            ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
+            : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
+        }
       }
       const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
       fee = shipping && validBlock ? kg / 20 * rate : 0;
+    }
+    if (atPickupOption) {
+      if (shipping) {
+        atPickupOption.disabled = true;
+        payment.value = 'online';
+      } else if (atPickupOption.disabled) {
+        atPickupOption.disabled = false;
+        payment.value = pickupPayment;
+      }
     }
     const total = subtotal + fee;
     if (shortcut) {
@@ -384,7 +431,7 @@ function setupStorePicker() {
         shortcut.setAttribute('href', '#quick-order');
         shortcut.firstElementChild.textContent = 'Lanjutkan pesanan';
         shortcut.lastElementChild.hidden = false;
-        shortcut.lastElementChild.textContent = money(subtotal);
+        shortcut.lastElementChild.textContent = validShipping ? money(total) : 'Cek ongkir';
       } else {
         const variant = inputs[featured];
         const available = Number(variant.max) > 0;
@@ -393,11 +440,12 @@ function setupStorePicker() {
         shortcut.setAttribute('href', available ? '/?' + variant.name + '=1#quick-order' : '#produk');
         shortcut.firstElementChild.textContent = available ? 'Pesan 1 kg ' + name : 'Lihat varian tersedia';
         shortcut.lastElementChild.hidden = !available;
-        shortcut.lastElementChild.textContent = money(Number(form.dataset.price));
+        const rate = isKantorPos ? Number(provinceSelect.selectedOptions[0]?.dataset.rate) : 0;
+        shortcut.lastElementChild.textContent = isKantorPos && !rate ? 'Cek ongkir' : money(Number(form.dataset.price) + rate);
       }
     }
     jump.hidden = !kg;
-    jump.firstElementChild.textContent = kg + ' kg · ' + money(subtotal);
+    jump.firstElementChild.textContent = kg + ' kg · ' + (validShipping ? money(total) : 'Cek ongkir');
     weightOutput.textContent = kg + ' kg';
     subtotalOutput.textContent = money(subtotal);
     if (isKantorPos) {
@@ -424,9 +472,9 @@ function setupStorePicker() {
 
   async function prepareOrder() {
     try {
-      const response = await fetch('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
+      const { res: response, text } = await window.naritaRequest('/pesan/cepat/start', { headers: { Accept: 'application/json' } });
       if (!response.ok || !form.isConnected) return;
-      const {key, contact_phone: contact, guest_name: recipientName, stock} = await response.json();
+      const {key, contact_phone: contact, guest_name: recipientName, stock} = JSON.parse(text);
       if (typeof key === 'string') checkoutKey.value = key;
       if (!form.elements.contact_phone.value && typeof contact === 'string') form.elements.contact_phone.value = contact;
       if (form.elements.guest_name && !form.elements.guest_name.value && typeof recipientName === 'string') {
@@ -467,7 +515,12 @@ function setupStorePicker() {
       event.preventDefault();
       return;
     }
-    if (event.defaultPrevented || event.submitter !== action || form.dataset.inlinePickup !== 'true') return;
+    if (event.defaultPrevented || event.submitter?.formTarget || !window.htmx) return;
+    if (event.submitter !== action || form.dataset.inlinePickup !== 'true') {
+      event.preventDefault();
+      window.htmx.ajax('POST', form.action, { source: form, event, push: 'true' });
+      return;
+    }
 
     event.preventDefault();
     const previousError = form.parentElement.querySelector('#quick-order-error');
@@ -495,14 +548,13 @@ function setupStorePicker() {
     }
 
     try {
-      const response = await fetch(form.action, {
-        method: 'POST',
+      const { res: response, text } = await window.naritaRequest(form.action, {
         headers: { Accept: 'text/html; profile="narita-pickup-receipt"' },
         body: pickupBody,
         redirect: 'error',
-        signal: window.AbortSignal?.timeout?.(15000)
+        timeout: 15000
       });
-      const result = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const result = new DOMParser().parseFromString(text, 'text/html');
       const receipt = result.querySelector('.quick-receipt');
       if (response.ok && receipt) {
         for (const input of inputs) {
@@ -528,13 +580,8 @@ function setupStorePicker() {
         const order = receipt.querySelector('a[href^="/orders/"]');
         if (accountLink && order) accountLink.href = '/masuk?' + new URLSearchParams({ next: order.pathname });
         form.closest('#narita-page')?.setAttribute('data-private-navigation', '');
-        const shopAgain = receipt.querySelector('a[href*="belanja=baru"]');
-        shopAgain?.addEventListener('click', clickEvent => {
-          if (clickEvent.defaultPrevented || clickEvent.ctrlKey || clickEvent.metaKey || clickEvent.altKey || clickEvent.shiftKey) return;
-          clickEvent.preventDefault();
-          location.assign('/?belanja=baru&r=' + Date.now() + '#produk');
-        });
         form.querySelector('#quick-order').replaceWith(receipt);
+        window.htmx.process(receipt);
         setupMetaMeasurement();
         form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
         receipt.querySelector('h3').focus({preventScroll: true});
@@ -607,6 +654,9 @@ function setupStorePicker() {
     panel.scrollIntoView({block: 'start'});
     const recipient = form.elements.guest_name;
     (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus({preventScroll: true});
+  });
+  payment?.addEventListener('change', () => {
+    if (method.value === 'pickup') pickupPayment = payment.value;
   });
   form.addEventListener('input', event => {
     if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');

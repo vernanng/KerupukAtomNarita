@@ -501,7 +501,7 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 		}
 	}
 
-	// Signed-in WhatsApp marketing opt-in keeps account customer_name instead of the Kantor Pos parcel recipient.
+	// A gift recipient is never enrolled by a stale checkout form.
 	if _, err := store.Exec("UPDATE accounts SET customer_name='Siti Profil' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -512,12 +512,13 @@ func TestKantorPosCheckoutAndFulfillment(t *testing.T) {
 	giftQuote := "/checkout/quotes/" + giftForm.Get("key")
 	expectRedirect(t, shopper.request(http.MethodPost, "/checkout/quotes", giftForm), giftQuote)
 	expectRedirect(t, shopper.request(http.MethodPost, giftQuote+"/reserve", nil), "/orders/4")
-	var savedRecipient, consentName string
+	var savedRecipient string
 	if err := store.QueryRow("SELECT guest_name FROM orders WHERE id=4").Scan(&savedRecipient); err != nil || savedRecipient != "Penerima Hadiah" {
 		t.Fatalf("order 4 recipient = %q (%v), want Penerima Hadiah", savedRecipient, err)
 	}
-	if err := store.QueryRow("SELECT customer_name FROM whatsapp_marketing_consents WHERE phone='6281234569999'").Scan(&consentName); err != nil || consentName != "Siti Profil" {
-		t.Fatalf("whatsapp_marketing_consents.customer_name = %q (%v), want Siti Profil", consentName, err)
+	var count int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_marketing_consents WHERE phone='6281234569999'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("gift recipient consent count = %d (%v)", count, err)
 	}
 }
 
@@ -528,6 +529,13 @@ func TestKantorPosUnavailableWithoutOnlinePayment(t *testing.T) {
 	legacySession(t, store, shopper, 1, "customer")
 	if _, err := store.Exec("UPDATE online_stock SET kg=20 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
+	}
+	homePageOffline := shopper.request(http.MethodGet, "/", nil)
+	expectCheckoutPage(t, homePageOffline, http.StatusOK, `name="method" value="pickup"`, `name="payment_method" value="at_pickup"`)
+	for _, unexpected := range []string{`value="kantor_pos"`, `id="postal-query"`, `id="delivery-address"`} {
+		if strings.Contains(homePageOffline.Body.String(), unexpected) {
+			t.Fatalf("offline homepage leaked %s when online payment is disabled", unexpected)
+		}
 	}
 	page := shopper.request(http.MethodGet, "/pesan/checkout?bulat=2", nil)
 	expectCheckoutPage(t, page, http.StatusOK, "Pengiriman ke seluruh Indonesia via Kantor Pos (Pos Reguler) memerlukan pembayaran online yang sementara belum tersedia.")
@@ -595,7 +603,10 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	stranger.handler = handler
 
 	homePage := guest.request(http.MethodGet, "/", nil)
-	expectCheckoutPage(t, homePage, http.StatusOK, `href="/grosir">Grosir</a>`, `name="method" value="pickup"`, `name="intent" value="grosir"`, `name="intent" value="cart"`)
+	expectCheckoutPage(t, homePage, http.StatusOK,
+		`href="/grosir">Grosir</a>`, `id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`,
+		`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`, `id="delivery-address"`, `id="payment-method"`,
+		`name="intent" value="grosir"`, `name="intent" value="cart"`)
 	homeBody := homePage.Body.String()
 	orderBtnIdx := strings.Index(homeBody, `name="intent" value="order"`)
 	grosirBtnIdx := strings.Index(homeBody, `name="intent" value="grosir"`)
@@ -603,30 +614,65 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	if orderBtnIdx <= 0 || grosirBtnIdx <= orderBtnIdx || cartBtnIdx <= orderBtnIdx {
 		t.Fatalf("primary order submit must precede grosir/cart submit buttons (order=%d grosir=%d cart=%d)", orderBtnIdx, grosirBtnIdx, cartBtnIdx)
 	}
-	if strings.Contains(homeBody, `value="kantor_pos"`) || strings.Contains(homeBody, `<a href="/pesan">keranjang</a>`) {
-		t.Fatal("pickup homepage quick-order leaked kantor_pos or quantity-dropping cart link")
+	for _, forbidden := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `<a href="/pesan">keranjang</a>`} {
+		if strings.Contains(homeBody, forbidden) {
+			t.Fatalf("homepage quick-order leaked wholesale route or quantity-dropping cart link %s", forbidden)
+		}
 	}
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir?bulat=3")
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"0"}, "intent": {"grosir"}}), "/grosir")
 	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir?bulat=3", nil), http.StatusOK,
-		`value="3"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
+		`name="from" value="grosir"`, `value="3"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 	expectCheckoutPage(t, guest.request(http.MethodGet, "/grosir", nil), http.StatusOK,
-		`value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
+		`name="from" value="grosir"`, `value="kantor_pos"`, `name="province"`, `name="city"`, `name="postal_code"`)
 
-	// Quick-order rejects city-only/incomplete addresses and province-mismatched postal codes too.
+	// Homepage validation errors stay on the homepage and preserve entered Kantor Pos fields.
 	badQuick := url.Values{
 		"bulat": {"3"}, "method": {"kantor_pos"}, "province": {"kepulauan_riau"},
 		"city": {"Kota Tanjungpinang"}, "postal_code": {"29111"},
 		"address": {"Kota Tanjungpinang"}, "payment_method": {"online"}, "guest_name": {"Tamu Pos"},
 		"contact_phone": {"081234567890"}, "intent": {"order"},
 	}
-	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badQuick), http.StatusBadRequest, kantorPosAddressError)
+	badHomeRes := guest.request(http.MethodPost, "/pesan/cepat", badQuick)
+	expectCheckoutPage(t, badHomeRes, http.StatusBadRequest, kantorPosAddressError, "Pilih varian kerupuk", `value="kantor_pos" selected`, `value="Kota Tanjungpinang"`)
+	if strings.Contains(badHomeRes.Body.String(), "Pesanan grosir") {
+		t.Fatal("homepage kantor_pos validation error switched to Grosir")
+	}
 	badQuick.Set("address", "Jl. Basuki Rahmat Km 8")
 	badQuick.Set("city", "Kota Sorong")
 	badQuick.Set("postal_code", "98411")
-	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badQuick), http.StatusBadRequest, "Kode pos 98411 tidak sesuai dengan provinsi Kepulauan Riau.")
+	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badQuick), http.StatusBadRequest, "Kode pos 98411 tidak sesuai dengan provinsi Kepulauan Riau.", "Pilih varian kerupuk")
 
-	// No-JS native review path on quick order.
+	// Reject at_pickup on kantor_pos and reject unknown from marker.
+	badPickupPay := url.Values{
+		"bulat": {"3"}, "method": {"kantor_pos"}, "province": {"dki_jakarta"},
+		"city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Kebon Sirih No. 5"},
+		"payment_method": {"at_pickup"}, "guest_name": {"Tamu Pos"}, "contact_phone": {"081234567890"}, "intent": {"order"},
+	}
+	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badPickupPay), http.StatusBadRequest, "Bayar saat ambil hanya tersedia di toko Narita, Moro.")
+	invalidFrom := url.Values{"bulat": {"1"}, "from": {"unexpected"}, "intent": {"order"}}
+	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", invalidFrom), http.StatusBadRequest, "Formulir tidak valid.")
+
+	// Grosir validation errors stay on Grosir, and Grosir native review/edit preserves Grosir origin.
+	badGrosir := url.Values{
+		"from": {"grosir"}, "bulat": {"3"}, "method": {"kantor_pos"}, "province": {"kepulauan_riau"},
+		"city": {"Kota Tanjungpinang"}, "postal_code": {"29111"},
+		"address": {"Kota Tanjungpinang"}, "payment_method": {"online"}, "guest_name": {"Tamu Pos"},
+		"contact_phone": {"081234567890"}, "intent": {"order"},
+	}
+	expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", badGrosir), http.StatusBadRequest, kantorPosAddressError, "Pesanan grosir")
+	badGrosir.Set("address", "Jl. Merdeka No. 12")
+	grosirReview := guest.request(http.MethodPost, "/pesan/cepat", badGrosir)
+	if grosirReview.Code != http.StatusSeeOther || !strings.Contains(grosirReview.Header().Get("Location"), "?from=grosir#quick-order") {
+		t.Fatalf("grosir kantor_pos native review returned %d (%q)", grosirReview.Code, grosirReview.Header().Get("Location"))
+	}
+	grosirReviewPath, _, _ := strings.Cut(grosirReview.Header().Get("Location"), "#")
+	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath, nil), http.StatusOK,
+		"Kota Tanjungpinang 29111", "?ubah=1&amp;from=grosir#quick-order")
+	expectCheckoutPage(t, guest.request(http.MethodGet, grosirReviewPath+"&ubah=1", nil), http.StatusOK,
+		"Pesanan grosir", `name="from" value="grosir"`, `value="batam"`, `value="kantor_pos" selected`, `value="Kota Tanjungpinang"`)
+
+	// No-JS native review path on homepage Quick Pay stays on homepage and redirects through reserve/pay to DOKU.
 	reviewForm := url.Values{
 		"bulat":          {"3"},
 		"method":         {"kantor_pos"},
@@ -644,12 +690,44 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		t.Fatalf("native quick review returned %d: %s", reviewRedirect.Code, reviewRedirect.Body)
 	}
 	reviewPath, _, _ := strings.Cut(reviewRedirect.Header().Get("Location"), "#")
-	expectCheckoutPage(t, guest.request(http.MethodGet, reviewPath, nil), http.StatusOK,
-		"Kirim via Kantor Pos (Pos Reguler) · DKI Jakarta · Jl. Kebon Sirih No. 5, Jakarta Pusat 10110", "Rp 370.950")
-	expectCheckoutPage(t, guest.request(http.MethodGet, reviewPath+"?ubah=1", nil), http.StatusOK,
-		`value="Jakarta Pusat"`, `value="10110"`, "Jl. Kebon Sirih No. 5")
+	reviewKey := strings.TrimPrefix(reviewPath, "/pesan/cepat/")
+	reviewRes := guest.request(http.MethodGet, reviewPath, nil)
+	expectCheckoutPage(t, reviewRes, http.StatusOK,
+		"Kirim via Kantor Pos (Pos Reguler) · DKI Jakarta · Jl. Kebon Sirih No. 5, Jakarta Pusat 10110", "Rp 370.950",
+		`action="/checkout/quotes/`+reviewKey+`/reserve/pay"`)
+	editReviewRes := guest.request(http.MethodGet, reviewPath+"?ubah=1", nil)
+	expectCheckoutPage(t, editReviewRes, http.StatusOK,
+		"Pilih varian kerupuk", `value="kantor_pos" selected`, `value="Jakarta Pusat"`, `value="10110"`, "Jl. Kebon Sirih No. 5")
+	if strings.Contains(editReviewRes.Body.String(), "Pesanan grosir") {
+		t.Fatal("homepage kantor_pos ?ubah=1 rendered Grosir heading")
+	}
 
 	// Tampered total is rejected on quick place.
+	const area = "Desa/Kel. Gambir, Kec. Gambir"
+	for _, picked := range []bool{false, true} {
+		form := reviewForm.Clone()
+		if picked {
+			form.Set("locality", area)
+		} else {
+			form.Set("address", "Gang!\n"+area)
+		}
+		res := guest.request(http.MethodPost, "/pesan/cepat", form)
+		path, _, _ := strings.Cut(res.Header().Get("Location"), "#")
+		key, _, _ := strings.Cut(path, "?")
+		edit := key + "?ubah=1"
+		if picked {
+			edit += "&lookup=1"
+		}
+		if strings.Contains(path, "lookup=1") != picked {
+			t.Fatalf("unexpected lookup flag in %q", path)
+		}
+		expectCheckoutPage(t, guest.request(http.MethodGet, path, nil), http.StatusOK, area, strings.ReplaceAll(edit, "&", "&amp;"))
+		page := guest.request(http.MethodGet, edit, nil)
+		expectCheckoutPage(t, page, http.StatusOK, area)
+		if strings.Contains(page.Body.String(), "data-lookup") != picked {
+			t.Fatalf("wrong locality source for picked=%v", picked)
+		}
+	}
 	placeForm := url.Values{
 		"bulat":          {"3"},
 		"method":         {"kantor_pos"},
@@ -657,6 +735,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"city":           {"Jakarta Pusat"},
 		"postal_code":    {"10110"},
 		"address":        {"Jl. Kebon Sirih No. 5"},
+		"locality":       {area},
 		"payment_method": {"online"},
 		"guest_name":     {"Tamu Pos"},
 		"contact_phone":  {"081234567890"},
@@ -664,12 +743,39 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"key":            {startQuickOrderFixture(t, guest)},
 		"total":          {"240000"},
 	}
+	for _, street := range []string{"", "No 1", "Jakarta Pusat"} {
+		invalid := placeForm.Clone()
+		invalid.Set("address", street)
+		expectCheckoutPage(t, guest.request(http.MethodPost, "/pesan/cepat", invalid), http.StatusBadRequest, kantorPosAddressError, area)
+	}
+	for _, street := range []string{strings.Repeat("a", 350), "RT 1\n" + area} {
+		valid := placeForm.Clone()
+		valid.Set("address", street)
+		if strings.Contains(street, area) {
+			valid.Del("locality")
+		}
+		// The street passes validation and reaches the tampered-total check.
+		accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", valid), http.StatusConflict, "")
+	}
 	accessCode(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), http.StatusConflict, "")
 
 	placeForm.Set("total", strconv.Itoa(370_950))
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", placeForm), payURL)
+	guestReturnURL := returnURL
+	var destination string
+	if err := store.QueryRow("SELECT address FROM orders WHERE id=1").Scan(&destination); err != nil ||
+		strings.ReplaceAll(destination, "\r\n", "\n") != "Jl. Kebon Sirih No. 5\n"+area+", Jakarta Pusat 10110" {
+		t.Fatalf("Quick Pay destination = %q (%v)", destination, err)
+	}
 
-	// Signed-in quick-order requires guest_name on kantor_pos too.
+	// Confirm the no-JS review /reserve/pay -> /orders/2/pay -> DOKU payment page redirect.
+	reservePay := guest.request(http.MethodPost, "/checkout/quotes/"+reviewKey+"/reserve/pay", nil)
+	if reservePay.Code != http.StatusTemporaryRedirect || reservePay.Header().Get("Location") != "/orders/2/pay" {
+		t.Fatalf("native review reserve/pay returned %d (%q)", reservePay.Code, reservePay.Header().Get("Location"))
+	}
+	expectRedirect(t, guest.request(http.MethodPost, "/orders/2/pay", nil), payURL)
+
+	// Signed-in quick-order requires guest_name on kantor_pos and redirects directly to DOKU on quick place.
 	signedQuick := browser()
 	signedQuick.handler = handler
 	legacySession(t, store, signedQuick, 9, "customer")
@@ -679,22 +785,43 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 		"payment_method": {"online"}, "contact_phone": {"081234567890"}, "intent": {"order"},
 	}
 	expectCheckoutPage(t, signedQuick.request(http.MethodPost, "/pesan/cepat", badSignedQuick), http.StatusBadRequest, "Isi nama penerima, maksimal 100 karakter.")
-	badSignedQuick.Set("guest_name", "Siti Cepat")
-	signedQuickRes := signedQuick.request(http.MethodPost, "/pesan/cepat", badSignedQuick)
-	if signedQuickRes.Code != http.StatusSeeOther || !strings.HasPrefix(signedQuickRes.Header().Get("Location"), "/pesan/cepat/") {
-		t.Fatalf("signed-in kantor_pos quick order returned %d (%s)", signedQuickRes.Code, signedQuickRes.Header().Get("Location"))
+	signedPlaceForm := url.Values{
+		"bulat": {"3"}, "method": {"kantor_pos"}, "province": {"dki_jakarta"},
+		"city": {"Jakarta Pusat"}, "postal_code": {"10110"}, "address": {"Jl. Kebon Sirih No. 5"},
+		"payment_method": {"online"}, "guest_name": {"Siti Cepat"},
+		"contact_phone": {"081234567890"}, "intent": {"place"},
+		"key": {startQuickOrderFixture(t, signedQuick)}, "total": {strconv.Itoa(370_950)},
+	}
+	expectRedirect(t, signedQuick.request(http.MethodPost, "/pesan/cepat", signedPlaceForm), payURL)
+	signedReturnURL := returnURL
+	var savedMethod, savedProv, savedStatus, savedCheckoutURL string
+	var savedAccountID, savedFee, savedTotal, bulatStock int64
+	if err := store.QueryRow(`SELECT o.account_id, o.method, o.shipping_province, o.shipping_fee, o.total, o.status, COALESCE(a.checkout_url,''), (SELECT kg FROM online_stock WHERE variant='bulat')
+		FROM orders o LEFT JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=3`).
+		Scan(&savedAccountID, &savedMethod, &savedProv, &savedFee, &savedTotal, &savedStatus, &savedCheckoutURL, &bulatStock); err != nil ||
+		savedAccountID != 9 || savedMethod != "kantor_pos" || savedProv != "dki_jakarta" || savedFee != 130_950 || savedTotal != 370_950 ||
+		savedStatus != "pending" || savedCheckoutURL != payURL || bulatStock != 21 {
+		t.Fatalf("signed-in quick place SQLite mismatch: acct=%d method=%s prov=%s fee=%d total=%d status=%s url=%q stock=%d err=%v",
+			savedAccountID, savedMethod, savedProv, savedFee, savedTotal, savedStatus, savedCheckoutURL, bulatStock, err)
 	}
 
 	// Unauthenticated DOKU return view must hide address, destination province, and recipient name.
-	parsedReturn, err := url.Parse(returnURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
-	expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
-	for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", "Tamu Pos"} {
-		if strings.Contains(thankYou.Body.String(), secretText) {
-			t.Fatalf("unauthenticated DOKU return page leaked %q", secretText)
+	for _, tc := range []struct {
+		rawURL, recipient string
+	}{
+		{guestReturnURL, "Tamu Pos"},
+		{signedReturnURL, "Siti Cepat"},
+	} {
+		parsedReturn, err := url.Parse(tc.rawURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		thankYou := stranger.request(http.MethodGet, parsedReturn.RequestURI(), nil)
+		expectCheckoutPage(t, thankYou, http.StatusOK, "Kirim via Kantor Pos (Pos Reguler)", "Rp 370.950")
+		for _, secretText := range []string{"DKI Jakarta", "Jl. Kebon Sirih", tc.recipient} {
+			if strings.Contains(thankYou.Body.String(), secretText) {
+				t.Fatalf("unauthenticated DOKU return page for %s leaked %q", tc.recipient, secretText)
+			}
 		}
 	}
 }
@@ -754,7 +881,7 @@ func TestPostalDestinationSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	guest := browser()
-	for _, path := range []string{"/grosir", "/pesan/checkout?bulat=2"} {
+	for _, path := range []string{"/", "/grosir", "/pesan/checkout?bulat=2"} {
 		expectCheckoutPage(t, guest.request(http.MethodGet, path, nil), http.StatusOK,
 			`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`)
 	}

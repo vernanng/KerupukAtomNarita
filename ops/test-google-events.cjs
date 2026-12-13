@@ -69,7 +69,7 @@ function run(page, {consent = true, purchaseData = null} = {}) {
   const cookies = [];
   const document = {
     documentElement: {dataset: {stream, merchant, ads, adsViewItem, adsPurchase}},
-    get cookie() { return consent ? 'narita_statistik=yes' : 'narita_statistik=no'; },
+    get cookie() { return consent ? 'narita_statistik=auto' : 'narita_statistik=no'; },
     set cookie(value) { cookies.push(value); },
     createElement: () => ({}),
     head: {append: element => loads.push(element.src)},

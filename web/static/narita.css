@@ -297,7 +297,6 @@ html:has(#narita-page[lang=id]) {
     border-color: #929397;
     background: white;
   }
-  .quick-order-fields .quick-opt-in input { accent-color: var(--accent); }
   .order-recap { border-radius: 1.2rem; background: var(--soft); padding: clamp(1rem,2vw,2rem); }
   .quick-totals { margin-top: 0; }
   .quick-totals .quick-total { border-color: #aaa; }

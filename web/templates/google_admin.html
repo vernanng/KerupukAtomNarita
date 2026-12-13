@@ -96,7 +96,7 @@
         <li class="desk-meta-row">
           <div>
             <strong>Web stream ID</strong>
-            <small>{{.MeasurementID}} · /statistik/toko consent iframe</small>
+            <small>{{.MeasurementID}} · /statistik/toko measurement iframe</small>
           </div>
           <span class="desk-pill" data-status="{{if .GoogleEventsEnabled}}paid{{else}}inactive{{end}}">{{if .GoogleEventsEnabled}}Enabled{{else}}Off{{end}}</span>
         </li>
@@ -226,6 +226,6 @@
         <span class="desk-pill" data-status="{{if eq .Status "sent"}}paid{{else if eq .Status "pending"}}pending{{else if eq .Status "sending"}}pending{{else}}failed{{end}}">{{.Status}}</span>
       </li>
     {{end}}</ul>
-    {{else}}<p>No consented GA4-attributed orders have been recorded in this database yet.</p>{{end}}
+    {{else}}<p>No GA4-attributed orders have been recorded in this database yet.</p>{{end}}
   </section>
 </main>{{template "page-end"}}</body></html>{{end}}

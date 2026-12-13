@@ -103,7 +103,7 @@ func registerAnalyticsWithConfig(mux *http.ServeMux, store *sqlite.Store, cfg go
 
 func analyticsConsent(r *http.Request) bool {
 	c, err := r.Cookie("narita_statistik")
-	return err == nil && c.Value == "yes"
+	return err == nil && (c.Value == "auto" || c.Value == "yes")
 }
 
 var analyticsID = regexp.MustCompile(`^[0-9]{1,20}\.[0-9]{1,20}$`)

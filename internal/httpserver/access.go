@@ -104,7 +104,7 @@ func (a *authHTTP) renderAccess(w http.ResponseWriter, r *http.Request, session 
 }
 
 func accessRedirect(w http.ResponseWriter, r *http.Request, status string) {
-	http.Redirect(w, r, accessPath+"?status="+status+"#hasil-akses", http.StatusSeeOther)
+	redirectPage(w, r, accessPath+"?status="+status+"#hasil-akses")
 }
 
 func (a *authHTTP) inviteStaff(w http.ResponseWriter, r *http.Request) {
