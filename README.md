@@ -69,7 +69,7 @@ In **Akun saya**, switch between **Terbaru** and **Belum dibayar**, open a recei
 
 Swipe the featured package on a phone or use the arrows on the home page to compare the four packages. The first quick order uses the displayed variant. Once quantities are selected, the shortcut returns to the current order without changing it. The catalog shows a running product subtotal before shipping. With JavaScript disabled, product links, pack quantity inputs and native order review still work.
 
-The [project daisyUI skill](.agents/skills/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button, join, badge, tab and stat styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).
+The [vendored daisyUI guide](.agents/design-library/daisyui/SKILL.md) comes from [saadeghi/daisyui](https://github.com/saadeghi/daisyui/tree/6b542047b900ec4c5a864c8397afc7486883b8be/skills/daisyui). The Go server embeds the generated card, button, join, badge, tab and stat styles. Only regenerating the prefixed component subset requires Node. Run these commands from the repository root after changing [the component list](ops/daisyui.css).
 
 ```sh
 mkdir -p .preview-ui
@@ -116,7 +116,7 @@ Open the storefront through Codex’s built-in @Browser and use **Lebar pratinja
 
 ## Request a feature
 
-Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Check live issues, Draft PRs, worktrees, preview ports, and collision warnings with `sh ops/work-status`. The [Feature workflow](.agents/skills/feature/SKILL.md), [Codex collaboration workflow](.agents/skills/codex-collab/SKILL.md) (with `sh ops/codex-run`), and [delivery guide](docs/development.md#verify-and-deliver) describe the issue-first `Live State`, early Draft PR, self-verification, peer review, and release steps.
+Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Agents follow the [Feature workflow](.agents/skills/feature/SKILL.md), which uses `sh ops/work-status`, `ops/claim`, `ops/check`, `ops/live-state` and `ops/finish` ([helper reference](ops/README.md#agent-workflow-helpers)).
 
 ## Request a UI design or preview
 
