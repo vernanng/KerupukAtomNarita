@@ -24,7 +24,7 @@ In the Android owner console, stock adjustments count 500 g packs. Update older 
 
 ## Settle existing records
 
-Bon is retired. The former environment flag cannot enable new requests, credit limits or approvals. The verified owner can open `/admin/bon` directly for existing records. A customer with records can still use `/bon`. Empty archives return 404. Check identity and the saved pickup number before acting.
+Bon is retired. The former environment flag cannot enable new requests, credit limits or approvals. Historical Bon tables and payment holds are retained for settlement. The verified owner can open `/admin/bon` directly for existing records. A customer with records can still use `/bon`. Empty archives return 404. Check identity and the saved pickup number before acting.
 
 Cancel old unapproved requests. For a previously reserved pickup, record an actual handover or cancel it to release its online reservation. Settle an outstanding balance using a verified receipt. DOKU callbacks and reconciliation continue to apply to historical payments. Never record the same receipt twice.
 
