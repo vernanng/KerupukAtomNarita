@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,11 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,44 +43,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.R
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.DeliveryOption
+import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.PostalDestination
-import com.narita.kerupukatom.model.ShippingQuote
 import com.narita.kerupukatom.model.VariantItem
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.components.NaritaQuantityStepper
 import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
+import com.narita.kerupukatom.ui.components.higPressScale
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
+import com.narita.kerupukatom.ui.state.CartUiState
+import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
+
+private data class CartPackLine(
+    val packKey: String,
+    val variant: VariantItem,
+    val packSize: PackSize,
+    val count: Long,
+    val unitPrice: Long,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerCartScreen(
     variants: List<VariantItem>,
     pricePerKg: Long,
-    cartQuantities: Map<String, Long>,
-    deliveryMethod: DeliveryOption,
-    selectedDestination: PostalDestination?,
-    liveShippingQuote: ShippingQuote?,
-    postalQuery: String,
-    postalResults: List<PostalDestination>,
-    postalSearching: Boolean,
-    postalError: String?,
-    streetAddress: String,
-    recipientName: String,
-    whatsappPhone: String,
-    checkoutBanner: String?,
+    pricePer500g: Long,
     onlinePaymentReady: Boolean,
-    onStepVariant: (String, Long) -> Unit,
+    cartState: CartUiState,
+    onStepPackVariant: (String, PackSize, Long) -> Unit,
     onClearCart: () -> Unit,
     onBrowseProducts: () -> Unit,
     onSelectDelivery: (DeliveryOption) -> Unit,
@@ -97,34 +98,54 @@ fun CustomerCartScreen(
     modifier: Modifier = Modifier,
 ) {
     var showPostalSheet by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val isDark = LocalNaritaColors.current.isDark
 
-    val selectedLines = variants.mapNotNull { variant ->
-        val kg = cartQuantities[variant.key] ?: 0L
-        if (kg > 0L) variant to kg else null
+    val selectedLines = remember(variants, cartState.packQuantities, pricePerKg, pricePer500g) {
+        buildList {
+            for (variant in variants) {
+                for (pack in listOf(PackSize.PACK_500G, PackSize.PACK_1KG)) {
+                    val key = CartCalculator.packKey(variant.key, pack)
+                    val count = cartState.packQuantities[key] ?: 0L
+                    if (count > 0L) {
+                        val unitPrice = if (pack == PackSize.PACK_500G) pricePer500g else pricePerKg
+                        add(CartPackLine(key, variant, pack, count, unitPrice))
+                    }
+                }
+            }
+        }
     }
-    val totalWeightKg = CartCalculator.totalWeightKg(cartQuantities)
-    val subtotal = CartCalculator.productSubtotal(cartQuantities, pricePerKg)
-    val effectiveRate = liveShippingQuote?.ratePerKg ?: selectedDestination?.ratePerKg
-    val shippingFee = if (deliveryMethod == DeliveryOption.KANTOR_POS &&
-        liveShippingQuote != null &&
-        liveShippingQuote.weightKg == totalWeightKg
+
+    val totalGrams = remember(cartState.packQuantities) { CartCalculator.totalWeightGrams(cartState.packQuantities) }
+    val billableKg = remember(totalGrams) { CartCalculator.billableKg(totalGrams) }
+    val subtotal = remember(cartState.packQuantities, pricePerKg, pricePer500g) {
+        CartCalculator.productSubtotal(cartState.packQuantities, pricePerKg, pricePer500g)
+    }
+
+    val selectedDest = cartState.selectedDestination
+    val liveQuote = cartState.liveShippingQuote
+    val effectiveRate = liveQuote?.ratePerKg ?: selectedDest?.ratePerKg
+    val shippingFee = if (cartState.deliveryMethod == DeliveryOption.KANTOR_POS &&
+        liveQuote != null &&
+        liveQuote.billableKg == billableKg
     ) {
-        liveShippingQuote.shippingCost
+        liveQuote.shippingCost
     } else {
-        CartCalculator.shippingFee(
-            method = deliveryMethod,
-            weightKg = totalWeightKg,
+        CartCalculator.shippingFeeGrams(
+            method = cartState.deliveryMethod,
+            totalGrams = totalGrams,
             kantorPosRatePerKg = effectiveRate,
         )
     }
     val grandTotal = if (shippingFee != null) subtotal + shippingFee else null
+    val phoneError = remember(cartState.whatsappPhone) { CartCalculator.validateWhatsappPhone(cartState.whatsappPhone) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "cart_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,7 +158,12 @@ fun CustomerCartScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = if (totalWeightKg > 0L) "$totalWeightKg kg dipilih" else "Belum ada varian dipilih",
+                        text = if (totalGrams > 0L) {
+                            "${CartCalculator.formatWeightId(totalGrams)} dipilih" +
+                                if (totalGrams % 1000L != 0L) " · Berat kirim Pos $billableKg kg" else ""
+                        } else {
+                            "Belum ada varian dipilih"
+                        },
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -153,12 +179,12 @@ fun CustomerCartScreen(
             }
         }
 
-        if (checkoutBanner != null) {
-            item {
+        if (cartState.checkoutBanner != null) {
+            item(key = "checkout_banner") {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = NaritaColors.StatusSuccessBg,
-                    contentColor = NaritaColors.StatusSuccessFg,
+                    color = if (isDark) NaritaColors.StatusSuccessBgDark else NaritaColors.StatusSuccessBg,
+                    contentColor = if (isDark) NaritaColors.StatusSuccessFgDark else NaritaColors.StatusSuccessFg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -166,9 +192,13 @@ fun CustomerCartScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null)
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_check_circle),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
                         Text(
-                            text = checkoutBanner,
+                            text = cartState.checkoutBanner,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
@@ -178,10 +208,10 @@ fun CustomerCartScreen(
         }
 
         if (selectedLines.isEmpty()) {
-            item {
+            item(key = "empty_cart") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -193,7 +223,7 @@ fun CustomerCartScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.ShoppingBag,
+                            painter = painterResource(id = R.drawable.ic_shopping_bag),
                             contentDescription = null,
                             modifier = Modifier.size(36.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,7 +233,7 @@ fun CustomerCartScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = "Pilih varian kerupuk atom ikan tenggiri dari beranda sebelum mengatur pengiriman.",
+                            text = "Pilih kemasan 500 g atau 1 kg kerupuk atom ikan tenggiri dari beranda sebelum mengatur pengiriman.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -218,10 +248,10 @@ fun CustomerCartScreen(
                 }
             }
         } else {
-            items(selectedLines, key = { it.first.key }) { (variant, kg) ->
+            items(selectedLines, key = { it.packKey }) { line ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -235,51 +265,60 @@ fun CustomerCartScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Image(
-                                painter = painterResource(id = naritaVariantDrawable(variant.key)),
-                                contentDescription = variant.name,
+                                painter = painterResource(id = naritaVariantDrawable(line.variant.key)),
+                                contentDescription = line.variant.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             )
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = line.variant.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    StatusPill(text = line.packSize.label, tone = PillTone.NEUTRAL)
+                                }
                                 Text(
-                                    text = variant.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = "$kg kg × ${formatRupiah(pricePerKg)}",
+                                    text = "${line.count} × ${formatRupiah(line.unitPrice)}",
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Text(
-                                text = formatRupiah(kg * pricePerKg),
+                                text = formatRupiah(line.count * line.unitPrice),
                                 style = MaterialTheme.typography.titleSmall.tabular(),
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                         NaritaQuantityStepper(
-                            kg = kg,
-                            variantName = variant.name,
-                            onDelta = { delta -> onStepVariant(variant.key, delta) },
-                            canIncrement = variant.inStock,
+                            count = line.count,
+                            unitLabel = "kemasan ${line.packSize.label}",
+                            centerDisplay = CartCalculator.formatLineQtyId(line.packSize, line.count),
+                            variantName = line.variant.name,
+                            onDelta = { delta -> onStepPackVariant(line.variant.key, line.packSize, delta) },
+                            canIncrement = line.variant.isPackInStock(line.packSize),
                             canDecrement = true,
                         )
                     }
                 }
             }
 
-            item {
+            item(key = "delivery_title") {
                 Text(
                     text = "Metode Pengiriman",
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
 
-            item {
-                val regionalEligible = CartCalculator.isRegionalBlockEligible(totalWeightKg)
+            item(key = "delivery_options") {
+                val regionalEligible = CartCalculator.isRegionalBlockEligibleGrams(totalGrams)
                 val visibleDeliveryOptions = if (regionalEligible) {
                     DeliveryOption.entries
                 } else {
@@ -289,30 +328,39 @@ fun CustomerCartScreen(
                     visibleDeliveryOptions.forEach { option ->
                         val eligible = when (option) {
                             DeliveryOption.PICKUP -> true
-                            DeliveryOption.KANTOR_POS -> CartCalculator.isKantorPosEligible(totalWeightKg)
+                            DeliveryOption.KANTOR_POS -> CartCalculator.isKantorPosEligibleGrams(totalGrams)
                             DeliveryOption.BATAM,
                             DeliveryOption.KARIMUN,
                             DeliveryOption.TANJUNG_BATU,
                             -> regionalEligible
                         }
-                        val feePreview = CartCalculator.shippingFee(
+                        val feePreview = CartCalculator.shippingFeeGrams(
                             method = option,
-                            weightKg = totalWeightKg,
+                            totalGrams = totalGrams,
                             kantorPosRatePerKg = effectiveRate,
                         )
-                        val selected = option == deliveryMethod
+                        val selected = option == cartState.deliveryMethod
+                        val cardInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(enabled = eligible) { onSelectDelivery(option) },
-                            shape = RoundedCornerShape(14.dp),
+                                .higPressScale(cardInteraction, enabled = eligible, pressedScale = 0.99f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(
+                                    interactionSource = cardInteraction,
+                                    indication = null,
+                                    enabled = eligible,
+                                    role = Role.RadioButton,
+                                ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectDelivery(option)
+                                },
+                            shape = RoundedCornerShape(16.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                             else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outline,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             ),
                         ) {
                             Row(
@@ -322,7 +370,7 @@ fun CustomerCartScreen(
                             ) {
                                 RadioButton(
                                     selected = selected,
-                                    onClick = if (eligible) ({ onSelectDelivery(option) }) else null,
+                                    onClick = null,
                                     enabled = eligible,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -340,7 +388,7 @@ fun CustomerCartScreen(
                                 }
                                 Text(
                                     text = when {
-                                        !eligible -> "1–50 kg"
+                                        !eligible -> "500 g–50 kg"
                                         feePreview == 0L -> "Gratis"
                                         feePreview != null -> formatRupiah(feePreview)
                                         else -> "Cek ongkir"
@@ -363,11 +411,11 @@ fun CustomerCartScreen(
                 }
             }
 
-            if (deliveryMethod == DeliveryOption.KANTOR_POS) {
-                item {
+            if (cartState.deliveryMethod == DeliveryOption.KANTOR_POS) {
+                item(key = "kantor_pos_details") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
@@ -380,9 +428,10 @@ fun CustomerCartScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.LocalShipping,
+                                    painter = painterResource(id = R.drawable.ic_shipping),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
                                 )
                                 Text(
                                     text = "Tujuan Kantor Pos (Pos Reguler)",
@@ -400,13 +449,13 @@ fun CustomerCartScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Search,
+                                    painter = painterResource(id = R.drawable.ic_search),
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(modifier = Modifier.size(8.dp))
                                 Text(
-                                    text = selectedDestination?.let {
+                                    text = selectedDest?.let {
                                         "${it.village}, ${it.city} ${it.postalCode}"
                                     } ?: "Cari daerah atau kode pos",
                                     modifier = Modifier.weight(1f),
@@ -415,26 +464,26 @@ fun CustomerCartScreen(
                                 )
                             }
 
-                            if (selectedDestination != null) {
-                                val displayRate = liveShippingQuote?.ratePerKg ?: selectedDestination.ratePerKg
-                                val displayEta = liveShippingQuote?.etaDays ?: selectedDestination.etaDays
+                            if (selectedDest != null) {
+                                val displayRate = liveQuote?.ratePerKg ?: selectedDest.ratePerKg
+                                val displayEta = liveQuote?.etaDays ?: selectedDest.etaDays
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(10.dp),
+                                        modifier = Modifier.padding(12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "${selectedDestination.district}, ${selectedDestination.city}",
+                                                text = "${selectedDest.district}, ${selectedDest.city}",
                                                 style = MaterialTheme.typography.labelLarge,
                                             )
                                             Text(
-                                                text = "${selectedDestination.province} · Kode pos ${selectedDestination.postalCode}",
+                                                text = "${selectedDest.province} · Kode pos ${selectedDest.postalCode}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -446,8 +495,8 @@ fun CustomerCartScreen(
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                             Text(
-                                                text = "Est. $displayEta hari",
-                                                style = MaterialTheme.typography.bodySmall,
+                                                text = "Est. $displayEta hari · $billableKg kg",
+                                                style = MaterialTheme.typography.bodySmall.tabular(),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
@@ -455,26 +504,32 @@ fun CustomerCartScreen(
                                 }
                             }
 
-                            if (postalError != null) {
-                                StatusPill(text = postalError, tone = PillTone.WARNING)
+                            if (cartState.postalError != null) {
+                                StatusPill(text = cartState.postalError, tone = PillTone.WARNING)
                             }
 
+                            val streetTooShort = cartState.streetAddress.isNotEmpty() &&
+                                cartState.streetAddress.trim().length < 5
                             OutlinedTextField(
-                                value = streetAddress,
+                                value = cartState.streetAddress,
                                 onValueChange = onStreetChange,
                                 label = { Text("Alamat jalan & nomor rumah") },
                                 placeholder = { Text("Jl. Merdeka No. 12, RT 02/04") },
+                                isError = streetTooShort,
+                                supportingText = if (streetTooShort) {
+                                    { Text("Isi minimal 5 karakter agar paket mudah diantar.") }
+                                } else null,
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                             )
                         }
                     }
                 }
-            } else if (deliveryMethod == DeliveryOption.BATAM || deliveryMethod == DeliveryOption.KARIMUN) {
-                item {
+            } else if (cartState.deliveryMethod == DeliveryOption.BATAM || cartState.deliveryMethod == DeliveryOption.KARIMUN) {
+                item(key = "regional_address") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
@@ -483,7 +538,7 @@ fun CustomerCartScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = if (deliveryMethod == DeliveryOption.BATAM) {
+                                text = if (cartState.deliveryMethod == DeliveryOption.BATAM) {
                                     "Alamat Pengantaran Batam"
                                 } else {
                                     "Pelabuhan Tujuan di Karimun"
@@ -491,17 +546,17 @@ fun CustomerCartScreen(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             OutlinedTextField(
-                                value = streetAddress,
+                                value = cartState.streetAddress,
                                 onValueChange = onStreetChange,
                                 label = {
                                     Text(
-                                        if (deliveryMethod == DeliveryOption.BATAM) "Alamat lengkap di Batam"
+                                        if (cartState.deliveryMethod == DeliveryOption.BATAM) "Alamat lengkap di Batam"
                                         else "Nama pelabuhan tujuan",
                                     )
                                 },
                                 placeholder = {
                                     Text(
-                                        if (deliveryMethod == DeliveryOption.BATAM) "Komplek Nagoya Indah Blok A No. 5"
+                                        if (cartState.deliveryMethod == DeliveryOption.BATAM) "Komplek Nagoya Indah Blok A No. 5"
                                         else "Pelabuhan Domestik Tanjung Balai Karimun",
                                     )
                                 },
@@ -513,10 +568,10 @@ fun CustomerCartScreen(
                 }
             }
 
-            item {
+            item(key = "recipient_card") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -529,17 +584,19 @@ fun CustomerCartScreen(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         OutlinedTextField(
-                            value = recipientName,
+                            value = cartState.recipientName,
                             onValueChange = onRecipientChange,
                             label = { Text("Nama penerima") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
                         OutlinedTextField(
-                            value = whatsappPhone,
+                            value = cartState.whatsappPhone,
                             onValueChange = onPhoneChange,
                             label = { Text("Nomor WhatsApp") },
                             placeholder = { Text("081234567890") },
+                            isError = phoneError != null,
+                            supportingText = phoneError?.let { msg -> { Text(msg) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -548,10 +605,11 @@ fun CustomerCartScreen(
                 }
             }
 
-            item {
+            item(key = "payment_summary") {
+                val ctaInteraction = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -563,7 +621,10 @@ fun CustomerCartScreen(
                             text = "Ringkasan Pembayaran",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        SummaryLine("Berat total", "$totalWeightKg kg")
+                        SummaryLine("Berat produk", CartCalculator.formatWeightId(totalGrams))
+                        if (cartState.deliveryMethod == DeliveryOption.KANTOR_POS) {
+                            SummaryLine("Berat tagih Kantor Pos", "$billableKg kg")
+                        }
                         SummaryLine("Subtotal produk", formatRupiah(subtotal))
                         SummaryLine(
                             "Ongkos kirim",
@@ -581,21 +642,27 @@ fun CustomerCartScreen(
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
-                        val isOnline = deliveryMethod != DeliveryOption.PICKUP
-                        val needsAddress = deliveryMethod == DeliveryOption.KANTOR_POS ||
-                            deliveryMethod == DeliveryOption.BATAM ||
-                            deliveryMethod == DeliveryOption.KARIMUN
+                        val isOnline = cartState.deliveryMethod != DeliveryOption.PICKUP
+                        val needsAddress = cartState.deliveryMethod == DeliveryOption.KANTOR_POS ||
+                            cartState.deliveryMethod == DeliveryOption.BATAM ||
+                            cartState.deliveryMethod == DeliveryOption.KARIMUN
                         val ctaEnabled = grandTotal != null &&
-                            recipientName.isNotBlank() &&
-                            whatsappPhone.isNotBlank() &&
-                            (!needsAddress || streetAddress.isNotBlank()) &&
+                            cartState.recipientName.isNotBlank() &&
+                            cartState.whatsappPhone.isNotBlank() &&
+                            phoneError == null &&
+                            (!needsAddress || cartState.streetAddress.trim().length >= 5) &&
                             (!isOnline || onlinePaymentReady)
                         Button(
-                            onClick = onSubmitOrder,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSubmitOrder()
+                            },
                             enabled = ctaEnabled,
+                            interactionSource = ctaInteraction,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp),
+                                .heightIn(min = 50.dp)
+                                .higPressScale(ctaInteraction, enabled = ctaEnabled),
                             shape = RoundedCornerShape(25.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
@@ -631,22 +698,28 @@ fun CustomerCartScreen(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 OutlinedTextField(
-                    value = postalQuery,
+                    value = cartState.postalQuery,
                     onValueChange = onPostalQueryChange,
                     label = { Text("Ketik minimal 3 huruf (kelurahan, kota, atau kode pos)") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
-                if (postalSearching) {
+                if (cartState.postalSearching) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                if (postalError != null) {
-                    StatusPill(text = postalError, tone = PillTone.WARNING)
+                if (cartState.postalError != null) {
+                    StatusPill(text = cartState.postalError, tone = PillTone.WARNING)
                 }
-                if (postalResults.isEmpty() && !postalSearching) {
+                if (cartState.postalResults.isEmpty() && !cartState.postalSearching) {
                     Text(
-                        text = if (postalQuery.trim().length < 3) {
+                        text = if (cartState.postalQuery.trim().length < 3) {
                             "Ketik minimal 3 huruf untuk mencari kelurahan, kecamatan, kota, atau kode pos."
                         } else {
                             "Tidak ada daerah yang cocok dengan pencarian Anda."
@@ -661,18 +734,18 @@ fun CustomerCartScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(
-                        items = postalResults,
+                        items = cartState.postalResults,
                         key = { "${it.postalCode}-${it.village}-${it.district}-${it.city}" },
                     ) { dest ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable(enabled = dest.selectable) {
                                     onSelectDestination(dest)
                                     showPostalSheet = false
                                 },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         ) {

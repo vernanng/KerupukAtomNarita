@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,21 +45,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.R
 import com.narita.kerupukatom.model.AdminOrderTicket
-import com.narita.kerupukatom.model.AdminOverviewResponse
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
+import com.narita.kerupukatom.ui.components.higPressScale
+import com.narita.kerupukatom.ui.state.OwnerUiState
+import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OwnerOverviewScreen(
-    overview: AdminOverviewResponse,
-    selectedFilter: String,
-    ownerFeedback: String?,
-    baseUrl: String,
-    ownerToken: String,
+    ownerState: OwnerUiState,
     onSelectFilter: (String) -> Unit,
     onTicketAction: (Long, String) -> Unit,
     onSaveConnection: (String, String) -> Unit,
@@ -71,6 +65,7 @@ fun OwnerOverviewScreen(
     onSwitchToStorefront: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val overview = ownerState.adminOverview
     var activeTicket by remember { mutableStateOf<AdminOrderTicket?>(null) }
     var showConnectionSheet by remember { mutableStateOf(false) }
 
@@ -79,11 +74,11 @@ fun OwnerOverviewScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "admin_header") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(Brush.linearGradient(NaritaColors.AdminHeaderGradient))
                     .padding(18.dp),
             ) {
@@ -102,7 +97,7 @@ fun OwnerOverviewScreen(
                                 painter = painterResource(id = R.drawable.ic_narita_mark),
                                 contentDescription = "Narita mark",
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp)),
                             )
                             Column {
@@ -112,9 +107,9 @@ fun OwnerOverviewScreen(
                                     color = Color.White,
                                 )
                                 Text(
-                                    text = if (ownerToken.isNotBlank()) "Connected · Owner" else "Narita · Owner",
+                                    text = if (ownerState.ownerToken.isNotBlank()) "Connected · Keystore vault" else "Narita · Owner",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.82f),
+                                    color = Color.White.copy(alpha = 0.84f),
                                     maxLines = 1,
                                 )
                             }
@@ -125,14 +120,14 @@ fun OwnerOverviewScreen(
                                 shape = RoundedCornerShape(20.dp),
                                 color = Color.White.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                                modifier = Modifier.heightIn(min = 40.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Settings,
+                                        painter = painterResource(id = R.drawable.ic_settings),
                                         contentDescription = "Server and owner token",
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp),
@@ -144,15 +139,15 @@ fun OwnerOverviewScreen(
                                 shape = RoundedCornerShape(20.dp),
                                 color = Color.White.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                                modifier = Modifier.heightIn(min = 40.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Storefront,
+                                        painter = painterResource(id = R.drawable.ic_storefront),
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(16.dp),
@@ -175,20 +170,21 @@ fun OwnerOverviewScreen(
             }
         }
 
-        if (ownerFeedback != null) {
-            item {
+        if (ownerState.ownerFeedback != null) {
+            item(key = "owner_feedback") {
+                val feedback = ownerState.ownerFeedback
                 StatusPill(
-                    text = ownerFeedback,
-                    tone = if (ownerFeedback.contains("error", ignoreCase = true) ||
-                        ownerFeedback.contains("required", ignoreCase = true) ||
-                        ownerFeedback.contains("failed", ignoreCase = true) ||
-                        ownerFeedback.contains("unavailable", ignoreCase = true)
+                    text = feedback,
+                    tone = if (feedback.contains("error", ignoreCase = true) ||
+                        feedback.contains("required", ignoreCase = true) ||
+                        feedback.contains("failed", ignoreCase = true) ||
+                        feedback.contains("unavailable", ignoreCase = true)
                     ) PillTone.ERROR else PillTone.SUCCESS,
                 )
             }
         }
 
-        item {
+        item(key = "admin_metrics") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -231,21 +227,21 @@ fun OwnerOverviewScreen(
             }
         }
 
-        item {
+        item(key = "admin_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = selectedFilter == "all",
+                        selected = ownerState.adminFilter == "all",
                         onClick = { onSelectFilter("all") },
                         label = { Text("All (${overview.totalActionable})") },
                     )
                     FilterChip(
-                        selected = selectedFilter == "pickup",
+                        selected = ownerState.adminFilter == "pickup",
                         onClick = { onSelectFilter("pickup") },
                         label = { Text("Store pickup (${overview.pickupCount})") },
                     )
                     FilterChip(
-                        selected = selectedFilter == "shipping",
+                        selected = ownerState.adminFilter == "shipping",
                         onClick = { onSelectFilter("shipping") },
                         label = { Text("Delivery (${overview.shippingCount})") },
                     )
@@ -261,11 +257,11 @@ fun OwnerOverviewScreen(
         }
 
         if (overview.orders.isEmpty()) {
-            item {
-                val emptyIconTint = if (isSystemInDarkTheme()) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
+            item(key = "admin_empty") {
+                val emptyIconTint = if (LocalNaritaColors.current.isDark) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -277,7 +273,7 @@ fun OwnerOverviewScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            painter = painterResource(id = R.drawable.ic_check_circle),
                             contentDescription = null,
                             tint = emptyIconTint,
                             modifier = Modifier.size(32.dp),
@@ -296,12 +292,14 @@ fun OwnerOverviewScreen(
             }
         } else {
             items(overview.orders, key = { it.id }) { ticket ->
+                val interaction = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { activeTicket = ticket },
-                    shape = RoundedCornerShape(16.dp),
+                        .higPressScale(interaction, pressedScale = 0.99f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(interactionSource = interaction, indication = null) { activeTicket = ticket },
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -475,8 +473,8 @@ fun OwnerOverviewScreen(
     }
 
     if (showConnectionSheet) {
-        var draftUrl by remember(baseUrl) { mutableStateOf(baseUrl) }
-        var draftToken by remember(ownerToken) { mutableStateOf(ownerToken) }
+        var draftUrl by remember(ownerState.baseUrl) { mutableStateOf(ownerState.baseUrl) }
+        var draftToken by remember(ownerState.ownerToken) { mutableStateOf(ownerState.ownerToken) }
         ModalBottomSheet(
             onDismissRequest = { showConnectionSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -493,7 +491,7 @@ fun OwnerOverviewScreen(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    text = "Connect to your Go server and verified owner Bearer session token to inspect live orders and update SQLite stock.",
+                    text = "Connect to your Go server. Your owner Bearer token is encrypted with Android Keystore AES-256-GCM before storage.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -535,11 +533,13 @@ private fun AdminStatCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+            .higPressScale(interaction, pressedScale = 0.98f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {

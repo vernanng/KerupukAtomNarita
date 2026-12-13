@@ -33,3 +33,4 @@ plugins {
 rootProject.name = "Kerupuk Atom Narita"
 
 include(":app")
+include(":benchmark")

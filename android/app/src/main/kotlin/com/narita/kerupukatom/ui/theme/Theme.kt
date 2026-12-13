@@ -5,20 +5,50 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.narita.kerupukatom.ui.components.ProvideHigMotionPreferences
+import kotlinx.collections.immutable.ImmutableList
+
+@Immutable
+data class NaritaExtendedColors(
+    val isDark: Boolean,
+    val softSurface: Color,
+    val goldSoft: Color,
+    val sun: Color,
+    val whatsApp: Color,
+    val focus: Color,
+    val heroGradient: ImmutableList<Color>,
+    val basketPill: Color,
+)
+
+val LocalNaritaColors = staticCompositionLocalOf {
+    NaritaExtendedColors(
+        isDark = false,
+        softSurface = NaritaColors.StoreSoftLight,
+        goldSoft = NaritaColors.StoreGoldSoftLight,
+        sun = NaritaColors.StoreSunLight,
+        whatsApp = NaritaColors.StoreWhatsAppLight,
+        focus = NaritaColors.StoreFocusLight,
+        heroGradient = NaritaColors.StoreHeroGradientLight,
+        basketPill = NaritaColors.StoreBasketDark,
+    )
+}
 
 private val StorefrontLightColorScheme = lightColorScheme(
     primary = NaritaColors.StoreRed,
     onPrimary = Color.White,
     primaryContainer = NaritaColors.StoreBlush,
-    onPrimaryContainer = NaritaColors.StoreRedDark,
+    onPrimaryContainer = NaritaColors.StoreRedPressed,
     secondary = NaritaColors.StoreInkLight,
     onSecondary = Color.White,
     secondaryContainer = NaritaColors.StoreSoftLight,
     onSecondaryContainer = NaritaColors.StoreInkLight,
     background = NaritaColors.StorePaperLight,
     onBackground = NaritaColors.StoreInkLight,
-    surface = NaritaColors.StorePaperLight,
+    surface = NaritaColors.StoreSurfaceLight,
     onSurface = NaritaColors.StoreInkLight,
     surfaceVariant = NaritaColors.StoreSoftLight,
     onSurfaceVariant = NaritaColors.StoreMutedLight,
@@ -104,11 +134,39 @@ fun NaritaStorefrontTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) StorefrontDarkColorScheme else StorefrontLightColorScheme,
-        typography = NaritaTypography,
-        content = content,
-    )
+    val extended = if (darkTheme) {
+        NaritaExtendedColors(
+            isDark = true,
+            softSurface = NaritaColors.StoreSoftDark,
+            goldSoft = NaritaColors.StoreGoldSoftDark,
+            sun = NaritaColors.StoreSunDark,
+            whatsApp = NaritaColors.StoreWhatsAppDark,
+            focus = NaritaColors.StoreFocusDark,
+            heroGradient = NaritaColors.StoreHeroGradientDark,
+            basketPill = NaritaColors.StoreBasketDark,
+        )
+    } else {
+        NaritaExtendedColors(
+            isDark = false,
+            softSurface = NaritaColors.StoreSoftLight,
+            goldSoft = NaritaColors.StoreGoldSoftLight,
+            sun = NaritaColors.StoreSunLight,
+            whatsApp = NaritaColors.StoreWhatsAppLight,
+            focus = NaritaColors.StoreFocusLight,
+            heroGradient = NaritaColors.StoreHeroGradientLight,
+            basketPill = NaritaColors.StoreBasketDark,
+        )
+    }
+
+    ProvideHigMotionPreferences {
+        CompositionLocalProvider(LocalNaritaColors provides extended) {
+            MaterialTheme(
+                colorScheme = if (darkTheme) StorefrontDarkColorScheme else StorefrontLightColorScheme,
+                typography = NaritaTypography,
+                content = content,
+            )
+        }
+    }
 }
 
 @Composable
@@ -116,9 +174,24 @@ fun NaritaAdminTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) AdminDarkColorScheme else AdminLightColorScheme,
-        typography = NaritaTypography,
-        content = content,
+    val extended = NaritaExtendedColors(
+        isDark = darkTheme,
+        softSurface = if (darkTheme) NaritaColors.AdminSoftDark else NaritaColors.AdminSoft,
+        goldSoft = NaritaColors.StoreGoldSoftLight,
+        sun = NaritaColors.StoreSunLight,
+        whatsApp = if (darkTheme) NaritaColors.StoreWhatsAppDark else NaritaColors.StoreWhatsAppLight,
+        focus = if (darkTheme) NaritaColors.AdminAccentLight else NaritaColors.AdminAccent,
+        heroGradient = NaritaColors.AdminHeaderGradient,
+        basketPill = NaritaColors.AdminInk,
     )
+
+    ProvideHigMotionPreferences {
+        CompositionLocalProvider(LocalNaritaColors provides extended) {
+            MaterialTheme(
+                colorScheme = if (darkTheme) AdminDarkColorScheme else AdminLightColorScheme,
+                typography = NaritaTypography,
+                content = content,
+            )
+        }
+    }
 }

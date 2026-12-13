@@ -2,6 +2,8 @@ package httpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,11 +39,14 @@ type apiStorefrontVariant struct {
 	Description string `json:"description"`
 	ImagePath   string `json:"imagePath"`
 	InStock     bool   `json:"inStock"`
+	InStock500g bool   `json:"inStock500g"`
+	InStock1Kg  bool   `json:"inStock1Kg"`
 }
 
 type apiStorefrontResponse struct {
 	Shop               apiShopInfo            `json:"shop"`
 	PricePerKg         int64                  `json:"pricePerKg"`
+	PricePer500g       int64                  `json:"pricePer500g"`
 	OnlinePaymentReady bool                   `json:"onlinePaymentReady"`
 	KantorPosMinRateKg int64                  `json:"kantorPosMinRatePerKg"`
 	Variants           []apiStorefrontVariant `json:"variants"`
@@ -63,6 +68,8 @@ type apiShippingQuoteResponse struct {
 	ProvinceCode string `json:"provinceCode"`
 	ProvinceName string `json:"provinceName"`
 	WeightKg     int64  `json:"weightKg"`
+	WeightGrams  int64  `json:"weightGrams"`
+	BillableKg   int64  `json:"billableKg"`
 	RatePerKg    int64  `json:"ratePerKg"`
 	ShippingCost int64  `json:"shippingCost"`
 	ETADays      int    `json:"etaDays"`
@@ -129,6 +136,44 @@ func writeJSON(w http.ResponseWriter, status int, lang string, payload any) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		log.Printf("write json response: %v", err)
+	}
+}
+
+func etagMatches(header, etag string) bool {
+	if header == "" {
+		return false
+	}
+	for _, candidate := range strings.Split(header, ",") {
+		tag := strings.TrimSpace(candidate)
+		if tag == "*" || tag == etag || strings.TrimPrefix(tag, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func writeCacheableJSON(w http.ResponseWriter, r *http.Request, status int, lang, cacheControl string, payload any) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("marshal cacheable json: %v", err)
+		writeJSON(w, http.StatusInternalServerError, lang, apiErrorResponse{Error: "Gagal menyusun respons."})
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", cacheControl)
+	w.Header().Set("ETag", etag)
+	if lang != "" {
+		w.Header().Set("Content-Language", lang)
+	}
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(status)
+	if _, err := w.Write(body); err != nil {
+		log.Printf("write cacheable json response: %v", err)
 	}
 }
 
@@ -222,7 +267,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 			writeJSON(w, http.StatusInternalServerError, "id", apiErrorResponse{Error: "Katalog tidak dapat dimuat."})
 			return
 		}
-		available, err := store.OnlineStock(r.Context())
+		availableGrams, err := store.OnlineStockGrams(r.Context())
 		if err != nil {
 			log.Printf("mobile storefront stock: %v", err)
 			writeJSON(w, http.StatusInternalServerError, "id", apiErrorResponse{Error: "Katalog tidak dapat dimuat."})
@@ -230,13 +275,15 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 		}
 		variants := make([]apiStorefrontVariant, 0, len(products))
 		for _, item := range products {
-			kg, ok := available[catalog.StorageKey(item.Key)]
+			grams, ok := availableGrams[catalog.StorageKey(item.Key)]
 			if !ok {
 				log.Printf("mobile storefront missing stock for %s", item.Key)
 				writeJSON(w, http.StatusInternalServerError, "id", apiErrorResponse{Error: "Katalog tidak dapat dimuat."})
 				return
 			}
-			// Never expose exact online stock kg counts on customer storefront endpoints.
+			// Never expose exact online stock gram/kg counts on customer storefront endpoints.
+			in500 := grams >= catalog.Pack500g
+			in1Kg := grams >= catalog.Pack1Kg
 			variants = append(variants, apiStorefrontVariant{
 				Key:         item.Key,
 				Name:        item.Name,
@@ -244,10 +291,12 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 				Shape:       item.Shape,
 				Description: item.Description,
 				ImagePath:   "/static/" + item.Image,
-				InStock:     kg > 0,
+				InStock:     in500,
+				InStock500g: in500,
+				InStock1Kg:  in1Kg,
 			})
 		}
-		writeJSON(w, http.StatusOK, "id", apiStorefrontResponse{
+		writeCacheableJSON(w, r, http.StatusOK, "id", "public, max-age=30, stale-while-revalidate=120", apiStorefrontResponse{
 			Shop: apiShopInfo{
 				Name:     shop.Name,
 				Street:   shop.Street,
@@ -256,6 +305,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 				MapsURL:  shop.MapsURL,
 			},
 			PricePerKg:         pricePerKg,
+			PricePer500g:       pricePer500g,
 			OnlinePaymentReady: onlineReady,
 			KantorPosMinRateKg: kantorPosMinRatePerKg(),
 			Variants:           variants,
@@ -288,27 +338,44 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 			}
 			results = append(results, item)
 		}
-		writeJSON(w, http.StatusOK, "id", results)
+		writeCacheableJSON(w, r, http.StatusOK, "id", "public, max-age=3600", results)
 	})
 
 	mux.HandleFunc("GET /api/v1/shipping/quote", func(w http.ResponseWriter, r *http.Request) {
+		gramsRaw := strings.TrimSpace(r.URL.Query().Get("grams"))
 		weightRaw := strings.TrimSpace(r.URL.Query().Get("weight"))
-		weight, err := strconv.ParseInt(weightRaw, 10, 64)
-		if err != nil || weight < kantorPosMinKg || weight > kantorPosMaxKg {
-			writeJSON(w, http.StatusBadRequest, "id", apiErrorResponse{Error: kantorPosWeightError})
-			return
+		var weightGrams int64
+		var billableKg int64
+		if gramsRaw != "" {
+			grams, err := strconv.ParseInt(gramsRaw, 10, 64)
+			if err != nil || grams < kantorPosMinGrams || grams > kantorPosMaxGrams {
+				writeJSON(w, http.StatusBadRequest, "id", apiErrorResponse{Error: kantorPosWeightError})
+				return
+			}
+			weightGrams = grams
+			billableKg = catalog.BillableKg(grams)
+		} else {
+			weight, err := strconv.ParseInt(weightRaw, 10, 64)
+			if err != nil || weight < kantorPosMinKg || weight > kantorPosMaxKg {
+				writeJSON(w, http.StatusBadRequest, "id", apiErrorResponse{Error: kantorPosWeightError})
+				return
+			}
+			weightGrams = weight * 1000
+			billableKg = weight
 		}
 		prov, ok := lookupKantorPosProvince(r.URL.Query().Get("province"))
 		if !ok {
 			writeJSON(w, http.StatusBadRequest, "id", apiErrorResponse{Error: kantorPosProvinceError})
 			return
 		}
-		writeJSON(w, http.StatusOK, "id", apiShippingQuoteResponse{
+		writeCacheableJSON(w, r, http.StatusOK, "id", "public, max-age=3600", apiShippingQuoteResponse{
 			ProvinceCode: prov.Code,
 			ProvinceName: prov.Name,
-			WeightKg:     weight,
+			WeightKg:     billableKg,
+			WeightGrams:  weightGrams,
+			BillableKg:   billableKg,
 			RatePerKg:    prov.RatePerKg,
-			ShippingCost: weight * prov.RatePerKg,
+			ShippingCost: billableKg * prov.RatePerKg,
 			ETADays:      prov.ETADays,
 		})
 	})

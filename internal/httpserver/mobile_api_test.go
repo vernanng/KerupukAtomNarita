@@ -21,9 +21,9 @@ func TestMobileStorefrontAPI(t *testing.T) {
 	}
 	defer store.Close()
 
-	if err := store.SaveStock(t.Context(), []sqlite.StockEdit{
-		{Variant: catalog.Bulat, Previous: 0, Desired: 47},
-		{Variant: catalog.StorageKey(catalog.WarnaWarniBulat), Previous: 0, Desired: 3},
+	if err := store.SaveStockGrams(t.Context(), []sqlite.StockGramsEdit{
+		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 47500},
+		{Variant: catalog.StorageKey(catalog.WarnaWarniBulat), PreviousGrams: 0, DesiredGrams: 500},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -40,9 +40,13 @@ func TestMobileStorefrontAPI(t *testing.T) {
 	if !strings.Contains(res.Header().Get("Content-Type"), "application/json") || res.Header().Get("Content-Language") != "id" {
 		t.Fatalf("unexpected headers: %v", res.Header())
 	}
+	etag := res.Header().Get("ETag")
+	if etag == "" || !strings.Contains(res.Header().Get("Cache-Control"), "max-age=30") {
+		t.Fatalf("missing cache headers: ETag=%q Cache-Control=%q", etag, res.Header().Get("Cache-Control"))
+	}
 	rawBody := res.Body.String()
-	// Storefront JSON must never expose exact online stock kg counts.
-	if strings.Contains(rawBody, "47") || strings.Contains(rawBody, "stockKg") {
+	// Storefront JSON must never expose exact online stock gram or kg counts.
+	if strings.Contains(rawBody, "47500") || strings.Contains(rawBody, "stockKg") || strings.Contains(rawBody, "stockGrams") {
 		t.Fatalf("storefront payload leaked exact stock count: %s", rawBody)
 	}
 
@@ -50,21 +54,36 @@ func TestMobileStorefrontAPI(t *testing.T) {
 	if err := json.Unmarshal([]byte(rawBody), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.PricePerKg != pricePerKg || payload.KantorPosMinRateKg != 19800 {
+	if payload.PricePerKg != pricePerKg || payload.PricePer500g != pricePer500g || payload.KantorPosMinRateKg != 19800 {
 		t.Fatalf("unexpected pricing metadata: %+v", payload)
 	}
 	if len(payload.Variants) != len(products) {
 		t.Fatalf("variants = %d, want %d", len(payload.Variants), len(products))
 	}
-	stockBySlug := make(map[string]bool, len(payload.Variants))
+	bySlug := make(map[string]apiStorefrontVariant, len(payload.Variants))
 	for _, v := range payload.Variants {
-		stockBySlug[v.Key] = v.InStock
+		bySlug[v.Key] = v
 		if !strings.HasPrefix(v.ImagePath, "/static/varian-") {
 			t.Fatalf("unexpected image path %q for %s", v.ImagePath, v.Key)
 		}
 	}
-	if !stockBySlug[catalog.Bulat] || !stockBySlug[catalog.WarnaWarniBulat] || stockBySlug[catalog.Panjang] || stockBySlug[catalog.WarnaWarniPanjang] {
-		t.Fatalf("unexpected availability map: %+v", stockBySlug)
+	if !bySlug[catalog.Bulat].InStock500g || !bySlug[catalog.Bulat].InStock1Kg {
+		t.Fatalf("expected bulat in stock for 500g and 1kg: %+v", bySlug[catalog.Bulat])
+	}
+	if !bySlug[catalog.WarnaWarniBulat].InStock500g || bySlug[catalog.WarnaWarniBulat].InStock1Kg || !bySlug[catalog.WarnaWarniBulat].InStock {
+		t.Fatalf("expected warna-warni-bulat (500g available) 500g=true, 1kg=false: %+v", bySlug[catalog.WarnaWarniBulat])
+	}
+	if bySlug[catalog.Panjang].InStock || bySlug[catalog.WarnaWarniPanjang].InStock {
+		t.Fatalf("expected panjang variants out of stock: %+v", bySlug)
+	}
+
+	// Verify conditional GET with ETag returns 304 Not Modified with empty body.
+	condReq := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil)
+	condReq.Header.Set("If-None-Match", etag)
+	condRes := httptest.NewRecorder()
+	handler.ServeHTTP(condRes, condReq)
+	if condRes.Code != http.StatusNotModified || condRes.Body.Len() != 0 {
+		t.Fatalf("conditional GET status = %d, body len = %d", condRes.Code, condRes.Body.Len())
 	}
 }
 
@@ -84,6 +103,17 @@ func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
 	handler.ServeHTTP(destRes, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q=jakarta", nil))
 	if destRes.Code != http.StatusOK {
 		t.Fatalf("destinations status = %d, body = %s", destRes.Code, destRes.Body.String())
+	}
+	destETag := destRes.Header().Get("ETag")
+	if destETag == "" {
+		t.Fatal("expected ETag on shipping destinations")
+	}
+	destCondReq := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q=jakarta", nil)
+	destCondReq.Header.Set("If-None-Match", destETag)
+	destCondRes := httptest.NewRecorder()
+	handler.ServeHTTP(destCondRes, destCondReq)
+	if destCondRes.Code != http.StatusNotModified {
+		t.Fatalf("destinations conditional GET = %d, want 304", destCondRes.Code)
 	}
 	var destinations []apiPostalDestination
 	if err := json.Unmarshal(destRes.Body.Bytes(), &destinations); err != nil {
@@ -127,13 +157,29 @@ func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
 	if err := json.Unmarshal(quoteRes.Body.Bytes(), &quote); err != nil {
 		t.Fatal(err)
 	}
-	if quote.ProvinceCode != "dki_jakarta" || quote.WeightKg != 2 || quote.ShippingCost != 87300 || quote.RatePerKg != 43650 {
+	if quote.ProvinceCode != "dki_jakarta" || quote.WeightKg != 2 || quote.WeightGrams != 2000 || quote.BillableKg != 2 || quote.ShippingCost != 87300 || quote.RatePerKg != 43650 {
 		t.Fatalf("unexpected quote: %+v", quote)
+	}
+
+	// Verify 500 g step quotes bill at ceiling whole kg (1500 g -> 2 billable kg, 500 g -> 1 billable kg).
+	gramsRes := httptest.NewRecorder()
+	handler.ServeHTTP(gramsRes, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/quote?province=dki_jakarta&grams=1500", nil))
+	if gramsRes.Code != http.StatusOK {
+		t.Fatalf("grams quote status = %d, body = %s", gramsRes.Code, gramsRes.Body.String())
+	}
+	var gramsQuote apiShippingQuoteResponse
+	if err := json.Unmarshal(gramsRes.Body.Bytes(), &gramsQuote); err != nil {
+		t.Fatal(err)
+	}
+	if gramsQuote.WeightGrams != 1500 || gramsQuote.BillableKg != 2 || gramsQuote.WeightKg != 2 || gramsQuote.ShippingCost != 87300 {
+		t.Fatalf("unexpected 1500g quote: %+v", gramsQuote)
 	}
 
 	for _, badURL := range []string{
 		"/api/v1/shipping/quote?province=dki_jakarta&weight=0",
 		"/api/v1/shipping/quote?province=dki_jakarta&weight=51",
+		"/api/v1/shipping/quote?province=dki_jakarta&grams=499",
+		"/api/v1/shipping/quote?province=dki_jakarta&grams=50001",
 		"/api/v1/shipping/quote?province=unknown_place&weight=2",
 	} {
 		w := httptest.NewRecorder()
@@ -367,5 +413,111 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	var panjangKg int64
 	if err := reopened.QueryRow("SELECT kg FROM online_stock WHERE variant=?", catalog.Panjang).Scan(&panjangKg); err != nil || panjangKg != 0 {
 		t.Fatalf("conflict rolled back check: panjang = %d, want 0 (%v)", panjangKg, err)
+	}
+}
+
+func BenchmarkMobileStorefrontAPI(b *testing.B) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+
+	if err := store.SaveStockGrams(b.Context(), []sqlite.StockGramsEdit{
+		{Variant: catalog.Bulat, PreviousGrams: 0, DesiredGrams: 25000},
+		{Variant: catalog.Panjang, PreviousGrams: 0, DesiredGrams: 500},
+	}); err != nil {
+		b.Fatal(err)
+	}
+	handler, err := New(store)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		req := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			b.Fatalf("status = %d", res.Code)
+		}
+	}
+}
+
+func BenchmarkMobileStorefrontETag304(b *testing.B) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+
+	handler, err := New(store)
+	if err != nil {
+		b.Fatal(err)
+	}
+	seed := httptest.NewRecorder()
+	handler.ServeHTTP(seed, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil))
+	etag := seed.Header().Get("ETag")
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		req := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/storefront", nil)
+		req.Header.Set("If-None-Match", etag)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusNotModified {
+			b.Fatalf("status = %d", res.Code)
+		}
+	}
+}
+
+func BenchmarkMobileDestinationsAPI(b *testing.B) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+
+	handler, err := New(store)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		req := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q=jakarta", nil)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			b.Fatalf("status = %d", res.Code)
+		}
+	}
+}
+
+func BenchmarkMobileShippingQuoteAPI(b *testing.B) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+
+	handler, err := New(store)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		req := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/quote?province=dki_jakarta&grams=1500", nil)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			b.Fatalf("status = %d", res.Code)
+		}
 	}
 }

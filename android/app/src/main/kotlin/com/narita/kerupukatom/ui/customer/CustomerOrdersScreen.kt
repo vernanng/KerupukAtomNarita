@@ -1,6 +1,7 @@
 package com.narita.kerupukatom.ui.customer
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -33,25 +29,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.R
 import com.narita.kerupukatom.model.CustomerOrderCard
 import com.narita.kerupukatom.model.ShopInfo
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
+import com.narita.kerupukatom.ui.components.higPressScale
+import com.narita.kerupukatom.ui.state.OrdersUiState
 import com.narita.kerupukatom.ui.theme.tabular
 
 @Composable
 fun CustomerOrdersScreen(
-    orders: List<CustomerOrderCard>,
+    ordersState: OrdersUiState,
     shopInfo: ShopInfo,
-    orderFeedback: String?,
     onRecheckPayment: (Long) -> Unit,
     onRepeatOrder: (CustomerOrderCard) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var unpaidOnly by remember { mutableStateOf(false) }
+    val orders = ordersState.orders
     val visibleOrders = remember(orders, unpaidOnly) {
         if (unpaidOnly) orders.filter { it.status == "pending" || it.status == "pickup_unpaid" } else orders
     }
@@ -61,7 +61,7 @@ fun CustomerOrdersScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        item(key = "orders_header") {
             Column {
                 Text(
                     text = "Pesanan Saya",
@@ -76,7 +76,7 @@ fun CustomerOrdersScreen(
             }
         }
 
-        item {
+        item(key = "orders_filter") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = !unpaidOnly,
@@ -91,17 +91,17 @@ fun CustomerOrdersScreen(
             }
         }
 
-        if (orderFeedback != null) {
-            item {
-                StatusPill(text = orderFeedback, tone = PillTone.SUCCESS)
+        if (ordersState.orderFeedback != null) {
+            item(key = "orders_feedback") {
+                StatusPill(text = ordersState.orderFeedback, tone = PillTone.INFO)
             }
         }
 
         if (visibleOrders.isEmpty()) {
-            item {
+            item(key = "orders_empty") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -113,7 +113,7 @@ fun CustomerOrdersScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                            painter = painterResource(id = R.drawable.ic_receipt),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(32.dp),
@@ -136,9 +136,10 @@ fun CustomerOrdersScreen(
             }
         } else {
             items(visibleOrders, key = { it.id }) { order ->
+                val repeatInteraction = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
@@ -204,7 +205,7 @@ fun CustomerOrdersScreen(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Refresh,
+                                            painter = painterResource(id = R.drawable.ic_refresh),
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -214,11 +215,14 @@ fun CustomerOrdersScreen(
                                 }
                                 Button(
                                     onClick = { onRepeatOrder(order) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    interactionSource = repeatInteraction,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .higPressScale(repeatInteraction),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Replay,
+                                        painter = painterResource(id = R.drawable.ic_replay),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -232,10 +236,10 @@ fun CustomerOrdersScreen(
             }
         }
 
-        item {
+        item(key = "orders_help") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
@@ -245,9 +249,10 @@ fun CustomerOrdersScreen(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        painter = painterResource(id = R.drawable.ic_whatsapp),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(

@@ -10,7 +10,10 @@ import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
 import com.narita.kerupukatom.model.OwnerTab
 import com.narita.kerupukatom.ui.NaritaAppShell
-import com.narita.kerupukatom.ui.NaritaUiState
+import com.narita.kerupukatom.ui.state.CartUiState
+import com.narita.kerupukatom.ui.state.NavigationUiState
+import com.narita.kerupukatom.ui.state.OwnerUiState
+import kotlinx.collections.immutable.toImmutableMap
 
 @Preview(
     name = "Customer Home (Light)",
@@ -20,17 +23,14 @@ import com.narita.kerupukatom.ui.NaritaUiState
 @Composable
 fun CustomerHomePreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.CUSTOMER,
-            customerTab = CustomerTab.HOME,
-            cartQuantities = PreviewFixtures.sampleCartQuantities,
-        ),
+        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
         darkThemeOverride = false,
     )
 }
 
 @Preview(
-    name = "Customer Home (Dark)",
+    name = "Customer Home (Dark Warm Espresso)",
     device = Devices.PIXEL_7,
     showSystemUi = true,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
@@ -38,27 +38,38 @@ fun CustomerHomePreview() {
 @Composable
 fun CustomerHomeDarkPreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.CUSTOMER,
-            customerTab = CustomerTab.HOME,
-            cartQuantities = mapOf("bulat" to 1L),
-        ),
+        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        cartState = CartUiState(packQuantities = mapOf("bulat-500g" to 1L).toImmutableMap()),
         darkThemeOverride = true,
     )
 }
 
 @Preview(
-    name = "Customer Cart (Kantor Pos)",
+    name = "Customer Home (Large Accessibility Font)",
+    device = Devices.PIXEL_7,
+    fontScale = 1.5f,
+    showSystemUi = true,
+)
+@Composable
+fun CustomerHomeLargeFontPreview() {
+    NaritaAppShell(
+        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        cartState = CartUiState(packQuantities = mapOf("bulat" to 1L).toImmutableMap()),
+        darkThemeOverride = false,
+    )
+}
+
+@Preview(
+    name = "Customer Cart (Kantor Pos 500g + 1kg)",
     device = Devices.PIXEL_7,
     showSystemUi = true,
 )
 @Composable
 fun CustomerCartKantorPosPreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.CUSTOMER,
-            customerTab = CustomerTab.CART,
-            cartQuantities = PreviewFixtures.sampleCartQuantities,
+        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.CART),
+        cartState = CartUiState(
+            packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap(),
             deliveryMethod = DeliveryOption.KANTOR_POS,
             selectedDestination = PreviewFixtures.postalResults.first(),
             streetAddress = "Jl. Medan Merdeka Selatan No. 12",
@@ -77,11 +88,8 @@ fun CustomerCartKantorPosPreview() {
 @Composable
 fun CustomerOrdersPreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.CUSTOMER,
-            customerTab = CustomerTab.ORDERS,
-            cartQuantities = PreviewFixtures.sampleCartQuantities,
-        ),
+        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.ORDERS),
+        cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
         darkThemeOverride = false,
     )
 }
@@ -94,10 +102,7 @@ fun CustomerOrdersPreview() {
 @Composable
 fun OwnerConsoleOverviewPreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.OWNER,
-            ownerTab = OwnerTab.OVERVIEW,
-        ),
+        navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.OVERVIEW),
         darkThemeOverride = false,
     )
 }
@@ -110,15 +115,14 @@ fun OwnerConsoleOverviewPreview() {
 @Composable
 fun OwnerOnlineStockPreview() {
     NaritaAppShell(
-        state = NaritaUiState(
-            mode = AppMode.OWNER,
-            ownerTab = OwnerTab.STOCK,
+        navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.STOCK),
+        ownerState = OwnerUiState(
             stockDraft = mapOf(
                 "bulat" to 30L,
                 "warna-warni-bulat" to 4L,
                 "panjang" to 14L,
                 "warna-warni-panjang" to 5L,
-            ),
+            ).toImmutableMap(),
         ),
         darkThemeOverride = false,
     )
