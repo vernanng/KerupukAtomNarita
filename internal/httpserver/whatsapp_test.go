@@ -1384,12 +1384,17 @@ func TestWhatsAppStopReceivingNumberAndConsentRetry(t *testing.T) {
 	store, browser := authFixtureWithOwner(t, g.googleProvider, fixtureOwner)
 	handler := browser().handler
 	const phone = "6281233334444"
-	if err := store.UpsertWhatsAppConsent(t.Context(), phone, 0, "", true, "admin"); err != nil {
-		t.Fatal(err)
+	const first = "6281233335555"
+	optIn := func(number string) {
+		if err := store.UpsertWhatsAppConsent(t.Context(), number, 0, "", true, "admin"); err != nil {
+			t.Fatal(err)
+		}
 	}
+	optIn(first)
+	optIn(phone)
 	send := func(receiver string, code int, optedIn bool) {
 		t.Helper()
-		body := fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"%s"},"messages":[{"id":"wamid.stop.retry","from":"%s","type":"text","text":{"body":"STOP"}}]}}]}]}`, receiver, phone)
+		body := fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"%s"},"messages":[{"id":"wamid.stop.first","from":"%s","type":"text","text":{"body":"STOP"}},{"id":"wamid.stop.retry","from":"%s","type":"text","text":{"body":"STOP"}}]}}]}]}`, receiver, first, phone)
 		req := httptest.NewRequest(http.MethodPost, "/webhooks/whatsapp", strings.NewReader(body))
 		req.Header.Set("X-Hub-Signature-256", signWhatsAppPayload("test-secret", []byte(body)))
 		rec := httptest.NewRecorder()
@@ -1403,14 +1408,21 @@ func TestWhatsAppStopReceivingNumberAndConsentRetry(t *testing.T) {
 	}
 	send("", 200, true)
 	send("999", 200, true)
-	if _, err := store.Exec("CREATE TRIGGER fail_stop BEFORE UPDATE ON whatsapp_marketing_consents BEGIN SELECT RAISE(ABORT,'unavailable'); END"); err != nil {
+	if _, err := store.Exec("CREATE TRIGGER fail_stop BEFORE UPDATE ON whatsapp_marketing_consents WHEN NEW.phone='6281233334444' BEGIN SELECT RAISE(ABORT,'unavailable'); END"); err != nil {
 		t.Fatal(err)
 	}
 	send("12345", 500, true)
+	if yes, err := store.IsWhatsAppOptedIn(t.Context(), first); err != nil || yes {
+		t.Fatalf("first STOP was not applied: %v", err)
+	}
+	optIn(first)
 	if _, err := store.Exec("DROP TRIGGER fail_stop"); err != nil {
 		t.Fatal(err)
 	}
 	send("12345", 200, false)
+	if yes, err := store.IsWhatsAppOptedIn(t.Context(), first); err != nil || !yes {
+		t.Fatalf("replayed STOP replaced a newer opt-in: %v", err)
+	}
 	var count int
 	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_inbox_messages WHERE provider_message_id='wamid.stop.retry'").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("inbox count %d (%v)", count, err)

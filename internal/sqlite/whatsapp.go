@@ -678,6 +678,35 @@ func (s *Store) ListWhatsAppMessages(ctx context.Context, limit int) ([]WhatsApp
 	return list, rows.Err()
 }
 
+// ApplyWhatsAppStop commits the receipt with the opt-out. Older opt_out log
+// entries could outlive failed writes, so only committed receipts count.
+func (s *Store) ApplyWhatsAppStop(ctx context.Context, phone, messageID, summary string) error {
+	if messageID == "" {
+		return errors.New("missing WhatsApp STOP message ID")
+	}
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_webhook_events(event_kind,provider_message_id,summary)
+        SELECT 'opt_out_applied',?,? WHERE NOT EXISTS (
+            SELECT 1 FROM whatsapp_webhook_events WHERE event_kind='opt_out_applied' AND provider_message_id=?
+        )`, messageID, summary, messageID)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_marketing_consents(phone,opted_in,source)
+        VALUES(?,0,'webhook_stop') ON CONFLICT(phone) DO UPDATE SET
+        opted_in=0,source=excluded.source,updated_at=unixepoch()`, phone); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) RecordWhatsAppWebhookEvent(ctx context.Context, kind, providerMessageID, templateName, summary string) error {
 	_, err := s.ExecContext(ctx, `INSERT INTO whatsapp_webhook_events(event_kind,provider_message_id,template_name,summary,received_at)
 		VALUES(?,?,?,?,unixepoch())`, kind, providerMessageID, templateName, summary)
