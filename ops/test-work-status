@@ -30,21 +30,26 @@ printf 'uncommitted\n' > "$tmp/wt-active/dirty.txt"
 # 3. Detached worktree
 git -C "$tmp/repo" worktree add -q --detach "$tmp/wt-detached" main
 
-cat > "$tmp/bin/gh" <<'GH_STUB'
+# The stub ignores flags except to tell the compact projectItems query apart.
+cat > "$tmp/bin/gh" << 'GH_STUB'
 #!/bin/sh
 set -eu
+printf '%s\n' "$*" >> "$gh_log"
 case "${1:-} ${2:-}" in
 "issue list")
-	printf '#102 Active workflow task (updated 2026-12-13T00:00:00Z)\n'
+	case "$*" in
+	*projectItems*) printf '#102 [In Progress] Active workflow task\n#103 [No Status] Untracked task\n' ;;
+	*) printf '#102 Active workflow task (updated 2026-12-13T00:00:00Z)\n' ;;
+	esac
 	;;
 "project item-list")
 	printf '#102 [In Progress] Active workflow task\n'
 	;;
 "pr list")
 	printf '#202 [DRAFT] issue-102-active - Active workflow task\n'
-	printf '  file: ops/work-status\n'
+	printf '  file: ops/work-status\n  file: ops/only-202\n'
 	if [ "${quiet:-0}" = 0 ]; then
-		printf '#203 [READY] another - Other work\n  file: ops/work-status\n'
+		printf '#203 [READY] another - Other work\n  file: ops/work-status\n  file: ops/only-203\n'
 	fi
 	;;
 *)
@@ -54,10 +59,10 @@ esac
 GH_STUB
 chmod 700 "$tmp/bin/gh"
 
-cat > "$tmp/bin/lsof" <<'LSOF_STUB'
+cat > "$tmp/bin/lsof" << 'LSOF_STUB'
 #!/bin/sh
 set -eu
-cat <<'OUT'
+cat << 'OUT'
 COMMAND     PID       USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
 ControlCe   869 vernantjoa   10u  IPv4    0x1      0t0  TCP *:7000 (LISTEN)
 narita     7877 vernantjoa    5u  IPv4    0x2      0t0  TCP 127.0.0.1:18478 (LISTEN)
@@ -70,7 +75,7 @@ done
 LSOF_STUB
 chmod 700 "$tmp/bin/lsof"
 
-export PATH="$tmp/bin:$PATH"
+export PATH="$tmp/bin:$PATH" gh_log="$tmp/gh.log"
 
 assert_contains() {
 	haystack=$1
@@ -92,33 +97,69 @@ assert_not_contains() {
 	fi
 }
 
-# Full online stubbed run
-out=$(cd "$tmp/repo" && sh "$script")
-assert_contains "$out" "== Open GitHub Issues =="
-assert_contains "$out" "#102 Active workflow task"
-assert_contains "$out" "Board (Backlog Review / In Progress):"
+# Compact (default) online stubbed run from the active worktree
+: > "$gh_log"
+out=$(cd "$tmp/wt-active" && sh "$script")
+assert_contains "$out" "== Issues [board status] =="
 assert_contains "$out" "#102 [In Progress] Active workflow task"
-assert_contains "$out" "== Open Pull Requests =="
-assert_contains "$out" "#202 [DRAFT] issue-102-active - Active workflow task"
-assert_contains "$out" "file: ops/work-status"
-assert_contains "$out" "== Git Worktrees =="
-assert_contains "$out" "[issue-101-merged] clean +0/-0 [merged stale-candidate]"
+assert_contains "$out" "#103 [No Status] Untracked task"
+assert_not_contains "$out" "(updated "
+assert_contains "$out" "== Pull Requests =="
+assert_contains "$out" "#202 draft issue-102-active (2 files) *current"
+assert_contains "$out" "  file: ops/only-202"
+assert_contains "$out" "#203 ready another (2 files)"
+assert_contains "$out" "  file: ops/work-status (overlap)"
+assert_not_contains "$out" "ops/only-203"
+assert_contains "$out" "== Worktrees =="
 assert_contains "$out" "[issue-102-active] dirty (1) +1/-0"
-assert_contains "$out" "[DETACHED] clean +0/-0 [merged stale-candidate]"
-assert_contains "$out" "== Local Preview Listeners =="
-assert_contains "$out" "narita pid=7877 127.0.0.1:18478"
-assert_contains "$out" "preview-w pid=7878 [::1]:18498"
+assert_not_contains "$out" "[issue-101-merged]"
+assert_not_contains "$out" "[DETACHED]"
+assert_contains "$out" "(2 merged stale-candidate(s) hidden; sh ops/worktree-prune)"
+assert_contains "$out" "== Listeners =="
+assert_contains "$out" "18478 narita(7877), 18498 preview-w(7878)"
 assert_not_contains "$out" "ControlCe"
 assert_contains "$out" "== Collision & Hygiene Warnings =="
 assert_contains "$out" "WARNING: overlapping PR file: ops/work-status (PRs: #202, #203)"
-assert_contains "$out" "WARNING: 2 merged stale worktree candidate(s) (run git worktree remove <path>)"
+assert_contains "$out" "WARNING: 2 merged stale worktree candidate(s) (run sh ops/worktree-prune)"
 assert_contains "$out" "NOTE: 5 local preview listener(s) active; stop unused previews to free ports"
+# Compact mode skips the slow project item-list query.
+if grep -q '^project item-list' "$gh_log"; then
+	printf 'compact mode should not call gh project item-list\n' >&2
+	exit 1
+fi
+other_out=$(cd "$tmp/repo" && sh "$script")
+assert_contains "$other_out" "#202 draft issue-102-active (2 files)"
+assert_not_contains "$other_out" "*current"
+assert_not_contains "$other_out" "ops/only-202"
+
+# Verbose run keeps the full detail
+verbose_out=$(cd "$tmp/repo" && sh "$script" --verbose)
+assert_contains "$verbose_out" "== Open GitHub Issues =="
+assert_contains "$verbose_out" "#102 Active workflow task (updated 2026-12-13T00:00:00Z)"
+assert_contains "$verbose_out" "Board (Backlog Review / In Progress):"
+assert_contains "$verbose_out" "#102 [In Progress] Active workflow task"
+assert_contains "$verbose_out" "== Open Pull Requests =="
+assert_contains "$verbose_out" "#202 [DRAFT] issue-102-active - Active workflow task"
+assert_contains "$verbose_out" "  file: ops/only-203"
+assert_contains "$verbose_out" "== Git Worktrees =="
+assert_contains "$verbose_out" "[issue-101-merged] clean +0/-0 [merged stale-candidate]"
+assert_contains "$verbose_out" "[DETACHED] clean +0/-0 [merged stale-candidate]"
+assert_contains "$verbose_out" "== Local Preview Listeners =="
+assert_contains "$verbose_out" "narita pid=7877 127.0.0.1:18478"
+assert_contains "$verbose_out" "preview-w pid=7878 [::1]:18498"
+assert_contains "$verbose_out" "WARNING: overlapping PR file: ops/work-status (PRs: #202, #203)"
+assert_contains "$verbose_out" "WARNING: 2 merged stale worktree candidate(s)"
 
 # Offline run
+: > "$gh_log"
 offline_out=$(cd "$tmp/repo" && sh "$script" --offline)
 assert_contains "$offline_out" "(skipped: --offline)"
 assert_contains "$offline_out" "[issue-102-active] dirty (1) +1/-0"
 assert_not_contains "$offline_out" "overlapping PR file"
+if [ -s "$gh_log" ]; then
+	printf 'offline mode should not call gh\n' >&2
+	exit 1
+fi
 
 git -C "$tmp/repo" worktree remove "$tmp/wt-merged"
 git -C "$tmp/repo" worktree remove "$tmp/wt-detached"
@@ -127,9 +168,10 @@ assert_contains "$clean_out" "== Collision & Hygiene Warnings ==
 (none)"
 assert_not_contains "$clean_out" "WARNING:"
 assert_not_contains "$clean_out" "NOTE:"
+assert_not_contains "$clean_out" "hidden"
 
 # Failing gh degrades cleanly with exit 0
-cat > "$tmp/bin/gh" <<'GH_FAIL'
+cat > "$tmp/bin/gh" << 'GH_FAIL'
 #!/bin/sh
 exit 1
 GH_FAIL
@@ -139,6 +181,21 @@ fail_out=$(cd "$tmp/repo" && sh "$script")
 assert_contains "$fail_out" "(unavailable: gh issue list failed)"
 assert_contains "$fail_out" "(unavailable: gh pr list failed)"
 assert_contains "$fail_out" "[issue-102-active] dirty (1) +1/-0"
+fail_verbose=$(cd "$tmp/repo" && sh "$script" --verbose)
+assert_contains "$fail_verbose" "(unavailable: gh project item-list failed)"
+
+# Missing project scope falls back to issues without board status
+cat > "$tmp/bin/gh" << 'GH_NOSCOPE'
+#!/bin/sh
+case "$*" in
+*projectItems*) exit 1 ;;
+"issue list"*) printf '#102 [?] Active workflow task\n' ;;
+*) exit 1 ;;
+esac
+GH_NOSCOPE
+chmod 700 "$tmp/bin/gh"
+noscope_out=$(cd "$tmp/repo" && sh "$script")
+assert_contains "$noscope_out" "#102 [?] Active workflow task"
 
 # Unknown flag exits 2 with usage on stderr
 set +e
@@ -150,3 +207,6 @@ if [ "$rc" -ne 2 ]; then
 	exit 1
 fi
 assert_contains "$err_out" "Usage: sh ops/work-status"
+help_out=$(sh "$script" -h)
+assert_contains "$help_out" "--verbose"
+printf 'ok test-work-status\n'
