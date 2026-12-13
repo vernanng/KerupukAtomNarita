@@ -125,14 +125,17 @@ struct Storefront: View {
                 ForEach(variants) { product in
                     Button { detail = product } label: {
                         ProductImage(product: product, cornerRadius: 0, showBorder: false)
-                            .rotationEffect(.degrees(9))
                             .clipShape(Circle())
-                            .overlay { Circle().stroke(.white.opacity(0.65), lineWidth: 3) }
-                            .padding(7)
-                            .overlay {
-                                Circle().stroke(Brand.red.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [3, 5]))
+                            .overlay { Circle().stroke(.white.opacity(0.85), lineWidth: 4) }
+                            .shadow(color: .brown.opacity(0.22), radius: 10, y: 8)
+                            .padding(10)
+                            .background {
+                                Ellipse()
+                                    .stroke(Brand.red.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [3, 5]))
+                                    .rotationEffect(.degrees(-26))
+                                    .scaleEffect(x: 1.08, y: 0.76)
                             }
-                            .padding(.vertical, 16)
+                            .padding(.vertical, 12)
                             .padding(.bottom, 32)
                             .frame(maxWidth: .infinity)
                     }
@@ -144,12 +147,12 @@ struct Storefront: View {
             .tabViewStyle(.page)
             .indexViewStyle(.page(backgroundDisplayMode: .always))
             .frame(height: 238)
-            .padding(.leading, stacked ? 0 : 160)
+            .padding(.leading, stacked ? 0 : 146)
             .overlay(alignment: .leading) {
                 if !stacked {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Kerupuk\nAtom")
-                            .font(.custom("LilitaOne", size: 37, relativeTo: .title))
+                            .font(.custom("LilitaOne", size: 42, relativeTo: .title))
                             .lineLimit(2)
                             .minimumScaleFactor(0.65)
                             .frame(width: 143, alignment: .leading)
@@ -165,8 +168,7 @@ struct Storefront: View {
                     .allowsHitTesting(false)
                 }
             }
-            .background(LinearGradient(colors: [Brand.sun, Color(red: 1, green: 0.9, blue: 0.55)],
-                                       startPoint: .bottomLeading, endPoint: .topTrailing))
+            .background { MoroSun() }
             .clipShape(.rect(cornerRadius: 30))
             .environment(\.colorScheme, .light)
 
@@ -381,6 +383,7 @@ struct Storefront: View {
 private struct ProductDetailSheet: View {
     @Environment(Shop.self) private var shop
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     let initialProduct: Product
     @State private var selectedGrams: Int
     @State private var quantity = 1
@@ -398,22 +401,32 @@ private struct ProductDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ProductImage(product: activeProduct, cornerRadius: 22)
+                    ProductImage(product: activeProduct, cornerRadius: 0, showBorder: false)
+                        .clipShape(Circle())
+                        .overlay { Circle().stroke(.white, lineWidth: 4) }
+                        .shadow(color: .brown.opacity(0.2), radius: 10, y: 6)
+                        .padding(18)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 240)
+                        .frame(height: 268)
+                        .background { MoroSun() }
+                        .clipShape(.rect(cornerRadius: 28))
+                        .accessibilityHidden(true)
 
+                    let row = type >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 8))
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline) {
+                        row {
                             Text(activeProduct.name)
                                 .font(.title.bold())
-                            Spacer()
+                            if type < .xxLarge { Spacer() }
                             Text(rupiah(activeProduct.pricePerPack))
                                 .font(.title3.bold())
                                 .monospacedDigit()
                                 .foregroundStyle(Brand.red)
                         }
 
-                        HStack(spacing: 8) {
+                        row {
                             if let shape = activeProduct.shape, !shape.isEmpty {
                                 chip(label: shape, icon: "circle.grid.2x2")
                             }
@@ -433,12 +446,29 @@ private struct ProductDetailSheet: View {
                             Text("Pilih kemasan")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Brand.muted)
-                            Picker("Kemasan", selection: $selectedGrams) {
+                            row {
                                 ForEach(variety.packs) { pack in
-                                    Text("\(pack.packLabel) · \(rupiah(pack.pricePerPack))").tag(pack.packGrams)
+                                    let selected = selectedGrams == pack.packGrams
+                                    Button {
+                                        selectedGrams = pack.packGrams
+                                    } label: {
+                                        VStack(spacing: 4) {
+                                            Label(pack.packLabel, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                                                .font(.headline)
+                                            Text(rupiah(pack.pricePerPack))
+                                                .font(.subheadline.monospacedDigit())
+                                        }
+                                        .foregroundStyle(Brand.ink)
+                                        .frame(maxWidth: .infinity, minHeight: 48)
+                                        .padding(10)
+                                        .naritaCard(highlighted: selected, cornerRadius: 16)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(NaritaPressStyle())
+                                    .accessibilityIdentifier("pack-\(pack.packGrams)")
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                 }
                             }
-                            .pickerStyle(.segmented)
                         }
                     }
 
@@ -447,10 +477,10 @@ private struct ProductDetailSheet: View {
                         .lineSpacing(4)
                         .foregroundStyle(Brand.ink)
 
-                    HStack {
+                    row {
                         Text("Jumlah kemasan")
                             .font(.headline)
-                        Spacer()
+                        if type < .xxLarge { Spacer() }
                         Stepper(value: $quantity, in: 1...50) {
                             Text("\(quantity)")
                                 .font(.headline)
@@ -479,7 +509,7 @@ private struct ProductDetailSheet: View {
                             .monospacedDigit()
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .disabled(!activeProduct.inStock)
                 }
@@ -517,6 +547,7 @@ private struct Story: Decodable, Identifiable {
 
 private struct Journal: View {
     @Environment(Shop.self) private var shop
+    @Environment(\.dynamicTypeSize) private var type
     @State private var stories = [Story]()
     @State private var errorMessage: String?
     @State private var loading = true
@@ -542,11 +573,14 @@ private struct Journal: View {
                         NavigationLink {
                             JournalArticleView(story: story)
                         } label: {
-                            HStack(alignment: .top, spacing: 14) {
-                                storyThumbnail(story)
+                            let lead = story.id == stories.first?.id || type.isAccessibilitySize
+                            let layout = lead ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                                              : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+                            layout {
+                                StoryPhoto(story: story, wide: lead)
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(story.title)
-                                        .font(.headline)
+                                        .font(lead ? .title2.bold() : .headline)
                                         .foregroundStyle(Brand.ink)
                                         .multilineTextAlignment(.leading)
                                     Text(story.summary)
@@ -555,11 +589,12 @@ private struct Journal: View {
                                         .lineLimit(3)
                                         .multilineTextAlignment(.leading)
                                 }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Brand.muted)
-                                    .padding(.top, 4)
+                                if !lead {
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(Brand.muted)
+                                }
                             }
                             .padding(14)
                             .naritaCard(cornerRadius: 18)
@@ -568,31 +603,13 @@ private struct Journal: View {
                     }
                 }
             }
+            .frame(maxWidth: 680)
             .padding()
+            .frame(maxWidth: .infinity)
         }
         .background(Brand.cream)
         .navigationTitle("Cerita dari Moro")
         .task { await load() }
-    }
-
-    @ViewBuilder
-    private func storyThumbnail(_ story: Story) -> some View {
-        if let slug = matchingPackSlug(for: story.image),
-           let uiImage = BundleImageCache.image(named: "varian-" + slug) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        } else if let path = story.image, let url = URL(string: path, relativeTo: API.base) {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Brand.soft
-            }
-            .frame(width: 72, height: 72)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
     }
 
     private func load() async {
@@ -615,23 +632,40 @@ private func matchingPackSlug(for path: String?) -> String? {
     return nil
 }
 
+private struct StoryPhoto: View {
+    let story: Story
+    let wide: Bool
+
+    var body: some View {
+        if let path = story.image, !path.isEmpty {
+            Color.clear
+                .frame(width: wide ? nil : 72, height: wide ? 210 : 72)
+                .overlay {
+                    if let slug = matchingPackSlug(for: path),
+                       let photo = BundleImageCache.image(named: "varian-" + slug) {
+                        Image(uiImage: photo).resizable().scaledToFit()
+                    } else {
+                        AsyncImage(url: URL(string: path, relativeTo: API.base)) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Image(systemName: "book.pages").foregroundStyle(Brand.red)
+                        }
+                    }
+                }
+                .background(Brand.soft)
+                .clipShape(.rect(cornerRadius: wide ? 20 : 12))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 private struct JournalArticleView: View {
     let story: Story
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let slug = matchingPackSlug(for: story.image),
-                   let uiImage = BundleImageCache.image(named: "varian-" + slug) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 220)
-                        .background(Color(red: 0.98, green: 0.96, blue: 0.92))
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
-
+                StoryPhoto(story: story, wide: true)
                 Text(story.title)
                     .font(.largeTitle.bold())
                     .foregroundStyle(Brand.ink)
@@ -651,7 +685,9 @@ private struct JournalArticleView: View {
                     }
                 }
             }
+            .frame(maxWidth: 640, alignment: .leading)
             .padding()
+            .frame(maxWidth: .infinity)
         }
         .background(Brand.cream)
         .navigationTitle("Cerita")

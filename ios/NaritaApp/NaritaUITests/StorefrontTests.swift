@@ -17,6 +17,22 @@ final class StorefrontTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["checkout-weight"].label, "Total berat: 0,5 kg")
     }
 
+    @MainActor func testDetailPack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset-cart"]
+        app.launch()
+        let detail = app.buttons["Detail Bulat"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 12))
+        detail.tap()
+        XCTAssertTrue(app.staticTexts["Pilih kemasan"].waitForExistence(timeout: 4))
+        app.buttons["pack-500"].tap()
+        attachScreenshot("detail-half")
+        app.buttons["Tambah 1 × 500 g · Rp 60.000"].tap()
+        app.buttons["open-cart"].tap()
+        XCTAssertTrue(app.staticTexts["Langkah 1 dari 3"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["checkout-subtotal"].label, "Rp 60.000")
+    }
+
     @MainActor func testShop() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset-cart"]
@@ -61,6 +77,7 @@ final class StorefrontTests: XCTestCase {
         XCTAssertTrue(continueButton.isEnabled)
         continueButton.tap()
         XCTAssertTrue(app.navigationBars["Pengiriman"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Langkah 2 dari 3"].exists)
         attachScreenshot("05-pengiriman")
 
         // Verify Pesanan & Akun tabs

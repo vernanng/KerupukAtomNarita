@@ -42,6 +42,7 @@ struct CheckoutDeliveryView: View {
 
     var body: some View {
         Form {
+            CheckoutProgress(step: 2)
             Section("Kontak penerima") {
                 TextField("Nama penerima", text: $name)
                     .textContentType(.name)
@@ -129,7 +130,7 @@ struct CheckoutDeliveryView: View {
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .disabled(lines.isEmpty || loading)
             }
@@ -325,6 +326,7 @@ private struct CheckoutReviewView: View {
             )
         } else {
             Form {
+                CheckoutProgress(step: 3)
                 Section("Penerima & pengiriman") {
                     LabeledContent("Penerima", value: review.recipient)
                     LabeledContent("Pengiriman", value: review.delivery)
@@ -335,11 +337,12 @@ private struct CheckoutReviewView: View {
                 }
                 Section("Rincian pesanan") {
                     ForEach(review.lines) { item in
-                        LabeledContent(
-                            shop.products.first { $0.id == item.id }?.name ?? item.variant,
-                            value: "\(item.quantity) × \(checkoutWeight(item.packGrams))"
-                        )
-                        .monospacedDigit()
+                        LabeledContent {
+                            Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
+                                .monospacedDigit()
+                        } label: {
+                            OrderProductLabel(product: shop.products.first { $0.id == item.id }, fallback: item.variant)
+                        }
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
@@ -352,7 +355,7 @@ private struct CheckoutReviewView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 30)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .controlSize(.large)
                         .disabled(saving || (pendingMethod != nil && pendingMethod != method))
                     }

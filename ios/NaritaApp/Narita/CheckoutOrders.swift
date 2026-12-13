@@ -8,6 +8,7 @@ private struct CheckoutOrderFilter: Equatable {
 }
 
 struct OrdersView: View {
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(Shop.self) private var shop
     @State private var orders: [CheckoutOrder] = []
     @State private var unpaid = false
@@ -57,10 +58,7 @@ struct OrdersView: View {
                         Label {
                             Text("Riwayat pesanan")
                         } icon: {
-                            Image(systemName: "receipt.fill")
-                                .foregroundStyle(Brand.red)
-                                .padding(20)
-                                .background(Brand.goldSoft, in: Circle())
+                            MoroSeal(symbol: "receipt.fill")
                         }
                     } description: {
                         Text("Masuk ke akun Anda untuk melihat semua pesanan dan status pembayaran.")
@@ -158,11 +156,13 @@ struct OrdersView: View {
 
     private func orderRow(_ order: CheckoutOrder) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
+            let layout = type.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading))
+                : AnyLayout(HStackLayout())
+            layout {
                 Text("Pesanan #\(order.id)")
-                    .font(.headline)
-                    .monospacedDigit()
-                Spacer()
+                    .font(.headline.monospacedDigit())
+                if !type.isAccessibilitySize { Spacer() }
                 NaritaStatusBadge(
                     statusCode: order.effectiveStatusCode,
                     label: order.fulfillmentLabel ?? order.statusLabel
@@ -318,9 +318,10 @@ struct CheckoutReceiptView: View {
                         }
                     }
                 }
+                .listRowBackground(Brand.goldSoft)
                 Section("Rincian pesanan") {
                     ForEach(details.items) { line in
-                        let name = shop.products.first { $0.id == line.id }?.name ?? line.variant
+                        let product = shop.products.first { $0.id == line.id }
                         LabeledContent {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(line.quantity) × \(checkoutWeight(line.packGrams))")
@@ -332,7 +333,7 @@ struct CheckoutReceiptView: View {
                             }
                             .monospacedDigit()
                         } label: {
-                            Text(name)
+                            OrderProductLabel(product: product, fallback: line.variant)
                         }
                     }
                     CheckoutTotals(subtotal: details.subtotal, shipping: details.shippingFee, total: details.total)

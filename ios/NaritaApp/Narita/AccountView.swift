@@ -111,6 +111,8 @@ struct AccountView: View {
         Section {
             VStack(spacing: 10) {
                 NaritaMarkBadge(size: 60)
+                    .rotationEffect(.degrees(-7))
+                    .shadow(color: .brown.opacity(0.22), radius: 6, y: 4)
                 Text("Kerupuk Atom Narita")
                     .font(.custom("LilitaOne", size: 28, relativeTo: .title))
                     .foregroundStyle(Brand.ink)
@@ -120,8 +122,9 @@ struct AccountView: View {
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .listRowBackground(Color.clear)
+            .padding(.vertical, 20)
+            .environment(\.colorScheme, .light)
+            .listRowBackground(MoroSun())
             .listRowSeparator(.hidden)
 
             Button {
@@ -225,7 +228,8 @@ struct AccountView: View {
                             .foregroundStyle(Brand.muted)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 8)
+                .listRowBackground(Brand.goldSoft)
             }
             Section("Profil") {
                 contactFields
@@ -363,6 +367,8 @@ struct AccountView: View {
                 .disabled(busy)
                 if busy { ProgressView("Mohon tunggu…") }
             }
+            .scrollContentBackground(.hidden)
+            .background(Brand.cream)
             .navigationTitle("Lengkapi akun")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
