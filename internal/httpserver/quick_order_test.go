@@ -168,9 +168,9 @@ func TestPaymentLinkDefaults(t *testing.T) {
 	for _, path := range []string{"/", "/?bulat=1", "/?lanjut=1&bulat=50", "/grosir", "/grosir?bulat=20"} {
 		page := guest.request("GET", path, nil)
 		accessCode(t, page, 200, `value="kantor_pos" selected`)
-		if strings.HasPrefix(path, "/grosir") {
-			accessCode(t, page, 200, `data-order-shipping>Rp 0`)
-		} else {
+		accessCode(t, page, 200, `data-order-shipping>Pilih provinsi tujuan`)
+		accessCode(t, page, 200, `data-order-total>—`)
+		if !strings.HasPrefix(path, "/grosir") {
 			accessCode(t, page, 200, `value="online" selected`)
 		}
 	}

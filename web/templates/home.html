@@ -227,6 +227,8 @@
 {{end}}
 
 {{define "quick-order-fields"}}
+{{$pos := and .OnlineReady (or (not .Quick) (eq .Quick.Quote.Method "kantor_pos"))}}
+{{$needsProvince := and $pos (or (not .Quick) (not .Quick.Quote.ShippingProvince))}}
 <section id="quick-order" class="quick-order-panel" tabindex="-1" aria-labelledby="quick-order-title">
 {{if .Grosir}}<h2 id="quick-order-title">Pesanan Anda</h2>{{else}}<h3 id="quick-order-title">Pesanan Anda</h3>{{end}}
 <p data-picked-lines hidden></p>
@@ -248,7 +250,6 @@
 <input type="hidden" name="payment_method" value="online">
 {{else if .OnlineReady}}
 <label for="delivery-method">Cara menerima<select id="delivery-method" name="method"{{if and .Quick (eq .Quick.ErrorField "delivery-method")}} aria-invalid="true" aria-describedby="quick-order-error"{{end}}>
-{{$pos := or (not .Quick) (eq .Quick.Quote.Method "kantor_pos")}}
 <option value="pickup"{{if not $pos}} selected{{end}}>Ambil di toko Narita, Moro · gratis</option>
 <option value="kantor_pos"{{if $pos}} selected{{end}}>Kirim via Kantor Pos (Pos Reguler · 38 provinsi · 1–50 kg)</option>
 </select></label>
@@ -270,8 +271,8 @@
 <dl class="quick-totals">
 <div><dt>Berat pesanan</dt><dd data-order-weight>{{with .Quick}}{{.Cart.Weight}}{{else}}0{{end}} kg</dd></div>
 <div><dt>Subtotal produk</dt><dd data-order-subtotal>{{with .Quick}}{{rupiah .Cart.Total}}{{else}}Rp 0{{end}}</dd></div>
-<div><dt>Ongkir</dt><dd data-order-shipping>{{with .Quick}}{{rupiah .Quote.ShippingFee}}{{else}}Rp 0{{end}}</dd></div>
-<div class="quick-total"><dt>Total</dt><dd><output aria-live="polite" data-order-total>{{with .Quick}}{{rupiah .Quote.Total}}{{else}}Rp 0{{end}}</output></dd></div>
+<div><dt>Ongkir</dt><dd data-order-shipping>{{if $needsProvince}}Pilih provinsi tujuan{{else if .Quick}}{{rupiah .Quick.Quote.ShippingFee}}{{else}}Rp 0{{end}}</dd></div>
+<div class="quick-total"><dt>Total</dt><dd><output aria-live="polite" data-order-total>{{if $needsProvince}}—{{else if .Quick}}{{rupiah .Quick.Quote.Total}}{{else}}Rp 0{{end}}</output></dd></div>
 </dl>
 <p class="quick-order-error" data-submit-error role="alert" tabindex="-1" hidden></p>
 <button class="primary-action quick-submit" type="submit" name="intent" value="order" data-quick-action>Tinjau pesanan</button>
