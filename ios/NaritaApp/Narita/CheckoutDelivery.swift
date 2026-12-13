@@ -320,6 +320,11 @@ private struct CheckoutReviewView: View {
     @State private var autoPay = false
     @State private var receiptNotice: String?
 
+    // An uncertain reservation must still be retried with its original key.
+    private var cartChanged: Bool {
+        pendingMethod == nil && CheckoutLine.cart(shop.cart) != review.lines
+    }
+
     var body: some View {
         if let order {
             CheckoutReceiptView(
@@ -349,6 +354,10 @@ private struct CheckoutReviewView: View {
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
                 Section("Pembayaran") {
+                    if cartChanged {
+                        Label("Keranjang berubah. Kembali ke Pengiriman untuk menghitung ulang total.", systemImage: "exclamationmark.circle")
+                            .foregroundStyle(Brand.red)
+                    }
                     ForEach(review.quote.paymentMethods.compactMap(CheckoutPaymentMethod.init(rawValue:))) { method in
                         Button {
                             Task { await reserve(method) }
@@ -359,7 +368,7 @@ private struct CheckoutReviewView: View {
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
-                        .disabled(saving || (pendingMethod != nil && pendingMethod != method))
+                        .disabled(cartChanged || saving || (pendingMethod != nil && pendingMethod != method))
                     }
                     if saving { ProgressView("Membuat pesanan…") }
                     if let error {
@@ -377,7 +386,7 @@ private struct CheckoutReviewView: View {
     }
 
     private func reserve(_ method: CheckoutPaymentMethod) async {
-        guard !saving, pendingMethod == nil || pendingMethod == method else { return }
+        guard !cartChanged, !saving, pendingMethod == nil || pendingMethod == method else { return }
         guard review.owner == shop.token else {
             error = "Akun berubah. Kembali dan tinjau ulang pesanan."
             return
