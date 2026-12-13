@@ -50,7 +50,9 @@ The server prepares compressed HTML for the homepage and compressed responses fo
 
 ## Verify and deliver
 
-The [Feature workflow](../.agents/skills/feature/SKILL.md) is the single source for claiming, verifying, reviewing and releasing work. Run `sh ops/check` for the affected local checks; site changes also need the browser checks above. CI (`go-ci`) covers formatting, Go advisories, CGO-free and race tests, the production binary, the release rollback check and every `ops/test-*`; path-filtered workflows build and test the iOS and Android apps. For Codex pairing and `ops/codex-run`, see the [Codex collaboration skill](../.agents/skills/codex-collab/SKILL.md).
+The [Feature workflow](../.agents/skills/feature/SKILL.md) is the single source for claiming, verifying, reviewing and releasing work. Run `sh ops/check` for the affected local checks; site changes also need the browser checks above. CI (`go-ci`) covers formatting, Go advisories, CGO-free and race tests, the production binary, the release rollback check and every `ops/test-*`; path-filtered workflows build and test the iOS and Android apps.
+
+Run Codex directly with `sh ops/codex-run`. Use `sol` for a read-only scan, `astra --write` for edits and `review --base origin/main` for independent review. Sessions resume by branch and worktree. Use `--ephemeral` for one-off tasks or `--help` for all options.
 
 Use only disposable records for test purchases, provider events, backups and restores. The [SQLite recovery guide](../ops/README.md#sqlite-backup-and-recovery) covers backup verification and restore.
 

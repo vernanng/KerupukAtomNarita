@@ -73,7 +73,7 @@ wt=$tmp/home/KerupukAtomNarita-worktrees/issue-42-demo
 unset NARITA_AGENT
 expect_rc 2 42 demo
 grep -q NARITA_AGENT "$tmp/err"
-export NARITA_AGENT='Antigravity / Test Model (High)'
+export NARITA_AGENT='Codex / Test Model (High)'
 expect_rc 2 42 Bad_Slug
 expect_rc 2 42 demo --bogus
 expect_rc 2 42 demo --port 99999
@@ -95,11 +95,11 @@ grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/o
 [ "$(git --git-dir="$tmp/origin.git" rev-parse issue-42-demo)" = "$(git -C "$wt" rev-parse HEAD)" ]
 grep -q 'pr create --draft --base main --head issue-42-demo --title Fake issue 42' "$state/gh.log"
 grep -qx 'Refs #42' "$state/pr-body-500"
-grep -qxF -- '- **Created by:** `Antigravity / Test Model (High)`' "$state/pr-body-500"
+grep -qxF -- '- **Created by:** `Codex / Test Model (High)`' "$state/pr-body-500"
 grep -qxF -- '- **Reviewer:** `<tool> / <model-name>` (fresh context)' "$state/pr-body-500"
 grep -q 'item-edit --id ITEM_1 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$state/gh.log"
 grep -qxF -- '- **Status:** In Progress' "$state/body-42"
-grep -qxF -- '- **Owner / Tool / Model:** Antigravity / Test Model (High)' "$state/body-42"
+grep -qxF -- '- **Owner / Tool / Model:** Codex / Test Model (High)' "$state/body-42"
 grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\` @ \`$wt\`" "$state/body-42"
 grep -qxF -- '- **PR:** #500 (draft)' "$state/body-42"
 grep -qxF -- '- **Claimed files / areas:** ops/a, ops/b' "$state/body-42"
