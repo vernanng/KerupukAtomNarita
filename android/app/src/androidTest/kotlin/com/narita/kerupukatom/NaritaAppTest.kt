@@ -30,6 +30,7 @@ import com.narita.kerupukatom.data.AccountState
 import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
+import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaAppShell
@@ -116,14 +117,27 @@ class NaritaAppTest {
         composeTestRule.onNodeWithText("Lihat pilihan kemasan").performClick()
         composeTestRule.onNodeWithText("Lihat keranjang").performClick()
         composeTestRule.onNodeWithText("Metode Pengiriman").assertExists()
+    }
+
+    @Test
+    fun checkoutHintsMatchTheSelectedDeliveryMethod() {
+        val vm = NaritaViewModel()
+        vm.stepPackVariant("bulat", PackSize.PACK_1KG, 20L)
         vm.selectDeliveryMethod(DeliveryOption.KANTOR_POS)
+        composeTestRule.setContent { NaritaApp(viewModel = vm) }
+        composeTestRule.onNodeWithText("Keranjang").performClick()
         fun checkHint(label: String, type: ContentType) {
             composeTestRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
             composeTestRule.onNodeWithText(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, type))
         }
-        checkHint("Alamat jalan & nomor rumah", ContentType.PostalAddress)
+        checkHint("Alamat jalan & nomor rumah", ContentType.AddressStreet)
         checkHint("Nama penerima", ContentType.PersonFullName)
         checkHint("Nomor WhatsApp", ContentType.PhoneNumber)
+        vm.selectDeliveryMethod(DeliveryOption.BATAM)
+        checkHint("Alamat lengkap di Batam", ContentType.PostalAddress)
+        vm.selectDeliveryMethod(DeliveryOption.KARIMUN)
+        composeTestRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Nama pelabuhan tujuan"))
+        composeTestRule.onNodeWithText("Nama pelabuhan tujuan").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentType))
     }
 
     @Test

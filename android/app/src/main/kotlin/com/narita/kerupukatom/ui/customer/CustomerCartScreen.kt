@@ -507,7 +507,7 @@ fun CustomerCartScreen(
                                 supportingText = if (streetTooShort) {
                                     { Text("Isi minimal 5 karakter agar paket mudah diantar.") }
                                 } else null,
-                                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PostalAddress },
+                                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.AddressStreet },
                                 singleLine = true,
                             )
                         }
@@ -548,7 +548,9 @@ fun CustomerCartScreen(
                                         else "Pelabuhan Domestik Tanjung Balai Karimun",
                                     )
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().semantics {
+                                    if (cartState.deliveryMethod == DeliveryOption.BATAM) contentType = ContentType.PostalAddress
+                                },
                                 singleLine = true,
                             )
                         }
