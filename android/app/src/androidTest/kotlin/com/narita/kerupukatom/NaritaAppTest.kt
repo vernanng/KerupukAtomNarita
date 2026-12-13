@@ -2,25 +2,26 @@ package com.narita.kerupukatom
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
-import com.narita.kerupukatom.ui.state.StorefrontUiState
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaAppShell
 import com.narita.kerupukatom.ui.NaritaViewModel
 import com.narita.kerupukatom.ui.state.NavigationUiState
+import com.narita.kerupukatom.ui.state.StorefrontUiState
 import org.junit.Rule
 import org.junit.Test
 
@@ -67,10 +68,13 @@ class NaritaAppTest {
         val list = composeTestRule.onNodeWithTag("storefront")
         val pack = hasContentDescription("Kemasan 500 g Rp 60.000") and hasAnyAncestor(hasTestTag("packs-bulat"))
         list.performScrollToNode(pack)
-        composeTestRule.onNode(pack).performClick()
+        composeTestRule.onNode(pack).performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.onNodeWithContentDescription("Tambah 1 kemasan 500 g Bulat")
+            .performScrollTo()
+            .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
+        composeTestRule.waitUntil(5000) { vm.cartState.value.packQuantities["bulat-500g"] == 1L }
         composeTestRule.onNodeWithText("500 g dipilih").assertExists()
         composeTestRule.onNode(hasText("Rp 60.000") and hasAnyAncestor(hasTestTag("basket"))).assertExists()
         composeTestRule.onNodeWithText("Lihat keranjang").assertExists()
