@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -28,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,28 +34,35 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.narita.kerupukatom.model.AdminStockLine
+import com.narita.kerupukatom.R
 import com.narita.kerupukatom.ui.components.NaritaQuantityStepper
 import com.narita.kerupukatom.ui.components.PillTone
 import com.narita.kerupukatom.ui.components.StatusPill
 import com.narita.kerupukatom.ui.components.naritaVariantDrawable
+import com.narita.kerupukatom.ui.state.OwnerUiState
+import com.narita.kerupukatom.ui.theme.LocalNaritaColors
 import com.narita.kerupukatom.ui.theme.NaritaColors
 import com.narita.kerupukatom.ui.theme.tabular
 
 @Composable
 fun OwnerStockScreen(
-    baselineStock: List<AdminStockLine>,
-    draftQuantities: Map<String, Long>,
-    saving: Boolean,
-    bannerMessage: String?,
-    bannerIsError: Boolean,
+    ownerState: OwnerUiState,
     onStepStock: (String, Long) -> Unit,
     onResetDraft: () -> Unit,
     onSaveStock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val draftTotalKg = baselineStock.sumOf { line -> draftQuantities[line.key] ?: line.kg }
-    val changedCount = baselineStock.count { line -> (draftQuantities[line.key] ?: line.kg) != line.kg }
+    val baselineStock = ownerState.adminOverview.stock
+    val draftQuantities = ownerState.stockDraft
+    val saving = ownerState.stockSaving
+    val isDark = LocalNaritaColors.current.isDark
+
+    val draftTotalKg = remember(baselineStock, draftQuantities) {
+        baselineStock.sumOf { line -> draftQuantities[line.key] ?: line.kg }
+    }
+    val changedCount = remember(baselineStock, draftQuantities) {
+        baselineStock.count { line -> (draftQuantities[line.key] ?: line.kg) != line.kg }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -64,7 +70,7 @@ fun OwnerStockScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            item(key = "stock_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -90,16 +96,27 @@ fun OwnerStockScreen(
                 }
             }
 
-            if (bannerMessage != null) {
-                item {
+            if (ownerState.stockBannerMessage != null) {
+                item(key = "stock_banner") {
+                    val isErr = ownerState.stockBannerIsError
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (bannerIsError) NaritaColors.StatusErrorBg else NaritaColors.StatusSuccessBg,
-                        contentColor = if (bannerIsError) NaritaColors.StatusErrorFg else NaritaColors.StatusSuccessFg,
+                        color = when {
+                            isErr && isDark -> NaritaColors.StatusErrorBgDark
+                            isErr -> NaritaColors.StatusErrorBg
+                            isDark -> NaritaColors.StatusSuccessBgDark
+                            else -> NaritaColors.StatusSuccessBg
+                        },
+                        contentColor = when {
+                            isErr && isDark -> NaritaColors.StatusErrorFgDark
+                            isErr -> NaritaColors.StatusErrorFg
+                            isDark -> NaritaColors.StatusSuccessFgDark
+                            else -> NaritaColors.StatusSuccessFg
+                        },
                     ) {
                         Text(
-                            text = bannerMessage,
+                            text = ownerState.stockBannerMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(14.dp),
@@ -109,10 +126,10 @@ fun OwnerStockScreen(
             }
 
             if (baselineStock.isEmpty()) {
-                item {
+                item(key = "stock_empty") {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
@@ -124,7 +141,7 @@ fun OwnerStockScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Inventory2,
+                                painter = painterResource(id = R.drawable.ic_inventory),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(32.dp),
@@ -158,7 +175,7 @@ fun OwnerStockScreen(
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
                             width = if (modified) 1.5.dp else 1.dp,
@@ -199,7 +216,9 @@ fun OwnerStockScreen(
                             }
 
                             NaritaQuantityStepper(
-                                kg = desiredKg,
+                                count = desiredKg,
+                                unitLabel = "kg",
+                                centerDisplay = "$desiredKg kg",
                                 variantName = line.name,
                                 onDelta = { delta -> onStepStock(line.key, delta) },
                                 canIncrement = !saving,
@@ -239,7 +258,7 @@ fun OwnerStockScreen(
                         TextButton(
                             onClick = onResetDraft,
                             enabled = !saving,
-                            modifier = Modifier.heightIn(min = 44.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                         ) {
                             Text("Discard changes", style = MaterialTheme.typography.labelMedium)
@@ -251,7 +270,7 @@ fun OwnerStockScreen(
                     onClick = onSaveStock,
                     enabled = changedCount > 0 && !saving,
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,

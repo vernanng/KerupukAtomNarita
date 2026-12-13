@@ -1,0 +1,113 @@
+package com.narita.kerupukatom.data
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.narita.kerupukatom.model.DeliveryOption
+import com.narita.kerupukatom.model.StorefrontResponse
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+
+private val Context.naritaDataStore: DataStore<Preferences> by preferencesDataStore(name = "narita_store_prefs")
+
+@Immutable
+data class NaritaDraftSnapshot(
+    val cachedStorefront: StorefrontResponse? = null,
+    val cartQuantities: Map<String, Long> = emptyMap(),
+    val deliveryMethod: DeliveryOption = DeliveryOption.PICKUP,
+    val streetAddress: String = "",
+    val recipientName: String = "",
+    val whatsappPhone: String = "",
+    val baseUrl: String = NaritaApiClient.DEFAULT_BASE_URL,
+    val encryptedOwnerToken: String? = null,
+)
+
+class NaritaPreferencesStore(
+    private val dataStore: DataStore<Preferences>,
+) {
+    constructor(context: Context) : this(context.applicationContext.naritaDataStore)
+
+    val snapshotFlow: Flow<NaritaDraftSnapshot> = dataStore.data.map { prefs ->
+        val storefront = prefs[KEY_CACHED_STOREFRONT]?.let { raw ->
+            runCatching { parseStorefrontJson(raw) }.getOrNull()
+        }
+        val cart = prefs[KEY_CART_QUANTITIES]?.let { raw ->
+            runCatching { naritaJson.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
+        }.orEmpty().filterValues { it > 0L }
+        val delivery = prefs[KEY_DELIVERY_METHOD]?.let { code ->
+            DeliveryOption.entries.firstOrNull { it.code == code }
+        } ?: DeliveryOption.PICKUP
+
+        NaritaDraftSnapshot(
+            cachedStorefront = storefront,
+            cartQuantities = cart,
+            deliveryMethod = delivery,
+            streetAddress = prefs[KEY_STREET_ADDRESS].orEmpty(),
+            recipientName = prefs[KEY_RECIPIENT_NAME].orEmpty(),
+            whatsappPhone = prefs[KEY_WHATSAPP_PHONE].orEmpty(),
+            baseUrl = prefs[KEY_BASE_URL]?.takeIf { it.isNotBlank() } ?: NaritaApiClient.DEFAULT_BASE_URL,
+            encryptedOwnerToken = prefs[KEY_ENCRYPTED_OWNER_TOKEN],
+        )
+    }
+
+    suspend fun readInitialSnapshot(): NaritaDraftSnapshot = snapshotFlow.first()
+
+    suspend fun saveCachedStorefront(storefront: StorefrontResponse) {
+        val raw = encodeStorefrontJson(storefront)
+        dataStore.edit { prefs ->
+            prefs[KEY_CACHED_STOREFRONT] = raw
+        }
+    }
+
+    suspend fun saveCartAndDelivery(
+        quantities: Map<String, Long>,
+        deliveryMethod: DeliveryOption,
+    ) {
+        val cleaned = quantities.filterValues { it > 0L }
+        val raw = naritaJson.encodeToString(cleaned)
+        dataStore.edit { prefs ->
+            prefs[KEY_CART_QUANTITIES] = raw
+            prefs[KEY_DELIVERY_METHOD] = deliveryMethod.code
+        }
+    }
+
+    suspend fun saveContactDraft(
+        streetAddress: String,
+        recipientName: String,
+        whatsappPhone: String,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_STREET_ADDRESS] = streetAddress
+            prefs[KEY_RECIPIENT_NAME] = recipientName
+            prefs[KEY_WHATSAPP_PHONE] = whatsappPhone
+        }
+    }
+
+    suspend fun saveConnection(baseUrl: String, encryptedOwnerToken: String?) {
+        dataStore.edit { prefs ->
+            prefs[KEY_BASE_URL] = baseUrl
+            if (encryptedOwnerToken.isNullOrBlank()) {
+                prefs.remove(KEY_ENCRYPTED_OWNER_TOKEN)
+            } else {
+                prefs[KEY_ENCRYPTED_OWNER_TOKEN] = encryptedOwnerToken
+            }
+        }
+    }
+
+    private companion object {
+        val KEY_CACHED_STOREFRONT = stringPreferencesKey("cached_storefront_v2")
+        val KEY_CART_QUANTITIES = stringPreferencesKey("cart_quantities_v2")
+        val KEY_DELIVERY_METHOD = stringPreferencesKey("delivery_method")
+        val KEY_STREET_ADDRESS = stringPreferencesKey("street_address")
+        val KEY_RECIPIENT_NAME = stringPreferencesKey("recipient_name")
+        val KEY_WHATSAPP_PHONE = stringPreferencesKey("whatsapp_phone")
+        val KEY_BASE_URL = stringPreferencesKey("base_url")
+        val KEY_ENCRYPTED_OWNER_TOKEN = stringPreferencesKey("encrypted_owner_token")
+    }
+}

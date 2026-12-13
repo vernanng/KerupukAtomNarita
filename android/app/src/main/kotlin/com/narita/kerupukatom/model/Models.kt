@@ -1,7 +1,18 @@
 package com.narita.kerupukatom.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
+enum class PackSize(
+    val grams: Long,
+    val suffix: String,
+    val label: String,
+) {
+    PACK_500G(grams = 500L, suffix = "-500g", label = "500 g"),
+    PACK_1KG(grams = 1000L, suffix = "", label = "1 kg"),
+}
+
+@Immutable
 @Serializable
 data class ShopInfo(
     val name: String,
@@ -11,6 +22,7 @@ data class ShopInfo(
     val mapsUrl: String,
 )
 
+@Immutable
 @Serializable
 data class VariantItem(
     val key: String,
@@ -20,17 +32,27 @@ data class VariantItem(
     val description: String,
     val imagePath: String,
     val inStock: Boolean,
-)
+    val inStock500g: Boolean = inStock,
+    val inStock1Kg: Boolean = inStock,
+) {
+    fun isPackInStock(packSize: PackSize): Boolean = when (packSize) {
+        PackSize.PACK_500G -> inStock500g
+        PackSize.PACK_1KG -> inStock1Kg
+    }
+}
 
+@Immutable
 @Serializable
 data class StorefrontResponse(
     val shop: ShopInfo,
     val pricePerKg: Long,
+    val pricePer500g: Long = pricePerKg / 2L,
     val onlinePaymentReady: Boolean,
     val kantorPosMinRatePerKg: Long,
     val variants: List<VariantItem>,
 )
 
+@Immutable
 @Serializable
 data class PostalDestination(
     val village: String,
@@ -44,16 +66,20 @@ data class PostalDestination(
     val selectable: Boolean,
 )
 
+@Immutable
 @Serializable
 data class ShippingQuote(
     val provinceCode: String,
     val provinceName: String,
     val weightKg: Long,
+    val weightGrams: Long = weightKg * 1000L,
+    val billableKg: Long = weightKg,
     val ratePerKg: Long,
     val shippingCost: Long,
     val etaDays: Int,
 )
 
+@Immutable
 @Serializable
 data class AdminOrderTicket(
     val id: Long,
@@ -66,6 +92,7 @@ data class AdminOrderTicket(
     val fulfillment: String = "",
 )
 
+@Immutable
 @Serializable
 data class AdminStockLine(
     val key: String,
@@ -74,6 +101,7 @@ data class AdminStockLine(
     val level: String,
 )
 
+@Immutable
 @Serializable
 data class AdminOverviewResponse(
     val ordersReady: Boolean,
@@ -89,6 +117,7 @@ data class AdminOverviewResponse(
     val stock: List<AdminStockLine>,
 )
 
+@Immutable
 @Serializable
 data class StockEditPayload(
     val variant: String,
@@ -96,23 +125,27 @@ data class StockEditPayload(
     val desiredKg: Long,
 )
 
+@Immutable
 @Serializable
 data class StockUpdateRequest(
     val edits: List<StockEditPayload>,
 )
 
+@Immutable
 @Serializable
 data class StockUpdateResponse(
     val saved: Boolean,
     val stock: List<AdminStockLine>,
 )
 
+@Immutable
 @Serializable
 data class StockConflictResponse(
     val error: String,
     val stock: List<AdminStockLine> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class ApiErrorResponse(
     val error: String,
@@ -142,12 +175,12 @@ enum class DeliveryOption(
     PICKUP(
         code = "pickup",
         title = "Ambil di Toko Moro",
-        subtitle = "Gratis · Bayar saat ambil atau bayar online",
+        subtitle = "Gratis ongkir · Bayar saat ambil atau bayar online",
     ),
     KANTOR_POS(
         code = "kantor_pos",
         title = "Kirim via Kantor Pos (Pos Reguler)",
-        subtitle = "Seluruh Indonesia (38 provinsi · 1–50 kg · Bayar online)",
+        subtitle = "Seluruh Indonesia (38 provinsi · 500 g–50 kg · Bayar online)",
     ),
     BATAM(
         code = "batam",
@@ -166,11 +199,7 @@ enum class DeliveryOption(
     ),
 }
 
-data class CartState(
-    val quantities: Map<String, Long> = emptyMap(),
-    val pricePerKg: Long = 80_000L,
-)
-
+@Immutable
 data class CustomerOrderCard(
     val id: Long,
     val createdLabel: String,

@@ -13,18 +13,29 @@ import com.narita.kerupukatom.model.StockUpdateResponse
 import com.narita.kerupukatom.model.StorefrontResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 internal val naritaJson = Json {
     ignoreUnknownKeys = true
+    encodeDefaults = true
 }
 
 internal fun parseStorefrontJson(raw: String): StorefrontResponse =
     naritaJson.decodeFromString(StorefrontResponse.serializer(), raw)
+
+internal fun encodeStorefrontJson(value: StorefrontResponse): String =
+    naritaJson.encodeToString(StorefrontResponse.serializer(), value)
 
 internal fun parseDestinationsJson(raw: String): List<PostalDestination> =
     naritaJson.decodeFromString(raw)
@@ -44,6 +55,13 @@ internal fun parseStockConflictJson(raw: String): StockConflictResponse =
 internal fun parseApiErrorJson(raw: String): String? =
     runCatching { naritaJson.decodeFromString(ApiErrorResponse.serializer(), raw).error }.getOrNull()
 
+data class StorefrontFetchResult(
+    val storefront: StorefrontResponse,
+    val fromCache: Boolean,
+    val networkStatus: Int,
+    val durationMs: Long,
+)
+
 sealed interface StockSaveResult {
     data class Success(val stock: List<AdminStockLine>) : StockSaveResult
     data class Conflict(val message: String, val latestStock: List<AdminStockLine>) : StockSaveResult
@@ -53,48 +71,113 @@ sealed interface StockSaveResult {
 
 class NaritaApiClient(
     private val baseUrl: String = DEFAULT_BASE_URL,
+    private val httpClient: OkHttpClient = defaultOkHttpClient(),
 ) {
-    suspend fun fetchStorefront(): Result<StorefrontResponse> = withContext(Dispatchers.IO) {
+    suspend fun fetchStorefront(): Result<StorefrontResponse> =
+        fetchStorefrontWithMetrics().map { it.storefront }
+
+    suspend fun fetchStorefrontWithMetrics(): Result<StorefrontFetchResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val res = execute("GET", "/api/v1/storefront")
-            if (res.code !in 200..299) {
-                throw IOException(parseApiErrorJson(res.body) ?: "Gagal memuat katalog (${res.code}).")
+            val startNs = System.nanoTime()
+            val req = Request.Builder()
+                .url(buildUrl("/api/v1/storefront"))
+                .header("Accept", "application/json")
+                .header("X-Client-Platform", "android")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IOException(parseApiErrorJson(body) ?: "Gagal memuat katalog (${response.code}).")
+                }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                val servedFromCache = response.cacheResponse != null &&
+                    (response.networkResponse == null || response.networkResponse?.code == 304)
+                StorefrontFetchResult(
+                    storefront = parseStorefrontJson(body),
+                    fromCache = servedFromCache,
+                    networkStatus = response.networkResponse?.code ?: response.code,
+                    durationMs = elapsedMs,
+                )
             }
-            parseStorefrontJson(res.body)
         }
     }
 
     suspend fun searchDestinations(query: String): Result<List<PostalDestination>> = withContext(Dispatchers.IO) {
         runCatching {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val res = execute("GET", "/api/v1/shipping/destinations?q=$encoded")
-            if (res.code !in 200..299) {
-                throw IOException(parseApiErrorJson(res.body) ?: "Pencarian alamat gagal (${res.code}).")
+            val url = buildUrl("/api/v1/shipping/destinations")
+                .newBuilder()
+                .addQueryParameter("q", query)
+                .build()
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("X-Client-Platform", "android")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IOException(parseApiErrorJson(body) ?: "Pencarian alamat gagal (${response.code}).")
+                }
+                parseDestinationsJson(body)
             }
-            parseDestinationsJson(res.body)
         }
     }
 
-    suspend fun quoteShipping(provinceCode: String, weightKg: Long): Result<ShippingQuote> = withContext(Dispatchers.IO) {
-        runCatching {
-            val encodedProv = URLEncoder.encode(provinceCode, "UTF-8")
-            val res = execute("GET", "/api/v1/shipping/quote?province=$encodedProv&weight=$weightKg")
-            if (res.code !in 200..299) {
-                throw IOException(parseApiErrorJson(res.body) ?: "Ongkos kirim belum tersedia (${res.code}).")
+    suspend fun quoteShippingGrams(provinceCode: String, totalGrams: Long): Result<ShippingQuote> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = buildUrl("/api/v1/shipping/quote")
+                    .newBuilder()
+                    .addQueryParameter("province", provinceCode)
+                    .addQueryParameter("grams", totalGrams.toString())
+                    .build()
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .header("X-Client-Platform", "android")
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw IOException(parseApiErrorJson(body) ?: "Ongkos kirim belum tersedia (${response.code}).")
+                    }
+                    parseShippingQuoteJson(body)
+                }
             }
-            parseShippingQuoteJson(res.body)
         }
-    }
+
+    suspend fun quoteShipping(provinceCode: String, weightKg: Long): Result<ShippingQuote> =
+        quoteShippingGrams(provinceCode, weightKg * 1000L)
 
     suspend fun fetchAdminOverview(ownerToken: String, filter: String = "all"): Result<AdminOverviewResponse> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val encodedFilter = URLEncoder.encode(filter, "UTF-8")
-                val res = execute("GET", "/api/v1/admin/overview?filter=$encodedFilter", bearerToken = ownerToken)
-                if (res.code !in 200..299) {
-                    throw IOException(parseApiErrorJson(res.body) ?: "Admin overview error (${res.code}).")
+                val url = buildUrl("/api/v1/admin/overview")
+                    .newBuilder()
+                    .addQueryParameter("filter", filter)
+                    .build()
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .header("X-Client-Platform", "android")
+                    .header("Cache-Control", "no-store")
+                    .apply {
+                        if (ownerToken.isNotBlank()) {
+                            header("Authorization", "Bearer ${ownerToken.trim()}")
+                        }
+                    }
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw IOException(parseApiErrorJson(body) ?: "Admin overview error (${response.code}).")
+                    }
+                    parseAdminOverviewJson(body)
                 }
-                parseAdminOverviewJson(res.body)
             }
         }
 
@@ -102,62 +185,58 @@ class NaritaApiClient(
         withContext(Dispatchers.IO) {
             try {
                 val payload = naritaJson.encodeToString(StockUpdateRequest.serializer(), StockUpdateRequest(edits))
-                val res = execute("POST", "/api/v1/admin/stock", bearerToken = ownerToken, jsonBody = payload)
-                when (res.code) {
-                    in 200..299 -> StockSaveResult.Success(parseStockUpdateJson(res.body).stock)
-                    409 -> {
-                        val conflict = parseStockConflictJson(res.body)
-                        StockSaveResult.Conflict(conflict.error, conflict.stock)
+                val req = Request.Builder()
+                    .url(buildUrl("/api/v1/admin/stock"))
+                    .header("Accept", "application/json")
+                    .header("X-Client-Platform", "android")
+                    .apply {
+                        if (ownerToken.isNotBlank()) {
+                            header("Authorization", "Bearer ${ownerToken.trim()}")
+                        }
                     }
-                    401, 403 -> StockSaveResult.Unauthorized(
-                        parseApiErrorJson(res.body) ?: "Verified owner access is required.",
-                    )
-                    else -> StockSaveResult.Error(
-                        parseApiErrorJson(res.body) ?: "Could not save stock (${res.code}).",
-                    )
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+                httpClient.newCall(req).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    when (response.code) {
+                        in 200..299 -> StockSaveResult.Success(parseStockUpdateJson(body).stock)
+                        409 -> {
+                            val conflict = parseStockConflictJson(body)
+                            StockSaveResult.Conflict(conflict.error, conflict.stock)
+                        }
+                        401, 403 -> StockSaveResult.Unauthorized(
+                            parseApiErrorJson(body) ?: "Verified owner access is required.",
+                        )
+                        else -> StockSaveResult.Error(
+                            parseApiErrorJson(body) ?: "Could not save stock (${response.code}).",
+                        )
+                    }
                 }
             } catch (err: Exception) {
                 StockSaveResult.Error(err.message ?: "Network error while saving stock.")
             }
         }
 
-    private data class HttpResult(val code: Int, val body: String)
-
-    private fun execute(
-        method: String,
-        path: String,
-        bearerToken: String? = null,
-        jsonBody: String? = null,
-    ): HttpResult {
-        val url = URL(baseUrl.trimEnd('/') + path)
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 5_000
-            readTimeout = 8_000
-            setRequestProperty("Accept", "application/json")
-            if (!bearerToken.isNullOrBlank()) {
-                setRequestProperty("Authorization", "Bearer ${bearerToken.trim()}")
-            }
-            if (jsonBody != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-        }
-        return try {
-            if (jsonBody != null) {
-                conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            HttpResult(code, body)
-        } finally {
-            conn.disconnect()
-        }
-    }
+    private fun buildUrl(path: String) = (baseUrl.trimEnd('/') + path).toHttpUrl()
 
     companion object {
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private const val DISK_CACHE_BYTES = 5L * 1024L * 1024L
+
         val DEFAULT_BASE_URL: String =
             if (BuildConfig.DEBUG) "http://10.0.2.2:8080" else "https://kerupuknarita.com"
+
+        fun defaultOkHttpClient(cacheDir: File? = null): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .writeTimeout(8, TimeUnit.SECONDS)
+                .apply {
+                    if (cacheDir != null) {
+                        cache(Cache(File(cacheDir, "narita_http_cache"), DISK_CACHE_BYTES))
+                    }
+                }
+                .build()
     }
 }

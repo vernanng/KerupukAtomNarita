@@ -1,13 +1,22 @@
 package com.narita.kerupukatom.data
 
+import com.narita.kerupukatom.model.StockEditPayload
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class NaritaApiParsingTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     @Test
-    fun parsesStorefrontPayload() {
+    fun parsesStorefront500gAnd1KgPayload() {
         val raw = """
             {
               "shop": {
@@ -17,7 +26,8 @@ class NaritaApiParsingTest {
                 "plusCode": "Q5X3+2F",
                 "mapsUrl": "https://maps.google.com/?q=narita"
               },
-              "pricePerKg": 80000,
+              "pricePerKg": 120000,
+              "pricePer500g": 60000,
               "onlinePaymentReady": true,
               "kantorPosMinRatePerKg": 19800,
               "variants": [
@@ -28,113 +38,136 @@ class NaritaApiParsingTest {
                   "shape": "Bulat",
                   "description": "Deskripsi",
                   "imagePath": "/static/varian-bulat.webp?v=4",
-                  "inStock": true
+                  "inStock": true,
+                  "inStock500g": true,
+                  "inStock1Kg": false
                 }
               ]
             }
         """.trimIndent()
 
         val parsed = parseStorefrontJson(raw)
-        assertEquals(80_000L, parsed.pricePerKg)
+        assertEquals(120_000L, parsed.pricePerKg)
+        assertEquals(60_000L, parsed.pricePer500g)
         assertTrue(parsed.onlinePaymentReady)
         assertEquals(1, parsed.variants.size)
         assertTrue(parsed.variants[0].inStock)
+        assertTrue(parsed.variants[0].inStock500g)
+        assertFalse(parsed.variants[0].inStock1Kg)
     }
 
     @Test
-    fun parsesDestinationsAndQuote() {
-        val destRaw = """
-            [
-              {
-                "village": "Gambir",
-                "district": "Gambir",
-                "city": "Jakarta Pusat",
-                "province": "DKI Jakarta",
-                "postalCode": "10110",
-                "provinceCode": "dki_jakarta",
-                "ratePerKg": 43650,
-                "etaDays": 5,
-                "selectable": true
+    fun okHttpCachesStorefrontWithEtagAndQuotesGrams() = runTest {
+        val server = MockWebServer()
+        val storefrontJson = """
+            {
+              "shop": {
+                "name": "Kerupuk Atom Narita",
+                "street": "Jl. Sudirman",
+                "area": "Moro",
+                "plusCode": "Q5X3+2F",
+                "mapsUrl": "https://maps.google.com/?q=narita"
               },
-              {
-                "village": "Sengketa",
-                "district": "Uji",
-                "city": "Kabupaten Uji",
-                "province": "Papua Pegunungan",
-                "postalCode": "99000",
-                "provinceCode": "",
-                "ratePerKg": 0,
-                "etaDays": 0,
-                "selectable": false
-              }
-            ]
-        """.trimIndent()
-        val dests = parseDestinationsJson(destRaw)
-        assertEquals(2, dests.size)
-        assertTrue(dests[0].selectable)
-        assertFalse(dests[1].selectable)
-
-        val quoteRaw = """
-            {
-              "provinceCode": "dki_jakarta",
-              "provinceName": "DKI Jakarta",
-              "weightKg": 2,
-              "ratePerKg": 43650,
-              "shippingCost": 87300,
-              "etaDays": 5
+              "pricePerKg": 120000,
+              "pricePer500g": 60000,
+              "onlinePaymentReady": true,
+              "kantorPosMinRatePerKg": 19800,
+              "variants": []
             }
         """.trimIndent()
-        val quote = parseShippingQuoteJson(quoteRaw)
-        assertEquals(87_300L, quote.shippingCost)
-        assertEquals(5, quote.etaDays)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setHeader("Cache-Control", "public, max-age=0")
+                .setHeader("ETag", "\"v1-narita\"")
+                .setBody(storefrontJson),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(304)
+                .setHeader("ETag", "\"v1-narita\""),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    {
+                      "provinceCode": "dki_jakarta",
+                      "provinceName": "DKI Jakarta",
+                      "weightKg": 2,
+                      "weightGrams": 1500,
+                      "billableKg": 2,
+                      "ratePerKg": 43650,
+                      "shippingCost": 87300,
+                      "etaDays": 5
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        server.start()
+        try {
+            val cacheDir = tempFolder.newFolder("http_cache")
+            val client = NaritaApiClient(
+                baseUrl = server.url("/").toString(),
+                httpClient = NaritaApiClient.defaultOkHttpClient(cacheDir),
+            )
+
+            val first = client.fetchStorefrontWithMetrics().getOrThrow()
+            assertFalse(first.fromCache)
+            assertEquals(120_000L, first.storefront.pricePerKg)
+            assertEquals(60_000L, first.storefront.pricePer500g)
+            val firstReq = server.takeRequest()
+            assertEquals("android", firstReq.getHeader("X-Client-Platform"))
+
+            val second = client.fetchStorefrontWithMetrics().getOrThrow()
+            assertTrue(second.fromCache)
+            assertEquals(304, second.networkStatus)
+            val secondReq = server.takeRequest()
+            assertEquals("\"v1-narita\"", secondReq.getHeader("If-None-Match"))
+
+            val quote = client.quoteShippingGrams("dki_jakarta", 1500L).getOrThrow()
+            assertEquals(1500L, quote.weightGrams)
+            assertEquals(2L, quote.billableKg)
+            assertEquals(87_300L, quote.shippingCost)
+            val quoteReq = server.takeRequest()
+            assertTrue(quoteReq.path!!.contains("grams=1500"))
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
-    fun parsesAdminOverviewAndStockConflict() {
-        val overviewRaw = """
-            {
-              "ordersReady": true,
-              "filter": "pickup",
-              "totalActionable": 2,
-              "pickupCount": 1,
-              "shippingCount": 1,
-              "filteredTotal": 1,
-              "totalStockKg": 16,
-              "lowStockCount": 1,
-              "soldOutCount": 2,
-              "orders": [
-                {
-                  "id": 101,
-                  "total": 160000,
-                  "method": "pickup",
-                  "deliveryLabel": "Pickup at the Narita store in Moro",
-                  "status": "pickup_unpaid",
-                  "customerLabel": "Account #1",
-                  "items": "Bulat 2 kg",
-                  "fulfillment": "pickup_ready"
-                }
-              ],
-              "stock": [
-                {"key": "bulat", "name": "Bulat", "kg": 12, "level": "ok"}
-              ]
-            }
-        """.trimIndent()
-        val overview = parseAdminOverviewJson(overviewRaw)
-        assertTrue(overview.ordersReady)
-        assertEquals("pickup", overview.filter)
-        assertEquals(1, overview.orders.size)
-        assertEquals(12L, overview.stock[0].kg)
-
-        val conflictRaw = """
-            {
-              "error": "Stock changed while this form was open.",
-              "stock": [
-                {"key": "bulat", "name": "Bulat", "kg": 15, "level": "ok"}
-              ]
-            }
-        """.trimIndent()
-        val conflict = parseStockConflictJson(conflictRaw)
-        assertEquals("Stock changed while this form was open.", conflict.error)
-        assertEquals(15L, conflict.stock[0].kg)
+    fun handlesAdminStockConflict() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(409)
+                .setBody(
+                    """
+                    {
+                      "error": "Stock changed while this form was open.",
+                      "stock": [
+                        {"key": "bulat", "name": "Bulat", "kg": 15, "level": "ok"}
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        server.start()
+        try {
+            val client = NaritaApiClient(baseUrl = server.url("/").toString())
+            val res = client.saveOnlineStock(
+                ownerToken = "a".repeat(64),
+                edits = listOf(StockEditPayload("bulat", 10L, 12L)),
+            )
+            assertTrue(res is StockSaveResult.Conflict)
+            val conflict = res as StockSaveResult.Conflict
+            assertEquals(15L, conflict.latestStock[0].kg)
+        } finally {
+            server.shutdown()
+        }
     }
 }

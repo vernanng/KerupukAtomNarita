@@ -5,12 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -22,13 +17,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.narita.kerupukatom.R
 import com.narita.kerupukatom.data.NaritaApiClient
+import com.narita.kerupukatom.data.NaritaPreferencesStore
 import com.narita.kerupukatom.data.PreviewFixtures
 import com.narita.kerupukatom.data.StockSaveResult
+import com.narita.kerupukatom.data.TokenCipher
 import com.narita.kerupukatom.model.AdminOrderTicket
 import com.narita.kerupukatom.model.AdminOverviewResponse
 import com.narita.kerupukatom.model.AdminStockLine
@@ -38,17 +39,22 @@ import com.narita.kerupukatom.model.CustomerOrderCard
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
 import com.narita.kerupukatom.model.OwnerTab
+import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.model.PostalDestination
-import com.narita.kerupukatom.model.ShippingQuote
-import com.narita.kerupukatom.model.StockEditPayload
-import com.narita.kerupukatom.model.StorefrontResponse
 import com.narita.kerupukatom.ui.admin.OwnerOverviewScreen
 import com.narita.kerupukatom.ui.admin.OwnerStockScreen
 import com.narita.kerupukatom.ui.customer.CustomerCartScreen
 import com.narita.kerupukatom.ui.customer.CustomerHomeScreen
 import com.narita.kerupukatom.ui.customer.CustomerOrdersScreen
+import com.narita.kerupukatom.ui.state.CartUiState
+import com.narita.kerupukatom.ui.state.NavigationUiState
+import com.narita.kerupukatom.ui.state.OrdersUiState
+import com.narita.kerupukatom.ui.state.OwnerUiState
+import com.narita.kerupukatom.ui.state.StorefrontUiState
 import com.narita.kerupukatom.ui.theme.NaritaAdminTheme
 import com.narita.kerupukatom.ui.theme.NaritaStorefrontTheme
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,181 +62,244 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-data class NaritaUiState(
-    val mode: AppMode = AppMode.CUSTOMER,
-    val customerTab: CustomerTab = CustomerTab.HOME,
-    val ownerTab: OwnerTab = OwnerTab.OVERVIEW,
-    val baseUrl: String = NaritaApiClient.DEFAULT_BASE_URL,
-    val isUsingLiveApi: Boolean = false,
-    val storefront: StorefrontResponse = PreviewFixtures.storefront,
-    val cartQuantities: Map<String, Long> = emptyMap(),
-    val deliveryMethod: DeliveryOption = DeliveryOption.PICKUP,
-    val selectedDestination: PostalDestination? = null,
-    val liveShippingQuote: ShippingQuote? = null,
-    val postalQuery: String = "",
-    val postalResults: List<PostalDestination> = emptyList(),
-    val postalSearching: Boolean = false,
-    val postalError: String? = null,
-    val streetAddress: String = "",
-    val recipientName: String = "",
-    val whatsappPhone: String = "",
-    val checkoutBanner: String? = null,
-    val customerOrders: List<CustomerOrderCard> = PreviewFixtures.sampleOrders,
-    val customerOrderFeedback: String? = null,
-    val ownerToken: String = "",
-    val adminOverview: AdminOverviewResponse = PreviewFixtures.adminOverview,
-    val adminFilter: String = "all",
-    val ownerFeedback: String? = null,
-    val stockDraft: Map<String, Long> = PreviewFixtures.adminStock.associate { it.key to it.kg },
-    val stockSaving: Boolean = false,
-    val stockBannerMessage: String? = null,
-    val stockBannerIsError: Boolean = false,
-)
+import okhttp3.OkHttpClient
 
 class NaritaViewModel(
-    initialClient: NaritaApiClient = NaritaApiClient(),
+    private val preferencesStore: NaritaPreferencesStore? = null,
+    private val tokenCipher: TokenCipher? = null,
+    private val httpClient: OkHttpClient = NaritaApiClient.defaultOkHttpClient(),
+    initialClient: NaritaApiClient? = null,
 ) : ViewModel() {
-    private var apiClient: NaritaApiClient = initialClient
-    private val _uiState = MutableStateFlow(NaritaUiState(postalResults = PreviewFixtures.postalResults))
-    val uiState: StateFlow<NaritaUiState> = _uiState.asStateFlow()
+    private var apiClient: NaritaApiClient = initialClient ?: NaritaApiClient(httpClient = httpClient)
+
+    private val _navState = MutableStateFlow(NavigationUiState())
+    val navState: StateFlow<NavigationUiState> = _navState.asStateFlow()
+
+    private val _storefrontState = MutableStateFlow(StorefrontUiState())
+    val storefrontState: StateFlow<StorefrontUiState> = _storefrontState.asStateFlow()
+
+    private val _cartState = MutableStateFlow(CartUiState())
+    val cartState: StateFlow<CartUiState> = _cartState.asStateFlow()
+
+    private val _ordersState = MutableStateFlow(OrdersUiState())
+    val ordersState: StateFlow<OrdersUiState> = _ordersState.asStateFlow()
+
+    private val _ownerState = MutableStateFlow(OwnerUiState())
+    val ownerState: StateFlow<OwnerUiState> = _ownerState.asStateFlow()
+
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
     private var overviewJob: Job? = null
+    private var draftSaveJob: Job? = null
     private var localAdminOrders: List<AdminOrderTicket> = PreviewFixtures.adminOrders
 
     init {
-        refreshStorefront()
+        if (preferencesStore != null) {
+            viewModelScope.launch {
+                val snap = preferencesStore.readInitialSnapshot()
+                val decryptedToken = snap.encryptedOwnerToken?.let { tokenCipher?.decrypt(it) }.orEmpty()
+                if (snap.baseUrl != _ownerState.value.baseUrl) {
+                    apiClient = NaritaApiClient(snap.baseUrl, httpClient)
+                }
+                if (snap.cachedStorefront != null) {
+                    _storefrontState.update {
+                        it.copy(
+                            storefront = snap.cachedStorefront,
+                            servedFromCache = true,
+                        )
+                    }
+                }
+                _cartState.update {
+                    val reconciledDelivery = reconcileDelivery(
+                        snap.deliveryMethod,
+                        CartCalculator.totalWeightGrams(snap.cartQuantities),
+                    )
+                    it.copy(
+                        packQuantities = snap.cartQuantities.toImmutableMap(),
+                        deliveryMethod = reconciledDelivery,
+                        streetAddress = snap.streetAddress,
+                        recipientName = snap.recipientName,
+                        whatsappPhone = snap.whatsappPhone,
+                    )
+                }
+                _ownerState.update {
+                    it.copy(
+                        baseUrl = snap.baseUrl,
+                        ownerToken = decryptedToken,
+                    )
+                }
+                refreshStorefront()
+            }
+        } else {
+            refreshStorefront()
+        }
     }
 
     fun refreshStorefront() {
         viewModelScope.launch {
-            apiClient.fetchStorefront().onSuccess { live ->
-                _uiState.update { state ->
+            apiClient.fetchStorefrontWithMetrics().onSuccess { fetched ->
+                _storefrontState.update { state ->
                     state.copy(
-                        storefront = live,
+                        storefront = fetched.storefront,
                         isUsingLiveApi = true,
-                        postalResults = if (state.postalQuery.trim().length < 3) emptyList() else state.postalResults,
+                        servedFromCache = fetched.fromCache,
+                        lastSyncLatencyMs = fetched.durationMs,
                     )
                 }
+                _cartState.update { state ->
+                    state.copy(
+                        postalResults = if (state.postalQuery.trim().length < 3) {
+                            emptyList<PostalDestination>().toImmutableList()
+                        } else {
+                            state.postalResults
+                        },
+                    )
+                }
+                preferencesStore?.saveCachedStorefront(fetched.storefront)
             }
         }
     }
 
     fun connectOwnerSession(baseUrl: String, ownerToken: String) {
         val cleanUrl = baseUrl.ifBlank { NaritaApiClient.DEFAULT_BASE_URL }
-        apiClient = NaritaApiClient(cleanUrl)
-        _uiState.update {
+        val cleanToken = ownerToken.trim()
+        apiClient = NaritaApiClient(cleanUrl, httpClient)
+        _ownerState.update {
             it.copy(
                 baseUrl = cleanUrl,
-                ownerToken = ownerToken,
+                ownerToken = cleanToken,
                 ownerFeedback = null,
             )
         }
+        viewModelScope.launch {
+            val encrypted = if (cleanToken.isNotBlank()) tokenCipher?.encrypt(cleanToken) else null
+            preferencesStore?.saveConnection(cleanUrl, encrypted)
+        }
         refreshStorefront()
-        if (ownerToken.isNotBlank()) {
-            refreshAdminOverview(_uiState.value.adminFilter)
+        if (cleanToken.isNotBlank()) {
+            refreshAdminOverview(_ownerState.value.adminFilter)
         }
     }
 
     fun setMode(mode: AppMode) {
-        _uiState.update { it.copy(mode = mode) }
-        if (mode == AppMode.OWNER && _uiState.value.ownerToken.isNotBlank()) {
-            refreshAdminOverview(_uiState.value.adminFilter)
+        _navState.update { it.copy(mode = mode) }
+        if (mode == AppMode.OWNER && _ownerState.value.ownerToken.isNotBlank()) {
+            refreshAdminOverview(_ownerState.value.adminFilter)
         }
     }
 
     fun selectCustomerTab(tab: CustomerTab) {
-        _uiState.update { it.copy(customerTab = tab, checkoutBanner = null, customerOrderFeedback = null) }
+        _navState.update { it.copy(customerTab = tab) }
+        _cartState.update { it.copy(checkoutBanner = null) }
+        _ordersState.update { it.copy(orderFeedback = null) }
     }
 
     fun selectOwnerTab(tab: OwnerTab) {
-        _uiState.update { it.copy(ownerTab = tab, ownerFeedback = null) }
+        _navState.update { it.copy(ownerTab = tab) }
+        _ownerState.update { it.copy(ownerFeedback = null) }
     }
 
-    fun stepCartVariant(variantKey: String, delta: Long) {
-        _uiState.update { state ->
-            val current = state.cartQuantities[variantKey] ?: 0L
-            val inStock = state.storefront.variants.firstOrNull { it.key == variantKey }?.inStock == true
-            if (delta > 0L && !inStock) {
-                return@update state
-            }
+    fun stepPackVariant(variantKey: String, packSize: PackSize, delta: Long) {
+        val canonicalKey = CartCalculator.canonicalSlug(variantKey)
+        val packKey = CartCalculator.packKey(canonicalKey, packSize)
+        val variant = _storefrontState.value.storefront.variants.firstOrNull { it.key == canonicalKey }
+        val inStock = variant?.isPackInStock(packSize) == true
+        if (delta > 0L && !inStock) return
+
+        _cartState.update { state ->
+            val current = state.packQuantities[packKey] ?: 0L
             val updated = CartCalculator.withQuantity(
-                quantities = state.cartQuantities,
-                variantKey = variantKey,
-                newKg = CartCalculator.stepKg(current, delta),
+                quantities = state.packQuantities,
+                packKey = packKey,
+                newCount = CartCalculator.stepCount(current, delta),
             )
-            val newDelivery = reconcileDelivery(state.deliveryMethod, CartCalculator.totalWeightKg(updated))
+            val newDelivery = reconcileDelivery(state.deliveryMethod, CartCalculator.totalWeightGrams(updated))
             state.copy(
-                cartQuantities = updated,
+                packQuantities = updated.toImmutableMap(),
                 deliveryMethod = newDelivery,
                 liveShippingQuote = null,
                 checkoutBanner = null,
             )
         }
+        persistCart()
         refreshLiveQuoteIfNeeded()
     }
 
     fun quickOrderBulat() {
-        _uiState.update { state ->
-            val bulatAvailable = state.storefront.variants.any { it.key == "bulat" && it.inStock }
-            if (!bulatAvailable) {
-                return@update state
-            }
-            val updated = CartCalculator.withQuantity(state.cartQuantities, "bulat", 1L)
+        val bulat = _storefrontState.value.storefront.variants.firstOrNull { it.key == "bulat" } ?: return
+        val packSize = when {
+            bulat.inStock1Kg -> PackSize.PACK_1KG
+            bulat.inStock500g -> PackSize.PACK_500G
+            else -> return
+        }
+        val packKey = CartCalculator.packKey("bulat", packSize)
+        _cartState.update { state ->
+            val updated = CartCalculator.withQuantity(state.packQuantities, packKey, 1L)
             state.copy(
-                cartQuantities = updated,
-                deliveryMethod = reconcileDelivery(state.deliveryMethod, CartCalculator.totalWeightKg(updated)),
+                packQuantities = updated.toImmutableMap(),
+                deliveryMethod = reconcileDelivery(state.deliveryMethod, CartCalculator.totalWeightGrams(updated)),
                 liveShippingQuote = null,
-                customerTab = CustomerTab.CART,
                 checkoutBanner = null,
             )
         }
+        _navState.update { it.copy(customerTab = CustomerTab.CART) }
+        persistCart()
         refreshLiveQuoteIfNeeded()
     }
 
     fun clearCart() {
         quoteJob?.cancel()
-        _uiState.update {
+        _cartState.update {
             it.copy(
-                cartQuantities = emptyMap(),
+                packQuantities = emptyMap<String, Long>().toImmutableMap(),
                 deliveryMethod = DeliveryOption.PICKUP,
                 liveShippingQuote = null,
                 checkoutBanner = null,
             )
         }
+        persistCart()
     }
 
     fun selectDeliveryMethod(option: DeliveryOption) {
-        _uiState.update { it.copy(deliveryMethod = option, liveShippingQuote = null, postalError = null, checkoutBanner = null) }
+        _cartState.update {
+            it.copy(
+                deliveryMethod = option,
+                liveShippingQuote = null,
+                postalError = null,
+                checkoutBanner = null,
+            )
+        }
+        persistCart()
         refreshLiveQuoteIfNeeded()
     }
 
     fun onPostalQueryChange(query: String) {
-        _uiState.update { it.copy(postalQuery = query, postalError = null) }
+        _cartState.update { it.copy(postalQuery = query, postalError = null) }
         postalJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length < 3) {
-            _uiState.update { state ->
+            val isLive = _storefrontState.value.isUsingLiveApi
+            _cartState.update { state ->
                 state.copy(
-                    postalResults = if (state.isUsingLiveApi) emptyList() else PreviewFixtures.postalResults,
+                    postalResults = if (isLive) emptyList<PostalDestination>().toImmutableList()
+                    else PreviewFixtures.postalResults.toImmutableList(),
                     postalSearching = false,
                 )
             }
             return
         }
         if (trimmed.length > 80) {
-            _uiState.update { it.copy(postalError = "Pencarian maksimal 80 karakter.", postalSearching = false) }
+            _cartState.update { it.copy(postalError = "Pencarian maksimal 80 karakter.", postalSearching = false) }
             return
         }
         postalJob = viewModelScope.launch {
-            delay(250L)
-            _uiState.update { it.copy(postalSearching = true) }
+            delay(200L)
+            _cartState.update { it.copy(postalSearching = true) }
             val result = apiClient.searchDestinations(trimmed)
             result.onSuccess { list ->
-                _uiState.update { it.copy(postalResults = list, postalSearching = false) }
+                _cartState.update { it.copy(postalResults = list.toImmutableList(), postalSearching = false) }
             }.onFailure { err ->
-                if (!_uiState.value.isUsingLiveApi) {
+                if (!_storefrontState.value.isUsingLiveApi) {
                     val needle = trimmed.lowercase()
                     val filtered = PreviewFixtures.postalResults.filter {
                         it.village.lowercase().contains(needle) ||
@@ -239,9 +308,9 @@ class NaritaViewModel(
                             it.province.lowercase().contains(needle) ||
                             it.postalCode.contains(needle)
                     }
-                    _uiState.update { it.copy(postalResults = filtered, postalSearching = false) }
+                    _cartState.update { it.copy(postalResults = filtered.toImmutableList(), postalSearching = false) }
                 } else {
-                    _uiState.update {
+                    _cartState.update {
                         it.copy(
                             postalError = err.message ?: "Gagal mencari daerah.",
                             postalSearching = false,
@@ -253,7 +322,7 @@ class NaritaViewModel(
     }
 
     fun selectPostalDestination(destination: PostalDestination) {
-        _uiState.update {
+        _cartState.update {
             it.copy(
                 selectedDestination = destination,
                 liveShippingQuote = null,
@@ -265,22 +334,23 @@ class NaritaViewModel(
 
     private fun refreshLiveQuoteIfNeeded() {
         quoteJob?.cancel()
-        val state = _uiState.value
-        if (!state.isUsingLiveApi || state.deliveryMethod != DeliveryOption.KANTOR_POS) return
+        val isLive = _storefrontState.value.isUsingLiveApi
+        val state = _cartState.value
+        if (!isLive || state.deliveryMethod != DeliveryOption.KANTOR_POS) return
         val dest = state.selectedDestination ?: return
         if (dest.provinceCode.isBlank()) return
-        val weightKg = CartCalculator.totalWeightKg(state.cartQuantities)
-        if (!CartCalculator.isKantorPosEligible(weightKg)) return
+        val totalGrams = CartCalculator.totalWeightGrams(state.packQuantities)
+        if (!CartCalculator.isKantorPosEligibleGrams(totalGrams)) return
 
         quoteJob = viewModelScope.launch {
-            apiClient.quoteShipping(dest.provinceCode, weightKg)
+            apiClient.quoteShippingGrams(dest.provinceCode, totalGrams)
                 .onSuccess { quote ->
-                    _uiState.update { current ->
+                    _cartState.update { current ->
                         current.copy(liveShippingQuote = quote, postalError = null)
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { current ->
+                    _cartState.update { current ->
                         current.copy(postalError = err.message ?: "Ongkos kirim belum tersedia.")
                     }
                 }
@@ -288,103 +358,125 @@ class NaritaViewModel(
     }
 
     fun updateStreetAddress(value: String) {
-        _uiState.update { it.copy(streetAddress = value) }
+        _cartState.update { it.copy(streetAddress = value) }
+        persistContactDraft()
     }
 
     fun updateRecipientName(value: String) {
-        _uiState.update { it.copy(recipientName = value) }
+        _cartState.update { it.copy(recipientName = value) }
+        persistContactDraft()
     }
 
     fun updateWhatsappPhone(value: String) {
-        _uiState.update { it.copy(whatsappPhone = value) }
+        _cartState.update { it.copy(whatsappPhone = value) }
+        persistContactDraft()
     }
 
     fun submitCustomerOrder() {
-        _uiState.update { state ->
-            val weightKg = CartCalculator.totalWeightKg(state.cartQuantities)
-            val rate = state.liveShippingQuote?.ratePerKg ?: state.selectedDestination?.ratePerKg
-            val total = CartCalculator.grandTotal(
-                quantities = state.cartQuantities,
-                pricePerKg = state.storefront.pricePerKg,
-                method = state.deliveryMethod,
-                kantorPosRatePerKg = rate,
-            ) ?: return@update state
-            val nextId = (state.customerOrders.maxOfOrNull { it.id } ?: 1042L) + 1L
-            val itemsSummary = state.storefront.variants.mapNotNull { variant ->
-                val kg = state.cartQuantities[variant.key] ?: 0L
-                if (kg > 0L) "${variant.name} $kg kg" else null
-            }.joinToString(" · ")
-            val isPickup = state.deliveryMethod == DeliveryOption.PICKUP
-            val newOrder = CustomerOrderCard(
-                id = nextId,
-                createdLabel = "Baru saja",
-                status = if (isPickup) "pickup_unpaid" else "pending",
-                statusLabel = if (isPickup) "Bayar saat ambil di toko" else "Menunggu bayar online",
-                methodLabel = if (state.deliveryMethod == DeliveryOption.KANTOR_POS && state.selectedDestination != null) {
-                    "Kirim via Kantor Pos · ${state.selectedDestination.city} ${state.selectedDestination.postalCode}"
-                } else {
-                    state.deliveryMethod.title
-                },
-                itemsSummary = itemsSummary,
-                lines = state.cartQuantities,
-                totalAmount = total,
-                canRecheckPayment = !isPickup,
-            )
-            val msg = if (isPickup) {
-                "Pesanan #$nextId ($weightKg kg) dicatat untuk ambil di toko."
-            } else {
-                "Pesanan #$nextId ($weightKg kg) siap dibayar via DOKU."
+        val storefront = _storefrontState.value.storefront
+        val cart = _cartState.value
+        val totalGrams = CartCalculator.totalWeightGrams(cart.packQuantities)
+        val rate = cart.liveShippingQuote?.ratePerKg ?: cart.selectedDestination?.ratePerKg
+        val total = CartCalculator.grandTotalGrams(
+            quantities = cart.packQuantities,
+            pricePerKg = storefront.pricePerKg,
+            pricePer500g = storefront.pricePer500g,
+            method = cart.deliveryMethod,
+            kantorPosRatePerKg = rate,
+        ) ?: return
+
+        val nextId = (_ordersState.value.orders.maxOfOrNull { it.id } ?: 1042L) + 1L
+        val itemsSummary = buildList {
+            for (variant in storefront.variants) {
+                for (pack in listOf(PackSize.PACK_500G, PackSize.PACK_1KG)) {
+                    val count = cart.packQuantities[CartCalculator.packKey(variant.key, pack)] ?: 0L
+                    if (count > 0L) {
+                        add("${variant.name} ${CartCalculator.formatLineQtyId(pack, count)}")
+                    }
+                }
             }
-            state.copy(
-                customerOrders = listOf(newOrder) + state.customerOrders,
-                cartQuantities = emptyMap(),
+        }.joinToString(" · ")
+
+        val isPickup = cart.deliveryMethod == DeliveryOption.PICKUP
+        val newOrder = CustomerOrderCard(
+            id = nextId,
+            createdLabel = "Baru saja",
+            status = if (isPickup) "pickup_unpaid" else "pending",
+            statusLabel = if (isPickup) "Bayar saat ambil di toko" else "Menunggu bayar online",
+            methodLabel = if (cart.deliveryMethod == DeliveryOption.KANTOR_POS && cart.selectedDestination != null) {
+                "Kirim via Kantor Pos · ${cart.selectedDestination.city} ${cart.selectedDestination.postalCode}"
+            } else {
+                cart.deliveryMethod.title
+            },
+            itemsSummary = itemsSummary,
+            lines = cart.packQuantities.toMap(),
+            totalAmount = total,
+            canRecheckPayment = !isPickup,
+        )
+        val weightLabel = CartCalculator.formatWeightId(totalGrams)
+        val msg = if (isPickup) {
+            "Pesanan #$nextId ($weightLabel) dicatat untuk ambil di toko."
+        } else {
+            "Pesanan #$nextId ($weightLabel) siap dibayar via DOKU."
+        }
+
+        _ordersState.update { it.copy(orders = (listOf(newOrder) + it.orders).toImmutableList()) }
+        _cartState.update {
+            it.copy(
+                packQuantities = emptyMap<String, Long>().toImmutableMap(),
                 deliveryMethod = DeliveryOption.PICKUP,
                 liveShippingQuote = null,
                 checkoutBanner = msg,
             )
         }
+        persistCart()
     }
 
     fun recheckCustomerOrder(orderId: Long) {
-        _uiState.update { state ->
-            state.copy(
-                customerOrderFeedback = "Status pesanan #$orderId masih menunggu konfirmasi pembayaran DOKU.",
+        _ordersState.update {
+            it.copy(
+                orderFeedback = "Status pesanan #$orderId masih menunggu konfirmasi pembayaran DOKU.",
             )
         }
     }
 
     fun repeatCustomerOrder(order: CustomerOrderCard) {
-        _uiState.update { state ->
-            val inStockKeys = state.storefront.variants.filter { it.inStock }.map { it.key }.toSet()
-            val availableLines = order.lines.filterKeys { it in inStockKeys }
-            val skippedOutOfStock = availableLines.size < order.lines.size
-            val newDelivery = reconcileDelivery(
-                current = state.deliveryMethod,
-                weightKg = CartCalculator.totalWeightKg(availableLines),
-            )
-            val banner = when {
-                availableLines.isEmpty() -> "Semua varian dari pesanan #${order.id} sedang habis stok."
-                skippedOutOfStock -> "Sebagian varian pesanan #${order.id} habis; varian tersedia disalin ke keranjang."
-                else -> "Jumlah dari pesanan #${order.id} disalin ke keranjang."
-            }
-            state.copy(
-                cartQuantities = availableLines,
+        val variantsBySlug = _storefrontState.value.storefront.variants.associateBy { it.key }
+        val availableLines = order.lines.filter { (rawKey, qty) ->
+            if (qty <= 0L) return@filter false
+            val (slug, packSize) = CartCalculator.splitPackKey(rawKey)
+            variantsBySlug[slug]?.isPackInStock(packSize) == true
+        }
+        val skippedOutOfStock = availableLines.size < order.lines.size
+        val newDelivery = reconcileDelivery(
+            current = _cartState.value.deliveryMethod,
+            totalGrams = CartCalculator.totalWeightGrams(availableLines),
+        )
+        val banner = when {
+            availableLines.isEmpty() -> "Semua varian dari pesanan #${order.id} sedang habis stok."
+            skippedOutOfStock -> "Sebagian varian pesanan #${order.id} habis; varian tersedia disalin ke keranjang."
+            else -> "Jumlah dari pesanan #${order.id} disalin ke keranjang."
+        }
+        _cartState.update {
+            it.copy(
+                packQuantities = availableLines.toImmutableMap(),
                 deliveryMethod = newDelivery,
                 liveShippingQuote = null,
-                customerTab = CustomerTab.CART,
                 checkoutBanner = banner,
-                customerOrderFeedback = null,
             )
         }
+        _ordersState.update { it.copy(orderFeedback = null) }
+        _navState.update { it.copy(customerTab = CustomerTab.CART) }
+        persistCart()
         refreshLiveQuoteIfNeeded()
     }
 
     fun selectAdminFilter(filter: String) {
-        _uiState.update { it.copy(adminFilter = filter, ownerFeedback = null) }
-        if (_uiState.value.ownerToken.isNotBlank() && _uiState.value.isUsingLiveApi) {
+        _ownerState.update { it.copy(adminFilter = filter, ownerFeedback = null) }
+        if (_ownerState.value.ownerToken.isNotBlank() && _storefrontState.value.isUsingLiveApi) {
             refreshAdminOverview(filter)
         } else {
-            _uiState.update { state ->
+            _ownerState.update { state ->
                 state.copy(
                     adminOverview = buildLocalOverview(localAdminOrders, filter, state.adminOverview.stock),
                 )
@@ -393,24 +485,25 @@ class NaritaViewModel(
     }
 
     private fun refreshAdminOverview(filter: String) {
-        val tok = _uiState.value.ownerToken
+        val tok = _ownerState.value.ownerToken
         if (tok.isBlank()) return
         overviewJob?.cancel()
         overviewJob = viewModelScope.launch {
             apiClient.fetchAdminOverview(tok, filter)
                 .onSuccess { liveOverview ->
-                    _uiState.update { state ->
+                    _ownerState.update { state ->
                         val hasUnsavedEdits = state.adminOverview.stock.any { line ->
                             (state.stockDraft[line.key] ?: line.kg) != line.kg
                         }
                         state.copy(
                             adminOverview = liveOverview,
-                            stockDraft = if (hasUnsavedEdits) state.stockDraft else liveOverview.stock.associate { it.key to it.kg },
+                            stockDraft = if (hasUnsavedEdits) state.stockDraft
+                            else liveOverview.stock.associate { it.key to it.kg }.toImmutableMap(),
                         )
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { state ->
+                    _ownerState.update { state ->
                         state.copy(ownerFeedback = err.message ?: "Could not load admin overview.")
                     }
                 }
@@ -432,8 +525,8 @@ class NaritaViewModel(
             "pickup_cancel" -> "Order #$orderId cancelled and stock released."
             else -> "Order #$orderId updated."
         }
-        _uiState.update { state ->
-            val updatedOverview = if (state.ownerToken.isBlank() || !state.isUsingLiveApi) {
+        _ownerState.update { state ->
+            val updatedOverview = if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
                 buildLocalOverview(localAdminOrders, state.adminFilter, state.adminOverview.stock)
             } else {
                 val updatedOrders = when (action) {
@@ -461,20 +554,20 @@ class NaritaViewModel(
     }
 
     fun stepAdminStock(variantKey: String, delta: Long) {
-        _uiState.update { state ->
+        _ownerState.update { state ->
             val current = state.stockDraft[variantKey] ?: 0L
-            val next = CartCalculator.stepKg(current, delta)
+            val next = CartCalculator.stepCount(current, delta)
             state.copy(
-                stockDraft = state.stockDraft + (variantKey to next),
+                stockDraft = (state.stockDraft + (variantKey to next)).toImmutableMap(),
                 stockBannerMessage = null,
             )
         }
     }
 
     fun resetAdminStockDraft() {
-        _uiState.update { state ->
+        _ownerState.update { state ->
             state.copy(
-                stockDraft = state.adminOverview.stock.associate { it.key to it.kg },
+                stockDraft = state.adminOverview.stock.associate { it.key to it.kg }.toImmutableMap(),
                 stockBannerMessage = null,
                 stockBannerIsError = false,
             )
@@ -482,18 +575,22 @@ class NaritaViewModel(
     }
 
     fun saveAdminStock() {
-        val state = _uiState.value
+        val state = _ownerState.value
         val edits = state.adminOverview.stock.mapNotNull { line ->
             val desired = state.stockDraft[line.key] ?: line.kg
             if (desired != line.kg) {
-                StockEditPayload(variant = line.key, previousKg = line.kg, desiredKg = desired)
+                com.narita.kerupukatom.model.StockEditPayload(
+                    variant = line.key,
+                    previousKg = line.kg,
+                    desiredKg = desired,
+                )
             } else {
                 null
             }
         }
         if (edits.isEmpty()) return
 
-        if (state.ownerToken.isBlank() || !state.isUsingLiveApi) {
+        if (state.ownerToken.isBlank() || !_storefrontState.value.isUsingLiveApi) {
             val updatedLines = state.adminOverview.stock.map { line ->
                 val nextKg = state.stockDraft[line.key] ?: line.kg
                 val level = when {
@@ -503,7 +600,7 @@ class NaritaViewModel(
                 }
                 line.copy(kg = nextKg, level = level)
             }
-            _uiState.update {
+            _ownerState.update {
                 it.copy(
                     adminOverview = withUpdatedStock(it.adminOverview, updatedLines),
                     stockBannerMessage = "Online stock saved (local preview).",
@@ -513,34 +610,34 @@ class NaritaViewModel(
             return
         }
 
-        _uiState.update { it.copy(stockSaving = true, stockBannerMessage = null) }
+        _ownerState.update { it.copy(stockSaving = true, stockBannerMessage = null) }
         viewModelScope.launch {
             when (val res = apiClient.saveOnlineStock(state.ownerToken, edits)) {
                 is StockSaveResult.Success -> {
-                    _uiState.update { current ->
+                    _ownerState.update { current ->
                         current.copy(
                             stockSaving = false,
                             adminOverview = withUpdatedStock(current.adminOverview, res.stock),
-                            stockDraft = res.stock.associate { it.key to it.kg },
+                            stockDraft = res.stock.associate { it.key to it.kg }.toImmutableMap(),
                             stockBannerMessage = "Online stock saved.",
                             stockBannerIsError = false,
                         )
                     }
                 }
                 is StockSaveResult.Conflict -> {
-                    _uiState.update { current ->
+                    _ownerState.update { current ->
                         val refreshed = if (res.latestStock.isNotEmpty()) res.latestStock else current.adminOverview.stock
                         current.copy(
                             stockSaving = false,
                             adminOverview = withUpdatedStock(current.adminOverview, refreshed),
-                            stockDraft = refreshed.associate { it.key to it.kg },
+                            stockDraft = refreshed.associate { it.key to it.kg }.toImmutableMap(),
                             stockBannerMessage = res.message,
                             stockBannerIsError = true,
                         )
                     }
                 }
                 is StockSaveResult.Unauthorized -> {
-                    _uiState.update {
+                    _ownerState.update {
                         it.copy(
                             stockSaving = false,
                             stockBannerMessage = res.message,
@@ -549,7 +646,7 @@ class NaritaViewModel(
                     }
                 }
                 is StockSaveResult.Error -> {
-                    _uiState.update {
+                    _ownerState.update {
                         it.copy(
                             stockSaving = false,
                             stockBannerMessage = res.message,
@@ -558,6 +655,24 @@ class NaritaViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private fun persistCart() {
+        val store = preferencesStore ?: return
+        val cart = _cartState.value
+        viewModelScope.launch {
+            store.saveCartAndDelivery(cart.packQuantities, cart.deliveryMethod)
+        }
+    }
+
+    private fun persistContactDraft() {
+        val store = preferencesStore ?: return
+        draftSaveJob?.cancel()
+        draftSaveJob = viewModelScope.launch {
+            delay(300L)
+            val cart = _cartState.value
+            store.saveContactDraft(cart.streetAddress, cart.recipientName, cart.whatsappPhone)
         }
     }
 
@@ -599,28 +714,51 @@ class NaritaViewModel(
         )
     }
 
-    private fun reconcileDelivery(current: DeliveryOption, weightKg: Long): DeliveryOption =
+    private fun reconcileDelivery(current: DeliveryOption, totalGrams: Long): DeliveryOption =
         when (current) {
-            DeliveryOption.KANTOR_POS -> if (CartCalculator.isKantorPosEligible(weightKg)) current else DeliveryOption.PICKUP
+            DeliveryOption.KANTOR_POS -> if (CartCalculator.isKantorPosEligibleGrams(totalGrams)) current else DeliveryOption.PICKUP
             DeliveryOption.BATAM,
             DeliveryOption.KARIMUN,
             DeliveryOption.TANJUNG_BATU,
-            -> if (CartCalculator.isRegionalBlockEligible(weightKg)) current else DeliveryOption.PICKUP
+            -> if (CartCalculator.isRegionalBlockEligibleGrams(totalGrams)) current else DeliveryOption.PICKUP
             DeliveryOption.PICKUP -> current
         }
+}
+
+class NaritaViewModelFactory(
+    private val preferencesStore: NaritaPreferencesStore,
+    private val tokenCipher: TokenCipher,
+    private val httpClient: OkHttpClient,
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T =
+        NaritaViewModel(
+            preferencesStore = preferencesStore,
+            tokenCipher = tokenCipher,
+            httpClient = httpClient,
+        ) as T
 }
 
 @Composable
 fun NaritaApp(
     viewModel: NaritaViewModel = viewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val navState by viewModel.navState.collectAsStateWithLifecycle()
+    val storefrontState by viewModel.storefrontState.collectAsStateWithLifecycle()
+    val cartState by viewModel.cartState.collectAsStateWithLifecycle()
+    val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
+    val ownerState by viewModel.ownerState.collectAsStateWithLifecycle()
+
     NaritaAppShell(
-        state = state,
+        navState = navState,
+        storefrontState = storefrontState,
+        cartState = cartState,
+        ordersState = ordersState,
+        ownerState = ownerState,
         onSwitchMode = viewModel::setMode,
         onSelectCustomerTab = viewModel::selectCustomerTab,
         onSelectOwnerTab = viewModel::selectOwnerTab,
-        onStepCartVariant = viewModel::stepCartVariant,
+        onStepPackVariant = viewModel::stepPackVariant,
         onQuickOrderBulat = viewModel::quickOrderBulat,
         onClearCart = viewModel::clearCart,
         onSelectDelivery = viewModel::selectDeliveryMethod,
@@ -643,11 +781,15 @@ fun NaritaApp(
 
 @Composable
 fun NaritaAppShell(
-    state: NaritaUiState,
+    navState: NavigationUiState = NavigationUiState(),
+    storefrontState: StorefrontUiState = StorefrontUiState(),
+    cartState: CartUiState = CartUiState(),
+    ordersState: OrdersUiState = OrdersUiState(),
+    ownerState: OwnerUiState = OwnerUiState(),
     onSwitchMode: (AppMode) -> Unit = {},
     onSelectCustomerTab: (CustomerTab) -> Unit = {},
     onSelectOwnerTab: (OwnerTab) -> Unit = {},
-    onStepCartVariant: (String, Long) -> Unit = { _, _ -> },
+    onStepPackVariant: (String, PackSize, Long) -> Unit = { _, _, _ -> },
     onQuickOrderBulat: () -> Unit = {},
     onClearCart: () -> Unit = {},
     onSelectDelivery: (DeliveryOption) -> Unit = {},
@@ -667,12 +809,12 @@ fun NaritaAppShell(
     onSaveAdminStock: () -> Unit = {},
     darkThemeOverride: Boolean? = null,
 ) {
-    when (state.mode) {
+    when (navState.mode) {
         AppMode.CUSTOMER -> {
             NaritaStorefrontTheme(
                 darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
             ) {
-                val totalKg = CartCalculator.totalWeightKg(state.cartQuantities)
+                val totalGrams = CartCalculator.totalWeightGrams(cartState.packQuantities)
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
@@ -680,31 +822,49 @@ fun NaritaAppShell(
                             containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             NavigationBarItem(
-                                selected = state.customerTab == CustomerTab.HOME,
+                                selected = navState.customerTab == CustomerTab.HOME,
                                 onClick = { onSelectCustomerTab(CustomerTab.HOME) },
-                                icon = { Icon(Icons.Outlined.Storefront, contentDescription = null) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_storefront),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
                                 label = { Text("Beranda") },
                             )
                             NavigationBarItem(
-                                selected = state.customerTab == CustomerTab.CART,
+                                selected = navState.customerTab == CustomerTab.CART,
                                 onClick = { onSelectCustomerTab(CustomerTab.CART) },
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            if (totalKg > 0L) {
-                                                Badge { Text("${totalKg}kg") }
+                                            if (totalGrams > 0L) {
+                                                Badge {
+                                                    Text(CartCalculator.formatWeightId(totalGrams))
+                                                }
                                             }
                                         },
                                     ) {
-                                        Icon(Icons.Outlined.ShoppingCart, contentDescription = null)
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_shopping_bag),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(22.dp),
+                                        )
                                     }
                                 },
                                 label = { Text("Keranjang") },
                             )
                             NavigationBarItem(
-                                selected = state.customerTab == CustomerTab.ORDERS,
+                                selected = navState.customerTab == CustomerTab.ORDERS,
                                 onClick = { onSelectCustomerTab(CustomerTab.ORDERS) },
-                                icon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_receipt),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
                                 label = { Text("Pesanan") },
                             )
                         }
@@ -716,33 +876,22 @@ fun NaritaAppShell(
                             .padding(innerPadding)
                             .imePadding(),
                     ) {
-                        when (state.customerTab) {
+                        when (navState.customerTab) {
                             CustomerTab.HOME -> CustomerHomeScreen(
-                                storefront = state.storefront,
-                                cartQuantities = state.cartQuantities,
-                                isUsingLiveApi = state.isUsingLiveApi,
-                                onStepVariant = onStepCartVariant,
+                                storefrontState = storefrontState,
+                                packQuantities = cartState.packQuantities,
+                                onStepPackVariant = onStepPackVariant,
                                 onQuickOrderBulat = onQuickOrderBulat,
                                 onOpenCart = { onSelectCustomerTab(CustomerTab.CART) },
                                 onSwitchToOwner = { onSwitchMode(AppMode.OWNER) },
                             )
                             CustomerTab.CART -> CustomerCartScreen(
-                                variants = state.storefront.variants,
-                                pricePerKg = state.storefront.pricePerKg,
-                                cartQuantities = state.cartQuantities,
-                                deliveryMethod = state.deliveryMethod,
-                                selectedDestination = state.selectedDestination,
-                                liveShippingQuote = state.liveShippingQuote,
-                                postalQuery = state.postalQuery,
-                                postalResults = state.postalResults,
-                                postalSearching = state.postalSearching,
-                                postalError = state.postalError,
-                                streetAddress = state.streetAddress,
-                                recipientName = state.recipientName,
-                                whatsappPhone = state.whatsappPhone,
-                                checkoutBanner = state.checkoutBanner,
-                                onlinePaymentReady = state.storefront.onlinePaymentReady,
-                                onStepVariant = onStepCartVariant,
+                                variants = storefrontState.storefront.variants,
+                                pricePerKg = storefrontState.storefront.pricePerKg,
+                                pricePer500g = storefrontState.storefront.pricePer500g,
+                                onlinePaymentReady = storefrontState.storefront.onlinePaymentReady,
+                                cartState = cartState,
+                                onStepPackVariant = onStepPackVariant,
                                 onClearCart = onClearCart,
                                 onBrowseProducts = { onSelectCustomerTab(CustomerTab.HOME) },
                                 onSelectDelivery = onSelectDelivery,
@@ -754,9 +903,8 @@ fun NaritaAppShell(
                                 onSubmitOrder = onSubmitOrder,
                             )
                             CustomerTab.ORDERS -> CustomerOrdersScreen(
-                                orders = state.customerOrders,
-                                shopInfo = state.storefront.shop,
-                                orderFeedback = state.customerOrderFeedback,
+                                ordersState = ordersState,
+                                shopInfo = storefrontState.storefront.shop,
                                 onRecheckPayment = onRecheckOrder,
                                 onRepeatOrder = onRepeatOrder,
                             )
@@ -776,15 +924,27 @@ fun NaritaAppShell(
                             containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             NavigationBarItem(
-                                selected = state.ownerTab == OwnerTab.OVERVIEW,
+                                selected = navState.ownerTab == OwnerTab.OVERVIEW,
                                 onClick = { onSelectOwnerTab(OwnerTab.OVERVIEW) },
-                                icon = { Icon(Icons.Outlined.Dashboard, contentDescription = null) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_dashboard),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
                                 label = { Text("Overview") },
                             )
                             NavigationBarItem(
-                                selected = state.ownerTab == OwnerTab.STOCK,
+                                selected = navState.ownerTab == OwnerTab.STOCK,
                                 onClick = { onSelectOwnerTab(OwnerTab.STOCK) },
-                                icon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_inventory),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
                                 label = { Text("Stock") },
                             )
                         }
@@ -796,13 +956,9 @@ fun NaritaAppShell(
                             .padding(innerPadding)
                             .imePadding(),
                     ) {
-                        when (state.ownerTab) {
+                        when (navState.ownerTab) {
                             OwnerTab.OVERVIEW -> OwnerOverviewScreen(
-                                overview = state.adminOverview,
-                                selectedFilter = state.adminFilter,
-                                ownerFeedback = state.ownerFeedback,
-                                baseUrl = state.baseUrl,
-                                ownerToken = state.ownerToken,
+                                ownerState = ownerState,
                                 onSelectFilter = onSelectAdminFilter,
                                 onTicketAction = onTicketAction,
                                 onSaveConnection = onSaveConnection,
@@ -810,11 +966,7 @@ fun NaritaAppShell(
                                 onSwitchToStorefront = { onSwitchMode(AppMode.CUSTOMER) },
                             )
                             OwnerTab.STOCK -> OwnerStockScreen(
-                                baselineStock = state.adminOverview.stock,
-                                draftQuantities = state.stockDraft,
-                                saving = state.stockSaving,
-                                bannerMessage = state.stockBannerMessage,
-                                bannerIsError = state.stockBannerIsError,
+                                ownerState = ownerState,
                                 onStepStock = onStepAdminStock,
                                 onResetDraft = onResetAdminStock,
                                 onSaveStock = onSaveAdminStock,

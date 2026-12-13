@@ -92,17 +92,19 @@ Use a Git-ignored preview directory with a disposable SQLite database. Developme
 
 ## Android app
 
-The native Android app lives in [android/](android) (`com.narita.kerupukatom`) using Kotlin and Jetpack Compose Material 3. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`) and the English **Owner Console** (`NaritaAdminTheme`), reusing the product WebP assets and Narita mark alongside Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `Tersedia` / `Stok habis` availability while keeping exact kilogram counts in the owner console.
+The native Android app lives in [android/](android) (`com.narita.kerupukatom`, `minSdk = 26`, `targetSdk = 37`) using Kotlin, Jetpack Compose Material 3, OkHttp (HTTP/2 + disk `Cache` with `ETag` `304 Not Modified`), Jetpack DataStore (cached catalog + persistent cart/contact draft), AndroidKeyStore AES-256-GCM owner token encryption, R8 full minification (`1.89 MiB` release APK), Baseline Profiles, and a `:benchmark` Macrobenchmark module. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`, Warm Moro Warisan palette with 500 g Rp 60.000 & 1 kg Rp 120.000 pack selection) and the English **Owner Console** (`NaritaAdminTheme`), backed by Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `inStock500g` / `inStock1Kg` (`Tersedia` / `Stok habis`) availability while keeping exact kilogram counts in the owner console.
 
-Run Android JVM unit tests, build the debug APK, and render Compose `@Preview` screens from `android/`:
+Run Android JVM unit tests & performance benchmarks, build the R8 release APK, and build the `:benchmark` & instrumented test APKs from `android/`:
 
 ```sh
-export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 cd android
-./gradlew :app:testDebugUnitTest :app:assembleDebug
-android preview render gradle://.?:app@debug --fqn com.narita.kerupukatom.ui.previews.NaritaVisualPreviewsKt.CustomerHomePreview
+./gradlew :app:testDebugUnitTest :app:assembleRelease :app:assembleDebugAndroidTest :benchmark:assembleBenchmark
 ```
+
+See [Android performance & Apple HIG benchmark report](docs/android-benchmarks.md) for measured Go API latencies, JVM p50/p95 benchmarks, Compose compiler stability metrics, R8 APK size audit, and the HIG visual scorecard.
 
 ## Local preview toolbar
 
