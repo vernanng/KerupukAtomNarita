@@ -196,6 +196,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
+		`"email":"store@kerupuknarita.com"`,
 		"Bisa pesan beberapa varian sekaligus?",
 		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 		storeFacebookURL, storeInstagramURL,
@@ -203,6 +204,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		if !strings.Contains(homeBody, want) {
 			t.Errorf("homepage JSON-LD missing %q", want)
 		}
+	}
+	if strings.Contains(homeBody, "kerupukatomnarita@gmail.com") {
+		t.Error("homepage JSON-LD still contains old email")
 	}
 
 	// Grosir JSON-LD: WebPage and BreadcrumbList
@@ -225,6 +229,9 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	contactBody := get(contactPagePath).Body.String()
 	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) {
 		t.Error("contact page missing ContactPage or Store JSON-LD")
+	}
+	if !strings.Contains(contactBody, `"email":"store@kerupuknarita.com"`) || strings.Contains(contactBody, "kerupukatomnarita@gmail.com") {
+		t.Error("contact page JSON-LD has wrong email")
 	}
 
 	// Private routes must stay noindex

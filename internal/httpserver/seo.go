@@ -10,7 +10,7 @@ import (
 const (
 	storePhoneDisplay = "081268415522"
 	storePhoneE164    = "+6281268415522"
-	storeEmail        = "kerupukatomnarita@gmail.com"
+	storeEmail        = "store@kerupuknarita.com"
 	storeWhatsAppURL  = "https://wa.me/628983703325"
 	storeFacebookURL  = "https://www.facebook.com/kerupukatomnarita"
 	storeInstagramURL = "https://www.instagram.com/kerupukatomnarita/"
