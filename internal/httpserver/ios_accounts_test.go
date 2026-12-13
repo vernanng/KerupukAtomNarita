@@ -119,6 +119,11 @@ func TestIOSAccountEmailProfileConsentAndDeletion(t *testing.T) {
 		UPDATE bon_pickups SET state='reserved',approved_by=99 WHERE id=1`)
 	accessCode(t, request("DELETE", "/account", first.Token, nil), 409, "orders_open")
 	accessExec(t, store, "UPDATE bon_pickups SET state='cancelled' WHERE account_id=?", first.Account.ID)
+	accessExec(t, store, `UPDATE orders SET status='expired',payment_method='online' WHERE request_key='ios-test';
+		INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency)
+		SELECT 'ios-ref','ios-id',id,total,'IDR' FROM orders WHERE request_key='ios-test'`)
+	accessCode(t, request("DELETE", "/account", first.Token, nil), 409, "orders_open")
+	accessExec(t, store, "UPDATE doku_attempts SET state='expired' WHERE reference='ios-ref'")
 	accessCode(t, request("DELETE", "/account", first.Token, nil), 204, "")
 	accessCode(t, request("GET", "/account", first.Token, nil), 401, "unauthorized")
 	accessCode(t, request("POST", "/auth/email/login", "", email), 401, "invalid_credentials")

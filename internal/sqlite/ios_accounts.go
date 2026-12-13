@@ -260,8 +260,8 @@ func iosDeletion(ctx context.Context, tx *sql.Tx, session []byte, now int64) (IO
 	}
 	var openOrders bool
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM orders o WHERE o.account_id=? AND (
-		o.status IN ('pickup_unpaid','late_paid') OR (o.status='pending' AND (o.expires_at>?
-			OR EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id AND d.state='pending')))
+		o.status IN ('pickup_unpaid','late_paid') OR (o.status='pending' AND o.expires_at>?)
+		OR (o.status IN ('pending','expired') AND EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id AND d.state='pending'))
 		OR (o.status='paid' AND o.payment_method='online'
 			AND NOT EXISTS(SELECT 1 FROM order_pickup_collections p WHERE p.order_id=o.id)
 			AND NOT EXISTS(SELECT 1 FROM order_alerts f WHERE f.order_id=o.id AND f.kind='dispatched'))))

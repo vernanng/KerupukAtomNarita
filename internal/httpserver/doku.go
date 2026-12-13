@@ -366,8 +366,13 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 	_ = views.ExecuteTemplate(w, "order-status", o)
 }
 
+func canCheckDokuOrder(status, ref, attemptState string) bool {
+	// Inventory expiry can precede the provider's final payment result.
+	return (status == "pending" || status == "expired") && ref != "" && attemptState == "pending"
+}
+
 func (p *dokuPayments) performOrderStatusCheck(ctx context.Context, orderID int64, status, ref, attemptState string) (string, error) {
-	if status != "pending" || ref == "" || attemptState != "pending" {
+	if !canCheckDokuOrder(status, ref, attemptState) {
 		return "", nil
 	}
 	err := p.recheckWithCooldown(ctx, ref, 0, 15)

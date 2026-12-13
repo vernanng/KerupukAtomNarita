@@ -231,6 +231,13 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
 		t.Fatalf("expired unpaid order should still allow inquiry for its pending provider attempt: %+v", o)
 	}
+	if err := s.ExpireOrders(t.Context(), time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &o)
+	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
+		t.Fatal("releasing inventory must not prevent provider inquiry")
+	}
 	iosOrderRequest(t, mux, "POST", path+"/check-payment", "", headers, 200, &o)
 	if o.Status != "paid" || o.CanPay || o.CanCheckPayment {
 		t.Fatalf("provider status: %+v", o)
