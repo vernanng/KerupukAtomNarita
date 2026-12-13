@@ -21,7 +21,10 @@ type ReservationQuote struct {
 	Subtotal, ShippingFee, Kg, TotalGrams                       int64
 }
 
-var ErrReservationPaymentMethod = errors.New("payment method unavailable for delivery")
+var (
+	ErrReservationPaymentMethod   = errors.New("payment method unavailable for delivery")
+	ErrReservationPaymentConflict = errors.New("order already reserved with another payment method")
+)
 
 type ReservationLine struct {
 	Variant             string
@@ -62,8 +65,13 @@ func (s *Store) ReserveQuote(ctx context.Context, request ReservationRequest, va
 		return 0, err
 	}
 	var order int64
-	err = tx.QueryRowContext(ctx, "SELECT id FROM orders WHERE request_key=? AND (account_id=? OR guest_browser_hash=?)", request.Key, request.AccountID, request.GuestHash).Scan(&order)
+	var existingPayment string
+	err = tx.QueryRowContext(ctx, "SELECT id,payment_method FROM orders WHERE request_key=? AND (account_id=? OR guest_browser_hash=?)",
+		request.Key, request.AccountID, request.GuestHash).Scan(&order, &existingPayment)
 	if err == nil {
+		if request.PaymentMethod != "" && request.PaymentMethod != existingPayment {
+			return 0, ErrReservationPaymentConflict
+		}
 		return order, tx.Commit()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
