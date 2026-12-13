@@ -23,14 +23,13 @@ final class StorefrontTests: XCTestCase {
         if suggestion.waitForExistence(timeout: 4) {
             app.buttons["xmark"].tap()
             XCTAssertTrue(suggestion.waitForNonExistence(timeout: 4))
-            // Reopen the field after the first-use password sheet relinquishes focus.
-            email.tap()
             password.tap()
         }
-        password.typeText("short")
+        // After first-use Password AutoFill, bulk typeText can deliver just one character.
+        for character in "short" { password.typeText(String(character)) }
         XCTAssertEqual((password.value as? String)?.count, 5)
         XCTAssertFalse(submit.isEnabled)
-        password.typeText("longenoughtorecover")
+        for character in "password12" { password.typeText(String(character)) }
         XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 4))
         if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
         submit.tap()
