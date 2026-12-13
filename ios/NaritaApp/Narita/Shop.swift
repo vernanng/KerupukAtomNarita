@@ -123,6 +123,7 @@ enum API {
         didSet { UserDefaults.standard.set(cart, forKey: "cart") }
     }
     var loadError: String?
+    private var refreshing = false
     #if DEBUG
     private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
     #endif
@@ -193,6 +194,9 @@ enum API {
     }
 
     func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
         #if DEBUG
         if failNextRefresh {
             failNextRefresh = false
