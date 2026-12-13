@@ -20,6 +20,19 @@
 
   <section class="wa-inbox-shell" data-selected="{{if .ActiveConversation}}true{{else}}false{{end}}" data-wa-inbox-poll="{{.RefreshHref}}" aria-label="WhatsApp conversations and thread">
     <aside class="desk-card du-card wa-inbox-list-pane" aria-label="Conversations">
+      <div class="wa-filter-strip">
+        <nav class="desk-tabs wa-filter-tabs" aria-label="Conversation filter">
+          <a href="{{.FilterAllHref}}" {{if ne .Filter "unread"}}aria-current="page"{{end}}>All</a>
+          <a href="{{.FilterUnreadHref}}" {{if eq .Filter "unread"}}aria-current="page"{{end}}>Unread{{if gt .UnreadTotal 0}} <span class="desk-tab-count">{{.UnreadTotal}}</span>{{end}}</a>
+        </nav>
+        <form class="wa-search-form" method="get" action="/admin/whatsapp/inbox">
+          {{if eq .Filter "unread"}}<input type="hidden" name="filter" value="unread">{{end}}
+          <label class="wa-sr-only" for="wa-search-input">Search conversations</label>
+          <input id="wa-search-input" type="search" name="q" maxlength="60" placeholder="Search name or phone…" value="{{.SearchQuery}}">
+          <button type="submit" class="desk-btn-secondary du-btn">Find</button>
+          {{if .SearchQuery}}<a class="desk-btn-secondary du-btn" href="{{.ClearSearchHref}}">Clear</a>{{end}}
+        </form>
+      </div>
       <div id="wa-inbox-list-live">
         <header class="wa-pane-head">
           <div>
@@ -31,12 +44,6 @@
             <a class="desk-btn-secondary du-btn" href="{{.RefreshHref}}">Refresh</a>
           </div>
         </header>
-        <div class="wa-filter-strip">
-          <nav class="desk-tabs wa-filter-tabs" aria-label="Conversation filter">
-            <a href="/admin/whatsapp/inbox" {{if ne .Filter "unread"}}aria-current="page"{{end}}>All</a>
-            <a href="/admin/whatsapp/inbox?filter=unread" {{if eq .Filter "unread"}}aria-current="page"{{end}}>Unread{{if gt .UnreadTotal 0}} <span class="desk-tab-count">{{.UnreadTotal}}</span>{{end}}</a>
-          </nav>
-        </div>
         {{if .Conversations}}
         <ul class="wa-conv-list">{{range .Conversations}}
           <li>
@@ -54,11 +61,16 @@
             </a>
           </li>
         {{end}}</ul>
+        {{if .HasMore}}
+        <div class="wa-load-more">
+          <a class="desk-btn-secondary du-btn" href="{{.LoadMoreHref}}">Load older conversations</a>
+        </div>
+        {{end}}
         {{else}}
         <div class="desk-empty">
-          <strong>{{if eq .Filter "unread"}}No unread messages.{{else}}No WhatsApp conversations yet.{{end}}</strong>
-          <span>{{if eq .Filter "unread"}}Switch to All to review recent customer threads.{{else}}Inbound customer replies sent to /webhooks/whatsapp (subscribed to messages) will appear here.{{end}}</span>
-          {{if eq .Filter "unread"}}<a href="/admin/whatsapp/inbox">View all conversations</a>{{end}}
+          <strong>{{if .SearchQuery}}No matching conversations.{{else if eq .Filter "unread"}}No unread messages.{{else}}No WhatsApp conversations yet.{{end}}</strong>
+          <span>{{if .SearchQuery}}Try another phone number or customer name.{{else if eq .Filter "unread"}}Switch to All to review recent customer threads.{{else}}Inbound customer replies sent to /webhooks/whatsapp (subscribed to messages) will appear here.{{end}}</span>
+          {{if .SearchQuery}}<a href="{{.ClearSearchHref}}">Clear search</a>{{else if eq .Filter "unread"}}<a href="{{.FilterAllHref}}">View all conversations</a>{{end}}
         </div>
         {{end}}
       </div>
@@ -86,6 +98,8 @@
             <input type="hidden" name="form_token" value="{{$.FormToken}}">
             <input type="hidden" name="phone" value="{{.Phone}}">
             <input type="hidden" name="filter" value="{{$.Filter}}">
+            <input type="hidden" name="q" value="{{$.SearchQuery}}">
+            <input type="hidden" name="limit" value="{{$.Limit}}">
             <button type="submit" class="desk-btn-secondary du-btn">Send read receipt</button>
           </form>
           {{end}}
@@ -96,10 +110,17 @@
           <strong class="wa-orders-heading">Recent Narita orders</strong>
           <ul class="wa-orders-strip">{{range $.CustomerOrders}}
             <li>
-              <a class="wa-order-chip" href="/orders/{{.ID}}">
+              {{if .StaffURL}}
+              <a class="wa-order-chip" href="{{.StaffURL}}">
                 <span><strong>Order #{{.ID}}</strong> · {{.TotalKg}} kg · {{rupiah .Total}}</span>
                 <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
               </a>
+              {{else}}
+              <div class="wa-order-chip is-static">
+                <span><strong>Order #{{.ID}}</strong> · {{.TotalKg}} kg · {{rupiah .Total}}</span>
+                <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
+              </div>
+              {{end}}
             </li>
           {{end}}</ul>
         </section>
@@ -153,6 +174,8 @@
           <input type="hidden" name="form_token" value="{{$.FormToken}}">
           <input type="hidden" name="phone" value="{{.Phone}}">
           <input type="hidden" name="filter" value="{{$.Filter}}">
+          <input type="hidden" name="q" value="{{$.SearchQuery}}">
+          <input type="hidden" name="limit" value="{{$.Limit}}">
           <label for="inbox-reply-body">Reply via WhatsApp Cloud API</label>
           <textarea id="inbox-reply-body" class="wa-reply-textarea" name="body" required maxlength="4096" rows="3" placeholder="Type a reply to {{.DisplayName}}…">{{$.ReplyDraft}}</textarea>
           <div class="wa-composer-actions">

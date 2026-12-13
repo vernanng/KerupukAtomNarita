@@ -423,7 +423,9 @@ func TestMigration039WhatsAppInbox(t *testing.T) {
 		VALUES('6281234567890','Budi','Halo toko','inbound',1000,1000,'wamid.in.1',1);
 		INSERT INTO whatsapp_inbox_messages(phone,provider_message_id,direction,message_type,body,status,sent_by)
 		VALUES('6281234567890','wamid.in.1','inbound','text','Halo toko','received',NULL),
-		      ('6281234567890','wamid.out.1','outbound','text','Halo kembali','accepted',1);`)
+		      ('6281234567890','wamid.out.1','outbound','text','Halo kembali','accepted',1);
+		INSERT INTO whatsapp_pending_statuses(provider_message_id,status,error_detail)
+		VALUES('wamid.out.early','delivered','');`)
 	if _, err := conn.Exec(`INSERT INTO whatsapp_inbox_messages(phone,direction,body,status) VALUES('628999999999','inbound','No convo','received')`); err == nil {
 		t.Fatal("expected foreign key rejection for missing conversation phone")
 	}

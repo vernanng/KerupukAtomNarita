@@ -347,7 +347,39 @@
     }
 
     let inFlight = false;
+    let ackInFlight = false;
     let disposed = false;
+
+    async function acknowledgeDisplayedThread() {
+      if (ackInFlight || disposed || !shellEl.isConnected) return;
+      const threadEl = document.getElementById('wa-inbox-thread-live');
+      if (!threadEl) return;
+      if (Array.from(threadEl.querySelectorAll('audio, video')).some(m => !m.paused)) return;
+      const unread = Number(threadEl.dataset.waUnread);
+      const seenMsgId = Number(threadEl.dataset.waLatestMsgId);
+      if (!unread || !seenMsgId || !threadEl.dataset.waPhone || !threadEl.dataset.waFormToken) return;
+
+      ackInFlight = true;
+      try {
+        const res = await fetch('/admin/whatsapp/inbox/read', {
+          method: 'POST',
+          credentials: 'same-origin',
+          body: new URLSearchParams({
+            form_token: threadEl.dataset.waFormToken,
+            phone: threadEl.dataset.waPhone,
+            local_only: '1',
+            seen_msg_id: String(seenMsgId)
+          })
+        });
+        if (res.ok && threadEl.isConnected && Number(threadEl.dataset.waLatestMsgId) === seenMsgId) {
+          threadEl.dataset.waUnread = '0';
+        }
+      } catch {
+        // Retry on next poll while threadEl still carries unread > 0.
+      } finally {
+        ackInFlight = false;
+      }
+    }
 
     async function refreshInbox() {
       if (disposed || inFlight || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
@@ -397,21 +429,8 @@
             if (wasNearBottom) scrollInboxThreadToBottom(updatedLog);
             else updatedLog.scrollTop = prevScrollTop;
           }
-          const threadEl = document.getElementById('wa-inbox-thread-live');
-          if (threadEl && Number(threadEl.dataset.waUnread) > 0 && Number(threadEl.dataset.waLatestMsgId) > 0 && threadEl.dataset.waPhone && threadEl.dataset.waFormToken) {
-            const ackBody = new URLSearchParams({
-              form_token: threadEl.dataset.waFormToken,
-              phone: threadEl.dataset.waPhone,
-              local_only: '1',
-              seen_msg_id: threadEl.dataset.waLatestMsgId
-            });
-            fetch('/admin/whatsapp/inbox/read', {
-              method: 'POST',
-              credentials: 'same-origin',
-              body: ackBody
-            }).catch(() => {});
-          }
         }
+        await acknowledgeDisplayedThread();
       } catch {
         // Ignore transient network errors; next 5s poll will retry.
       } finally {

@@ -38,7 +38,8 @@ type whatsappInboxMessageView struct {
 
 type whatsappCustomerOrderView struct {
 	sqlite.WhatsAppCustomerOrder
-	Time string
+	Time     string
+	StaffURL string
 }
 
 type whatsappInboxPage struct {
@@ -46,6 +47,9 @@ type whatsappInboxPage struct {
 	WebhookReady       bool
 	MaskedPhoneID      string
 	Filter             string
+	SearchQuery        string
+	Limit              int
+	HasMore            bool
 	TotalConversations int64
 	UnreadTotal        int64
 	SelectedPhone      string
@@ -59,6 +63,10 @@ type whatsappInboxPage struct {
 	ReplyDraft         string
 	RefreshHref        string
 	BackHref           string
+	FilterAllHref      string
+	FilterUnreadHref   string
+	ClearSearchHref    string
+	LoadMoreHref       string
 	FormToken          string
 	Message            string
 	Invalid            bool
@@ -105,13 +113,33 @@ func conversationInitials(name string) string {
 	return strings.ToUpper(string(first[:1]) + string(second[:1]))
 }
 
-func inboxURL(phone, filter, notice string) string {
+const defaultInboxConversationLimit = 50
+const maxInboxConversationLimit = 500
+
+func parseInboxLimit(raw string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n <= defaultInboxConversationLimit {
+		return defaultInboxConversationLimit
+	}
+	if n > maxInboxConversationLimit {
+		return maxInboxConversationLimit
+	}
+	return n
+}
+
+func inboxURL(phone, filter, query string, limit int, notice string) string {
 	q := url.Values{}
 	if phone != "" {
 		q.Set("phone", phone)
 	}
 	if filter == "unread" {
 		q.Set("filter", "unread")
+	}
+	if trimmed := strings.TrimSpace(query); trimmed != "" {
+		q.Set("q", trimmed)
+	}
+	if limit > defaultInboxConversationLimit {
+		q.Set("limit", strconv.Itoa(limit))
 	}
 	if notice != "" {
 		q.Set("notice", notice)
@@ -123,7 +151,7 @@ func inboxURL(phone, filter, notice string) string {
 	return whatsappInboxPath + "?" + encoded
 }
 
-func (h *whatsappHTTP) toConversationView(c sqlite.WhatsAppConversation, selectedPhone, filter string, now int64) whatsappConversationView {
+func (h *whatsappHTTP) toConversationView(c sqlite.WhatsAppConversation, selectedPhone, filter, query string, limit int, now int64) whatsappConversationView {
 	displayName := conversationDisplayName(c)
 	return whatsappConversationView{
 		WhatsAppConversation: c,
@@ -133,7 +161,7 @@ func (h *whatsappHTTP) toConversationView(c sqlite.WhatsAppConversation, selecte
 		WindowOpen:           c.LastInboundAt > 0 && now-c.LastInboundAt < whatsappServiceWindowSeconds,
 		Selected:             c.Phone == selectedPhone,
 		Initials:             conversationInitials(displayName),
-		ThreadHref:           inboxURL(c.Phone, filter, ""),
+		ThreadHref:           inboxURL(c.Phone, filter, query, limit, ""),
 	}
 }
 
@@ -144,26 +172,43 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 	if page.Filter != "unread" {
 		page.Filter = "all"
 	}
+	page.SearchQuery = strings.TrimSpace(page.SearchQuery)
+	if page.Limit <= defaultInboxConversationLimit {
+		page.Limit = defaultInboxConversationLimit
+	} else if page.Limit > maxInboxConversationLimit {
+		page.Limit = maxInboxConversationLimit
+	}
 	page.SenderReady = cfg.SenderConfigured()
 	page.WebhookReady = cfg.WebhookConfigured()
 	page.MaskedPhoneID = cfg.MaskedPhoneNumberID()
 	page.FormToken = whatsappFormToken(session)
-	page.BackHref = inboxURL("", page.Filter, "")
+	page.BackHref = inboxURL("", page.Filter, page.SearchQuery, page.Limit, "")
+	page.FilterAllHref = inboxURL("", "all", page.SearchQuery, page.Limit, "")
+	page.FilterUnreadHref = inboxURL("", "unread", page.SearchQuery, page.Limit, "")
+	page.ClearSearchHref = inboxURL("", page.Filter, "", page.Limit, "")
 
 	ctx := r.Context()
 	stats, _ := h.store.ReadWhatsAppStats(ctx)
 	page.TotalConversations = stats.ConversationCount
 	page.UnreadTotal = stats.UnreadMessagesCount
 
-	convs, _ := h.store.ListWhatsAppConversations(ctx, page.Filter == "unread", 50)
+	convs, hasMore, _ := h.store.ListWhatsAppConversations(ctx, page.Filter == "unread", page.SearchQuery, page.Limit)
+	page.HasMore = hasMore && page.Limit < maxInboxConversationLimit
+	if page.HasMore {
+		nextLimit := page.Limit + defaultInboxConversationLimit
+		if nextLimit > maxInboxConversationLimit {
+			nextLimit = maxInboxConversationLimit
+		}
+		page.LoadMoreHref = inboxURL(page.SelectedPhone, page.Filter, page.SearchQuery, nextLimit, "")
+	}
 	for _, c := range convs {
-		page.Conversations = append(page.Conversations, h.toConversationView(c, page.SelectedPhone, page.Filter, now))
+		page.Conversations = append(page.Conversations, h.toConversationView(c, page.SelectedPhone, page.Filter, page.SearchQuery, page.Limit, now))
 	}
 
 	if page.SelectedPhone != "" {
 		conv, found, err := h.store.GetWhatsAppConversation(ctx, page.SelectedPhone)
 		if err == nil && found {
-			view := h.toConversationView(conv, page.SelectedPhone, page.Filter, now)
+			view := h.toConversationView(conv, page.SelectedPhone, page.Filter, page.SearchQuery, page.Limit, now)
 			page.ActiveConversation = &view
 			page.WindowOpen = view.WindowOpen
 			if conv.LastInboundAt > 0 {
@@ -171,20 +216,25 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 			}
 			msgs, _ := h.store.ListWhatsAppInboxMessages(ctx, page.SelectedPhone, 100)
 			for i, m := range msgs {
+				if m.ID > page.LatestMessageID {
+					page.LatestMessageID = m.ID
+				}
 				page.Messages = append(page.Messages, whatsappInboxMessageView{
 					WhatsAppInboxMessage: m,
 					Time:                 formatWhatsAppTimestamp(m.CreatedAt),
 					Latest:               i == len(msgs)-1,
 				})
 			}
-			if len(msgs) > 0 {
-				page.LatestMessageID = msgs[len(msgs)-1].ID
-			}
 			orders, _ := h.store.ListOrdersForWhatsAppPhone(ctx, page.SelectedPhone, 5)
 			for _, o := range orders {
+				var staffURL string
+				if o.StaffSupported {
+					staffURL = staffOrderURL(o.ID)
+				}
 				page.CustomerOrders = append(page.CustomerOrders, whatsappCustomerOrderView{
 					WhatsAppCustomerOrder: o,
 					Time:                  formatWhatsAppTimestamp(o.CreatedAt),
+					StaffURL:              staffURL,
 				})
 			}
 		} else if err == nil && !found {
@@ -194,7 +244,7 @@ func (h *whatsappHTTP) buildInboxPage(r *http.Request, page whatsappInboxPage) w
 			}
 		}
 	}
-	page.RefreshHref = inboxURL(page.SelectedPhone, page.Filter, "")
+	page.RefreshHref = inboxURL(page.SelectedPhone, page.Filter, page.SearchQuery, page.Limit, "")
 	return page
 }
 
@@ -217,12 +267,16 @@ func (h *whatsappHTTP) inboxPage(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(q.Get("filter")) == "unread" {
 		filter = "unread"
 	}
+	searchQuery := strings.TrimSpace(q.Get("q"))
+	limit := parseInboxLimit(q.Get("limit"))
 	rawPhone := strings.TrimSpace(q.Get("phone"))
 	phone := normalizedPhone(rawPhone)
 	noticeKey := q.Get("notice")
 
 	page := whatsappInboxPage{
 		Filter:        filter,
+		SearchQuery:   searchQuery,
+		Limit:         limit,
 		SelectedPhone: phone,
 		Message:       whatsappInboxNotices[noticeKey],
 	}
@@ -251,9 +305,13 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(r.PostForm.Get("filter")) == "unread" {
 		filter = "unread"
 	}
+	searchQuery := strings.TrimSpace(r.PostForm.Get("q"))
+	limit := parseInboxLimit(r.PostForm.Get("limit"))
 
 	page := whatsappInboxPage{
 		Filter:        filter,
+		SearchQuery:   searchQuery,
+		Limit:         limit,
 		SelectedPhone: phone,
 		ReplyDraft:    rawBody,
 	}
@@ -329,7 +387,7 @@ func (h *whatsappHTTP) replyInbox(w http.ResponseWriter, r *http.Request) {
 			log.Printf("whatsapp mark read after reply: %v", err)
 		}
 	}
-	redirectPage(w, r, inboxURL(phone, filter, "reply-sent"))
+	redirectPage(w, r, inboxURL(phone, filter, searchQuery, limit, "reply-sent"))
 }
 
 func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
@@ -341,10 +399,14 @@ func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(r.PostForm.Get("filter")) == "unread" {
 		filter = "unread"
 	}
+	searchQuery := strings.TrimSpace(r.PostForm.Get("q"))
+	limit := parseInboxLimit(r.PostForm.Get("limit"))
 	if phone == "" {
 		h.renderInbox(w, r, http.StatusBadRequest, whatsappInboxPage{
-			Filter:  filter,
-			Message: "Select a valid customer conversation.",
+			Filter:      filter,
+			SearchQuery: searchQuery,
+			Limit:       limit,
+			Message:     "Select a valid customer conversation.",
 		})
 		return
 	}
@@ -374,13 +436,15 @@ func (h *whatsappHTTP) markInboxRead(w http.ResponseWriter, r *http.Request) {
 		if err := whatsapp.NewClient(cfg).MarkRead(ctx, lastInboundID); err != nil {
 			h.renderInbox(w, r, http.StatusBadGateway, whatsappInboxPage{
 				Filter:        filter,
+				SearchQuery:   searchQuery,
+				Limit:         limit,
 				SelectedPhone: phone,
 				Message:       err.Error(),
 			})
 			return
 		}
 	}
-	redirectPage(w, r, inboxURL(phone, filter, "marked-read"))
+	redirectPage(w, r, inboxURL(phone, filter, searchQuery, limit, "marked-read"))
 }
 
 var safeInlineMediaTypes = map[string]bool{

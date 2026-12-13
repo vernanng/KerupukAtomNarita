@@ -111,12 +111,13 @@ type WhatsAppInboxMessage struct {
 }
 
 type WhatsAppCustomerOrder struct {
-	ID        int64
-	Status    string
-	Method    string
-	Total     int64
-	TotalKg   int64
-	CreatedAt int64
+	ID             int64
+	Status         string
+	Method         string
+	Total          int64
+	TotalKg        int64
+	CreatedAt      int64
+	StaffSupported bool
 }
 
 func (s *Store) UpsertWhatsAppTemplate(ctx context.Context, name, language, category, source string) error {
@@ -374,6 +375,7 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 	}
 	defer tx.Rollback()
 
+	var matched bool
 	var msgID int64
 	var currentStatus, alertKind string
 	var orderID sql.NullInt64
@@ -383,6 +385,7 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 		return err
 	}
 	if err == nil {
+		matched = true
 		nextStatus := currentStatus
 		if statusRank(status) >= statusRank(currentStatus) && statusRank(status) > 0 {
 			nextStatus = status
@@ -419,6 +422,7 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 		return err
 	}
 	if err == nil {
+		matched = true
 		nextStatus := inboxStatus
 		if statusRank(status) >= statusRank(inboxStatus) && statusRank(status) > 0 {
 			nextStatus = status
@@ -428,6 +432,34 @@ func (s *Store) ApplyWhatsAppStatusWebhook(ctx context.Context, providerMessageI
 				error_detail=CASE WHEN ?<>'' THEN ? ELSE error_detail END,
 				updated_at=unixepoch()
 			WHERE id=?`, nextStatus, errorDetail, errorDetail, inboxID); err != nil {
+			return err
+		}
+	}
+
+	if !matched && statusRank(status) >= statusRank("sent") {
+		var curPending, curErr string
+		err = tx.QueryRowContext(ctx, `SELECT status,error_detail FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID).
+			Scan(&curPending, &curErr)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		nextStatus := status
+		nextErr := errorDetail
+		if err == nil {
+			if statusRank(curPending) > statusRank(status) {
+				nextStatus = curPending
+			}
+			if nextErr == "" {
+				nextErr = curErr
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO whatsapp_pending_statuses(provider_message_id,status,error_detail,updated_at)
+			VALUES(?,?,?,unixepoch())
+			ON CONFLICT(provider_message_id) DO UPDATE SET
+				status=excluded.status,
+				error_detail=excluded.error_detail,
+				updated_at=unixepoch()`,
+			providerMessageID, nextStatus, nextErr); err != nil {
 			return err
 		}
 	}
@@ -683,17 +715,45 @@ func (s *Store) CreateOutboundWhatsAppInboxMessage(ctx context.Context, phone, b
 }
 
 func (s *Store) UpdateWhatsAppInboxMessageOutcome(ctx context.Context, id int64, providerMessageID, status, errorDetail string) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	finalStatus := status
+	finalError := errorDetail
 	var providerID sql.NullString
 	if providerMessageID != "" {
 		providerID = sql.NullString{String: providerMessageID, Valid: true}
+		var pendingStatus, pendingErr string
+		err := tx.QueryRowContext(ctx, `SELECT status,error_detail FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID).
+			Scan(&pendingStatus, &pendingErr)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			if statusRank(pendingStatus) >= statusRank(finalStatus) {
+				finalStatus = pendingStatus
+			}
+			if pendingErr != "" {
+				finalError = pendingErr
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM whatsapp_pending_statuses WHERE provider_message_id=?`, providerMessageID); err != nil {
+				return err
+			}
+		}
 	}
-	_, err := s.ExecContext(ctx, `UPDATE whatsapp_inbox_messages
+
+	if _, err := tx.ExecContext(ctx, `UPDATE whatsapp_inbox_messages
 		SET provider_message_id=COALESCE(?,provider_message_id),
 			status=?,
 			error_detail=?,
 			updated_at=unixepoch()
-		WHERE id=?`, providerID, status, errorDetail, id)
-	return err
+		WHERE id=?`, providerID, finalStatus, finalError, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 const conversationSelectColumns = `c.phone, c.profile_name,
@@ -722,29 +782,62 @@ func scanConversation(scan func(dest ...any) error) (WhatsAppConversation, error
 	return c, err
 }
 
-func (s *Store) ListWhatsAppConversations(ctx context.Context, onlyUnread bool, limit int) ([]WhatsAppConversation, error) {
+func escapeLikePattern(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+func (s *Store) ListWhatsAppConversations(ctx context.Context, onlyUnread bool, query string, limit int) ([]WhatsAppConversation, bool, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	where := ""
+	var clauses []string
+	var args []any
 	if onlyUnread {
-		where = "WHERE c.unread_count>0 "
+		clauses = append(clauses, "c.unread_count>0")
 	}
+	if q := strings.TrimSpace(query); q != "" {
+		like := "%" + escapeLikePattern(strings.ToLower(q)) + "%"
+		clauses = append(clauses, `(
+			LOWER(c.phone) LIKE ? ESCAPE '\'
+			OR LOWER(c.profile_name) LIKE ? ESCAPE '\'
+			OR LOWER(c.last_message_preview) LIKE ? ESCAPE '\'
+			OR LOWER(COALESCE((SELECT a.customer_name FROM accounts a WHERE a.phone=c.phone ORDER BY a.id DESC LIMIT 1),'')) LIKE ? ESCAPE '\'
+			OR LOWER(COALESCE((SELECT a.customer_name FROM registration_contacts rc JOIN accounts a ON a.id=rc.account_id WHERE rc.whatsapp='+'||c.phone ORDER BY a.id DESC LIMIT 1),'')) LIKE ? ESCAPE '\'
+			OR LOWER(COALESCE((SELECT mc.customer_name FROM whatsapp_marketing_consents mc WHERE mc.phone=c.phone),'')) LIKE ? ESCAPE '\'
+			OR LOWER(COALESCE((SELECT o.guest_name FROM orders o WHERE o.contact_phone=c.phone AND COALESCE(o.guest_name,'')<>'' ORDER BY o.id DESC LIMIT 1),'')) LIKE ? ESCAPE '\'
+		)`)
+		for i := 0; i < 7; i++ {
+			args = append(args, like)
+		}
+	}
+	where := ""
+	if len(clauses) > 0 {
+		where = "WHERE " + strings.Join(clauses, " AND ") + " "
+	}
+	args = append(args, limit+1)
 	rows, err := s.QueryContext(ctx, `SELECT `+conversationSelectColumns+`
-		FROM whatsapp_conversations c `+where+`ORDER BY c.last_message_at DESC, c.phone ASC LIMIT ?`, limit)
+		FROM whatsapp_conversations c `+where+`ORDER BY c.last_message_at DESC, c.phone ASC LIMIT ?`, args...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	var list []WhatsAppConversation
 	for rows.Next() {
 		c, err := scanConversation(rows.Scan)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		list = append(list, c)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(list) > limit
+	if hasMore {
+		list = list[:limit]
+	}
+	return list, hasMore, nil
 }
 
 func (s *Store) GetWhatsAppConversation(ctx context.Context, phone string) (WhatsAppConversation, bool, error) {
@@ -824,7 +917,10 @@ func (s *Store) ListOrdersForWhatsAppPhone(ctx context.Context, phone string, li
 	if phone == "" {
 		return nil, nil
 	}
-	rows, err := s.QueryContext(ctx, `SELECT o.id,o.status,o.method,o.total,o.total_kg,o.created_at
+	rows, err := s.QueryContext(ctx, `SELECT o.id,o.status,o.method,o.total,o.total_kg,o.created_at,
+		(EXISTS(SELECT 1 FROM order_lines l WHERE l.order_id=o.id)
+		 AND (o.status IN ('late_paid','pickup_unpaid','paid')
+		      OR (o.status='cancelled' AND o.payment_method='at_pickup'))) AS staff_supported
 		FROM orders o
 		WHERE o.contact_phone=?
 			OR o.account_id IN (
@@ -841,7 +937,7 @@ func (s *Store) ListOrdersForWhatsAppPhone(ctx context.Context, phone string, li
 	var list []WhatsAppCustomerOrder
 	for rows.Next() {
 		var o WhatsAppCustomerOrder
-		if err := rows.Scan(&o.ID, &o.Status, &o.Method, &o.Total, &o.TotalKg, &o.CreatedAt); err != nil {
+		if err := rows.Scan(&o.ID, &o.Status, &o.Method, &o.Total, &o.TotalKg, &o.CreatedAt, &o.StaffSupported); err != nil {
 			return nil, err
 		}
 		list = append(list, o)

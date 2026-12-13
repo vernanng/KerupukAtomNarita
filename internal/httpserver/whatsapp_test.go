@@ -466,11 +466,13 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	legacySession(t, store, staff, 40, "staff")
 	legacySession(t, store, shopper, 41, "customer")
 
-	// Seed a customer registered via Google/Facebook (registration_contacts stores '+62...') and an order.
+	// Seed a customer registered via Google/Facebook (registration_contacts stores '+62...'), a supported paid order (#77), and an unsupported pending order without lines (#78).
 	if _, err := store.Exec(`INSERT INTO accounts(id,role,customer_name) VALUES(502,'customer','Ibu Sari');
 		INSERT INTO registration_contacts(account_id,whatsapp) VALUES(502,'+6281211112222');
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,status,request_key,contact_phone)
-		VALUES(77,502,'pickup','',160000,0,160000,2,1000,2000,'paid','req-inbox-77','6281211112222');`); err != nil {
+		VALUES(77,502,'pickup','',160000,0,160000,2,1000,2000,'paid','req-inbox-77','6281211112222'),
+		      (78,502,'pickup','',80000,0,80000,1,900,1900,'pending','req-inbox-78','6281211112222');
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(77,'bulat',2,80000);`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -586,10 +588,12 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 	accessCode(t, unreadPage, http.StatusOK, "Ibu Sari")
 	accessCode(t, unreadPage, http.StatusOK, "2 unread")
 
-	// Viewing the conversation clears local unread_count, links Order #77, renders inline media & live poll markers.
+	// Viewing the conversation clears local unread_count, links Order #77 to staff ticket, renders unsupported #78 statically, and shows inline media & live poll markers.
 	threadPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
 	accessCode(t, threadPage, http.StatusOK, "Ibu Sari")
-	accessCode(t, threadPage, http.StatusOK, "Order #77")
+	accessCode(t, threadPage, http.StatusOK, `href="/admin/orders?pesanan=77#pesanan-77"`)
+	accessCode(t, threadPage, http.StatusOK, `<div class="wa-order-chip is-static">`)
+	accessCode(t, owner.request(http.MethodGet, "/admin/orders?pesanan=77", nil), http.StatusOK, "Order #77")
 	accessCode(t, threadPage, http.StatusOK, "24h window open")
 	accessCode(t, threadPage, http.StatusOK, "[Image] Catatan ambil")
 	accessCode(t, threadPage, http.StatusOK, `src="/admin/whatsapp/inbox/media/img-77"`)
@@ -693,6 +697,57 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		"phone":      {"6281211112222"},
 	}), "/admin/whatsapp/inbox?notice=marked-read&phone=6281211112222")
 
+	// Pre-response status webhook arriving before UpdateWhatsAppInboxMessageOutcome reconciles cleanly.
+	earlyStatusWebhook := []byte(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {"statuses": [
+			{"id": "wamid.inbox.early.99", "status": "delivered", "recipient_id": "6281211112222"}
+		]}}]}]
+	}`)
+	postWebhook(earlyStatusWebhook)
+	earlyMsgID, err := store.CreateOutboundWhatsAppInboxMessage(t.Context(), "6281211112222", "Early status check", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpdateWhatsAppInboxMessageOutcome(t.Context(), earlyMsgID, "wamid.inbox.early.99", "accepted", ""); err != nil {
+		t.Fatal(err)
+	}
+	var reconciledStatus string
+	if err := store.QueryRow("SELECT status FROM whatsapp_inbox_messages WHERE id=?", earlyMsgID).Scan(&reconciledStatus); err != nil || reconciledStatus != "delivered" {
+		t.Fatalf("expected early webhook status 'delivered' after reconciliation, got %q (%v)", reconciledStatus, err)
+	}
+
+	// Delayed webhook with an older timestamp inserts with a higher row ID; data-wa-latest-msg-id must still reflect MAX(id).
+	delayedPayload := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"messages": [{"id": "wamid.in.delayed", "from": "6281211112222", "timestamp": "%d", "type": "text", "text": {"body": "Delayed older message"}}]
+		}}]}]
+	}`, now-600))
+	postWebhook(delayedPayload)
+	var highestID int64
+	if err := store.QueryRow("SELECT MAX(id) FROM whatsapp_inbox_messages WHERE phone='6281211112222'").Scan(&highestID); err != nil {
+		t.Fatal(err)
+	}
+	delayedView := owner.request(http.MethodGet, "/admin/whatsapp/inbox?phone=6281211112222", nil)
+	accessCode(t, delayedView, http.StatusOK, fmt.Sprintf(`data-wa-latest-msg-id="%d"`, highestID))
+
+	// Search & pagination beyond 50 conversations.
+	for i := 0; i < 52; i++ {
+		p := fmt.Sprintf("628550000%04d", i)
+		if _, err := store.Exec(`INSERT INTO whatsapp_conversations(phone,profile_name,last_message_preview,last_message_direction,last_message_at,last_inbound_at,unread_count)
+			VALUES(?,?,?,'inbound',?,?,0)`, p, fmt.Sprintf("Pelanggan %02d", i), "Pesan lama", now-1000-int64(i), now-1000-int64(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page50 := owner.request(http.MethodGet, "/admin/whatsapp/inbox", nil)
+	accessCode(t, page50, http.StatusOK, "Load older conversations")
+	page100 := owner.request(http.MethodGet, "/admin/whatsapp/inbox?limit=100", nil)
+	accessCode(t, page100, http.StatusOK, "Pelanggan 51")
+	searchPage := owner.request(http.MethodGet, "/admin/whatsapp/inbox?q=Pelanggan+51", nil)
+	accessCode(t, searchPage, http.StatusOK, "Pelanggan 51")
+
 	// Meta API error marks the failed message and preserves the draft.
 	mu.Lock()
 	failSend = true
@@ -768,6 +823,22 @@ func TestWhatsAppInboxWebhookAndReplyFlow(t *testing.T) {
 		t.Fatal("closed-window reply unexpectedly called Meta Graph API")
 	}
 	mu.Unlock()
+
+	// Missing WHATSAPP_PHONE_NUMBER_ID must ignore inbound inbox webhooks (sender isolation).
+	t.Setenv("WHATSAPP_PHONE_NUMBER_ID", "")
+	unscopedPayload := []byte(fmt.Sprintf(`{
+		"object": "whatsapp_business_account",
+		"entry": [{"id": "waba-1", "changes": [{"field": "messages", "value": {
+			"metadata": {"phone_number_id": "1495408460319290"},
+			"messages": [{"id": "wamid.unscoped.1", "from": "628177776666", "timestamp": "%d", "type": "text", "text": {"body": "Unscoped"}}]
+		}}]}]
+	}`, now-20))
+	postWebhook(unscopedPayload)
+	var unscopedCount int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_conversations WHERE phone='628177776666'").Scan(&unscopedCount); err != nil || unscopedCount != 0 {
+		t.Fatalf("expected unscoped inbound webhook to be ignored when WHATSAPP_PHONE_NUMBER_ID is unset, got %d (%v)", unscopedCount, err)
+	}
+	t.Setenv("WHATSAPP_PHONE_NUMBER_ID", "1495408460319290")
 
 	// Missing credentials returns 503 on both reply and media download, and preserves reply draft.
 	t.Setenv("WHATSAPP_ACCESS_TOKEN", "")

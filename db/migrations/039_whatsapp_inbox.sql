@@ -30,3 +30,10 @@ CREATE TABLE IF NOT EXISTS whatsapp_inbox_messages (
 
 CREATE INDEX IF NOT EXISTS idx_whatsapp_inbox_messages_phone
     ON whatsapp_inbox_messages(phone, created_at ASC, id ASC);
+
+CREATE TABLE IF NOT EXISTS whatsapp_pending_statuses (
+    provider_message_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('sent','delivered','read','failed','unknown')),
+    error_detail TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+);

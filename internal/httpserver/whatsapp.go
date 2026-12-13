@@ -169,7 +169,7 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		case whatsapp.WebhookEventTemplateStatus:
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
 		case whatsapp.WebhookEventInboundMessage:
-			if cfg.PhoneNumberID != "" && ev.PhoneNumberID != cfg.PhoneNumberID {
+			if cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID {
 				continue
 			}
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
