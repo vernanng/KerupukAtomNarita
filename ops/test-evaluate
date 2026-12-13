@@ -21,6 +21,9 @@ assert obs["green_go_without_native_success"] == [1,2]
 assert obs["verified_by_utc_day"] == {"2026-01-01":1} and obs["median_minutes"] == 10
 assert obs["reported_rework"] == 1 and obs["reported_regressions"] == 0
 assert obs["concurrent_pairs"] == 6 and obs["concurrent_overlaps_excluding_root_readme"] == 1
+late = dict(headSha="1", workflowName="iOS", conclusion="success", updatedAt="2026-01-01T00:11:30Z")
+verified = report(prs, runs + [late], issues)["observed"]
+assert verified["native_verified"] == 1 and verified["native_after_go_seconds"] == {"1":90}
 sim = data["simulated"][2]
 assert sim["fifo"]["pairs_excluding_root_readme"] == 1 and sim["exclusive"]["waves"] == 4
 assert sim["shared_readme"]["pairs_excluding_root_readme"] == 0 and sim["shared_readme"]["waves"] == 2

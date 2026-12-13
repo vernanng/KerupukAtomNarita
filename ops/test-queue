@@ -16,6 +16,12 @@ cat >"$tmp/bin/gh" <<'STUB'
 set -eu
 state=$FAKE_GH_STATE
 case "$1 $2" in
+'pr list')
+	case "$*" in
+	*isCrossRepository*'select(.isCrossRepository == false)'*) [ ! -e "$state/fork" ] || exit 0 ;;
+	*) exit 1 ;;
+	esac
+	;;
 'pr view')
 	case "$*" in
 	*headRefOid,isDraft,state,baseRefName,mergeStateStatus*)
@@ -87,6 +93,10 @@ no_merge() {
 	fi
 }
 
+touch "$FAKE_GH_STATE/fork"
+run_queue 1 --execute "61=$first"
+grep -q 'no open or merged PR' "$tmp/err"
+rm "$FAKE_GH_STATE/fork"
 run_queue 0 61 62
 grep -q "issue #61 PR #61 head $first" "$tmp/out"
 grep -q "issue #62 PR #62 head $second" "$tmp/out"

@@ -38,6 +38,8 @@ def observed(prs, runs, issues, paths):
     for run in sorted(runs, key=lambda r: r["updatedAt"]):
         latest[run["headSha"], run["workflowName"]] = run
     days, times, failed, unknown, go_only = Counter(), [], [], [], []
+    native_lag = {}
+    native_verified = 0
     for pr in prs:
         n = pr["number"]
         workflows = ["Go CI"]
@@ -53,13 +55,19 @@ def observed(prs, runs, issues, paths):
                 go_only.append(n)
             continue
         verified = max(instant(c["updatedAt"]) for c in checks)
+        if len(workflows) > 1:
+            native_verified += 1
+            lag = (verified - instant(checks[0]["updatedAt"])).total_seconds()
+            if lag > 0:
+                native_lag[str(n)] = lag
         days[verified.date().isoformat()] += 1
         match = re.match(r"issue-(\d+)-", pr["headRefName"])
         if match and int(match[1]) in created:
             times.append((verified - instant(created[int(match[1])])).total_seconds() / 60)
     concurrent = [(a["number"], b["number"]) for a, b in combinations(prs, 2)
                   if max(a["createdAt"], b["createdAt"]) < min(a["mergedAt"], b["mergedAt"])]
-    return dict(verified_by_utc_day=days, issue_to_verified_samples=len(times),
+    return dict(native_verified=native_verified, native_after_go_seconds=native_lag,
+                verified_by_utc_day=days, issue_to_verified_samples=len(times),
                 median_minutes=round(statistics.median(times), 1) if times else None,
                 failed_push=failed, incomplete_or_cancelled=unknown, green_go_without_native_success=go_only,
                 concurrent_pairs=len(concurrent),

@@ -115,8 +115,8 @@ lock_merge() {
 
 # PRs into main from issue-<N>-* branches; refuse two open ones, else take the
 # open one or the newest merged one.
-(cd "$root" && gh pr list --state all --base main --limit 200 --json number,headRefName,state,isDraft,url \
-	--jq ".[] | select(.headRefName | startswith(\"issue-$issue-\")) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"") \
+(cd "$root" && gh pr list --state all --base main --limit 200 --json number,headRefName,state,isDraft,url,isCrossRepository \
+	--jq ".[] | select(.isCrossRepository == false) | select(.headRefName | startswith(\"issue-$issue-\")) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"") \
 	>"$tmp/prs" 2>/dev/null || fail 'cannot list pull requests'
 open=$(awk '$2 == "OPEN"' "$tmp/prs")
 if [ "$(printf '%s' "$open" | grep -c .)" -gt 1 ]; then
