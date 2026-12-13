@@ -192,7 +192,7 @@ func TestOrderAlertsRouteReclassifiedTemplatesToMarketingEndpoint(t *testing.T) 
 		t.Fatalf("unexpected routed endpoints: %v", paths)
 	}
 
-	msgs, err := store.ListWhatsAppMessages(context.Background(), 10)
+	msgs, err := store.ListWhatsAppMessages(context.Background(), 10, false, 0)
 	if err != nil || len(msgs) != 2 {
 		t.Fatalf("expected 2 audit messages, got %+v (err=%v)", msgs, err)
 	}
