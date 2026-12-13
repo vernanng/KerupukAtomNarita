@@ -18,7 +18,10 @@ import (
 	"example.com/go-web-app/internal/whatsapp"
 )
 
-const whatsappAdminPath = "/admin/whatsapp"
+const (
+	whatsappAdminPath = "/admin/whatsapp"
+	whatsappInboxPath = "/admin/whatsapp/inbox"
+)
 
 var validTemplateName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
@@ -101,6 +104,10 @@ func registerWhatsApp(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("GET /webhooks/whatsapp", h.verifyWebhook)
 	mux.HandleFunc("POST /webhooks/whatsapp", h.receiveWebhook)
 	mux.HandleFunc("GET "+whatsappAdminPath, h.adminPage)
+	mux.HandleFunc("GET "+whatsappInboxPath, h.inboxPage)
+	mux.HandleFunc("GET "+whatsappInboxPath+"/media/{mediaID}", h.inboxMedia)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/reply", h.replyInbox)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/read", h.markInboxRead)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/check", h.checkConnection)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/templates", h.saveTemplate)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/campaigns", h.sendCampaign)
@@ -150,6 +157,9 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	for _, ev := range events {
 		switch ev.Kind {
 		case whatsapp.WebhookEventStatus:
+			if ev.PhoneNumberID != "" && (cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
+				continue
+			}
 			if err := h.store.ApplyWhatsAppStatusWebhook(ctx, ev.ProviderMessageID, ev.Status, ev.PricingCategory, ev.ErrorDetail); err != nil {
 				log.Printf("whatsapp webhook status: %v", err)
 			}
@@ -161,6 +171,21 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
 		case whatsapp.WebhookEventTemplateStatus:
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
+		case whatsapp.WebhookEventInboundMessage:
+			if cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID {
+				continue
+			}
+			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
+				inserted, err := h.store.RecordInboundWhatsAppMessage(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.Timestamp)
+				if err != nil {
+					log.Printf("whatsapp webhook inbound: %v", err)
+					http.Error(w, "Could not store inbound message.", http.StatusInternalServerError)
+					return
+				}
+				if inserted {
+					_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), ev.ProviderMessageID, "", ev.Summary)
+				}
+			}
 		case whatsapp.WebhookEventOptOut:
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
 				if err := h.store.UpsertWhatsAppConsent(ctx, phone, 0, "", false, "webhook_stop"); err != nil {
@@ -180,7 +205,7 @@ func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Sign in to continue.", http.StatusUnauthorized)
 		return 0, false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "The form is invalid.", http.StatusBadRequest)
 		return 0, false

@@ -372,3 +372,64 @@ func TestMigration038KantorPosShipping(t *testing.T) {
 		t.Fatal("expected CHECK failure when inserting kantor_pos order without shipping_province")
 	}
 }
+
+func TestMigration039WhatsAppInbox(t *testing.T) {
+	conn, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "pre039.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(name TEXT PRIMARY KEY)")
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if name < "002_" || name >= "039_" {
+			continue
+		}
+		schema, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(schema))
+		exec("INSERT INTO schema_migrations VALUES(?)", name)
+	}
+	exec(`INSERT INTO accounts(id,phone,role,customer_name) VALUES(1,'62811111001','owner','Owner');
+		INSERT INTO whatsapp_messages(provider_message_id,phone,template_name,template_language,template_category,api_endpoint,status)
+		VALUES('wamid.pre039','6281234567890','narita_order_paid','id','utility','messages','delivered');`)
+	for i := 0; i < 2; i++ {
+		if err := Migrate(conn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var enabled bool
+	if err := conn.QueryRow("PRAGMA foreign_keys").Scan(&enabled); err != nil || !enabled {
+		t.Fatal("foreign-key enforcement was not restored")
+	}
+	var fkTable string
+	if err := conn.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&fkTable); err != sql.ErrNoRows {
+		t.Fatalf("unexpected foreign key violation in %s (%v)", fkTable, err)
+	}
+	exec(`INSERT INTO whatsapp_conversations(phone,profile_name,last_message_preview,last_message_direction,last_message_at,last_inbound_at,last_inbound_provider_id,unread_count)
+		VALUES('6281234567890','Budi','Halo toko','inbound',1000,1000,'wamid.in.1',1);
+		INSERT INTO whatsapp_inbox_messages(phone,provider_message_id,direction,message_type,body,status,sent_by)
+		VALUES('6281234567890','wamid.in.1','inbound','text','Halo toko','received',NULL),
+		      ('6281234567890','wamid.out.1','outbound','text','Halo kembali','accepted',1);
+		INSERT INTO whatsapp_pending_statuses(provider_message_id,status,error_detail)
+		VALUES('wamid.out.early','delivered','');`)
+	if _, err := conn.Exec(`INSERT INTO whatsapp_inbox_messages(phone,direction,body,status) VALUES('628999999999','inbound','No convo','received')`); err == nil {
+		t.Fatal("expected foreign key rejection for missing conversation phone")
+	}
+	if _, err := conn.Exec(`INSERT INTO whatsapp_inbox_messages(phone,direction,body,status,sent_by) VALUES('6281234567890','outbound','Bad staff','queued',9999)`); err == nil {
+		t.Fatal("expected foreign key rejection for nonexistent sent_by account")
+	}
+}

@@ -34,6 +34,10 @@ A paid order that has insufficient stock appears in the owner’s queue. Open th
 
 Open **Meta CAPI** (`/admin/meta`) from **Admin Console** to check Pixel, access token, Graph API version, and public-origin readiness, send a test event with a required Meta Test Event Code, and inspect recent Conversions API dispatches (`events_received`, `fbtrace_id`, and any error detail). Paid-only `Purchase` events fire once when DOKU verifies payment or when staff choose **Record payment and pickup** on a pay-at-pickup order, provided Meta measurement was enabled for the order and attribution was not revoked. [Meta measurement setup](../ops/README.md#meta-measurement)
 
+## WhatsApp Inbox and API
+
+Open **WhatsApp Inbox** (`/admin/whatsapp/inbox`) from **Admin Console** (or switch between **Inbox** and **API & Campaigns** inside **WhatsApp API**) to read customer messages and inline attachments sent to Narita's Cloud API number, filter **Unread** threads, inspect linked Narita orders, send read receipts, and reply with free-form text while Meta's 24-hour customer service window is open. The inbox refreshes automatically every 5 seconds while open without interrupting your reply draft. Once 24 hours have passed since the customer's last inbound message, free-form replies are blocked until the customer messages you again (you can send an approved template from **API & Campaigns** at `/admin/whatsapp` to invite a reply).
+
 ## Manage owner access and Google Products
 
 **Google Products** (`/admin/google`) in the navigation bar summarizes configuration readiness across Search Console verification and `/grosir` indexing, Merchant Center feeds (Moro pickup, nationwide Pos Indonesia Pos Reguler, and optional local inventory), GA4 Measurement Protocol funnel events (`add_to_cart`, `view_cart`, `begin_checkout`, `add_payment_info`, and deduplicated `purchase`), Google Ads conversion targets, Google Sign-In OAuth callback URLs, and Business Profile / Maps coordinates. It also provides a `/debug/mp/collect` validation tool for testing GA4 Measurement Protocol payloads.

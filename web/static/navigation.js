@@ -32,6 +32,8 @@
   let pendingHtmxFulfill = null;
   const pendingOrderSubmits = new Map();
   const pendingOrderWrites = new Map();
+  const boundInboxLogs = new WeakSet();
+  let waInboxPollCleanup = null;
 
   function persistConsoleNotices() {
     try {
@@ -322,6 +324,153 @@
     syncStockSummary();
   }
 
+  function scrollInboxThreadToBottom(logEl) {
+    if (!logEl) return;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function setupWhatsAppInboxPolling() {
+    if (waInboxPollCleanup) {
+      waInboxPollCleanup();
+      waInboxPollCleanup = null;
+    }
+    const shellEl = document.querySelector('.wa-inbox-shell[data-wa-inbox-poll]');
+    if (!shellEl) return;
+    const pollUrl = shellEl.dataset.waInboxPoll;
+    if (!pollUrl) return;
+
+    const pill = shellEl.querySelector('[data-wa-poll-status]');
+    if (pill) pill.hidden = false;
+
+    const initialLog = shellEl.querySelector('.wa-thread-log');
+    if (initialLog && !CSS.supports('scroll-initial-target', 'nearest')) {
+      scrollInboxThreadToBottom(initialLog);
+    }
+
+    let inFlight = false;
+    let ackInFlight = false;
+    let disposed = false;
+
+    async function acknowledgeDisplayedThread() {
+      if (ackInFlight || disposed || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
+      const threadEl = document.getElementById('wa-inbox-thread-live');
+      if (!threadEl) return;
+      if (Array.from(threadEl.querySelectorAll('audio, video')).some(m => !m.paused)) return;
+      const logEl = threadEl.querySelector('.wa-thread-log');
+      if (logEl && logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight >= 48) return;
+      const unread = Number(threadEl.dataset.waUnread);
+      const seenMsgId = Number(threadEl.dataset.waLatestMsgId);
+      if (!unread || !seenMsgId || !threadEl.dataset.waPhone || !threadEl.dataset.waFormToken) return;
+
+      ackInFlight = true;
+      try {
+        const res = await fetch('/admin/whatsapp/inbox/read', {
+          method: 'POST',
+          credentials: 'same-origin',
+          body: new URLSearchParams({
+            form_token: threadEl.dataset.waFormToken,
+            phone: threadEl.dataset.waPhone,
+            local_only: '1',
+            seen_msg_id: String(seenMsgId)
+          })
+        });
+        if (res.ok && threadEl.isConnected && Number(threadEl.dataset.waLatestMsgId) === seenMsgId) {
+          threadEl.dataset.waUnread = '0';
+        }
+      } catch {
+        // Retry on next poll while threadEl still carries unread > 0.
+      } finally {
+        ackInFlight = false;
+      }
+    }
+
+    function bindThreadScrollAck() {
+      const logEl = shellEl.querySelector('.wa-thread-log');
+      if (!logEl || boundInboxLogs.has(logEl)) return;
+      boundInboxLogs.add(logEl);
+      logEl.addEventListener('scroll', () => {
+        if (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 48) {
+          acknowledgeDisplayedThread();
+        }
+      }, { passive: true });
+    }
+    bindThreadScrollAck();
+
+    async function refreshInbox() {
+      if (disposed || inFlight || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
+      inFlight = true;
+      try {
+        const res = await fetch(pollUrl, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'X-Narita-Poll': '1' }
+        });
+        if (!res.ok || res.redirected || disposed || !shellEl.isConnected) return;
+        const html = await res.text();
+        if (disposed || document.visibilityState !== 'visible' || !shellEl.isConnected) return;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        if (!doc.querySelector('.wa-inbox-shell')) return;
+
+        const fetchedPill = doc.querySelector('[data-wa-poll-status]');
+        if (fetchedPill) fetchedPill.hidden = false;
+
+        const currentLog = shellEl.querySelector('.wa-thread-log');
+        const prevScrollTop = currentLog ? currentLog.scrollTop : 0;
+        const wasNearBottom = !currentLog || (currentLog.scrollHeight - currentLog.scrollTop - currentLog.clientHeight < 48);
+        let threadSwapped = false;
+
+        for (const id of ['wa-inbox-workspace-tabs', 'wa-inbox-filter-tabs', 'wa-inbox-list-live', 'wa-inbox-thread-live', 'wa-inbox-window-live']) {
+          const cur = document.getElementById(id);
+          const next = doc.getElementById(id);
+          if (!cur || !next) continue;
+          if (id === 'wa-inbox-thread-live' && Array.from(cur.querySelectorAll('audio, video')).some(m => !m.paused)) {
+            continue;
+          }
+          if (cur.innerHTML !== next.innerHTML) {
+            for (const attr of Array.from(next.attributes)) {
+              if (attr.name.startsWith('data-wa-')) cur.setAttribute(attr.name, attr.value);
+            }
+            cur.innerHTML = next.innerHTML;
+            if (id === 'wa-inbox-thread-live') threadSwapped = true;
+          }
+        }
+
+        const livePill = shellEl.querySelector('[data-wa-poll-status]');
+        if (livePill) livePill.hidden = false;
+
+        if (threadSwapped) {
+          const updatedLog = shellEl.querySelector('.wa-thread-log');
+          if (updatedLog) {
+            if (wasNearBottom) scrollInboxThreadToBottom(updatedLog);
+            else updatedLog.scrollTop = prevScrollTop;
+          }
+          bindThreadScrollAck();
+          const threadEl = document.getElementById('wa-inbox-thread-live');
+          const replySeenInput = shellEl.querySelector('.wa-reply-form input[name="seen_msg_id"]');
+          if (threadEl && replySeenInput && threadEl.dataset.waLatestMsgId) {
+            replySeenInput.value = threadEl.dataset.waLatestMsgId;
+          }
+        }
+        await acknowledgeDisplayedThread();
+      } catch {
+        // Ignore transient network errors; next 5s poll will retry.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    const timer = window.setInterval(refreshInbox, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshInbox();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    waInboxPollCleanup = () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }
+
   function syncPage({ clearAuth = false } = {}) {
     const { layout } = page().dataset;
     document.documentElement.lang = page().lang;
@@ -334,6 +483,7 @@
     setupPasswordToggles();
     setupStockControls();
     setupOrderPopup();
+    setupWhatsAppInboxPolling();
     syncConsoleNoticesForCurrentRoute({ clearAuth });
   }
 
@@ -379,6 +529,7 @@
   setupPasswordToggles();
   setupStockControls();
   setupOrderPopup();
+  setupWhatsAppInboxPolling();
   try {
     if (sessionStorage.getItem(PENDING_SIGNOUT_KEY)) {
       sessionStorage.removeItem(PENDING_SIGNOUT_KEY);
