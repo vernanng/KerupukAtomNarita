@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"compress/gzip"
 	"io"
 	"net/http"
@@ -277,5 +278,24 @@ func TestStorefrontHidesOnlineStockCount(t *testing.T) {
 	accessCode(t, stockRes, http.StatusOK, `<output data-stock-total>77</output> kg`)
 	if !strings.Contains(stockRes.Body.String(), `value="47"`) {
 		t.Fatalf("GET /admin/stok missing exact stock value 47")
+	}
+}
+
+func TestHomePricingCopyUsesViewPrices(t *testing.T) {
+	views := loadServerViews(nil, nil, nil, googleConfig{})
+	page := struct {
+		storefrontPage
+		Price, Price500g int64
+	}{Price: 123000, Price500g: 65000}
+	var w bytes.Buffer
+	if err := views.ExecuteTemplate(&w, "home-page", page); err != nil {
+		t.Fatal(err)
+	}
+	body := w.String()
+	prices := "500 g (Rp 65.000) dan 1 kg (Rp 123.000)"
+	if !strings.Contains(body, "Foto menampilkan kemasan 500 g. Tersedia ukuran "+prices) ||
+		!strings.Contains(body, "Bagaimana pengemasannya?</summary><p>Tersedia dalam kemasan "+prices) ||
+		!strings.Contains(body, "Bisa. Pilih kemasan 500 g (Rp 65.000) atau 1 kg (Rp 123.000) untuk setiap varian.") {
+		t.Fatal("home pricing copy does not reflect view prices")
 	}
 }

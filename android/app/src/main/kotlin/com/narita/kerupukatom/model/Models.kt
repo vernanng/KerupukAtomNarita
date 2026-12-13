@@ -46,7 +46,7 @@ data class VariantItem(
 data class StorefrontResponse(
     val shop: ShopInfo,
     val pricePerKg: Long,
-    val pricePer500g: Long = pricePerKg / 2L,
+    val pricePer500g: Long,
     val onlinePaymentReady: Boolean,
     val kantorPosMinRatePerKg: Long,
     val variants: List<VariantItem>,

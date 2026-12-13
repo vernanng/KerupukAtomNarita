@@ -294,7 +294,7 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 				Name:        item.Name,
 				Color:       item.Color,
 				Shape:       item.Shape,
-				Description: item.Description,
+				Description: item.Description(),
 				ImagePath:   "/static/" + item.Image,
 				InStock:     in500,
 				InStock500g: in500,

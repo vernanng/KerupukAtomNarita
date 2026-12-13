@@ -31,7 +31,7 @@ func registerIOSCatalog(mux *http.ServeMux, store *sqlite.Store, ready bool, pro
 		for _, p := range products {
 			for _, grams := range []int64{catalog.Pack1Kg, catalog.Pack500g} {
 				items = append(items, map[string]any{
-					"slug": p.Key, "name": p.Name, "description": p.Description, "image": "/static/" + p.Image,
+					"slug": p.Key, "name": p.Name, "description": p.Description(), "image": "/static/" + p.Image,
 					"color": p.Color, "shape": p.Shape, "price_per_kg": pricePerKg, "pack_grams": grams,
 					"cart_key": catalog.PackKey(p.Key, grams), "pack_label": p.PackLabel(grams),
 					"price_per_pack": p.PackPrice(grams), "in_stock": stock[catalog.StorageKey(p.Key)] >= grams,

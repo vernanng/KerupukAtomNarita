@@ -20,7 +20,7 @@ func productGroupSchema(origin string, item product, packGrams, availableGrams i
 		"@type":                "Product",
 		"inProductGroupWithID": storefrontProductGroup,
 		"name":                 item.PackTitle(packGrams),
-		"description":          item.Description,
+		"description":          item.Description(),
 		"sku":                  packKey,
 		"mpn":                  packKey,
 		"productID":            item.PackID(packGrams),

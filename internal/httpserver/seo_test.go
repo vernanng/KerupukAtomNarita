@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"example.com/go-web-app/internal/catalog"
 )
 
 var ldJSONScriptPattern = regexp.MustCompile(`<script type="application/ld\+json">(.*?)</script>`)
@@ -241,12 +243,22 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 
 	// Homepage JSON-LD: Store, WebSite, ItemList, FAQPage, no BlogPosting
 	homeBody := get("/").Body.String()
+	price500g := rupiah(products[0].PackPrice(catalog.Pack500g))
+	price1kg := rupiah(products[0].PackPrice(catalog.Pack1Kg))
+	packPrices := "500 g (" + price500g + ") dan 1 kg (" + price1kg + ")"
+	if !strings.Contains(homeBody, "<meta name=\"description\" content=\"Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli "+price500g+" (500 g) dan "+price1kg+" (1 kg)") {
+		t.Error("homepage description does not show the catalog pack prices")
+	}
 	if strings.Contains(homeBody, "BlogPosting") {
 		t.Fatal("homepage unexpectedly contains BlogPosting")
 	}
 	for _, want := range []string{
 		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
 		`"email":"store@kerupuknarita.com"`,
+		`"priceRange":"` + price500g + " - " + price1kg + `"`,
+		"Tersedia empat varian dalam kemasan " + packPrices,
+		`"text":"Bisa. Pilih kemasan 500 g (` + price500g + ") atau 1 kg (" + price1kg + ")",
+		`"text":"Foto menunjukkan kemasan 500 g. Tersedia ukuran ` + packPrices,
 		"Bisa pesan beberapa varian sekaligus?",
 		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 		"https://wa.me/6281268415522",
@@ -484,6 +496,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# Kerupuk Atom Narita",
+		"Tersedia kemasan " + packPrices + ".",
 		"WhatsApp: https://wa.me/6281268415522",
 		origin + "/produk/bulat",
 		origin + "/grosir",
@@ -504,6 +517,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 
 	// 7. Meta ViewContent enriches catalog content_name and content_category
 	m, metaEventsCh := metaFixture(t)
+	m.slots = make(chan struct{}, 2)
 	metaMux := http.NewServeMux()
 	m.register(metaMux, store)
 	metaReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?"+url.Values{"page": {"/produk/bulat"}}.Encode(), nil)
@@ -516,13 +530,21 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat 1 kg" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
 		t.Fatalf("Meta ViewContent missing content_name/category: %v", pixel["ViewContent"])
 	}
-	m.slots <- struct{}{}
-	<-m.slots
+	flushMetaSlots(m)
+	var viewContentFound bool
 	for len(metaEventsCh) > 0 {
 		ev := <-metaEventsCh
-		if ev.Name == "ViewContent" && (ev.Data["content_name"] != "Bulat" || ev.Data["content_category"] != "Kerupuk Atom") {
-			t.Fatalf("Meta CAPI ViewContent missing content_name/category: %#v", ev.Data)
+		if ev.Name != "ViewContent" {
+			continue
 		}
+		viewContentFound = true
+		if ev.Data["content_name"] != pixel["ViewContent"].Get("cd[content_name]") ||
+			ev.Data["content_category"] != pixel["ViewContent"].Get("cd[content_category]") {
+			t.Fatalf("Meta CAPI ViewContent differs from the browser event: %#v", ev.Data)
+		}
+	}
+	if !viewContentFound {
+		t.Fatal("Meta CAPI ViewContent was not sent")
 	}
 
 	// 8. Failure case: closed SQLite returns 503 for live feeds instead of stale or out-of-stock data

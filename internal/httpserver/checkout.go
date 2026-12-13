@@ -23,10 +23,8 @@ import (
 )
 
 const (
-	pricePerKg     int64 = 120000
-	pricePer500g   int64 = 60000
-	quoteLifetime        = 24 * time.Hour
-	invalidVariant       = "Varian produk tidak valid. Pilih varian dari daftar produk."
+	quoteLifetime  = 24 * time.Hour
+	invalidVariant = "Varian produk tidak valid. Pilih varian dari daftar produk."
 )
 
 var (
@@ -138,16 +136,12 @@ func readCart(values url.Values, controls ...string) cart {
 	varietyGrams := make(map[string]int64, len(products))
 	for _, p := range products {
 		for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
-			unitPrice := pricePerKg
-			if packGrams == catalog.Pack500g {
-				unitPrice = pricePer500g
-			}
 			cartKey := catalog.PackKey(p.Key, packGrams)
 			line := cartLine{
 				product:   p,
 				CartKey:   cartKey,
 				PackGrams: packGrams,
-				UnitPrice: unitPrice,
+				UnitPrice: p.PackPrice(packGrams),
 				Quantity:  "0",
 			}
 			if entries := quantityValues(values, p, packGrams); len(entries) != 0 {
@@ -170,7 +164,7 @@ func readCart(values url.Values, controls ...string) cart {
 			if line.Qty > 0 {
 				selected.Set(cartKey, strconv.FormatInt(line.Qty, 10))
 				line.Grams = line.Qty * packGrams
-				line.Amount = line.Qty * unitPrice
+				line.Amount = line.Qty * line.UnitPrice
 				c.WeightGrams += line.Grams
 				c.Total += line.Amount
 				varietyGrams[p.Key] += line.Grams
@@ -311,8 +305,8 @@ func (p checkoutPage) ReturnPath() string {
 	return p.PickerURL()
 }
 
-func (p checkoutPage) UnitPrice() int64     { return pricePerKg }
-func (p checkoutPage) UnitPrice500g() int64 { return pricePer500g }
+func (checkoutPage) Price() int64     { return pricePerKg }
+func (checkoutPage) Price500g() int64 { return pricePer500g }
 
 type shopperCheckout struct {
 	analytics    *storeAnalytics

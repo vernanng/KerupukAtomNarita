@@ -79,7 +79,7 @@
 </div>
 </form>
 {{end}}
-{{template "product-image-note"}}
+{{template "product-image-note" .}}
 </section>
   <ul class="et-trust" aria-label="Jaminan kualitas Narita">
     <li>
@@ -133,8 +133,8 @@
 <a class="more" href="https://wa.me/6281268415522?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp <span aria-hidden="true">↗</span></a>
 </div>
 <div>
-<details name="faq"><summary>Bisa pesan beberapa varian dan ukuran sekaligus?</summary><p>Bisa. Pilih kemasan 500 g (Rp 60.000) atau 1 kg (Rp 120.000) untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>
-<details name="faq"><summary>Bagaimana pengemasannya?</summary><p>Tersedia dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.</p></details>
+<details name="faq"><summary>Bisa pesan beberapa varian dan ukuran sekaligus?</summary><p>Bisa. Pilih kemasan 500 g ({{rupiah .Price500g}}) atau 1 kg ({{rupiah .Price}}) untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>
+<details name="faq"><summary>Bagaimana pengemasannya?</summary><p>Tersedia dalam kemasan 500 g ({{rupiah .Price500g}}) dan 1 kg ({{rupiah .Price}}). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.</p></details>
 <details name="faq"><summary>Bagaimana cara menyimpan kerupuk?</summary><p>Setelah kemasan dibuka, simpan kerupuk dalam stoples kedap udara di tempat kering agar tetap renyah.</p></details>
 <details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Buka halaman <a href="/grosir">Grosir</a> lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.</p></details>
 </div></section></div>
@@ -164,7 +164,7 @@
 {{template "page-end"}}</body>
 </html>{{end}}
 {{define "showcase-address"}}<address><strong>{{.Name}}</strong><br>Jl. Jend. Sudirman<br>RT 004/RW 002, Kelurahan Moro Timur<br>Kecamatan Moro<br>{{.Area}}</address>{{end}}
-{{define "product-image-note"}}<p>Foto menampilkan kemasan 500 g. Tersedia ukuran 500 g (Rp 60.000) dan 1 kg (Rp 120.000) dari stok yang sama.</p>{{end}}
+{{define "product-image-note"}}<p>Foto menampilkan kemasan 500 g. Tersedia ukuran 500 g ({{rupiah .Price500g}}) dan 1 kg ({{rupiah .Price}}) dari stok yang sama.</p>{{end}}
 {{define "store-statistics"}}{{if googleEvents}}<div data-store-statistics hidden></div>{{end}}{{end}}
 {{define "variant-page"}}<!doctype html>
 <html lang="id">
@@ -192,8 +192,8 @@
     <div class="variant-sheet__order">
       <p class="variant-sheet__description">Kerupuk ikan tenggiri dari Moro, Kepulauan Riau. Tersedia ukuran 500 g dan 1 kg dari stok varian yang sama.</p>
       <nav class="variant-sheet__sizes" aria-label="Pilih ukuran kemasan">
-        <a href="/produk/{{.Key}}-500g"{{if eq .PackGrams 500}} aria-current="page"{{end}}><strong>500 g</strong><span>Rp 60.000</span></a>
-        <a href="/produk/{{.Key}}"{{if eq .PackGrams 1000}} aria-current="page"{{end}}><strong>1 kg</strong><span>Rp 120.000</span></a>
+        <a href="/produk/{{.Key}}-500g"{{if eq .PackGrams 500}} aria-current="page"{{end}}><strong>500 g</strong><span>{{rupiah (.PackPrice 500)}}</span></a>
+        <a href="/produk/{{.Key}}"{{if eq .PackGrams 1000}} aria-current="page"{{end}}><strong>1 kg</strong><span>{{rupiah (.PackPrice 1000)}}</span></a>
       </nav>
       <div class="variant-sheet__offer">
         <p class="variant-sheet__price"><strong>{{rupiah .Price}}</strong> <span>/ {{.PackLabel}}</span></p>

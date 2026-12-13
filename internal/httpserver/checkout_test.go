@@ -10,6 +10,15 @@ import (
 	"testing"
 )
 
+func TestProductPackSelectorUsesCatalogPrices(t *testing.T) {
+	_, browser := authFixture(t, nil)
+	for _, path := range []string{"/produk/bulat", "/produk/bulat-500g"} {
+		page := browser().request("GET", path, nil)
+		accessCode(t, page, http.StatusOK, "<strong>500 g</strong><span>"+rupiah(products[0].PackPrice(500))+"</span>")
+		accessCode(t, page, http.StatusOK, "<strong>1 kg</strong><span>"+rupiah(products[0].PackPrice(1000))+"</span>")
+	}
+}
+
 func TestCheckoutVariantPhotos(t *testing.T) {
 	_, browser := authFixture(t, nil)
 	guest := browser()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -19,7 +20,11 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
+const (
+	storefrontProductGroup       = "kerupuk-atom-narita-1-kg"
+	pricePerKg             int64 = 120000
+	pricePer500g           int64 = 60000
+)
 
 var shopifyMerchantItemID = regexp.MustCompile(`^shopify_[A-Za-z]{2}_[0-9]+_([0-9]+)$`)
 
@@ -44,7 +49,12 @@ func productByMerchantID(raw string) (product, int64, bool) {
 
 type product struct {
 	Key, Name, Image, Alt, ShopifyVariant, Color string
-	Description, Shape, FeedImage                string
+	description, Shape, FeedImage                string
+}
+
+func (p product) Description() string {
+	return fmt.Sprintf("%s, tersedia dalam kemasan 500 g (%s) dan 1 kg (%s).", p.description,
+		rupiah(p.PackPrice(catalog.Pack500g)), rupiah(p.PackPrice(catalog.Pack1Kg)))
 }
 
 func (p product) Pack500gKey() string { return catalog.PackKey(p.Key, catalog.Pack500g) }
@@ -81,7 +91,7 @@ var products = []product{
 		Image:          "varian-bulat.webp?v=4",
 		FeedImage:      "varian-bulat.jpg",
 		Alt:            "Kerupuk Atom Narita Bulat dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna keemasan, berlabel halal, tersedia dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
+		description:    "Kerupuk Atom Narita varian Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna keemasan, berlabel halal",
 	},
 	{
 		Key:            catalog.WarnaWarniBulat,
@@ -92,7 +102,7 @@ var products = []product{
 		Image:          "varian-warna-warni-bulat.webp?v=4",
 		FeedImage:      "varian-warna-warni-bulat.jpg",
 		Alt:            "Kerupuk Atom Narita Warna Warni Bulat dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Warna Warni Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna krem, merah muda, hijau, dan kuning, berlabel halal, tersedia dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
+		description:    "Kerupuk Atom Narita varian Warna Warni Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna krem, merah muda, hijau, dan kuning, berlabel halal",
 	},
 	{
 		Key:            catalog.Panjang,
@@ -103,7 +113,7 @@ var products = []product{
 		Image:          "varian-panjang.webp?v=4",
 		FeedImage:      "varian-panjang.jpg",
 		Alt:            "Kerupuk Atom Narita Panjang dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna putih, berlabel halal, tersedia dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
+		description:    "Kerupuk Atom Narita varian Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna putih, berlabel halal",
 	},
 	{
 		Key:            catalog.WarnaWarniPanjang,
@@ -114,7 +124,7 @@ var products = []product{
 		Image:          "varian-warna-warni-panjang.webp?v=4",
 		FeedImage:      "varian-warna-warni-panjang.jpg",
 		Alt:            "Kerupuk Atom Narita Warna Warni Panjang dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Warna Warni Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna-warni, berlabel halal, tersedia dalam kemasan 500 g (Rp 60.000) dan 1 kg (Rp 120.000).",
+		description:    "Kerupuk Atom Narita varian Warna Warni Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna-warni, berlabel halal",
 	},
 }
 
