@@ -53,6 +53,7 @@ fun CustomerOrdersScreen(
     onRecheckPayment: (Long) -> Unit,
     onRepeatOrder: (CustomerOrderCard) -> Unit,
     modifier: Modifier = Modifier,
+    onRefreshHistory: (() -> Unit)? = null,
 ) {
     var unpaidOnly by remember { mutableStateOf(false) }
     val orders = ordersState.orders
@@ -69,10 +70,13 @@ fun CustomerOrdersScreen(
             Column {
                 ScreenTitle("Pesanan Saya", R.drawable.ic_receipt)
                 Text(
-                    text = "Pesanan yang dibuat di perangkat ini",
+                    text = if (onRefreshHistory == null) "Pesanan yang dibuat di perangkat ini" else "Pesanan dari semua perangkat",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (onRefreshHistory != null) {
+                    OutlinedButton(onClick = onRefreshHistory) { Text("Perbarui pesanan") }
+                }
             }
         }
 

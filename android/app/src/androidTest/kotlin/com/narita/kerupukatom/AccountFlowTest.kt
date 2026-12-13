@@ -22,7 +22,7 @@ class AccountFlowTest {
         fun tap(text: String) {
             see(text)
             val node = ui.onNodeWithText(text)
-            if (text != "Akun") node.performScrollTo()
+            if (text != "Akun" && text != "Pesanan") node.performScrollTo()
             node.performClick()
         }
         fun fill(label: String, value: String) {
@@ -39,8 +39,17 @@ class AccountFlowTest {
         ui.activityRule.scenario.recreate()
         tap("Akun")
         see("Rika")
+        tap("Pesanan")
+        see("Pesanan dari semua perangkat")
+        tap("Perbarui pesanan")
+        ui.waitForIdle()
+        ui.onNodeWithText("Pesanan belum diperbarui. Coba lagi.").assertDoesNotExist()
+        tap("Akun")
         tap("Keluar")
         see("Email")
+        tap("Pesanan")
+        see("Pesanan yang dibuat di perangkat ini")
+        tap("Akun")
         fill("Email", email)
         fill("Kata sandi", "wrongpassword")
         tap("Masuk")

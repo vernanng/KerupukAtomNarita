@@ -16,6 +16,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -408,8 +411,9 @@ class NaritaViewModel(
             retryReservation = false
             if (account.busy || account.retryRestore) return@collectLatest
             try {
-                val record = checkout!!.load(session.buyer())
-                showReceipts(record)
+                val owner = session.buyer()
+                val record = checkout!!.load(owner)
+                showReceipts(owner, record)
                 review = record.pending
                 retryReservation = record.pending != null
             } catch (e: CancellationException) {
@@ -420,7 +424,9 @@ class NaritaViewModel(
         }
     }
 
-    private fun showReceipts(record: CheckoutRecord, message: String? = null) {
+    private fun showReceipts(owner: Long, record: CheckoutRecord, message: String? = null) {
+        val account = customerSession?.state?.value ?: return
+        if (account.busy || account.retryRestore || (account.profile?.id ?: 0L) != owner) return
         _ordersState.value = OrdersUiState(record.receipts.map { it.card() }.toImmutableList(), message, record.pending != null)
     }
 
@@ -428,6 +434,20 @@ class NaritaViewModel(
         if (checkoutBusy) return
         review = null
         checkoutError = null
+    }
+
+    fun refreshHistory(feedback: String? = null) = orderAction { owner, record ->
+        if (owner == 0L) return@orderAction
+        try {
+            val updated = history(owner, record)
+            showReceipts(owner, updated, feedback)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (customerSession?.state?.value?.profile?.id == owner) {
+                _ordersState.update { it.copy(orderFeedback = "Pesanan belum diperbarui. Coba lagi.") }
+            }
+        }
     }
 
     private fun orderAction(action: suspend Checkout.(Long, CheckoutRecord) -> Unit) {
@@ -494,14 +514,14 @@ class NaritaViewModel(
                 deliveryMethod = DeliveryOption.PICKUP, selectedDestination = null, liveShippingQuote = null, checkoutBanner = null) }
         }
         val message = "Pesanan #${result.receipts.first().id} tercatat."
-        showReceipts(result, if (clear) message else "$message Keranjang yang berubah tetap disimpan.")
+        showReceipts(owner, result, if (clear) message else "$message Keranjang yang berubah tetap disimpan.")
         _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
         refreshStorefront(forceNetwork = true)
     }
 
     fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
         val order = record.receipts.single { it.id == orderId }
-        showReceipts(refresh(owner, record, order), "Status pesanan #$orderId diperbarui.")
+        showReceipts(owner, refresh(owner, record, order), "Status pesanan #$orderId diperbarui.")
     }
 
     fun payOrder(orderId: Long, open: (String) -> Unit) = orderAction { owner, record ->
@@ -788,6 +808,14 @@ fun NaritaApp(
     val ownerState by viewModel.ownerState.collectAsStateWithLifecycle()
 
     val uri = LocalUriHandler.current
+    val account = viewModel.customerSession?.state?.collectAsStateWithLifecycle()?.value
+    val buyer = account?.takeUnless { it.busy || it.retryRestore }?.profile?.id
+    if (buyer != null && navState.mode == AppMode.CUSTOMER && navState.customerTab == CustomerTab.ORDERS) {
+        LaunchedEffect(buyer) {
+            snapshotFlow { viewModel.checkoutBusy }.first { !it }
+            viewModel.refreshHistory(viewModel.ordersState.value.orderFeedback)
+        }
+    }
     NaritaAppShell(
         checkoutDialog = { CheckoutDialog(viewModel) },
         onPay = { viewModel.payOrder(it, uri::openUri) },
@@ -816,6 +844,8 @@ fun NaritaApp(
         onPhoneChange = viewModel::updateWhatsappPhone,
         onSubmitOrder = viewModel::submitCustomerOrder,
         onRecheckOrder = viewModel::recheckCustomerOrder,
+        onRefreshHistory = { viewModel.refreshHistory() },
+        signedIn = buyer != null,
         onRepeatOrder = viewModel::repeatCustomerOrder,
         onSelectAdminFilter = viewModel::selectAdminFilter,
         onTicketAction = viewModel::applyAdminTicketAction,
@@ -857,6 +887,8 @@ fun NaritaAppShell(
     checkoutDialog: @Composable () -> Unit = {},
     onPay: (Long) -> Unit = {},
     onRecheckOrder: (Long) -> Unit = {},
+    onRefreshHistory: () -> Unit = {},
+    signedIn: Boolean = false,
     onRepeatOrder: (CustomerOrderCard) -> Unit = {},
     onSelectAdminFilter: (String) -> Unit = {},
     onTicketAction: (Long, String) -> Unit = { _, _ -> },
@@ -976,6 +1008,7 @@ fun NaritaAppShell(
                                 onSubmitOrder = onSubmitOrder,
                             )
                             CustomerTab.ORDERS -> CustomerOrdersScreen(
+                                onRefreshHistory = if (signedIn) onRefreshHistory else null,
                                 ordersState = ordersState,
                                 shopInfo = storefrontState.storefront.shop,
                                 onResumeCheckout = onSubmitOrder,
