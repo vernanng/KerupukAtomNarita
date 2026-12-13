@@ -90,7 +90,13 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	orderPath := fmt.Sprintf("/orders/%d", order.ID)
 	iosOrderRequest(t, mux, "GET", orderPath, "", wrongAccount, 404, nil)
 	iosOrderRequest(t, mux, "GET", orderPath, "", nil, 401, nil)
+	if _, err := s.Exec("INSERT INTO order_alerts(order_id,kind) VALUES(?, 'pickup_ready')", order.ID); err != nil {
+		t.Fatal(err)
+	}
 	iosOrderRequest(t, mux, "GET", orderPath, "", account, 200, &order)
+	if order.FulfillmentStatus != "pickup_ready" {
+		t.Fatalf("receipt omitted recorded pickup readiness: %+v", order)
+	}
 	var list struct{ Orders []iosOrder }
 	iosOrderRequest(t, mux, "GET", "/orders?filter=unpaid&limit=1", "", account, 200, &list)
 	if len(list.Orders) != 1 || list.Orders[0].ID != order.ID {
