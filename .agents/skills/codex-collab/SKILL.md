@@ -17,6 +17,7 @@ Use the [Feature workflow](../feature/SKILL.md) for claim, sub-issues, checks, r
 
 ## Models by task
 
+- **Stateless text, diff/log summaries, copy drafts:** `sh ops/deepseek-run` (`deepseek-flash` via `.env`); if unavailable or failing, fall back to `ops/codex-run sol` or a Flash subagent.
 - **Scans, triage, browser checks, research:** the lightest model. This means `sh ops/codex-run sol …`, or Flash-class subagents in Antigravity.
 - **Backend architecture, handlers, SQLite, money and stock invariants, Go tests:** `sh ops/codex-run astra --write -C <worktree> …`.
 - **Final cross-model review:** use the strongest available model on the side that did *not* write the code.
