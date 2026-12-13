@@ -398,6 +398,9 @@ func (c Client) CheckoutURL(raw string) bool {
 	}
 	path := u.EscapedPath()
 	if c.Production {
+		if u.Host == "checkout.doku.com" {
+			return checkoutToken(path, "/checkout-link-v2/")
+		}
 		return u.Host == "jokul.doku.com" && (checkoutToken(path, "/checkout/link/") || checkoutToken(path, "/checkout-link-v2/"))
 	}
 	return (u.Host == "sandbox.doku.com" || u.Host == "staging.doku.com") && checkoutToken(path, "/checkout-link-v2/")

@@ -90,7 +90,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	link := "https://staging.doku.com/checkout-link-v2/fixture"
 	apiHost := "api-sandbox.doku.com"
 	if production {
-		link = "https://jokul.doku.com/checkout/link/fixture"
+		link = "https://checkout.doku.com/checkout-link-v2/fixture"
 		apiHost = "api.doku.com"
 	}
 	var creations, statusChecks int
@@ -516,8 +516,15 @@ func TestDokuProductionSettingsAndLinks(t *testing.T) {
 			t.Errorf("accepted unexpected production link %q", link)
 		}
 	}
-	if (doku.Client{}).CheckoutURL("https://jokul.doku.com/checkout/link/fixture") {
-		t.Fatal("sandbox accepted a production checkout link")
+	for _, link := range []string{"https://jokul.doku.com/checkout/link/fixture", "https://checkout.doku.com/checkout-link-v2/fixture"} {
+		if !p.client.CheckoutURL(link) || (doku.Client{}).CheckoutURL(link) {
+			t.Errorf("expected production-only checkout link %q", link)
+		}
+	}
+	for _, link := range []string{"https://checkout.doku.com/checkout/link/abc", "https://checkout.doku.com.example.test/checkout-link-v2/abc", "https://checkout.doku.com/checkout-link-v2/abc?next=elsewhere"} {
+		if p.client.CheckoutURL(link) {
+			t.Errorf("accepted unexpected checkout link %q", link)
+		}
 	}
 }
 

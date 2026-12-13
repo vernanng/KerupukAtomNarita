@@ -4,7 +4,7 @@ Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan R
 
 Homepage quick orders support free pickup in Moro and, when online payment is configured, nationwide **Kantor Pos (Pos Reguler)** shipping (500 g–50 kg across all 38 provinces, billed rounded up to the next whole kilogram) with direct redirect to the DOKU payment page. **Grosir** (`/grosir`) is an informational page with a WhatsApp inquiry button (`+62 812 6841 5522`) for wholesale requests (direct wholesale buying on `/grosir` is disabled). The full cart checkout still supports all paths.
 
-If DOKU reports `invalid_signature`, checkout stops without retrying the same credentials or marking the order paid. See [production payment checks](ops/README.md#doku-production-configuration).
+Production orders can open DOKU’s hosted payment page on `checkout.doku.com` or `jokul.doku.com`. If DOKU reports `invalid_signature`, checkout stops without retrying the same credentials or marking the order paid. See [production payment checks](ops/README.md#doku-production-configuration).
 
 Pos Reguler uses a stored rate per kilogram for the selected province. Checkout checks the postal prefix and handles district exceptions in Papua. Switching delivery methods keeps separate address drafts within the current form.
 
