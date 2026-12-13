@@ -120,6 +120,8 @@ Android release builds default to `https://kerupukatomnarita.com`. Debug builds 
 
 The **Akun** tab supports email login, registration with a name and Indonesian WhatsApp number, and logout. Guest browsing stays available. The session token is stored encrypted. Startup verifies it with `GET /api/v1/account`. An expired session prompts login and a connection failure offers retry or local logout. Logout clears local credentials before requesting server revocation.
 
+**Password recovery on Android.** Use **Akun → Lupa kata sandi?** to propose a new password of at least 15 characters. Show the reference to Narita staff within 24 hours. The receipt does not sign you in or confirm whether an account exists. Staff approval changes the password and revokes existing sessions. This requires the server with `POST /api/v1/auth/email/recover`.
+
 Android autofill can suggest names and phone numbers during registration and checkout, plus the street address at checkout. Shoppers still select the shipping destination manually.
 
 **Google and Facebook on Android.** Google uses a multicolor G on white. Facebook uses a white logo on blue. Akun shows **Masuk dengan Google** and **Masuk dengan Facebook** for providers enabled by `GET /api/v1/bootstrap?platform=android`. Configure the existing provider on the canonical HTTPS origin and register its callback at `/api/v1/auth/oauth/google/callback` or `/api/v1/auth/oauth/facebook/callback`. Set `NARITA_ANDROID_OAUTH_ENABLED=true` to enable mobile OAuth without Apple setup. The existing iOS mobile OAuth configuration also works. Android-only enablement leaves iOS discovery unchanged.

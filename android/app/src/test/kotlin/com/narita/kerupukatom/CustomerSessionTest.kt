@@ -24,6 +24,38 @@ class CustomerSessionTest {
 
     private suspend fun CustomerSession.idle() = withTimeout(5000) { state.first { !it.busy } }
 
+    @Test fun recoveryRequiresAValidReceiptAndDoesNotSignIn() = runBlocking {
+        MockWebServer().use { server ->
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            try {
+                val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {
+                    folder.root.resolve("recovery.preferences_pb")
+                })
+                val session = CustomerSession(scope, store, OkHttpClient(), cipher, server.url("/").toString().dropLast(1))
+                session.idle()
+                session.setRecoveryMode(true)
+                suspend fun send(response: MockResponse): AccountState {
+                    server.enqueue(response)
+                    session.requestRecovery("shopper@example.test", "new shopper password")
+                    val result = session.idle()
+                    assertEquals("/api/v1/auth/email/recover", server.takeRequest().path)
+                    assertNull(store.customerToken())
+                    assertNull(result.profile)
+                    return result
+                }
+                assertNotNull(send(MockResponse().setResponseCode(404)).error)
+                assertNotNull(send(MockResponse().setResponseCode(202).setBody("""{"reference":"bad"}""")).error)
+                val reference = "b".repeat(24)
+                val receipt = send(MockResponse().setResponseCode(202).setBody("""{"reference":"$reference"}"""))
+                assertEquals(reference, receipt.recoveryReference)
+                session.setRecoveryMode(false)
+                assertEquals(AccountState(), session.idle())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test fun socialLoginAndRegistrationRequireTheOriginalBrowserState() = runBlocking {
         MockWebServer().use { server ->
             val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())

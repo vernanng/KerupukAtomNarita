@@ -57,6 +57,8 @@ data class AccountState(
     val retryRestore: Boolean = false,
     val error: String? = null,
     val registrationName: String? = null,
+    val recovering: Boolean = false,
+    val recoveryReference: String? = null,
 )
 
 internal class CustomerSession(
@@ -114,6 +116,20 @@ internal class CustomerSession(
         AccountState(error = "Silakan masuk kembali.")
     }
 
+    fun setRecoveryMode(enabled: Boolean) {
+        if (current.value.busy || token != null || registration != null) return
+        current.value = AccountState(recovering = enabled)
+    }
+
+    fun requestRecovery(email: String, password: String) = runAction {
+        check(current.value.recovering && current.value.recoveryReference == null)
+        val body = naritaJson.encodeToString(mapOf("email" to email.trim(), "password" to password))
+        val receipt = naritaJson.decodeFromString<Map<String, String>>(request("auth/email/recover", body))
+        val reference = receipt.getValue("reference")
+        require(reference.matches(Regex("[a-f0-9]{24}")))
+        AccountState(recovering = true, recoveryReference = reference)
+    }
+
     fun authenticate(email: String, password: String, name: String?, phone: String) = runAction {
         val fields = mutableMapOf("email" to email.trim(), "password" to password)
         if (name != null) {
@@ -153,7 +169,7 @@ internal class CustomerSession(
 
     fun receiveSocial(uri: String, onMatched: suspend () -> Unit) = scope.launch {
         val account = state.first { !it.busy }
-        if (account.profile != null || account.retryRestore || account.registrationName != null) return@launch
+        if (account.profile != null || account.retryRestore || account.recovering || account.registrationName != null) return@launch
         runAction {
             val match = callback.matchEntire(uri)
             val flow = store.oauthFlow()?.let(cipher::decrypt)?.let { naritaJson.decodeFromString<OAuthFlow>(it) }
