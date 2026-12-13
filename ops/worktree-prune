@@ -1,0 +1,153 @@
+#!/bin/sh
+# Remove clean worktrees fully merged into origin/main, stop their loopback
+# previews, and delete merged local branches that no worktree uses.
+set -eu
+umask 077
+
+usage() {
+	cat <<'EOF'
+Usage: sh ops/worktree-prune [--dry-run] [-h|--help]
+
+Removes worktrees that are clean and whose HEAD is already in origin/main
+(0 commits ahead). Never touches the primary checkout or the current worktree.
+Stops loopback narita/preview listeners whose cwd is inside a removed
+worktree, then deletes merged local branches that have no worktree.
+
+Options:
+  --dry-run    Print the actions without changing anything
+  -h, --help   Show this help message
+EOF
+}
+
+dry=0
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--dry-run) dry=1 ;;
+	-h|--help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+	printf 'worktree-prune: not inside a git worktree\n' >&2
+	exit 1
+}
+base=${NARITA_PRUNE_BASE:-origin/main}
+
+if [ "$base" = origin/main ] && git -C "$root" remote get-url origin >/dev/null 2>&1; then
+	if ! git -C "$root" fetch -q origin main 2>/dev/null; then
+		if [ "$dry" = 0 ]; then
+			printf 'worktree-prune: cannot fetch origin main; nothing changed (--dry-run previews with the cached ref)\n' >&2
+			exit 1
+		fi
+		printf 'note: git fetch origin main failed; previewing with cached %s\n' "$base"
+	fi
+fi
+git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
+	printf 'worktree-prune: base %s not found\n' "$base" >&2
+	exit 1
+}
+
+real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+# Worktrees as "path<TAB>branch" (branch empty when detached); the first is the primary checkout.
+git -C "$root" worktree list --porcelain | awk '
+	/^worktree / { if (p != "") print p "\t" b; p = substr($0, 10); b = "" }
+	/^branch refs\/heads\// { b = substr($0, 19) }
+	END { if (p != "") print p "\t" b }
+' >"$tmp/worktrees"
+
+primary=$(real_dir "$(head -n 1 "$tmp/worktrees" | cut -f 1)")
+current=$(real_dir "$root")
+verb=
+[ "$dry" = 1 ] && verb='would '
+
+# Loopback narita/preview listeners as "pid<TAB>command<TAB>addr<TAB>cwd".
+: >"$tmp/listeners"
+if command -v lsof >/dev/null 2>&1; then
+	(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null || true) | awk '
+		NR > 1 && tolower($1) ~ /(narita|preview)/ {
+			for (i = 1; i <= NF; i++) if ($i ~ /^(127\.0\.0\.1:|\[::1\]:)[0-9]+$/) { print $2 "\t" $1 "\t" $i; break }
+		}
+	' | sort -u | while IFS="$(printf '\t')" read -r pid cmd addr; do
+		cwd=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1)
+		[ -n "$cwd" ] && printf '%s\t%s\t%s\t%s\n' "$pid" "$cmd" "$addr" "$cwd"
+	done >"$tmp/listeners" || true
+fi
+
+removed=0 stopped=0 deleted=0 skipped=0
+: >"$tmp/freed"
+tab=$(printf '\t')
+while IFS="$tab" read -r path branch; do
+	[ -n "$path" ] || continue
+	label=${branch:-DETACHED}
+	if [ ! -d "$path" ]; then
+		printf '%sprune missing worktree [%s] %s\n' "$verb" "$label" "$path"
+		[ "$dry" = 1 ] || git -C "$root" worktree prune
+		[ -n "$branch" ] && printf '%s\n' "$branch" >>"$tmp/freed"
+		removed=$((removed + 1))
+		continue
+	fi
+	rpath=$(real_dir "$path")
+	[ "$rpath" = "$primary" ] && continue
+	[ "$rpath" = "$current" ] && continue
+	[ -z "$(git -C "$path" status --porcelain 2>/dev/null || printf x)" ] || continue
+	git -C "$path" merge-base --is-ancestor HEAD "$base" 2>/dev/null || continue
+	[ "$(git -C "$path" rev-list --count "$base..HEAD" 2>/dev/null || printf x)" = 0 ] || continue
+
+	while IFS="$tab" read -r pid cmd addr cwd; do
+		case "$cwd/" in
+		"$rpath"/*)
+			printf '%sstop preview %s pid=%s %s\n' "$verb" "$cmd" "$pid" "$addr"
+			if [ "$dry" = 0 ]; then kill "$pid" 2>/dev/null || true; fi
+			stopped=$((stopped + 1))
+			;;
+		esac
+	done <"$tmp/listeners"
+
+	if [ "$dry" = 1 ]; then
+		printf 'would remove worktree [%s] %s\n' "$label" "$path"
+	elif git -C "$root" worktree remove "$path" 2>"$tmp/err"; then
+		printf 'removed worktree [%s] %s\n' "$label" "$path"
+	else
+		printf 'skip worktree [%s] %s: %s\n' "$label" "$path" "$(head -n 1 "$tmp/err")"
+		skipped=$((skipped + 1))
+		continue
+	fi
+	removed=$((removed + 1))
+	[ -n "$branch" ] && printf '%s\n' "$branch" >>"$tmp/freed"
+done <"$tmp/worktrees"
+
+# Branches still checked out after the removals above.
+cut -f 2 "$tmp/worktrees" | grep -vxF -f "$tmp/freed" >"$tmp/busy" 2>/dev/null || true
+for branch in $(git -C "$root" for-each-ref --format='%(refname:short)' refs/heads/); do
+	case "$branch" in main|master) continue ;; esac
+	grep -qxF -- "$branch" "$tmp/busy" && continue
+	git -C "$root" merge-base --is-ancestor "refs/heads/$branch" "$base" 2>/dev/null || continue
+	if [ "$dry" = 1 ]; then
+		printf 'would delete branch %s\n' "$branch"
+	elif git -C "$root" branch -q -d "$branch" 2>/dev/null || git -C "$root" branch -q -D "$branch" 2>/dev/null; then
+		# -D only runs after the ancestry check above proved the branch is in $base.
+		printf 'deleted branch %s\n' "$branch"
+	else
+		printf 'skip branch %s: git branch -d failed\n' "$branch"
+		skipped=$((skipped + 1))
+		continue
+	fi
+	deleted=$((deleted + 1))
+done
+
+printf 'worktree-prune: %sremove %d worktree(s), stop %d listener(s), delete %d branch(es)' "$verb" "$removed" "$stopped" "$deleted"
+[ "$skipped" = 0 ] || printf ', %d skipped' "$skipped"
+printf '\n'
