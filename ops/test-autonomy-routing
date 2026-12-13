@@ -1,0 +1,199 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -B - "$@" <<'PY'
+import json
+import sys
+import tempfile
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
+
+from ops.autonomy.routing import MODELS, Policy, Router, encode, tokens
+
+
+@dataclass
+class Event:
+    task_id: int = 586
+    revision: str = "b"*40
+    sequence: int = 1
+    event_id: str = "1"*32
+    stage: str = "review"
+    attempt: int = 1
+    time_ms: int = 1000
+    model: str = "fixture-a"
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    output_tokens: int = 0
+    charge_usd_micros: int | None = None
+    evidence_sha256: str = "0"*64
+
+
+class Gate:
+    allowed = True
+
+    def __init__(self):
+        self.rows = []
+
+    def reserve(self, provider, event):
+        assert provider == "fake" and event.stage == "review"
+        assert event.charge_usd_micros is None
+        return SimpleNamespace(allowed=self.allowed, reason="stopped")
+
+    def complete(self, event):
+        self.rows.append(event)
+        return True
+
+
+def packet(path="ops/task", objective="Improve workflow", failure="", head="b"*40):
+    data = dict(version=1, role="worker", head=head, objective=objective, acceptance=["PRIVATE"],
+                provides=[], consumes=[], allowed_paths=path.split(), last_failure=failure,
+                diff="PRIVATE", checks=["PRIVATE"], instructions="PRIVATE")
+    return SimpleNamespace(text=encode(data), action="within target")
+
+
+class Fake:
+    def __init__(self):
+        self.calls = []
+        self.reply = {}
+
+    def __call__(self, model, payload):
+        self.calls.append((model, json.loads(payload)))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+def reply(score=.95, **choices):
+    return dict(answers={k: dict(choice=v, confidence=score) for k, v in choices.items()})
+
+
+event = Event()
+fake, gate = Fake(), Gate()
+router = Router(gate, fake)
+p = packet("misc/PRIVATE", "PRIVATE", "PRIVATE token=secret")
+assert router.decide(p, event)["reason"] == "unapproved"
+assert router.decide(p, event, trusted=1)["reason"] == "unapproved"
+p.action = "split or request narrower context"
+assert router.decide(p, event, trusted=True)["reason"] == "unapproved"
+p.action = "within target"
+assert router.decide(p, replace(event, revision="a"*40), trusted=True)["reason"] == "stale"
+gate.allowed = False
+assert router.decide(p, event, trusted=True)["reason"] == "budget"
+assert not fake.calls
+gate.allowed = True
+fake.reply = reply(route="backend", failure="layout", collision="duplicate", completion="missing")
+args = dict(trusted=True, collision="unknown", completion="unknown")
+result = router.decide(p, event, **args)
+assert result["next"] == "inspect" and result["advice"]["failure"] == "layout"
+model, payload = fake.calls[0]
+assert model == "Luna" and set(payload) == {"questions", "evidence", "sensitive", "hints"}
+assert payload["evidence"] == {k: ["unknown"] for k in fake.reply["answers"]}
+assert set(payload["questions"]) == set(fake.reply["answers"])
+assert all(s not in encode(payload) for s in ("PRIVATE", "secret", "token", "misc", event.revision))
+assert router.decide(p, replace(event, event_id="2"*32), **args) == result
+assert len(fake.calls) == 1 and router.log[-1][0] == "cached"
+for i, policy in enumerate((Policy(prompt="v2"), Policy(version="v2"), Policy(jev="Terra"),
+                            Policy(threshold=.99)), 2):
+    router.decide(p, replace(event, sequence=i), policy=policy, **args)
+    assert len(fake.calls) == i
+assert router.log[-1] == ("failed", "uncertain")
+router.decide(packet("misc/new", failure="PRIVATE"), event, **args)
+router.decide(packet("misc/new", failure="PRIVATE", head="c"*40),
+              replace(event, revision="c"*40), **args)
+assert len(fake.calls) == 7
+for value, reason in [(TimeoutError(), "timeout"), (PermissionError(), "missing-key"),
+                      (ConnectionError(), "unavailable"), ({}, "invalid"),
+                      (reply(route="merge"), "invalid"), (reply(True, route="orders"), "invalid"),
+                      (reply(float("nan"), route="backend"), "invalid"),
+                      (reply(route="unknown"), "uncertain"), (reply(.79, route="backend"), "uncertain")]:
+    fake.reply = value
+    r = Router(gate, fake)
+    for _ in range(2):
+        assert r.decide(packet("misc/a"), event, trusted=True) == dict(next="inspect", reason=reason)
+    assert [x for x, _ in r.log] == ["requested", "failed", "cached"]
+    assert gate.rows[-1].stage == "review_failed"
+    fake.reply = reply(route="design")
+    assert r.decide(packet("misc/a"), replace(event, attempt=2, sequence=2, event_id="2"*32),
+                    trusted=True)["next"] == "check"
+for obj in ("money", "stock", "migrations"):
+    assert router.decide(packet(objective=obj), event, trusted=True,
+                         policy=Policy(reviewer="Sol"))["candidate"] == "Sol"
+assert router.decide(packet(), event, trusted=True, policy=Policy(worker="Luna"))["candidate"] == "Luna"
+assert router.decide(packet(), event, trusted=True, collision="overlap")["next"] == "inspect"
+
+# Expected decisions are separate from the scripted responses.
+cases = [
+    (packet(), {}, ("workflow", "Terra"), reply(route="workflow")),
+    (packet("web/a"), {}, ("design", "Terra"), reply(route="design")),
+    (packet("internal/stock.go"), {}, ("backend", "Astra"), reply(route="backend")),
+    (packet("db/migrate.go"), {}, ("backend", "Astra"), reply(route="backend")),
+    (packet(failure="no such table"), {}, ("workflow", "Terra", "database"),
+     reply(route="workflow", failure="database")),
+    (packet(failure="AssertionError"), {}, ("workflow", "Terra", "assertion"),
+     reply(route="workflow", failure="assertion")),
+    (packet("ops/a web/b", "Template style"), {}, ("design", "Terra"), reply(route="design")),
+    (packet("other/b", "Delivery"), {}, ("orders", "Astra"), reply(route="orders")),
+    (packet("other/c", "Database"), {}, ("backend", "Terra"), reply(.65, route="backend")),
+    (packet("other/d"), {}, ("workflow", "Terra"), TimeoutError()),
+    (packet("other/e"), {"trusted": False}, ("unapproved",), None),
+]
+
+
+def benchmark(mode):
+    gate, fake = Gate(), Fake()
+    router = Router(gate, fake)
+    correct = failed = 0
+    for i, (task, opts, expected, response) in enumerate(cases, 1):
+        fake.reply = response
+        e = replace(event, task_id=i)
+        result = router.decide(task, e, mode=mode, trusted=opts.get("trusted", True))
+        assert result == router.decide(task, replace(e, event_id="3"*32), mode=mode,
+                                       trusted=opts.get("trusted", True))
+        if "advice" in result:
+            a = result["advice"]
+            actual = (a["route"], result["candidate"]) + ((a["failure"],) if "failure" in a else ())
+        else:
+            actual = (result["reason"],)
+        correct += actual == expected
+        failed += "reason" in result and actual != ("unapproved",)
+    calls = len(fake.calls)
+    assert calls == len(gate.rows) == dict(strong=10, deterministic=0, hybrid=4)[mode]
+    assert correct == (7 if mode == "deterministic" else 9)
+    assert failed == len(cases) - correct
+    print(mode, "correct", correct, "/", len(cases), "calls", calls,
+          "tokens", sum(e.input_tokens + e.output_tokens for e in gate.rows),
+          "USD micros", sum(e.charge_usd_micros for e in gate.rows),
+          "unresolved", failed, "failed calls", sum(k == "failed" for k, _ in router.log),
+          "calls avoided/verified", round((10-calls)/correct, 3))
+
+
+for mode in ("strong", "deterministic", "hybrid"):
+    benchmark(mode)
+
+if sys.argv[1:] == ["--integration"]:
+    from ops.autonomy.packet import build
+    from ops.autonomy.budget import Budget, Capability
+    from ops.autonomy.ledger import Ledger, Event as RealEvent
+
+    task = dict(objective="Sort items", acceptance=["Sorted"], allowed_paths=["misc/a"],
+                dependencies=[], stacking=None, provides=[], consumes=[])
+    p = build(task, role="worker", base="a"*40, head=event.revision, instructions="Check",
+              checks=["sh ops/check"], count=tokens, sanitized=True)
+    with tempfile.TemporaryDirectory() as directory:
+        ledger = Ledger(directory)
+        budget = Budget(ledger, task_limit=1000, daily_limit=1000, approved=True,
+                        allowlist={("fake", "fixture-a", "review"): Capability((1000000, 0, 2000000), True)})
+        fake = Fake()
+        fake.reply = reply(route="workflow")
+        router = Router(budget, fake)
+        e = RealEvent(**vars(event))
+        assert router.decide(p, e, trusted=True)["candidate"] == "Terra"
+        row = ledger.checkpoint(586)
+        assert row.stage == "review_passed" and row.model == "fixture-a"
+        assert row.charge_usd_micros == tokens(encode(fake.calls[0][1])) + 2*tokens(encode(fake.reply))
+        budget.set_stopped(True)
+        assert router.decide(p, replace(e, event_id="3"*32, sequence=2), trusted=True,
+                             policy=Policy(prompt="new"))["reason"] == "budget"
+        assert len(fake.calls) == 1
+        print("Packet v1 + budget + ledger passed", ledger.summary(586))
+PY
