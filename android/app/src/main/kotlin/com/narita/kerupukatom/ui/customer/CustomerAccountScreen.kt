@@ -16,6 +16,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.R
 import com.narita.kerupukatom.data.AccountState
+import com.narita.kerupukatom.data.CustomerSession
+import com.narita.kerupukatom.data.SocialProviders
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun CustomerAccountScreen(
@@ -23,6 +29,7 @@ internal fun CustomerAccountScreen(
     authenticate: (String, String, String?, String) -> Unit,
     retry: () -> Unit,
     logout: () -> Unit,
+    session: CustomerSession? = null,
 ) {
     val focus = LocalFocusManager.current
     val scroll = rememberScrollState()
@@ -58,14 +65,41 @@ internal fun CustomerAccountScreen(
         var register by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
         var password by remember(register) { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
+        val social = state.registrationName != null
+        var name by remember(state.registrationName) { mutableStateOf(state.registrationName.orEmpty()) }
+        var phone by remember(social) { mutableStateOf("") }
+        if (!social && session != null) {
+            var providers by remember { mutableStateOf<SocialProviders?>(null) }
+            var retryCount by remember { mutableIntStateOf(0) }
+            var failed by remember { mutableStateOf(false) }
+            LaunchedEffect(retryCount) {
+                failed = false
+                try {
+                    providers = session.providers()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                }
+            }
+            val browser = LocalUriHandler.current
+            fun signIn(provider: String) = session.startSocial(provider) { url ->
+                withContext(Dispatchers.Main) { browser.openUri(url) }
+            }
+            if (providers?.google == true) {
+                OutlinedButton({ signIn("google") }, button, enabled = !state.busy) { Text("Masuk dengan Google") }
+            }
+            if (providers?.facebook == true) {
+                OutlinedButton({ signIn("facebook") }, button, enabled = !state.busy) { Text("Masuk dengan Facebook") }
+            }
+            if (failed) TextButton({ retryCount++ }, button) { Text("Muat ulang pilihan masuk") }
+        }
         Text(
-            if (register) "Daftar dengan email" else "Masuk dengan email",
+            if (social) "Lengkapi akun" else if (register) "Daftar dengan email" else "Masuk dengan email",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.primary,
         )
-        if (register) {
+        if (register || social) {
             OutlinedTextField(
                 name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
                 label = { Text("Nama lengkap") }, singleLine = true,
@@ -75,6 +109,14 @@ internal fun CustomerAccountScreen(
                 label = { Text("Nomor WhatsApp Indonesia") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+        }
+        if (social && session != null) {
+            Button({
+                focus.clearFocus()
+                session.completeSocial(name, phone)
+            }, button, enabled = !state.busy && name.isNotBlank() && phone.isNotBlank()) { Text("Buat akun") }
+            TextButton(session::cancelRegistration, button, enabled = !state.busy) { Text("Batal") }
+            return@Column
         }
         OutlinedTextField(
             email, { email = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
