@@ -1,0 +1,223 @@
+package httpserver
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"example.com/go-web-app/internal/doku"
+)
+
+func iosOrderRequest(t *testing.T, handler http.Handler, method, path, body string, headers map[string]string, status int, value any) {
+	t.Helper()
+	r := httptest.NewRequest(method, testOrigin+"/api/v1"+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	for name, value := range headers {
+		r.Header.Set(name, value)
+	}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != status || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%s %s: wanted %d with private JSON, got %d %v %s", method, path, status, w.Code, w.Header(), w.Body.String())
+	}
+	if value != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), value); err != nil {
+			t.Fatalf("%s %s: %s: %v", method, path, w.Body.String(), err)
+		}
+	}
+}
+
+func TestIOSOrderPickupAndIsolation(t *testing.T) {
+	s, browser := authFixture(t, nil)
+	customer, other := browser(), browser()
+	legacySession(t, s, customer, 41, "customer")
+	legacySession(t, s, other, 42, "customer")
+	account := map[string]string{"Authorization": "Bearer " + customer.cookies[sessionCookie].Value}
+	wrongAccount := map[string]string{"Authorization": "Bearer " + other.cookies[sessionCookie].Value}
+	if _, err := s.Exec("UPDATE online_stock SET kg=4 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	registerIOSOrders(mux, s, nil, nil)
+	const input = `{"items":[{"variant":"bulat","kg":2}],"delivery_method":"moro_pickup","recipient_name":"Dian","whatsapp":"081234567890"}`
+	const reserve = `{"payment_method":"pay_at_store"}`
+	const cartBody = `{"items":[{"variant":"bulat","kg":2}]}`
+	iosOrderRequest(t, mux, "GET", "/cart", "", nil, 401, nil)
+	iosOrderRequest(t, mux, "GET", "/cart", "", map[string]string{"Cookie": sessionCookie + "=" + customer.cookies[sessionCookie].Value}, 401, nil)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, map[string]string{"Authorization": "Bearer " + strings.Repeat("0", 64)}, 401, nil)
+	iosOrderRequest(t, mux, "PUT", "/cart", cartBody, account, 200, nil)
+	iosOrderRequest(t, mux, "PUT", "/cart", `{"items":[{"variant":"warna-warni-bulat","kg":1},{"variant":"warna-warna-bulat","kg":2}]}`, account, 400, nil)
+	var saved iosCart
+	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)
+	if len(saved.Items) != 1 || saved.Items[0].Kg != 2 {
+		t.Fatalf("invalid PUT changed saved cart: %+v", saved)
+	}
+	var quote iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, account, 201, &quote)
+	if quote.Total != 160000 || quote.ShippingFee != 0 || quote.GuestToken != "" || len(quote.PaymentMethods) != 1 || quote.PaymentMethods[0] != "pay_at_store" {
+		t.Fatalf("pickup quote: %+v", quote)
+	}
+	path := "/checkout/quotes/" + quote.Key + "/reserve"
+	iosOrderRequest(t, mux, "POST", path, reserve, wrongAccount, 404, nil)
+	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, account, 503, nil)
+	var confirmed [2]iosOrder
+	var wg sync.WaitGroup
+	for n := range confirmed {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			headers := map[string]string{"Authorization": account["Authorization"], "Idempotency-Key": "network-retry"}
+			iosOrderRequest(t, mux, "POST", path, reserve, headers, 200, &confirmed[n])
+		}()
+	}
+	wg.Wait()
+	order := confirmed[0]
+	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 160000 ||
+		order.CanPay || order.ExpiresAt != nil || len(order.Items) != 1 || order.Items[0].UnitPrice != 80000 {
+		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
+	}
+	iosOrderRequest(t, mux, "GET", "/cart", "", account, 200, &saved)
+	if saved.Items == nil || len(saved.Items) != 0 {
+		t.Fatalf("reserved cart remaining: %+v", saved)
+	}
+	orderPath := fmt.Sprintf("/orders/%d", order.ID)
+	iosOrderRequest(t, mux, "GET", orderPath, "", wrongAccount, 404, nil)
+	iosOrderRequest(t, mux, "GET", orderPath, "", nil, 401, nil)
+	iosOrderRequest(t, mux, "GET", orderPath, "", account, 200, &order)
+	var list struct{ Orders []iosOrder }
+	iosOrderRequest(t, mux, "GET", "/orders?filter=unpaid&limit=1", "", account, 200, &list)
+	if len(list.Orders) != 1 || list.Orders[0].ID != order.ID {
+		t.Fatalf("owner list: %+v", list)
+	}
+	iosOrderRequest(t, mux, "GET", "/orders?filter=unpaid", "", wrongAccount, 200, &list)
+	if len(list.Orders) != 0 {
+		t.Fatalf("leaked others' orders: %+v", list)
+	}
+	iosOrderRequest(t, mux, "GET", "/orders?offset=-1", "", account, 400, nil)
+
+	var guestQuote iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &guestQuote)
+	guestPath := "/checkout/quotes/" + guestQuote.Key + "/reserve"
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, nil, 401, nil)
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": strings.Repeat("0", 64)}, 404, nil)
+	var stale, overStock iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &stale)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &overStock)
+	if _, err := s.Exec("UPDATE delivery_quotes SET created_at=0 WHERE id=?", stale.Key); err != nil {
+		t.Fatal(err)
+	}
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+stale.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
+	var guest iosOrder
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": guestQuote.GuestToken}, 200, &guest)
+	guestReceipt := fmt.Sprintf("/orders/%d", guest.ID)
+	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guestQuote.GuestToken}, 404, nil)
+	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guest.AccessToken}, 200, nil)
+	iosOrderRequest(t, mux, "GET", orderPath, "", map[string]string{"X-Order-Token": guest.AccessToken}, 404, nil)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 409, nil)
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+overStock.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": overStock.GuestToken}, 409, nil)
+	for query, want := range map[string]int{
+		"SELECT COUNT(*) FROM orders":                       2,
+		"SELECT COUNT(*) FROM order_lines":                  2,
+		"SELECT kg FROM online_stock WHERE variant='bulat'": 0,
+		"SELECT SUM(total) FROM orders":                     320000,
+	} {
+		var got int
+		if err := s.QueryRow(query).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s = %d, want %d: %v", query, got, want, err)
+		}
+	}
+}
+
+func TestIOSOrderDokuAndDelivery(t *testing.T) {
+	s, _ := authFixture(t, nil)
+	if _, err := s.Exec("UPDATE online_stock SET kg=40 WHERE variant='bulat'"); err != nil {
+		t.Fatal(err)
+	}
+	const merchant, secret, origin = "fixture-merchant", "fixture-key", "https://shop.example"
+	const payLink = "https://staging.doku.com/checkout-link-v2/fixture"
+	processor := &dokuPayments{store: s, origin: origin, ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
+	var paymentOrder doku.Order
+	var requestID, returnURL string
+	var attempts int
+	processor.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		var raw []byte
+		switch r.Method {
+		case "POST":
+			attempts++
+			var request struct {
+				Order struct {
+					doku.Order
+					ReturnURL string `json:"callback_url"`
+				} `json:"order"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Order.Amount != 1640000 {
+				t.Fatalf("provider checkout amount: %+v (%v)", request.Order, err)
+			}
+			paymentOrder, requestID, returnURL = request.Order.Order, r.Header.Get("Request-Id"), request.Order.ReturnURL
+			raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": paymentOrder, "payment": map[string]string{"url": payLink}}})
+		case "GET":
+			if r.URL.Path != "/orders/v1/status/"+paymentOrder.Reference {
+				t.Fatalf("wrong invoice: %s", r.URL.Path)
+			}
+			raw = dokuTestEvent(paymentOrder.Reference, requestID, "SUCCESS", "", int64(paymentOrder.Amount), "", "VIRTUAL_ACCOUNT_DOKU", time.Now())
+		default:
+			t.Fatal(r.Method)
+		}
+		req, stamp := r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp")
+		header := make(http.Header)
+		header.Set("Client-Id", merchant)
+		header.Set("Request-Id", req)
+		header.Set("Response-Timestamp", stamp)
+		var signed []byte
+		if r.Method == "POST" {
+			signed = raw
+		}
+		header.Set("Signature", fixtureDokuSign(secret, merchant, req, stamp, r.URL.Path, signed, true))
+		return &http.Response{StatusCode: 200, Header: header, Body: io.NopCloser(bytes.NewReader(raw))}, nil
+	})
+	mux := http.NewServeMux()
+	registerIOSOrders(mux, s, processor, nil)
+	input := `{"items":[{"variant":"bulat","kg":20}],"delivery_method":"batam","recipient_name":"Dian","whatsapp":"081234567890","address":"Alamat contoh Batam"}`
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"kg":20`, `"kg":21`, 1), nil, 400, nil)
+	badPapua := `{"items":[{"variant":"bulat","kg":2}],"delivery_method":"kantor_pos","recipient_name":"Dian","whatsapp":"081234567890","province":"papua_tengah","city":"Nabire","postal_code":"10110","address":"Jalan Merdeka 5"}`
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", badPapua, nil, 400, nil)
+	var q iosQuoteResponse
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &q)
+	if q.Total != 1640000 || q.ShippingFee != 40000 || len(q.PaymentMethods) != 1 || q.PaymentMethods[0] != "doku" {
+		t.Fatalf("Batam quote: %+v", q)
+	}
+	reservation := "/checkout/quotes/" + q.Key + "/reserve"
+	headers := map[string]string{"X-Guest-Token": q.GuestToken}
+	iosOrderRequest(t, mux, "POST", reservation, `{"payment_method":"pay_at_store"}`, headers, 400, nil)
+	var o iosOrder
+	iosOrderRequest(t, mux, "POST", reservation, `{"payment_method":"doku"}`, headers, 200, &o)
+	if !o.CanPay || o.ExpiresAt == nil || o.Status != "pending" || o.Address != "Alamat contoh Batam" {
+		t.Fatalf("DOKU reservation: %+v", o)
+	}
+	path := fmt.Sprintf("/orders/%d", o.ID)
+	headers = map[string]string{"X-Order-Token": o.AccessToken}
+	var pay struct {
+		PaymentURL string    `json:"payment_url"`
+		ReturnURL  string    `json:"return_url"`
+		ExpiresAt  time.Time `json:"expires_at"`
+	}
+	for range 2 {
+		iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 200, &pay)
+	}
+	if attempts != 1 || pay.PaymentURL != payLink || pay.ReturnURL != returnURL ||
+		!strings.HasPrefix(pay.ReturnURL, origin+path+"/terima-kasih/") || !pay.ExpiresAt.Equal(*o.ExpiresAt) {
+		t.Fatalf("provider checkout: %+v with %d attempts", pay, attempts)
+	}
+	iosOrderRequest(t, mux, "POST", path+"/check-payment", "", headers, 200, &o)
+	if o.Status != "paid" || o.CanPay || o.CanCheckPayment {
+		t.Fatalf("provider status: %+v", o)
+	}
+	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+}

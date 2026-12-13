@@ -195,35 +195,49 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		bonError(w, err)
 		return
 	}
-	if a.URL == "" {
-		path := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, dokuReturnToken(p.client.Secret, id, a.Ref, a.RequestID))
-		if installment {
-			path = fmt.Sprintf("/bon/%d", id)
-		}
-		details := p.checkoutDetails(r.Context(), id, a.Amount, installment)
-		a.URL, err = p.client.Checkout(r.Context(), doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, p.origin+path, a.Minutes, details)
-		if err == nil {
-			err = resolutionChanged(p.store.ExecContext(r.Context(), `UPDATE doku_attempts SET checkout_url=?
-				WHERE reference=? AND state='pending' AND checkout_url=''`, a.URL, a.Ref))
-		}
-		if err != nil {
-			if !installment {
-				dokuLinkUnavailable(w, r, id)
-			} else {
-				dokuBonLinkUnavailable(w, r, id)
-			}
-			return
-		}
-	}
-	if !p.client.CheckoutURL(a.URL) {
+	paymentURL, _, err := p.openCheckout(r.Context(), id, a, installment)
+	if errors.Is(err, errDokuInvalidCheckoutURL) {
 		http.Error(w, "Tautan DOKU tidak valid.", 502)
+		return
+	}
+	if err != nil {
+		if !installment {
+			dokuLinkUnavailable(w, r, id)
+		} else {
+			dokuBonLinkUnavailable(w, r, id)
+		}
 		return
 	}
 	if !installment {
 		p.meta.addPaymentInfo(w, r, id)
 		p.analytics.sendAddPaymentInfo(r.Context(), r, id)
 	}
-	http.Redirect(w, r, a.URL, 303)
+	http.Redirect(w, r, paymentURL, 303)
+}
+
+var errDokuInvalidCheckoutURL = errors.New("invalid DOKU checkout URL")
+
+func (p *dokuPayments) openCheckout(ctx context.Context, id int64, a sqlite.DokuAttempt, installment bool) (paymentURL, returnURL string, err error) {
+	path := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, dokuReturnToken(p.client.Secret, id, a.Ref, a.RequestID))
+	if installment {
+		path = fmt.Sprintf("/bon/%d", id)
+	}
+	returnURL = p.origin + path
+	if a.URL == "" {
+		details := p.checkoutDetails(ctx, id, a.Amount, installment)
+		a.URL, err = p.client.Checkout(ctx, doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, returnURL, a.Minutes, details)
+		if err != nil {
+			return "", "", err
+		}
+		if err = resolutionChanged(p.store.ExecContext(ctx, `UPDATE doku_attempts SET checkout_url=?
+			WHERE reference=? AND state='pending' AND checkout_url=''`, a.URL, a.Ref)); err != nil {
+			return "", "", err
+		}
+	}
+	if !p.client.CheckoutURL(a.URL) {
+		return "", "", errDokuInvalidCheckoutURL
+	}
+	return a.URL, returnURL, nil
 }
 
 func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
