@@ -102,6 +102,8 @@ Use a dedicated directory under the Git-ignored `.preview/` with a disposable SQ
 
 ## Android app
 
+Start with [Android CLI and the Android skills](.agents/skills/android-skill/SKILL.md). The `$android-skill` workflow looks for `android-cli` and task-specific guides in this worktree and the primary checkout. From `android/`, use `android build` for the debug app and `android run` on a disposable emulator. Use the Gradle tasks below for specific test and release artifacts.
+
 The Android app always uses the light theme for shoppers and owners, regardless of the device appearance setting. It uses a shared Material 3 shape scale, a red active tab and icon headings across cart, orders, account and stock. The owner overview keeps its English labels and uses the brand red for key figures. The customer home uses the red poster and white surfaces from `web/static/narita.css`. Swipe the packet or use the arrows to browse. Bulat offers quick ordering at the available pack price. Other variants lead to their own pack choices. A selected pack shows its weight and price or **Stok habis**. The basket stays above navigation without covering the catalog.
 
 The native Android app lives in [android/](android) (`com.narita.kerupukatom`, `minSdk = 26`, `targetSdk = 37`) using Kotlin, Jetpack Compose Material 3, OkHttp (HTTP/2 + disk `Cache` with `ETag` `304 Not Modified`), Jetpack DataStore (cached catalog + persistent cart/contact draft), AndroidKeyStore AES-256-GCM owner token encryption, R8 full minification (`1.89 MiB` release APK), Baseline Profiles, and a `:benchmark` Macrobenchmark module. It implements both the Indonesian **Customer Storefront** (`NaritaStorefrontTheme`, web storefront palette with 500 g Rp 60.000 & 1 kg Rp 120.000 pack selection) and the English **Owner Console** (`NaritaAdminTheme`), backed by Go `/api/v1/...` JSON endpoints (`GET /api/v1/storefront`, `GET /api/v1/shipping/destinations`, `GET /api/v1/shipping/quote`, `GET /api/v1/admin/overview`, and `POST /api/v1/admin/stock`). Customer storefront endpoints and screens expose only `inStock` / `inStock500g` / `inStock1Kg` (`Tersedia` / `Stok habis`) availability while keeping exact kilogram counts in the owner console.
@@ -142,7 +144,7 @@ Run `python3 ops/bench-workflow.py [trusted-checkout] [report.json]` with GitHub
 
 Online and offline preflight each report three samples. A failed check or visibly degraded online preflight exits nonzero and has no median. Inspect individual steps for skips. `BENCH_SKIP_CHECKS=1` omits local checks. Go uses `-count=1` with the existing build cache. Older revisions without `ops/check` run individual checks. CI configuration reflects repository conventions, while live GitHub history and worktrees reflect the current environment. Verify actual coverage in the Actions logs for the revision.
 
-For native Android work, try `$android-skill diagnose catalog scroll jank on the emulator`. The [Android workflow](.agents/skills/android-skill/SKILL.md) starts with Android CLI and loads relevant specialist guides on demand.
+For native app work on the MacBook, use [MobileBuildMCP for iOS](ios/README.md#simulator) and [Android CLI for Android](#android-app). For example, ask `$android-skill diagnose catalog scroll jank on the emulator`.
 
 ## Request a UI design or preview
 

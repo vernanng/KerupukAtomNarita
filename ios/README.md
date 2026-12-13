@@ -1,6 +1,6 @@
 # Narita for iPhone and iPad
 
-Open [Narita.xcodeproj](NaritaApp/Narita.xcodeproj) in Xcode 27.2 and select the shared **Narita** scheme. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
+Use **MobileBuildMCP** on the MacBook with Xcode 27.2 and the shared **Narita** scheme. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
 
 ## Simulator
 
@@ -12,14 +12,21 @@ go build -o .preview/ios/narita ./cmd/server
 .preview/ios/narita -addr 127.0.0.1:28638 -db .preview/ios/preview.db
 ```
 
-Choose an iPhone simulator, seed disposable stock (`sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"`), then Run or Test in Xcode (or via `xcodebuild test`). The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
+Leave the server running. In a second terminal at the repository root, seed only the disposable database.
 
 ```sh
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test \
-  -project ios/NaritaApp/Narita.xcodeproj \
-  -scheme Narita \
-  -destination 'platform=iOS Simulator,name=iPhone Air'
+sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"
 ```
+
+1. Call `session_show_defaults` in MobileBuildMCP. Check the absolute path to this worktree’s [Narita.xcodeproj](NaritaApp/Narita.xcodeproj), the **Narita** scheme and a signed-out iPhone simulator.
+2. If the defaults are missing or stale, use `list_schemes` and `list_sims` to confirm the targets. Set the project path, scheme and simulator ID with `session_set_defaults`.
+3. Use `build_run_sim` for a preview or `test_sim` for the test suite. Inspect the UI with `snapshot_ui` and save any screenshots under `.preview/ios/`.
+
+If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to full Xcode (for example, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). Retry `list_schemes` and report any checks that remain blocked.
+
+### Test coverage
+
+The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
 
 A new store starts with no stock. Use disposable stock data to try checkout. With DOKU disabled, choose pickup in Moro and pay at the store. One 1 kg and one 500 g pack of Bulat total Rp 180.000 and consume 1,500 grams from shared stock. Retrying the same reservation returns the same order. Changing the payment method after reservation fails.
 
