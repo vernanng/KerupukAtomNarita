@@ -8,10 +8,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.narita.kerupukatom.data.AndroidKeystoreTokenCipher
 import com.narita.kerupukatom.data.NaritaApiClient
 import com.narita.kerupukatom.data.NaritaPreferencesStore
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaViewModel
@@ -23,7 +21,6 @@ class MainActivity : ComponentActivity() {
     private val viewModel: NaritaViewModel by viewModels {
         NaritaViewModelFactory(
             preferencesStore = NaritaPreferencesStore(applicationContext),
-            tokenCipher = AndroidKeystoreTokenCipher(),
             httpClient = NaritaApiClient.defaultOkHttpClient(applicationContext.cacheDir),
         )
     }
@@ -50,7 +47,6 @@ class MainActivity : ComponentActivity() {
         val model = viewModel
         model.customerSession?.receiveSocial(uri) {
             withContext(Dispatchers.Main) {
-                model.setMode(AppMode.CUSTOMER)
                 model.selectCustomerTab(CustomerTab.ACCOUNT)
             }
         }

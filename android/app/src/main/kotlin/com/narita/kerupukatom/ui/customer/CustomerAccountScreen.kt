@@ -117,11 +117,11 @@ internal fun CustomerAccountScreen(
         )
         if (register || social) {
             OutlinedTextField(
-                name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                name, { name = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName }, enabled = !state.busy,
                 label = { Text("Nama lengkap") }, singleLine = true,
             )
             OutlinedTextField(
-                phone, { phone = it }, Modifier.fillMaxWidth(), enabled = !state.busy,
+                phone, { phone = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.PhoneNumber }, enabled = !state.busy,
                 label = { Text("Nomor WhatsApp Indonesia") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )

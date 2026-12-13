@@ -153,21 +153,11 @@ data class ApiErrorResponse(
     val error: String,
 )
 
-enum class AppMode {
-    CUSTOMER,
-    OWNER,
-}
-
 enum class CustomerTab {
     HOME,
     CART,
     ORDERS,
     ACCOUNT,
-}
-
-enum class OwnerTab {
-    OVERVIEW,
-    STOCK,
 }
 
 enum class DeliveryOption(
