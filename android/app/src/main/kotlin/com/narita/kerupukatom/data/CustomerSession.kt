@@ -112,10 +112,12 @@ internal class CustomerSession(
         store.saveCustomerToken(null)
         val old = token
         token = null
+        current.value = AccountState(busy = true)
         try {
             if (old != null) request("auth/logout", "{}", old)
             AccountState()
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            if (e is Rejected && e.status == 401) return@runAction AccountState()
             AccountState(error = "Anda keluar dari perangkat ini. Sesi di server mungkin masih aktif.")
         }
     }

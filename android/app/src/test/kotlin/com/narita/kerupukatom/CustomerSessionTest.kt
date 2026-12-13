@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +65,20 @@ class CustomerSessionTest {
                 assertNull(expired.profile)
                 assertFalse(expired.retryRestore)
                 assertNull(store.customerToken())
+                server.takeRequest()
+
+                store.saveCustomerToken("sealed")
+                server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+                val offline = CustomerSession(scope, store, http.newBuilder()
+                    .retryOnConnectionFailure(false).build(), cipher, origin)
+                assertTrue(offline.idle().retryRestore)
+                assertEquals("sealed", store.customerToken())
+                server.takeRequest()
+                server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+                offline.logout()
+                assertTrue(offline.idle().error.orEmpty().contains("mungkin masih aktif"))
+                assertNull(store.customerToken())
+                assertEquals("/api/v1/auth/logout", server.takeRequest().path)
                 assertEquals("owner", store.readInitialSnapshot().encryptedOwnerToken)
             } finally {
                 scope.cancel()

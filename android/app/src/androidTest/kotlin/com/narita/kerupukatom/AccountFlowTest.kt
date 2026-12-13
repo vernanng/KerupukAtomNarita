@@ -17,7 +17,7 @@ class AccountFlowTest {
         val email = "shopper$id@example.test"
         val password = "sample-$id"
         fun see(text: String) = ui.waitUntil(15000) {
-            ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         fun tap(text: String) {
             see(text)
@@ -40,7 +40,7 @@ class AccountFlowTest {
         tap("Akun")
         see("Rika")
         tap("Keluar")
-        see("Masuk")
+        see("Email")
         fill("Email", email)
         fill("Kata sandi", "wrongpassword")
         tap("Masuk")
@@ -49,6 +49,6 @@ class AccountFlowTest {
         tap("Masuk")
         see("Rika")
         tap("Keluar")
-        see("Masuk")
+        see("Email")
     }
 }
