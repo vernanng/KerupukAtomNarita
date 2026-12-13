@@ -242,6 +242,9 @@ function setupStorePicker() {
     });
     setupPackSwipe(gallery.parentElement, step);
   }
+  const isGrosir = form.dataset.grosir === 'true';
+  const atPickupOption = payment?.tagName === 'SELECT' ? payment.querySelector('option[value="at_pickup"]') : null;
+  let pickupPayment = method.value === 'pickup' && payment?.value === 'online' ? 'online' : 'at_pickup';
   const accountLink = document.querySelector('#brand-navigation a[href^="/masuk"]');
   const editReturn = accountLink && new URL(accountLink.href).searchParams.get('next');
   const shopLink = document.querySelector('#brand-navigation a[href="/pesan"]');
@@ -292,7 +295,7 @@ function setupStorePicker() {
     if (shopLink) shopLink.href = quantities.size ? '/pesan?' + quantities : '/pesan';
     if (grosirLink) grosirLink.href = quantities.size ? '/grosir?' + quantities : '/grosir';
     if (accountLink && !editReturn?.startsWith('/pesan/cepat/')) {
-      const next = shipNote ? '/grosir' + (quantities.size ? '?' + quantities : '')
+      const next = isGrosir ? '/grosir' + (quantities.size ? '?' + quantities : '')
         : quantities.size ? '/?lanjut=1&' + quantities + '#quick-order' : '';
       accountLink.href = next ? '/masuk?' + new URLSearchParams({ next }) : '/masuk';
     }
@@ -331,6 +334,7 @@ function setupStorePicker() {
       address.hidden = !needsAddress;
       field.disabled = !needsAddress;
       field.required = needsAddress;
+      if (!needsAddress) field.setCustomValidity('');
       if (method.value === 'karimun') {
         wording.textContent = 'Nama pelabuhan tujuan';
       } else if (isKantorPos) {
@@ -366,15 +370,28 @@ function setupStorePicker() {
     } else {
       const validBlock = !shipping || (kg > 0 && kg % 20 === 0);
       validShipping = validBlock;
+      method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
       if (shipNote) {
-        shipNote.hidden = !shipping;
-        shipNote.textContent = method.value === 'karimun'
-          ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
-          : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
-        method.setCustomValidity(validBlock ? '' : 'Untuk pengiriman, pilih total 20 kg, 40 kg, dan seterusnya.');
+        shipNote.hidden = false;
+        if (!shipping) {
+          shipNote.textContent = 'Ambil di toko Narita, Moro · gratis. Untuk pengiriman Batam/Karimun (kelipatan 20 kg), pilih Kirim via Grosir.';
+        } else {
+          shipNote.textContent = method.value === 'karimun'
+            ? 'Khusus pelabuhan Karimun di luar Moro dan Tanjung Batu. Pilih kelipatan 20 kg.'
+            : 'Pengiriman memerlukan kelipatan 20 kg dan pembayaran online.';
+        }
       }
       const rate = Number(method.selectedOptions?.[0]?.dataset.rate || 0);
       fee = shipping && validBlock ? kg / 20 * rate : 0;
+    }
+    if (atPickupOption) {
+      if (shipping) {
+        atPickupOption.disabled = true;
+        payment.value = 'online';
+      } else if (atPickupOption.disabled) {
+        atPickupOption.disabled = false;
+        payment.value = pickupPayment;
+      }
     }
     const total = subtotal + fee;
     if (shortcut) {
@@ -606,6 +623,9 @@ function setupStorePicker() {
     panel.scrollIntoView({block: 'start'});
     const recipient = form.elements.guest_name;
     (recipient && !recipient.disabled ? recipient : form.elements.contact_phone).focus({preventScroll: true});
+  });
+  payment?.addEventListener('change', () => {
+    if (method.value === 'pickup') pickupPayment = payment.value;
   });
   form.addEventListener('input', event => {
     if (event.target.getAttribute?.('aria-invalid') === 'true') event.target.removeAttribute('aria-invalid');

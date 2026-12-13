@@ -536,7 +536,8 @@ func (c shopperCheckout) showQuote(w http.ResponseWriter, r *http.Request) {
 func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, quick bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	queryValues, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || !hasOnlyFields(queryValues, "ubah", "lang") {
+	from := queryValues.Get("from")
+	if err != nil || !hasOnlyFields(queryValues, "ubah", "from", "lang") || (from != "" && (!quick || from != "grosir")) {
 		http.Error(w, invalidVariant, http.StatusBadRequest)
 		return
 	}
@@ -627,9 +628,14 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 			p.Quote.Method = "pickup"
 		}
 		p.Step, p.Title = "delivery", "Cara menerima pesanan"
+		grosir := quick && (from == "grosir" || q.Method == "batam" || portShippingRate(q.Method) > 0)
 		if quick {
-			p.EditPath = "/pesan/cepat/" + q.ID + "?ubah=1#quick-order"
-			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p})
+			p.EditPath = "/pesan/cepat/" + q.ID + "?ubah=1"
+			if grosir {
+				p.EditPath += "&from=grosir"
+			}
+			p.EditPath += "#quick-order"
+			c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Grosir: grosir})
 		} else {
 			c.renderDelivery(w, r, http.StatusOK, p)
 		}
@@ -637,7 +643,8 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	p.Error = deliveryIssue
 	if quick {
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true})
+		grosir := from == "grosir" || q.Method == "batam" || portShippingRate(q.Method) > 0
+		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, Grosir: grosir})
 		return
 	}
 	c.render(w, http.StatusOK, p)
