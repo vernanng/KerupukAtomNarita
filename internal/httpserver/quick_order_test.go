@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/go-web-app/internal/doku"
 )
@@ -251,6 +252,36 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 	var quotes, orders int
 	if err := store.QueryRow("SELECT (SELECT COUNT(*) FROM delivery_quotes), (SELECT COUNT(*) FROM orders)").Scan(&quotes, &orders); err != nil || quotes != 0 || orders != 0 {
 		t.Fatalf("disabled wholesale quick order wrote records: quotes=%d orders=%d err=%v", quotes, orders, err)
+	}
+
+	// Legacy saved quick quotes from before release keep review links working and reset wholesale shipping on edit.
+	startQuickOrderFixture(t, guest)
+	guestHash := hash(guest.cookies[guestCheckoutCookie].Value)
+	now := time.Now().Unix()
+	if _, err := store.Exec(`INSERT INTO delivery_quotes (id,guest_browser_hash,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,payment_method,contact_phone,guest_name,created_at)
+		VALUES ('legacy-pos-quote', ?, 'bulat=2', 'kantor_pos', 'Jl. Kebon Sirih No. 5, Jakarta Pusat 10110', 'dki_jakarta', 160000, 87300, 2, 'online', '081234567890', 'Tamu Pos', ?),
+		       ('legacy-batam-quote', ?, 'bulat=20', 'batam', 'Alamat Batam Lama', '', 1600000, 40000, 20, 'online', '081234567890', 'Tamu Batam', ?)`,
+		guestHash, now, guestHash, now); err != nil {
+		t.Fatal(err)
+	}
+	legacyReview := guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=grosir", nil)
+	accessCode(t, legacyReview, http.StatusOK, "Rp 247.300")
+	if strings.Contains(legacyReview.Body.String(), "from=grosir") {
+		t.Fatal("legacy quick review propagated from=grosir into edit link")
+	}
+	legacyEdit := guest.request("GET", "/pesan/cepat/legacy-pos-quote?ubah=1&from=grosir", nil)
+	accessCode(t, legacyEdit, http.StatusOK, "Pilih varian kerupuk")
+	if strings.Contains(legacyEdit.Body.String(), `name="from"`) {
+		t.Fatal("legacy quick edit rendered hidden from=grosir field")
+	}
+	accessCode(t, guest.request("GET", "/pesan/cepat/legacy-pos-quote?from=unexpected", nil), http.StatusBadRequest, invalidVariant)
+
+	batamEdit := guest.request("GET", "/pesan/cepat/legacy-batam-quote?ubah=1", nil)
+	for _, want := range []string{`value="pickup" selected`, `data-order-shipping>Rp 0`, `data-order-total>Rp 1.600.000`} {
+		accessCode(t, batamEdit, http.StatusOK, want)
+	}
+	if strings.Contains(batamEdit.Body.String(), "Alamat Batam Lama") {
+		t.Fatal("legacy wholesale quick edit leaked cleared Batam address")
 	}
 }
 
