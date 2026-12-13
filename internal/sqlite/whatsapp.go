@@ -618,9 +618,9 @@ func (s *Store) ListWhatsAppCampaigns(ctx context.Context, limit int) ([]WhatsAp
 		COALESCE(c.created_by,0),c.recipient_count,
 		CASE WHEN c.sender_phone_id='' THEN c.accepted_count ELSE COUNT(m.provider_message_id) END,
 		CASE WHEN c.sender_phone_id='' THEN c.failed_count ELSE COUNT(CASE WHEN m.status='failed' AND m.provider_message_id IS NULL THEN 1 END) END,
-		COUNT(CASE WHEN m.status='queued' THEN 1 END),
-		COUNT(CASE WHEN m.status='unknown' THEN 1 END),c.created_at
-	FROM recent c LEFT JOIN whatsapp_messages m ON c.sender_phone_id<>'' AND m.campaign_id=c.id
+		COUNT(CASE WHEN m.status='queued' AND c.sender_phone_id<>'' THEN 1 END),
+		COUNT(CASE WHEN m.status='unknown' OR (m.status='queued' AND c.sender_phone_id='') THEN 1 END),c.created_at
+	FROM recent c LEFT JOIN whatsapp_messages m ON m.campaign_id=c.id
 	GROUP BY c.id ORDER BY c.id DESC`, limit)
 	if err != nil {
 		return nil, err
@@ -642,12 +642,17 @@ func (s *Store) ListWhatsAppMessages(ctx context.Context, limit int, unconfirmed
 	if limit <= 0 {
 		limit = 25
 	}
-	rows, err := s.QueryContext(ctx, `SELECT id,COALESCE(provider_message_id,''),COALESCE(order_id,0),order_alert_kind,
-		COALESCE(campaign_id,0),phone,template_name,template_language,template_category,api_endpoint,status,
-		ttl_seconds,pricing_category,error_detail,created_at,updated_at
-		FROM whatsapp_messages
-		WHERE (NOT ? OR (campaign_id IS NOT NULL AND status='unknown')) AND (?=0 OR id<?)
-		ORDER BY id DESC LIMIT ?`, unconfirmed, beforeID, beforeID, limit)
+	// A legacy queued send may already have reached Meta before its outcome was saved.
+	rows, err := s.QueryContext(ctx, `WITH deliveries AS (
+        SELECT m.*,CASE WHEN m.status='queued' AND c.sender_phone_id='' THEN 'unknown' ELSE m.status END AS delivery_status
+        FROM whatsapp_messages m LEFT JOIN whatsapp_campaigns c ON c.id=m.campaign_id
+    )
+    SELECT id,COALESCE(provider_message_id,''),COALESCE(order_id,0),order_alert_kind,
+        COALESCE(campaign_id,0),phone,template_name,template_language,template_category,api_endpoint,delivery_status,
+        ttl_seconds,pricing_category,error_detail,created_at,updated_at
+        FROM deliveries
+        WHERE (NOT ? OR (campaign_id IS NOT NULL AND delivery_status='unknown')) AND (?=0 OR id<?)
+        ORDER BY id DESC LIMIT ?`, unconfirmed, beforeID, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

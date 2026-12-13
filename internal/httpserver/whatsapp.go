@@ -531,7 +531,10 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Enter a valid approved marketing template name and language code.")
 		return
 	}
-	if policy != "" && policy != "STRICT" && policy != "CLOUD_API_FALLBACK" {
+	if policy == "" {
+		policy = cfg.MarketingProductPolicy
+	}
+	if policy != "STRICT" && policy != "CLOUD_API_FALLBACK" {
 		fail(http.StatusBadRequest, "Product policy must be STRICT or CLOUD_API_FALLBACK.")
 		return
 	}
@@ -571,16 +574,12 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		_ = h.store.UpsertWhatsAppTemplate(ctx, tmpl, lang, string(whatsapp.CategoryMarketing), "manual")
 	}
 
-	effectivePolicy := policy
-	if effectivePolicy == "" {
-		effectivePolicy = cfg.MarketingProductPolicy
-	}
 	err := h.store.QueueWhatsAppCampaign(ctx, sqlite.WhatsAppCampaign{
 		TemplateName:     tmpl,
 		TemplateLanguage: lang,
 		BodyParam:        bodyParam,
 		TTLSeconds:       ttl,
-		ProductPolicy:    effectivePolicy,
+		ProductPolicy:    policy,
 		TargetMode:       targetMode,
 		CreatedBy:        actor,
 	}, cfg.PhoneNumberID, testPhone)

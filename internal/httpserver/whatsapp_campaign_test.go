@@ -21,6 +21,9 @@ func TestWhatsAppCampaignTestRecipientAuthorization(t *testing.T) {
 	}
 	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/campaigns", form), http.StatusBadRequest, "Enter a valid test number listed")
 	form.Set("test_phone", "081233334444")
+	t.Setenv("WHATSAPP_MARKETING_PRODUCT_POLICY", "invalid")
+	accessCode(t, owner.request(http.MethodPost, "/admin/whatsapp/campaigns", form), http.StatusBadRequest, "Product policy must be")
+	t.Setenv("WHATSAPP_MARKETING_PRODUCT_POLICY", "STRICT")
 	expectRedirect(t, owner.request(http.MethodPost, "/admin/whatsapp/campaigns", form), "/admin/whatsapp?notice=campaign-queued")
 	var count int
 	var phone string
@@ -41,11 +44,15 @@ func TestWhatsAppCampaignUnconfirmedDeliveryPagination(t *testing.T) {
 		)
 		INSERT INTO whatsapp_messages(campaign_id,phone,template_name,template_language,template_category,api_endpoint,status,error_detail)
 		SELECT 1,'6281200001111','promo','id','marketing','marketing_messages',
-			CASE WHEN n<=26 THEN 'unknown' ELSE 'accepted' END,
+			CASE WHEN n=1 THEN 'queued' WHEN n<=26 THEN 'unknown' ELSE 'accepted' END,
 			CASE WHEN n=1 THEN 'Earliest unconfirmed provider ID' ELSE '' END
 		FROM sample ORDER BY n;`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	campaigns, err := store.ListWhatsAppCampaigns(t.Context(), 1)
+	if err != nil || len(campaigns) != 1 || campaigns[0].UnknownCount != 26 || campaigns[0].QueuedCount != 0 {
+		t.Fatalf("legacy pending sends must be unconfirmed: %+v (%v)", campaigns, err)
 	}
 	recent := owner.request(http.MethodGet, "/admin/whatsapp", nil)
 	accessCode(t, recent, http.StatusOK, "Unconfirmed campaign deliveries")
