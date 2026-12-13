@@ -1,5 +1,6 @@
 package com.narita.kerupukatom.data
 
+import com.narita.kerupukatom.BuildConfig
 import com.narita.kerupukatom.model.AdminOverviewResponse
 import com.narita.kerupukatom.model.AdminStockLine
 import com.narita.kerupukatom.model.ApiErrorResponse
@@ -156,6 +157,7 @@ class NaritaApiClient(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:8080"
+        val DEFAULT_BASE_URL: String =
+            if (BuildConfig.DEBUG) "http://10.0.2.2:8080" else "https://kerupuknarita.com"
     }
 }

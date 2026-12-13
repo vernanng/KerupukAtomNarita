@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Button
@@ -60,23 +62,17 @@ fun CustomerOrdersScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Pesanan Saya",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "Pantau status pembayaran dan pesan ulang dalam satu ketukan",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            Column {
+                Text(
+                    text = "Pesanan Saya",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Pantau status pembayaran dan pesan ulang dalam satu ketukan",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
@@ -101,91 +97,134 @@ fun CustomerOrdersScreen(
             }
         }
 
-        items(visibleOrders, key = { it.id }) { order ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (visibleOrders.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column {
-                            Text(
-                                text = "Pesanan #${order.id}",
-                                style = MaterialTheme.typography.titleMedium.tabular(),
-                            )
-                            Text(
-                                text = order.createdLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        StatusPill(
-                            text = order.statusLabel,
-                            tone = when (order.status) {
-                                "paid" -> PillTone.SUCCESS
-                                "pending", "pickup_unpaid" -> PillTone.WARNING
-                                else -> PillTone.NEUTRAL
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Text(
+                            text = if (unpaidOnly) "Semua pesanan sudah lunas" else "Belum ada pesanan",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = if (unpaidOnly) {
+                                "Tidak ada tagihan yang menunggu pembayaran saat ini."
+                            } else {
+                                "Pesanan Anda akan muncul di sini setelah checkout."
                             },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
-                    Text(
-                        text = order.itemsSummary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = order.methodLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                }
+            }
+        } else {
+            items(visibleOrders, key = { it.id }) { order ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pesanan #${order.id}",
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                )
+                                Text(
+                                    text = order.createdLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(8.dp))
+                            StatusPill(
+                                text = order.statusLabel,
+                                tone = when (order.status) {
+                                    "paid" -> PillTone.SUCCESS
+                                    "pending", "pickup_unpaid" -> PillTone.WARNING
+                                    else -> PillTone.NEUTRAL
+                                },
+                            )
+                        }
+
                         Text(
-                            text = formatRupiah(order.totalAmount),
-                            style = MaterialTheme.typography.titleMedium.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = order.itemsSummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (order.canRecheckPayment) {
-                                OutlinedButton(
-                                    onClick = { onRecheckPayment(order.id) },
-                                    modifier = Modifier.heightIn(min = 40.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        Text(
+                            text = order.methodLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = formatRupiah(order.totalAmount),
+                                style = MaterialTheme.typography.titleMedium.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (order.canRecheckPayment) {
+                                    OutlinedButton(
+                                        onClick = { onRecheckPayment(order.id) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text("Periksa status", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                Button(
+                                    onClick = { onRepeatOrder(order) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Refresh,
+                                        imageVector = Icons.Outlined.Replay,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Text(" Periksa status", style = MaterialTheme.typography.labelMedium)
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text("Pesan lagi", style = MaterialTheme.typography.labelMedium)
                                 }
-                            }
-                            Button(
-                                onClick = { onRepeatOrder(order) },
-                                modifier = Modifier.heightIn(min = 40.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Replay,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(" Pesan lagi", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

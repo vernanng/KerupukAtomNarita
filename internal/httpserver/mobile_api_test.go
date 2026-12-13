@@ -93,6 +93,24 @@ func TestMobileShippingDestinationsAndQuoteAPI(t *testing.T) {
 		t.Fatalf("unexpected destinations payload: %+v", destinations)
 	}
 
+	// Verify Papua district postal exception marks conflicting entry selectable=false.
+	papuaRes := httptest.NewRecorder()
+	handler.ServeHTTP(papuaRes, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q=98051", nil))
+	if papuaRes.Code != http.StatusOK {
+		t.Fatalf("papua exception status = %d, body = %s", papuaRes.Code, papuaRes.Body.String())
+	}
+	var papua []apiPostalDestination
+	if err := json.Unmarshal(papuaRes.Body.Bytes(), &papua); err != nil {
+		t.Fatal(err)
+	}
+	if len(papua) > 0 {
+		for _, item := range papua {
+			if item.Province != "Papua Barat Daya" && item.Selectable {
+				t.Fatalf("98051 outside Papua Barat Daya should not be selectable: %+v", item)
+			}
+		}
+	}
+
 	tooLong := strings.Repeat("a", 81)
 	badDest := httptest.NewRecorder()
 	handler.ServeHTTP(badDest, httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/shipping/destinations?q="+tooLong, nil))
@@ -188,6 +206,16 @@ func TestMobileAdminOverviewAuthAndFilter(t *testing.T) {
 	if got := call("Bearer "+strings.Repeat("0", 64), "/api/v1/admin/overview"); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unknown token status = %d, want 401", got.Code)
 	}
+	// Malformed Authorization header must not fall back to session cookie.
+	cookieReq := httptest.NewRequest(http.MethodGet, testOrigin+"/api/v1/admin/overview", nil)
+	cookieReq.Header.Set("Authorization", "Bearer malformed")
+	cookieReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: sessions["owner"]})
+	cookieRes := httptest.NewRecorder()
+	handler.ServeHTTP(cookieRes, cookieReq)
+	if cookieRes.Code != http.StatusUnauthorized {
+		t.Fatalf("malformed header + cookie fallback status = %d, want 401", cookieRes.Code)
+	}
+
 	if got := call("Bearer "+sessions["customer"], "/api/v1/admin/overview"); got.Code != http.StatusForbidden {
 		t.Fatalf("customer status = %d, want 403", got.Code)
 	}
@@ -228,7 +256,7 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	}
 	defer store.Close()
 
-	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES(1,'62811000011','customer'),(2,'62811000022','owner')"); err != nil {
+	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES(1,'62811000011','customer'),(2,'62811000022','owner'),(3,'62811000033','staff')"); err != nil {
 		t.Fatal(err)
 	}
 	custTok, err := token()
@@ -239,9 +267,14 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Exec("INSERT INTO sessions VALUES(?,?,?),(?,?,?)",
+	staffTok, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec("INSERT INTO sessions VALUES(?,?,?),(?,?,?),(?,?,?)",
 		hash(custTok), 1, time.Now().Add(time.Hour).Unix(),
 		hash(ownerTok), 2, time.Now().Add(time.Hour).Unix(),
+		hash(staffTok), 3, time.Now().Add(time.Hour).Unix(),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -269,11 +302,24 @@ func TestMobileAdminStockUpdateAndConflict(t *testing.T) {
 	if got := postStock(custTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusForbidden {
 		t.Fatalf("customer post = %d, want 403", got.Code)
 	}
-	if got := postStock(ownerTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":-1}]}`); got.Code != http.StatusBadRequest {
-		t.Fatalf("negative kg post = %d, want 400", got.Code)
+	if got := postStock(staffTok, `{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":10}]}`); got.Code != http.StatusForbidden {
+		t.Fatalf("staff post = %d, want 403", got.Code)
 	}
-	if got := postStock(ownerTok, `{"edits":[{"variant":"unknown","previousKg":0,"desiredKg":5}]}`); got.Code != http.StatusBadRequest {
-		t.Fatalf("unknown variant post = %d, want 400", got.Code)
+
+	for _, badBody := range []string{
+		`{"edits":[]}`,
+		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":-1}]}`,
+		`{"edits":[{"variant":"unknown","previousKg":0,"desiredKg":5}]}`,
+		`{"edits":[{"variant":"bulat","previousKg":0}]}`,
+		`{"edits":[{"variant":"bulat","desiredKg":5}]}`,
+		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":null}]}`,
+		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":5,"extra":1}]}`,
+		`{"edits":[{"variant":"warna-warni-bulat","previousKg":0,"desiredKg":2},{"variant":"warna-warna-bulat","previousKg":0,"desiredKg":3}]}`,
+		`{"edits":[{"variant":"bulat","previousKg":0,"desiredKg":5}]}{"extra":1}`,
+	} {
+		if got := postStock(ownerTok, badBody); got.Code != http.StatusBadRequest {
+			t.Fatalf("bad body %s: status = %d, want 400 (%s)", badBody, got.Code, got.Body.String())
+		}
 	}
 
 	// Valid stock update commits atomically to SQLite.

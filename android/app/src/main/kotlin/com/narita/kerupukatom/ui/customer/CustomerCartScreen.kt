@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.LocalShipping
@@ -49,11 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.DeliveryOption
 import com.narita.kerupukatom.model.PostalDestination
+import com.narita.kerupukatom.model.ShippingQuote
 import com.narita.kerupukatom.model.VariantItem
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.components.NaritaQuantityStepper
@@ -71,6 +74,7 @@ fun CustomerCartScreen(
     cartQuantities: Map<String, Long>,
     deliveryMethod: DeliveryOption,
     selectedDestination: PostalDestination?,
+    liveShippingQuote: ShippingQuote?,
     postalQuery: String,
     postalResults: List<PostalDestination>,
     postalSearching: Boolean,
@@ -100,17 +104,20 @@ fun CustomerCartScreen(
     }
     val totalWeightKg = CartCalculator.totalWeightKg(cartQuantities)
     val subtotal = CartCalculator.productSubtotal(cartQuantities, pricePerKg)
-    val shippingFee = CartCalculator.shippingFee(
-        method = deliveryMethod,
-        weightKg = totalWeightKg,
-        kantorPosRatePerKg = selectedDestination?.ratePerKg,
-    )
-    val grandTotal = CartCalculator.grandTotal(
-        quantities = cartQuantities,
-        pricePerKg = pricePerKg,
-        method = deliveryMethod,
-        kantorPosRatePerKg = selectedDestination?.ratePerKg,
-    )
+    val effectiveRate = liveShippingQuote?.ratePerKg ?: selectedDestination?.ratePerKg
+    val shippingFee = if (deliveryMethod == DeliveryOption.KANTOR_POS &&
+        liveShippingQuote != null &&
+        liveShippingQuote.weightKg == totalWeightKg
+    ) {
+        liveShippingQuote.shippingCost
+    } else {
+        CartCalculator.shippingFee(
+            method = deliveryMethod,
+            weightKg = totalWeightKg,
+            kantorPosRatePerKg = effectiveRate,
+        )
+    }
+    val grandTotal = if (shippingFee != null) subtotal + shippingFee else null
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -123,7 +130,7 @@ fun CustomerCartScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Keranjang & Pengiriman",
                         style = MaterialTheme.typography.headlineSmall,
@@ -136,7 +143,10 @@ fun CustomerCartScreen(
                     )
                 }
                 if (selectedLines.isNotEmpty()) {
-                    TextButton(onClick = onClearCart) {
+                    TextButton(
+                        onClick = onClearCart,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text("Kosongkan")
                     }
                 }
@@ -199,8 +209,8 @@ fun CustomerCartScreen(
                         )
                         Button(
                             onClick = onBrowseProducts,
-                            modifier = Modifier.heightIn(min = 44.dp),
-                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(24.dp),
                         ) {
                             Text("Pilih Produk")
                         }
@@ -252,7 +262,10 @@ fun CustomerCartScreen(
                         }
                         NaritaQuantityStepper(
                             kg = kg,
+                            variantName = variant.name,
                             onDelta = { delta -> onStepVariant(variant.key, delta) },
+                            canIncrement = variant.inStock,
+                            canDecrement = true,
                         )
                     }
                 }
@@ -285,7 +298,7 @@ fun CustomerCartScreen(
                         val feePreview = CartCalculator.shippingFee(
                             method = option,
                             weightKg = totalWeightKg,
-                            kantorPosRatePerKg = selectedDestination?.ratePerKg,
+                            kantorPosRatePerKg = effectiveRate,
                         )
                         val selected = option == deliveryMethod
                         Surface(
@@ -403,6 +416,8 @@ fun CustomerCartScreen(
                             }
 
                             if (selectedDestination != null) {
+                                val displayRate = liveShippingQuote?.ratePerKg ?: selectedDestination.ratePerKg
+                                val displayEta = liveShippingQuote?.etaDays ?: selectedDestination.etaDays
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -426,12 +441,12 @@ fun CustomerCartScreen(
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(
-                                                text = "${formatRupiah(selectedDestination.ratePerKg)}/kg",
+                                                text = "${formatRupiah(displayRate)}/kg",
                                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                             Text(
-                                                text = "Est. ${selectedDestination.etaDays} hari",
+                                                text = "Est. $displayEta hari",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -440,11 +455,56 @@ fun CustomerCartScreen(
                                 }
                             }
 
+                            if (postalError != null) {
+                                StatusPill(text = postalError, tone = PillTone.WARNING)
+                            }
+
                             OutlinedTextField(
                                 value = streetAddress,
                                 onValueChange = onStreetChange,
                                 label = { Text("Alamat jalan & nomor rumah") },
                                 placeholder = { Text("Jl. Merdeka No. 12, RT 02/04") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                        }
+                    }
+                }
+            } else if (deliveryMethod == DeliveryOption.BATAM || deliveryMethod == DeliveryOption.KARIMUN) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = if (deliveryMethod == DeliveryOption.BATAM) {
+                                    "Alamat Pengantaran Batam"
+                                } else {
+                                    "Pelabuhan Tujuan di Karimun"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            OutlinedTextField(
+                                value = streetAddress,
+                                onValueChange = onStreetChange,
+                                label = {
+                                    Text(
+                                        if (deliveryMethod == DeliveryOption.BATAM) "Alamat lengkap di Batam"
+                                        else "Nama pelabuhan tujuan",
+                                    )
+                                },
+                                placeholder = {
+                                    Text(
+                                        if (deliveryMethod == DeliveryOption.BATAM) "Komplek Nagoya Indah Blok A No. 5"
+                                        else "Pelabuhan Domestik Tanjung Balai Karimun",
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                             )
@@ -480,6 +540,7 @@ fun CustomerCartScreen(
                             onValueChange = onPhoneChange,
                             label = { Text("Nomor WhatsApp") },
                             placeholder = { Text("081234567890") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -521,10 +582,13 @@ fun CustomerCartScreen(
 
                         Spacer(modifier = Modifier.height(4.dp))
                         val isOnline = deliveryMethod != DeliveryOption.PICKUP
+                        val needsAddress = deliveryMethod == DeliveryOption.KANTOR_POS ||
+                            deliveryMethod == DeliveryOption.BATAM ||
+                            deliveryMethod == DeliveryOption.KARIMUN
                         val ctaEnabled = grandTotal != null &&
                             recipientName.isNotBlank() &&
                             whatsappPhone.isNotBlank() &&
-                            (deliveryMethod != DeliveryOption.KANTOR_POS || streetAddress.isNotBlank()) &&
+                            (!needsAddress || streetAddress.isNotBlank()) &&
                             (!isOnline || onlinePaymentReady)
                         Button(
                             onClick = onSubmitOrder,
@@ -580,11 +644,26 @@ fun CustomerCartScreen(
                 if (postalError != null) {
                     StatusPill(text = postalError, tone = PillTone.WARNING)
                 }
+                if (postalResults.isEmpty() && !postalSearching) {
+                    Text(
+                        text = if (postalQuery.trim().length < 3) {
+                            "Ketik minimal 3 huruf untuk mencari kelurahan, kecamatan, kota, atau kode pos."
+                        } else {
+                            "Tidak ada daerah yang cocok dengan pencarian Anda."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(postalResults) { dest ->
+                    items(
+                        items = postalResults,
+                        key = { "${it.postalCode}-${it.village}-${it.district}-${it.city}" },
+                    ) { dest ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()

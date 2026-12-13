@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +64,7 @@ fun CustomerHomeScreen(
 ) {
     val totalWeightKg = CartCalculator.totalWeightKg(cartQuantities)
     val subtotal = CartCalculator.productSubtotal(cartQuantities, storefront.pricePerKg)
+    val bulatInStock = storefront.variants.firstOrNull { it.key == "bulat" }?.inStock == true
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -89,6 +89,7 @@ fun CustomerHomeScreen(
                     pricePerKg = storefront.pricePerKg,
                     kantorPosMinRate = storefront.kantorPosMinRatePerKg,
                     hasCartItems = totalWeightKg > 0L,
+                    bulatInStock = bulatInStock,
                     onQuickOrder = onQuickOrderBulat,
                     onOpenCart = onOpenCart,
                 )
@@ -100,7 +101,7 @@ fun CustomerHomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Produk Kami",
                             style = MaterialTheme.typography.headlineSmall,
@@ -112,6 +113,7 @@ fun CustomerHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "${formatRupiah(storefront.pricePerKg)}/kg",
                         style = MaterialTheme.typography.titleSmall.tabular(),
@@ -158,6 +160,7 @@ private fun StorefrontHeaderBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -184,13 +187,13 @@ private fun StorefrontHeaderBar(
 
         Surface(
             onClick = onSwitchToOwner,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.heightIn(min = 40.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -201,7 +204,7 @@ private fun StorefrontHeaderBar(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Owner",
+                    text = "Pemilik",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -216,6 +219,7 @@ private fun NaritaHeroCard(
     pricePerKg: Long,
     kantorPosMinRate: Long,
     hasCartItems: Boolean,
+    bulatInStock: Boolean,
     onQuickOrder: () -> Unit,
     onOpenCart: () -> Unit,
 ) {
@@ -236,6 +240,7 @@ private fun NaritaHeroCard(
                     text = "MORO · KEPULAUAN RIAU",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.weight(1f),
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -277,18 +282,26 @@ private fun NaritaHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                val ctaEnabled = hasCartItems || bulatInStock
                 Button(
                     onClick = if (hasCartItems) onOpenCart else onQuickOrder,
+                    enabled = ctaEnabled,
                     modifier = Modifier.heightIn(min = 48.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,
                         contentColor = NaritaColors.StoreInkLight,
+                        disabledContainerColor = Color.White.copy(alpha = 0.5f),
+                        disabledContentColor = NaritaColors.StoreInkLight.copy(alpha = 0.65f),
                     ),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        text = if (hasCartItems) "Lanjutkan pesanan" else "Pesan 1 kg Bulat",
+                        text = when {
+                            hasCartItems -> "Lanjutkan pesanan"
+                            bulatInStock -> "Pesan 1 kg Bulat"
+                            else -> "Bulat stok habis"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -402,8 +415,10 @@ private fun VariantProductCard(
 
             NaritaQuantityStepper(
                 kg = quantityKg,
+                variantName = variant.name,
                 onDelta = onDelta,
-                enabled = variant.inStock,
+                canIncrement = variant.inStock,
+                canDecrement = true,
             )
         }
     }
@@ -440,7 +455,7 @@ private fun StoreFooterSummaryCard(storefront: StorefrontResponse) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Ambil gratis di toko Moro · Kantor Pos Pos Reguler 1–50 kg",
+                    text = "Ambil gratis di toko Moro · Kantor Pos (Pos Reguler) 1–50 kg",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

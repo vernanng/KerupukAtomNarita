@@ -8,16 +8,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +70,7 @@ fun OwnerStockScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Online Stock",
                             style = MaterialTheme.typography.headlineSmall,
@@ -77,6 +82,7 @@ fun OwnerStockScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     StatusPill(
                         text = "$draftTotalKg kg total",
                         tone = PillTone.NEUTRAL,
@@ -102,67 +108,104 @@ fun OwnerStockScreen(
                 }
             }
 
-            items(baselineStock, key = { it.key }) { line ->
-                val desiredKg = draftQuantities[line.key] ?: line.kg
-                val modified = desiredKg != line.kg
-                val tone = when {
-                    desiredKg <= 0L -> PillTone.ERROR
-                    desiredKg <= 5L -> PillTone.WARNING
-                    else -> PillTone.SUCCESS
-                }
-                val levelLabel = when {
-                    desiredKg <= 0L -> "Sold out · 0 kg"
-                    desiredKg <= 5L -> "Low · $desiredKg kg"
-                    else -> "In stock · $desiredKg kg"
-                }
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        width = if (modified) 1.5.dp else 1.dp,
-                        color = if (modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+            if (baselineStock.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Image(
-                                painter = painterResource(id = naritaVariantDrawable(line.key)),
-                                contentDescription = line.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            Icon(
+                                imageVector = Icons.Outlined.Inventory2,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(32.dp),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = line.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = if (modified) "Current saved: ${line.kg} kg → $desiredKg kg"
-                                    else "Saved stock: ${line.kg} kg",
-                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            StatusPill(text = levelLabel, tone = tone)
+                            Text(
+                                text = "Online stock is unavailable.",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "Connect an owner session or refresh the overview to load current quantities.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                    }
+                }
+            } else {
+                items(baselineStock, key = { it.key }) { line ->
+                    val desiredKg = draftQuantities[line.key] ?: line.kg
+                    val modified = desiredKg != line.kg
+                    val tone = when {
+                        desiredKg <= 0L -> PillTone.ERROR
+                        desiredKg <= 5L -> PillTone.WARNING
+                        else -> PillTone.SUCCESS
+                    }
+                    val levelLabel = when {
+                        desiredKg <= 0L -> "Sold out · 0 kg"
+                        desiredKg <= 5L -> "Low · $desiredKg kg"
+                        else -> "In stock · $desiredKg kg"
+                    }
 
-                        NaritaQuantityStepper(
-                            kg = desiredKg,
-                            onDelta = { delta -> onStepStock(line.key, delta) },
-                            enabled = !saving,
-                        )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            width = if (modified) 1.5.dp else 1.dp,
+                            color = if (modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = naritaVariantDrawable(line.key)),
+                                    contentDescription = line.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = line.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(
+                                        text = if (modified) "Current saved: ${line.kg} kg → $desiredKg kg"
+                                        else "Saved stock: ${line.kg} kg",
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                StatusPill(text = levelLabel, tone = tone)
+                            }
+
+                            NaritaQuantityStepper(
+                                kg = desiredKg,
+                                variantName = line.name,
+                                onDelta = { delta -> onStepStock(line.key, delta) },
+                                canIncrement = !saving,
+                                canDecrement = !saving,
+                            )
+                        }
                     }
                 }
             }
@@ -183,7 +226,10 @@ fun OwnerStockScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = if (changedCount == 0) "No unsaved edits"
                         else "$changedCount ${if (changedCount == 1) "variety" else "varieties"} changed",
@@ -192,13 +238,15 @@ fun OwnerStockScreen(
                     if (changedCount > 0) {
                         TextButton(
                             onClick = onResetDraft,
-                            modifier = Modifier.heightIn(min = 32.dp),
-                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                         ) {
                             Text("Discard changes", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onSaveStock,
                     enabled = changedCount > 0 && !saving,

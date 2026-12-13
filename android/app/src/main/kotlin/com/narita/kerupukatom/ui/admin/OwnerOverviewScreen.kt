@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -59,13 +62,17 @@ fun OwnerOverviewScreen(
     overview: AdminOverviewResponse,
     selectedFilter: String,
     ownerFeedback: String?,
+    baseUrl: String,
+    ownerToken: String,
     onSelectFilter: (String) -> Unit,
     onTicketAction: (Long, String) -> Unit,
+    onSaveConnection: (String, String) -> Unit,
     onOpenStockTab: () -> Unit,
     onSwitchToStorefront: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var activeTicket by remember { mutableStateOf<AdminOrderTicket?>(null) }
+    var showConnectionSheet by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -87,6 +94,7 @@ fun OwnerOverviewScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -104,39 +112,62 @@ fun OwnerOverviewScreen(
                                     color = Color.White,
                                 )
                                 Text(
-                                    text = "Kerupuk Atom Narita · Owner",
+                                    text = if (ownerToken.isNotBlank()) "Connected · Owner" else "Narita · Owner",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.82f),
+                                    maxLines = 1,
                                 )
                             }
                         }
-                        Surface(
-                            onClick = onSwitchToStorefront,
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { showConnectionSheet = true },
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                modifier = Modifier.heightIn(min = 40.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Storefront,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Storefront",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                )
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = "Server and owner token",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onSwitchToStorefront,
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                modifier = Modifier.heightIn(min = 40.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Storefront,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Storefront",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                    )
+                                }
                             }
                         }
                     }
                     Text(
-                        text = "${overview.totalActionable} actionable orders · ${overview.totalStockKg} kg online stock",
+                        text = "${overview.totalActionable} actionable ${if (overview.totalActionable == 1) "order" else "orders"} · ${overview.totalStockKg} kg online stock",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = Color.White.copy(alpha = 0.92f),
                     )
@@ -146,7 +177,14 @@ fun OwnerOverviewScreen(
 
         if (ownerFeedback != null) {
             item {
-                StatusPill(text = ownerFeedback, tone = PillTone.SUCCESS)
+                StatusPill(
+                    text = ownerFeedback,
+                    tone = if (ownerFeedback.contains("error", ignoreCase = true) ||
+                        ownerFeedback.contains("required", ignoreCase = true) ||
+                        ownerFeedback.contains("failed", ignoreCase = true) ||
+                        ownerFeedback.contains("unavailable", ignoreCase = true)
+                    ) PillTone.ERROR else PillTone.SUCCESS,
+                )
             }
         }
 
@@ -194,27 +232,37 @@ fun OwnerOverviewScreen(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedFilter == "all",
-                    onClick = { onSelectFilter("all") },
-                    label = { Text("All (${overview.totalActionable})") },
-                )
-                FilterChip(
-                    selected = selectedFilter == "pickup",
-                    onClick = { onSelectFilter("pickup") },
-                    label = { Text("Store pickup (${overview.pickupCount})") },
-                )
-                FilterChip(
-                    selected = selectedFilter == "shipping",
-                    onClick = { onSelectFilter("shipping") },
-                    label = { Text("Delivery (${overview.shippingCount})") },
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedFilter == "all",
+                        onClick = { onSelectFilter("all") },
+                        label = { Text("All (${overview.totalActionable})") },
+                    )
+                    FilterChip(
+                        selected = selectedFilter == "pickup",
+                        onClick = { onSelectFilter("pickup") },
+                        label = { Text("Store pickup (${overview.pickupCount})") },
+                    )
+                    FilterChip(
+                        selected = selectedFilter == "shipping",
+                        onClick = { onSelectFilter("shipping") },
+                        label = { Text("Delivery (${overview.shippingCount})") },
+                    )
+                }
+                if (overview.filteredTotal > overview.orders.size) {
+                    Text(
+                        text = "Showing oldest ${overview.orders.size} of ${overview.filteredTotal} matching orders",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
         if (overview.orders.isEmpty()) {
             item {
+                val emptyIconTint = if (isSystemInDarkTheme()) Color(0xFF34D399) else NaritaColors.StatusSuccessFg
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -231,7 +279,7 @@ fun OwnerOverviewScreen(
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = NaritaColors.StatusSuccessFg,
+                            tint = emptyIconTint,
                             modifier = Modifier.size(32.dp),
                         )
                         Text(
@@ -337,7 +385,17 @@ fun OwnerOverviewScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (ticket.method == "pickup" && ticket.fulfillment != "pickup_ready") {
+                val canMarkPickupReady = ticket.method == "pickup" &&
+                    ticket.fulfillment != "pickup_ready" &&
+                    (ticket.status == "paid" || ticket.status == "pickup_unpaid")
+                val canRecordPaymentAndPickup = ticket.method == "pickup" && ticket.status == "pickup_unpaid"
+                val canRecordPrepaidPickup = ticket.method == "pickup" &&
+                    ticket.status == "paid" &&
+                    ticket.fulfillment == "pickup_ready"
+                val canDispatch = ticket.method != "pickup" && ticket.status == "paid"
+                val canCancelPickup = ticket.method == "pickup" && ticket.status == "pickup_unpaid"
+
+                if (canMarkPickupReady) {
                     Button(
                         onClick = {
                             onTicketAction(ticket.id, "pickup_ready")
@@ -350,23 +408,33 @@ fun OwnerOverviewScreen(
                         Text("Ready for pickup")
                     }
                 }
-                if (ticket.method == "pickup") {
+                if (canRecordPaymentAndPickup) {
                     Button(
                         onClick = {
-                            val action = if (ticket.status == "pickup_unpaid") "pickup_paid" else "pickup_collected"
-                            onTicketAction(ticket.id, action)
+                            onTicketAction(ticket.id, "pickup_paid")
                             activeTicket = null
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Text(
-                            if (ticket.status == "pickup_unpaid") "Record payment & pickup"
-                            else "Record pickup",
-                        )
+                        Text("Record payment & pickup")
                     }
-                } else {
+                }
+                if (canRecordPrepaidPickup) {
+                    Button(
+                        onClick = {
+                            onTicketAction(ticket.id, "pickup_collected")
+                            activeTicket = null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text("Record pickup")
+                    }
+                }
+                if (canDispatch) {
                     Button(
                         onClick = {
                             onTicketAction(ticket.id, "dispatched")
@@ -379,8 +447,7 @@ fun OwnerOverviewScreen(
                         Text("Dispatched to carrier")
                     }
                 }
-
-                if (ticket.status == "pickup_unpaid") {
+                if (canCancelPickup) {
                     OutlinedButton(
                         onClick = {
                             onTicketAction(ticket.id, "pickup_cancel")
@@ -395,6 +462,65 @@ fun OwnerOverviewScreen(
                     ) {
                         Text("Cancel order & release stock")
                     }
+                }
+                if (!canMarkPickupReady && !canRecordPaymentAndPickup && !canRecordPrepaidPickup && !canDispatch && !canCancelPickup) {
+                    Text(
+                        text = "This order is awaiting payment verification or resolution before fulfillment actions are available.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showConnectionSheet) {
+        var draftUrl by remember(baseUrl) { mutableStateOf(baseUrl) }
+        var draftToken by remember(ownerToken) { mutableStateOf(ownerToken) }
+        ModalBottomSheet(
+            onDismissRequest = { showConnectionSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "API & Owner Session",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = "Connect to your Go server and verified owner Bearer session token to inspect live orders and update SQLite stock.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = draftUrl,
+                    onValueChange = { draftUrl = it },
+                    label = { Text("Server base URL") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = draftToken,
+                    onValueChange = { draftToken = it },
+                    label = { Text("Owner Bearer token (64-char hex)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Button(
+                    onClick = {
+                        onSaveConnection(draftUrl.trim(), draftToken.trim())
+                        showConnectionSheet = false
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("Connect & sync")
                 }
             }
         }

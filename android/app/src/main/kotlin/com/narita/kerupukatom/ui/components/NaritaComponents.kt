@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,9 +83,12 @@ fun NaritaQuantityStepper(
     kg: Long,
     onDelta: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
+    variantName: String = "",
+    canIncrement: Boolean = true,
+    canDecrement: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
+    val itemSuffix = if (variantName.isNotBlank()) " $variantName" else ""
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -91,7 +96,8 @@ fun NaritaQuantityStepper(
     ) {
         StepperDeltaButton(
             label = "−5",
-            enabled = enabled && kg > 0L,
+            description = "Kurangi 5 kg$itemSuffix",
+            enabled = canDecrement && kg > 0L,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onDelta(-5L)
@@ -100,7 +106,8 @@ fun NaritaQuantityStepper(
         )
         StepperDeltaButton(
             label = "−1",
-            enabled = enabled && kg > 0L,
+            description = "Kurangi 1 kg$itemSuffix",
+            enabled = canDecrement && kg > 0L,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onDelta(-1L)
@@ -110,7 +117,10 @@ fun NaritaQuantityStepper(
         Surface(
             modifier = Modifier
                 .weight(1.35f)
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp)
+                .semantics {
+                    contentDescription = "$kg kg$itemSuffix"
+                },
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -129,7 +139,8 @@ fun NaritaQuantityStepper(
         }
         StepperDeltaButton(
             label = "+1",
-            enabled = enabled,
+            description = "Tambah 1 kg$itemSuffix",
+            enabled = canIncrement,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onDelta(1L)
@@ -138,7 +149,8 @@ fun NaritaQuantityStepper(
         )
         StepperDeltaButton(
             label = "+5",
-            enabled = enabled,
+            description = "Tambah 5 kg$itemSuffix",
+            enabled = canIncrement,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onDelta(5L)
@@ -151,6 +163,7 @@ fun NaritaQuantityStepper(
 @Composable
 private fun StepperDeltaButton(
     label: String,
+    description: String,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -158,7 +171,9 @@ private fun StepperDeltaButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 44.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = description },
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(
             1.dp,
@@ -218,7 +233,7 @@ fun FloatingBasketBar(
             }
             Button(
                 onClick = onOpenCart,
-                modifier = Modifier.heightIn(min = 44.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.White,

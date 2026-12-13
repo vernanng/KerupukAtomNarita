@@ -102,8 +102,8 @@ type apiAdminOverviewResponse struct {
 
 type apiStockEditInput struct {
 	Variant    string `json:"variant"`
-	PreviousKg int64  `json:"previousKg"`
-	DesiredKg  int64  `json:"desiredKg"`
+	PreviousKg *int64 `json:"previousKg"`
+	DesiredKg  *int64 `json:"desiredKg"`
 }
 
 type apiStockUpdateRequest struct {
@@ -133,9 +133,13 @@ func writeJSON(w http.ResponseWriter, status int, lang string, payload any) {
 }
 
 func apiSessionToken(r *http.Request) string {
-	if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) == 2 &&
-		strings.EqualFold(fields[0], "Bearer") && len(fields[1]) == 64 {
-		return fields[1]
+	if rawAuth := strings.TrimSpace(r.Header.Get("Authorization")); rawAuth != "" {
+		if fields := strings.Fields(rawAuth); len(fields) == 2 &&
+			strings.EqualFold(fields[0], "Bearer") && len(fields[1]) == 64 {
+			return fields[1]
+		}
+		// Never fall back to a browser cookie when an explicit Authorization header is malformed.
+		return ""
 	}
 	return readCookieToken(r, sessionCookie)
 }
@@ -181,12 +185,12 @@ func stockLevelLabel(kg int64) string {
 	}
 }
 
-func buildAdminStockLines(available map[string]int64) []apiAdminStockLine {
+func buildAdminStockLines(available map[string]int64) ([]apiAdminStockLine, string) {
 	lines := make([]apiAdminStockLine, 0, len(products))
 	for _, variant := range products {
 		kg, ok := available[catalog.StorageKey(variant.Key)]
 		if !ok {
-			return []apiAdminStockLine{}
+			return []apiAdminStockLine{}, variant.Key
 		}
 		lines = append(lines, apiAdminStockLine{
 			Key:   variant.Key,
@@ -195,7 +199,7 @@ func buildAdminStockLines(available map[string]int64) []apiAdminStockLine {
 			Level: stockLevelLabel(kg),
 		})
 	}
-	return lines
+	return lines, ""
 }
 
 func readAdminStockLines(ctx context.Context, store *sqlite.Store) ([]apiAdminStockLine, error) {
@@ -203,18 +207,9 @@ func readAdminStockLines(ctx context.Context, store *sqlite.Store) ([]apiAdminSt
 	if err != nil {
 		return nil, err
 	}
-	lines := make([]apiAdminStockLine, 0, len(products))
-	for _, variant := range products {
-		kg, ok := available[catalog.StorageKey(variant.Key)]
-		if !ok {
-			return nil, errors.New("missing online stock for " + variant.Key)
-		}
-		lines = append(lines, apiAdminStockLine{
-			Key:   variant.Key,
-			Name:  variant.Name,
-			Kg:    kg,
-			Level: stockLevelLabel(kg),
-		})
+	lines, missing := buildAdminStockLines(available)
+	if missing != "" {
+		return nil, errors.New("missing online stock for " + missing)
 	}
 	return lines, nil
 }
@@ -352,11 +347,9 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 		for _, s := range c.Stock {
 			stockMap[catalog.StorageKey(s.Variant)] = s.Kg
 		}
-		var stockLines []apiAdminStockLine
-		if c.Stock == nil {
-			stockLines = []apiAdminStockLine{}
-		} else {
-			stockLines = buildAdminStockLines(stockMap)
+		stockLines := []apiAdminStockLine{}
+		if c.Stock != nil {
+			stockLines, _ = buildAdminStockLines(stockMap)
 		}
 		writeJSON(w, http.StatusOK, "en", apiAdminOverviewResponse{
 			OrdersReady:     c.OrdersReady,
@@ -397,21 +390,26 @@ func registerMobileAPI(mux *http.ServeMux, store *sqlite.Store, onlineReady, inc
 		seen := make(map[string]bool, len(req.Edits))
 		edits := make([]sqlite.StockEdit, 0, len(req.Edits))
 		for _, item := range req.Edits {
+			if item.PreviousKg == nil || item.DesiredKg == nil {
+				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
+				return
+			}
+			prevKg, desiredKg := *item.PreviousKg, *item.DesiredKg
 			storageKey := catalog.StorageKey(strings.TrimSpace(item.Variant))
 			if !catalog.ValidStorageKey(storageKey) || seen[storageKey] {
 				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
 				return
 			}
 			seen[storageKey] = true
-			maxAllowed := max(item.PreviousKg, sqlite.MaxStockKg)
-			if item.PreviousKg < 0 || item.DesiredKg < 0 || item.DesiredKg > maxAllowed {
+			maxAllowed := max(prevKg, sqlite.MaxStockKg)
+			if prevKg < 0 || desiredKg < 0 || desiredKg > maxAllowed {
 				writeJSON(w, http.StatusBadRequest, "en", apiErrorResponse{Error: invalidStockForm})
 				return
 			}
 			edits = append(edits, sqlite.StockEdit{
 				Variant:  storageKey,
-				Previous: item.PreviousKg,
-				Desired:  item.DesiredKg,
+				Previous: prevKg,
+				Desired:  desiredKg,
 			})
 		}
 		if err := store.SaveStock(r.Context(), edits); err != nil {
