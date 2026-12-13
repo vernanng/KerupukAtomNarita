@@ -26,7 +26,7 @@ touch "$state/prs"
 case "$1 $2" in
 "issue list"|"pr list")
 	case "$*" in
-	*'--json number,title,state,body'*|*'--json number,title,headRefName,changedFiles,files'*)
+	*'--json number,title,state,body'*|*'--json number,title,headRefName,changedFiles,isCrossRepository'*)
 		[ -z "${fake_precheck_delay:-}" ] || sleep "$fake_precheck_delay"
 		python3 - "$state" "$1" <<'PYJSON'
 import json
@@ -46,10 +46,32 @@ else:
         number, branch, status, _, _ = line.split()
         if status == "OPEN":
             paths = state / f"pr-files-{number}"
-            files = [{"path": path} for path in paths.read_text().splitlines()] if paths.exists() else []
+            changed = len(paths.read_text().splitlines()) if paths.exists() else 0
             rows.append(dict(number=int(number), title=f"Fake PR {number}", headRefName=branch,
-                             changedFiles=len(files), files=files))
+                             changedFiles=changed))
     print(json.dumps(rows))
+PYJSON
+		exit 0
+		;;
+	esac
+	;;
+"api --paginate")
+	case "$*" in
+	*'/pulls/'*'/files?'*)
+		n=$(printf '%s\n' "$*" | sed -n 's@.*/pulls/\([0-9]*\)/files?.*@\1@p')
+		python3 - "$state/pr-files-$n" <<'PYJSON'
+import json
+import sys
+from pathlib import Path
+
+files = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    filename, separator, previous = line.partition("|")
+    row = {"filename": filename}
+    if separator:
+        row["previous_filename"] = previous
+    files.append(row)
+print(json.dumps([files]))
 PYJSON
 		exit 0
 		;;
@@ -60,16 +82,29 @@ case "$1 $2" in
 "issue view")
 	case "$*" in
 	*'--json state,title'*) printf 'OPEN Fake issue %s\n' "$3" ;;
-	*'--json number,state,stateReason'*)
+	*'--json number,state,stateReason,body'*)
 		[ -f "$state/closed-$3" ] || exit 1
-		printf '{"number":%s,"state":"CLOSED","stateReason":"%s"}\n' "$3" "$(cat "$state/closed-$3")"
+		python3 - "$state" "$3" <<'PYJSON'
+import json
+import sys
+from pathlib import Path
+
+state, number = Path(sys.argv[1]), sys.argv[2]
+body = state / f"closed-body-{number}"
+print(json.dumps(dict(number=int(number), state="CLOSED",
+                      stateReason=(state / f"closed-{number}").read_text().strip(),
+                      body=body.read_text() if body.exists() else "")))
+PYJSON
 		;;
 	*'--json url'*) printf '%s/issues/%s\n' "$url_base" "$3" ;;
 	*'--json body'*) cat "$state/body-$3" ;;
 	*) exit 1 ;;
 	esac
 	;;
-"issue edit") cp "$(arg_after --body-file "$@")" "$state/body-$3" ;;
+"issue edit")
+	[ -z "${fake_issue_edit_fail:-}" ] || exit 1
+	cp "$(arg_after --body-file "$@")" "$state/body-$3"
+	;;
 "pr list")
 	head=$(arg_after --head "$@")
 	if [ -n "$head" ]; then
@@ -82,6 +117,7 @@ case "$1 $2" in
 	fi
 	;;
 "pr create")
+	[ -z "${fake_pr_create_fail:-}" ] || exit 1
 	n=$((500 + $(wc -l <"$state/prs")))
 	printf '%s %s OPEN true -\n' "$n" "$(arg_after --head "$@")" >>"$state/prs"
 	cp "$(arg_after --body-file "$@")" "$state/pr-body-$n"

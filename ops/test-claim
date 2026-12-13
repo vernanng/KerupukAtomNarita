@@ -50,6 +50,8 @@ x
 EOF
 cp "$state/body-42" "$state/body-43"
 cp "$state/body-42" "$state/body-44"
+cp "$state/body-42" "$state/body-46"
+cp "$state/body-42" "$state/body-47"
 cp "$state/body-42" "$state/body-49"
 
 expect_rc() {
@@ -128,6 +130,9 @@ printf 'COMPLETED
 ' >"$state/closed-41"
 sed 's/Depends on: #42/Depends on: #41/' "$state/body-44" >"$tmp/body"
 mv "$tmp/body" "$state/body-44"
+expect_rc 1 44 elsewhere --files 'docs/elsewhere.md'
+grep -q 'dependency #41 is not completed' "$tmp/err"
+printf '## Live State\n- **Status:** Done\n' >"$state/closed-body-41"
 expect_rc 1 44 elsewhere --files 'ops/'
 grep -q 'ops/ overlaps claim #42 (ops/a)' "$tmp/err"
 printf 'docs/in-use.md
@@ -180,4 +185,16 @@ wait "$claim_pid" || { cat "$tmp/first.out" "$tmp/first.err"; exit 1; }
 [ "$(git -C "$staged" log -1 --format=%s)" = 'Start issue-49-staged' ]
 [ -z "$(git -C "$staged" diff-tree --no-commit-id --name-only -r HEAD)" ] || fail 'start commit is not empty'
 [ "$(git -C "$staged" diff --cached --name-only)" = wip.txt ] || fail 'staged change lost'
+# An unsuccessful reservation never publishes a branch. A failed draft leaves a re-runnable reservation.
+(fake_issue_edit_fail=1 expect_rc 1 46 recover --files docs/reserved.md)
+grep -q 'could not reserve file scope on issue #46' "$tmp/err"
+if git --git-dir="$tmp/origin.git" show-ref --verify --quiet refs/heads/issue-46-recover; then
+	fail 'failed reservation published its branch'
+fi
+(fake_pr_create_fail=1 expect_rc 1 46 recover --files docs/reserved.md)
+grep -q 'pr create failed' "$tmp/err"
+grep -qxF -- '- **Claimed files / areas:** docs/reserved.md' "$state/body-46"
+expect_rc 1 47 overlap --files docs/reserved.md
+grep -q 'overlaps claim #46' "$tmp/err"
+expect_rc 0 46 recover
 printf 'ok test-claim\n'
