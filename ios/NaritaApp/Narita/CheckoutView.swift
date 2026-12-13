@@ -162,9 +162,12 @@ struct CheckoutView: View {
 
             ForEach(variety.packs) { product in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text(product.packLabel)
                             .font(.subheadline.weight(.bold))
+                        Text(product.inStock ? "Tersedia" : "Stok habis")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(product.inStock ? Brand.muted : Brand.red)
                         Spacer()
                         Text(rupiah(product.pricePerPack))
                             .font(.subheadline.weight(.semibold))
@@ -186,9 +189,11 @@ struct CheckoutView: View {
                     Text("Total berat: \(checkoutWeight(weight))")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Brand.muted)
+                        .accessibilityIdentifier("checkout-weight")
                     Text(rupiah(estimate))
                         .font(.title3.bold())
                         .foregroundStyle(Brand.ink)
+                        .accessibilityIdentifier("checkout-subtotal")
                 }
                 Spacer()
                 if shop.totalCartPacks > 0 {
@@ -247,7 +252,8 @@ struct CheckoutView: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
                     .monospacedDigit()
-                    .frame(width: 52, height: 42)
+                    .frame(minWidth: 52, minHeight: 44)
+                    .fixedSize(horizontal: true, vertical: false)
                     .background(Brand.cream, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -275,7 +281,7 @@ struct CheckoutView: View {
             Text(delta > 0 ? "+\(delta)" : "\(delta)")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
-                .frame(width: 44, height: 42)
+                .frame(minWidth: 44, minHeight: 44)
                 .background(
                     (delta > 0 && product.inStock) ? Brand.soft : Brand.soft.opacity(0.45),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous)

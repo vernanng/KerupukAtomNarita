@@ -302,7 +302,7 @@ struct CheckoutReceiptView: View {
                                     Image(systemName: "timer")
                                 }
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color(red: 0.72, green: 0.45, blue: 0.04))
+                                .foregroundStyle(Brand.amber)
                             } else {
                                 Text("Batas pembayaran telah lewat. Periksa status pesanan.")
                                     .font(.subheadline)

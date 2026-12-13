@@ -13,6 +13,7 @@ final class StorefrontTests: XCTestCase {
         // Add 1 kg Bulat from the variant grid and verify live stepper & tab badge update
         let addBulat = app.buttons["Tambah 1 kg Bulat"]
         XCTAssertTrue(addBulat.waitForExistence(timeout: 4))
+        XCTAssertTrue(addBulat.isEnabled, "Seed disposable stock (e.g. UPDATE online_stock SET kg=25) before running UI shopping tests")
         addBulat.tap()
         XCTAssertTrue(app.staticTexts["1 kemasan di keranjang"].waitForExistence(timeout: 4))
         attachScreenshot("02-beranda-grid-added")
@@ -26,10 +27,17 @@ final class StorefrontTests: XCTestCase {
             app.buttons["Tutup"].tap()
         }
 
-        // Switch to Pesan tab and verify grouped variety card & live subtotal
+        // Switch to Pesan tab, add a 500 g Bulat pack, and assert mixed cart subtotal (Rp 180.000) & weight (1,5 kg)
         app.tabBars.buttons["Pesan"].tap()
         XCTAssertTrue(app.staticTexts["Bulat"].firstMatch.waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["Rp 120.000"].firstMatch.exists)
+        let addHalfKgBulat = app.buttons["Tambah 1 kemasan Bulat, 500 g"]
+        XCTAssertTrue(addHalfKgBulat.waitForExistence(timeout: 4))
+        addHalfKgBulat.tap()
+
+        let subtotal = app.staticTexts["checkout-subtotal"]
+        XCTAssertTrue(subtotal.waitForExistence(timeout: 4))
+        XCTAssertEqual(subtotal.label, "Rp 180.000")
+        XCTAssertEqual(app.staticTexts["checkout-weight"].label, "Total berat: 1,5 kg")
         attachScreenshot("04-pesan-cart")
 
         // Verify Pengiriman flow entry
@@ -49,16 +57,29 @@ final class StorefrontTests: XCTestCase {
         attachScreenshot("07-akun")
     }
 
-    @MainActor private func attachScreenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+    @MainActor func testOfflineFailureAndRecovery() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-reset-cart", "--uitest-fail-first-refresh"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Toko belum dapat dimuat"].waitForExistence(timeout: 8))
+        let retryButton = app.buttons["Coba lagi"]
+        XCTAssertTrue(retryButton.exists)
+        retryButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Pilih varian"].waitForExistence(timeout: 12))
     }
 
     @MainActor func testLaunchPerformance() {
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             XCUIApplication().launch()
         }
+    }
+
+    @MainActor private func attachScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

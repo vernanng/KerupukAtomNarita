@@ -120,6 +120,9 @@ enum API {
         didSet { UserDefaults.standard.set(cart, forKey: "cart") }
     }
     var loadError: String?
+    #if DEBUG
+    private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
+    #endif
 
     init() {
         #if DEBUG
@@ -191,6 +194,13 @@ enum API {
     }
 
     func refresh() async {
+        #if DEBUG
+        if failNextRefresh {
+            failNextRefresh = false
+            loadError = "Tidak dapat terhubung. Periksa koneksi lalu coba lagi."
+            return
+        }
+        #endif
         do {
             config = try await request("/api/v1/bootstrap")
             products = try await request("/api/v1/products")

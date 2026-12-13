@@ -34,6 +34,26 @@ struct Storefront: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 160)
                 } else {
+                    if let error = shop.loadError {
+                        HStack(spacing: 12) {
+                            Image(systemName: "wifi.exclamationmark")
+                                .foregroundStyle(Brand.red)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Katalog gagal diperbarui")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(error)
+                                    .font(.caption)
+                                    .foregroundStyle(Brand.muted)
+                            }
+                            Spacer()
+                            Button("Coba lagi") { Task { await shop.refresh() } }
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .tint(Brand.red)
+                        }
+                        .padding(12)
+                        .naritaCard(cornerRadius: 16)
+                    }
                     hero
                     variantsSection
                     editorialSection

@@ -12,6 +12,7 @@ enum Brand {
     static let goldSoft = Color("NaritaGoldSoft")
     static let whatsapp = Color("NaritaWhatsApp")
     static let focus = Color("NaritaFocus")
+    static let amber = Color("NaritaAmber")
 
     enum Motion {
         static let standard: Animation = .spring(duration: 0.35, bounce: 0)
@@ -249,7 +250,7 @@ struct NaritaStatusBadge: View {
         case "pickup_ready", "dispatched", "shipped":
             (Brand.focus, "shippingbox.fill")
         case "pending", "pickup_unpaid", "late_paid":
-            (Color(red: 0.72, green: 0.45, blue: 0.04), "clock.fill")
+            (Brand.amber, "clock.fill")
         case "expired", "cancelled":
             (Brand.muted, "xmark.circle.fill")
         case "refunded":
