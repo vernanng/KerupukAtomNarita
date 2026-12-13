@@ -175,7 +175,7 @@ The OS releases the lock when its holder exits. Never delete `/tmp/narita-mobile
 
 The [iOS launch guide](ios/README.md#test-coverage) explains how to measure startup and retry a failed catalog load.
 
-For Codex on the MacBook, run `mobilebuildmcp init --skill cli --client agents` once to install the official CLI skill in `~/.agents/skills/mobilebuildmcp-cli/`. Follow the [simulator setup](ios/README.md#simulator) and try `$mobilebuildmcp-cli preview the cart on iPad`. For Android, try `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`.
+For Codex on the MacBook, open an interactive terminal and run `mobilebuildmcp init --skill cli --client agents` once to install the official CLI skill in `~/.agents/skills/mobilebuildmcp-cli/`. Follow the [simulator setup](ios/README.md#simulator) and try `$mobilebuildmcp-cli preview the cart on iPad`. For Android, try `Use the Android CLI plugin to diagnose catalog scroll jank on the emulator`.
 
 On iOS, the [checkout delivery form](ios/README.md#shopping) supports system suggestions for contact and delivery details. Kantor Pos still requires choosing an area from the postal search results.
 

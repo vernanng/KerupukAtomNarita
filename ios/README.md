@@ -82,7 +82,7 @@ The iOS 27 Figma kit informs the native controls and layout. The app still targe
 
 In **Pengiriman**, iOS can suggest the recipient name, phone number, street address and postcode when those details are available on the device. Signed-in shoppers can edit the name and WhatsApp number loaded from their Narita account. For Kantor Pos, choose the correct area from the search results before reviewing the order. Enter a port name manually for Karimun.
 
-`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. The `--ios-ui` command supplies this fixture and enables `NARITA_TEST_POSTAL_CHECKOUT=1`. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
+`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. The `--ios-ui` command supplies this fixture and enables `NARITA_TEST_POSTAL_CHECKOUT=1`. To run it alone under the manual hold, use a disposable sandbox server. Use `mobilebuildmcp simulator test` with the preview target flags and `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/CheckoutAutoFillTests"],"testRunnerEnv":{"NARITA_TEST_POSTAL_CHECKOUT":"1"}}'`. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
 
 ## Provider setup
 
