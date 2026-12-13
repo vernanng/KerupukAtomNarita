@@ -333,6 +333,14 @@ func (s *Store) IsWhatsAppOptedIn(ctx context.Context, phone string) (bool, erro
 	return optedIn, err
 }
 
+func (s *Store) IsWhatsAppOptedOut(ctx context.Context, phone string) (bool, error) {
+	var optedOut bool
+	err := s.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM whatsapp_marketing_consents WHERE phone=? AND opted_in=0
+	)`, phone).Scan(&optedOut)
+	return optedOut, err
+}
+
 func (s *Store) CreateWhatsAppMessage(ctx context.Context, m WhatsAppMessage) (int64, error) {
 	var orderID, campaignID sql.NullInt64
 	var providerID sql.NullString
@@ -630,14 +638,16 @@ func (s *Store) ListWhatsAppCampaigns(ctx context.Context, limit int) ([]WhatsAp
 	return list, rows.Err()
 }
 
-func (s *Store) ListWhatsAppMessages(ctx context.Context, limit int) ([]WhatsAppMessage, error) {
+func (s *Store) ListWhatsAppMessages(ctx context.Context, limit int, unconfirmed bool, beforeID int64) ([]WhatsAppMessage, error) {
 	if limit <= 0 {
 		limit = 25
 	}
 	rows, err := s.QueryContext(ctx, `SELECT id,COALESCE(provider_message_id,''),COALESCE(order_id,0),order_alert_kind,
 		COALESCE(campaign_id,0),phone,template_name,template_language,template_category,api_endpoint,status,
 		ttl_seconds,pricing_category,error_detail,created_at,updated_at
-		FROM whatsapp_messages ORDER BY id DESC LIMIT ?`, limit)
+		FROM whatsapp_messages
+		WHERE (NOT ? OR (campaign_id IS NOT NULL AND status='unknown')) AND (?=0 OR id<?)
+		ORDER BY id DESC LIMIT ?`, unconfirmed, beforeID, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -147,8 +147,16 @@
   </div>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card du-card">
-      <header><h2>Recent message deliveries</h2><span>Cloud API &amp; MM API audit</span></header>
+    <section class="desk-card du-card" id="message-deliveries">
+      <header>
+        {{if .UnconfirmedOnly}}
+          <h2>Unconfirmed campaign deliveries</h2>
+          <a href="/admin/whatsapp#message-deliveries">Recent deliveries</a>
+        {{else}}
+          <h2>Recent message deliveries</h2>
+          <a href="/admin/whatsapp?messages=unconfirmed#message-deliveries">Unconfirmed campaign deliveries</a>
+        {{end}}
+      </header>
       {{if .Messages}}
       <ul class="desk-list-meta">{{range .Messages}}
         <li class="desk-meta-row">
@@ -161,7 +169,11 @@
           <span class="desk-pill" data-status="{{.Status}}">{{.Status}}</span>
         </li>
       {{end}}</ul>
+      {{else if .UnconfirmedOnly}}<p>No unconfirmed campaign deliveries on this page.</p>
       {{else}}<p>No WhatsApp API messages have been dispatched from this database yet.</p>{{end}}
+      {{if .OlderMessageID}}
+      <a href="/admin/whatsapp?messages=unconfirmed&amp;before={{.OlderMessageID}}#message-deliveries">Older unconfirmed deliveries</a>
+      {{end}}
     </section>
 
     <section class="desk-card du-card">

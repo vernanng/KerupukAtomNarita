@@ -59,6 +59,10 @@ func DeliverNext(ctx context.Context, store *sqlite.Store, cfg whatsapp.Config, 
 	if c.TargetMode == "test_phone" {
 		if !cfg.AllowsMarketingTestPhone(m.Phone) {
 			detail = "Test number is no longer authorized. No send attempted."
+		} else if optedOut, consentErr := store.IsWhatsAppOptedOut(sendCtx, m.Phone); consentErr != nil {
+			detail = "Consent could not be checked. No send attempted."
+		} else if optedOut {
+			detail = "Recipient opted out before dispatch. No send attempted."
 		}
 	} else {
 		optedIn, consentErr := store.IsWhatsAppOptedIn(sendCtx, m.Phone)

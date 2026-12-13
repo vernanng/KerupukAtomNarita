@@ -73,6 +73,8 @@ type whatsappAdminPage struct {
 	Consents          []whatsappConsentRow
 	Campaigns         []whatsappCampaignRow
 	Messages          []whatsappMessageRow
+	UnconfirmedOnly   bool
+	OlderMessageID    int64
 	Events            []whatsappEventRow
 	Health            *whatsapp.HealthReport
 	FormToken         string
@@ -349,7 +351,23 @@ func (h *whatsappHTTP) buildAdminPage(r *http.Request, page whatsappAdminPage) w
 			Time:             formatWhatsAppTimestamp(c.CreatedAt),
 		})
 	}
-	messages, _ := h.store.ListWhatsAppMessages(ctx, 25)
+	const messagePageSize = 25
+	var beforeID int64
+	messageLimit := messagePageSize
+	page.UnconfirmedOnly = r.URL.Query().Get("messages") == "unconfirmed"
+	if page.UnconfirmedOnly {
+		beforeID, _ = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		beforeID = max(beforeID, 0)
+		messageLimit++
+	}
+	messages, err := h.store.ListWhatsAppMessages(ctx, messageLimit, page.UnconfirmedOnly, beforeID)
+	if err != nil && page.UnconfirmedOnly {
+		page.Message = "Could not load unconfirmed deliveries. Reload this page to retry."
+	}
+	if len(messages) > messagePageSize {
+		messages = messages[:messagePageSize]
+		page.OlderMessageID = messages[len(messages)-1].ID
+	}
 	for _, m := range messages {
 		page.Messages = append(page.Messages, whatsappMessageRow{
 			WhatsAppMessage: m,

@@ -2,7 +2,6 @@ package whatsappcampaign
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -157,31 +156,49 @@ func TestCampaignRestartsWithConsentAndUnconfirmedOutcomeChecks(t *testing.T) {
 	}
 }
 
-func TestCampaignSenderMismatchAndRevokedTestNumber(t *testing.T) {
+func TestCampaignChecksTestAudienceBeforeEachSend(t *testing.T) {
 	store := openCampaignStore(t, filepath.Join(t.TempDir(), "campaign.db"))
 	c := fixtureCampaign()
 	c.TargetMode = "test_phone"
-	phone := "6281233334444"
-	t.Setenv("WHATSAPP_MARKETING_TEST_RECIPIENTS", phone)
+	const allowed, stopped, revoked = "6281233334444", "6281233335555", "6281233336666"
+	t.Setenv("WHATSAPP_MARKETING_TEST_RECIPIENTS", allowed+","+stopped+","+revoked)
+	var calls atomic.Int32
 	cfg, client := mockCampaignClient(t, func(w http.ResponseWriter, r *http.Request) {
-		t.Error("worker contacted the provider for a revoked test recipient")
-		fmt.Fprintln(w, `{"messages":[{"id":"unexpected"}]}`)
+		var body struct{ To string }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.To != allowed {
+			t.Errorf("test send to %q, err=%v", body.To, err)
+		}
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"messages":[{"id":"authorized-test"}]}`)
 	})
-	if err := store.QueueWhatsAppCampaign(t.Context(), c, cfg.PhoneNumberID, phone); err != nil {
-		t.Fatal(err)
+	for _, phone := range []string{allowed, stopped, revoked, allowed} {
+		if err := store.QueueWhatsAppCampaign(t.Context(), c, cfg.PhoneNumberID, phone); err != nil {
+			t.Fatal(err)
+		}
 	}
 	otherSender := cfg
 	otherSender.PhoneNumberID = "654321"
 	if worked, err := DeliverNext(t.Context(), store, otherSender, client); worked || err != nil {
 		t.Fatalf("worker claimed another sender's message: %v, %v", worked, err)
 	}
-	t.Setenv("WHATSAPP_MARKETING_TEST_RECIPIENTS", "")
-	cfg = whatsapp.ConfigFromEnv()
-	if worked, err := DeliverNext(t.Context(), store, cfg, client); !worked || err != nil {
-		t.Fatalf("mark revoked test send as skipped: %v, %v", worked, err)
+	if err := store.UpsertWhatsAppConsent(t.Context(), stopped, 0, "", false, "webhook_stop"); err != nil {
+		t.Fatal(err)
 	}
-	var status string
-	if err := store.QueryRow("SELECT status FROM whatsapp_messages").Scan(&status); err != nil || status != "failed" {
-		t.Fatalf("revoked test send status=%s err=%v", status, err)
+	t.Setenv("WHATSAPP_MARKETING_TEST_RECIPIENTS", allowed+","+stopped)
+	cfg = whatsapp.ConfigFromEnv()
+	for range 3 {
+		if worked, err := DeliverNext(t.Context(), store, cfg, client); !worked || err != nil {
+			t.Fatalf("dispatch or skip test send: %v, %v", worked, err)
+		}
+	}
+	if _, err := store.Exec("ALTER TABLE whatsapp_marketing_consents RENAME TO fixture_unreadable_consents"); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := DeliverNext(t.Context(), store, cfg, client); !worked || err != nil {
+		t.Fatalf("skip unreadable test consent: %v, %v", worked, err)
+	}
+	var failed int
+	if err := store.QueryRow("SELECT COUNT(*) FROM whatsapp_messages WHERE status='failed'").Scan(&failed); err != nil || failed != 3 || calls.Load() != 1 {
+		t.Fatalf("test send failures=%d provider calls=%d err=%v", failed, calls.Load(), err)
 	}
 }
