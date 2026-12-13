@@ -25,7 +25,7 @@ Before the first build, run or test, call `session_show_defaults`. Verify this w
 
 ## Xcode fallback
 
-Use Xcode only for the affected step when MobileBuildMCP is unavailable, lacks the required capability or still fails after a tooling retry. If discovery fails, check the [toolchain setup](../../../ios/README.md#simulator) before retrying. A failing app test is a result to investigate, not a tooling failure.
+Use Xcode only for the affected step when MobileBuildMCP is unavailable, lacks the required capability or still fails after a retry. If discovery fails, check the [toolchain setup](../../../ios/README.md#simulator) before retrying. Investigate failing app tests with MobileBuildMCP.
 
 For a blocked step, use Instruments for profiling, `xcrun simctl` for simulator controls or `xcodebuild` for builds and tests. Confirm the same project, scheme and simulator from the repository root.
 
