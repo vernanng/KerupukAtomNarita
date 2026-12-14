@@ -8,4 +8,4 @@ Staff use a shared console to manage stock, prepare orders, track payments and r
 
 ## Development
 
-See the [contributor guide](DEVELOPMENT.md) for local setup, testing and release checks. For mobile work in Codex, start with the [Android and Apple skill examples](DEVELOPMENT.md#mobile-skills-in-codex).
+See the [contributor guide](CONTRIBUTING.md) for local setup, testing and release checks. For Codex, see the [web, Android and iOS skill examples](.agents/README.md).

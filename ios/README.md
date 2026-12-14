@@ -1,6 +1,6 @@
 # Narita for iPhone and iPad
 
-Use the **MobileBuildMCP CLI** on the MacBook. For help in Codex, start your prompt with [`$apple`](../DEVELOPMENT.md#mobile-skills-in-codex).
+Use the **MobileBuildMCP CLI** on the MacBook. For help in Codex, start your prompt with [`$apple`](../.agents/README.md).
 
 | Setting | Value |
 | --- | --- |
@@ -23,7 +23,7 @@ Swipe the featured photo to browse varieties or tap it for details. The size pic
 
 ## Simulator
 
-Run from the repository root outside a manual [mobile slot](../DEVELOPMENT.md#mobile-test-slot) hold.
+Run from the repository root outside a manual [mobile slot](../CONTRIBUTING.md#mobile-test-slot) hold.
 
 - `python3 ops/mobile-slot --ios-unit` runs only NaritaTests. This is also the iOS step in `sh ops/check`.
 - `python3 ops/mobile-slot --ios-ui` uses port 28638 for a disposable storefront with seeded stock and dummy DOKU sandbox credentials. It runs shopping, recovery, launch and postal UI tests, including a pickup reservation. Apple sign-in has a separate fixture below.
@@ -32,7 +32,7 @@ Both use the MobileBuildMCP CLI with this worktree’s project, Narita Debug, a 
 
 ### Interactive preview
 
-Hold the [mobile slot](../DEVELOPMENT.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
+Hold the [mobile slot](../CONTRIBUTING.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
 
 ```sh
 mkdir -p .preview/ios

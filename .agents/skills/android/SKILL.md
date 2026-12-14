@@ -3,13 +3,21 @@ name: android
 description: Use when developing, building, debugging, or testing Narita’s Android (Kotlin, Jetpack Compose), including emulator runs via ops/mobile-slot.
 ---
 
-Read only relevant sections. Search headings first in the matching file relative to this directory.
+Narita workflows take precedence over generic guides. For routine Kotlin or Compose edits, follow nearby code without opening a specialist guide.
 
-- Android: `../../android-cli/<topic>/SKILL.md`. Use `android-cli` for CLI commands.
+| Task | Start here |
+| --- | --- |
+| Build, run, debug | [Android README](../../../android/README.md), then Android CLI (`android <command> --help`). Use `android-cli` only for gaps. |
+| Run existing tests | [Tests](../../../android/README.md#tests). Use `ops/mobile-slot` for emulator suites, not `testing-setup`. |
+| Manual emulator work | [Interactive preview](../../../android/README.md#interactive-preview). Run `python3 ops/mobile-slot --hold` and explicitly target the verified emulator serial, even with only one device. |
+| Compose jank or recomposition | `jetpack-compose-performance` |
+| System bars or insets | `edge-to-edge` |
+| Adaptive layouts or window sizes | `adaptive` |
 
-Use a folder name below for `<topic>`. Resolve each guide’s references relative to that guide.
+For specialist work, start with the requested or closest topic in `../../android-cli/<topic>/SKILL.md` relative to this router.
+Check prerequisites and headings first. Read only relevant sections and references, resolving references from the guide’s directory.
 
-Read directly for routine tasks. For heavy research, delegate to one fresh subagent (fork_turns="none") with the question, constraints and resolved paths. Request brief findings with sources.
+Work directly by default. For substantial independent research, delegate only if a fresh-context subagent is available and worthwhile. Send the question, constraints and resolved paths; request brief findings with sources.
 
 ## android-cli topic folders
 

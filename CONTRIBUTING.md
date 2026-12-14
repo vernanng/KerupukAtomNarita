@@ -96,17 +96,6 @@ The [Go CI workflow](.github/workflows/go-ci.yml) also covers formatting, race d
 
 Add a new numbered file under [db/migrations](db/migrations/). Startup tracks applied filenames, so editing a previously applied migration won't upgrade existing databases. Test both a fresh database and a [consistent snapshot](ops/README.md#sqlite-backup-and-recovery) of the previous version. Start the candidate on the copy, compare existing orders, quotes, payment references and Bon balances, then run `PRAGMA foreign_key_check;` on the copy. Expect no rows.
 
-## Mobile skills in Codex
-
-Start a Codex prompt with `$android` or `$apple` and describe the task. Each router lists the available topics. If you know the topic, include its folder name in the prompt.
-
-| Router and topic list | Example prompt |
-| --- | --- |
-| [`$android`](.agents/skills/android/SKILL.md) | `$android Use edge-to-edge to check whether the navigation bar covers the checkout button.` |
-| [`$apple`](.agents/skills/apple/SKILL.md) | `$apple Use accessibility-voiceover-specialist to review the cart quantity controls.` |
-
-Use these prompts in Codex. For terminal commands, see the [Android](android/README.md) and [iOS](ios/README.md) guides.
-
 ## Mobile test slot
 
 Android emulators and iOS simulators share one device slot per macOS user across clones and worktrees. Follow the [Android](android/README.md) or [iOS](ios/README.md) setup guide first. Run one suite at a time. The UI suites start disposable servers and need port 8080 for Android or 28638 for iOS.

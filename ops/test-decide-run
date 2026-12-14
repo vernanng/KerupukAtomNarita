@@ -38,7 +38,36 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NARITA_PREVI
                 main()
             assert captured[-1]["state"] == "sample"
             assert json.loads(out.getvalue()).keys() == captured[-1]["questions"].keys()
-        assert {"ready_for_claim", "needs_narita_orders", "needs_narita_design"} <= captured[-1]["questions"].keys()
+        routers = {"web", "android", "apple"}
+        assert {"ready_for_claim", *routers} <= captured[-1]["questions"].keys()
+        for skill in routers:
+            assert Path(f".agents/skills/{skill}/SKILL.md").is_file()
+
+        def pick(key, model, payload, timeout):
+            assert model == "typesafe/jev-1.14"
+            assert payload["state"] == "Review web and iOS cart labels"
+            assert payload["questions"].keys() == routers
+            assert all(set(q["criteria"]) == {"use", "skip", "unclear"} for q in payload["questions"].values())
+            return 200, json.dumps({"answers": {name: {"type": "choice", "choice": value}
+                for name, value in choices.items()}})
+
+        sys.argv = ["decide-run", "--preset", "skills", "--model", "typesafe/jev-1.14",
+                    "--no-fallback", "Review web and iOS cart labels"]
+        for choices in [{"web": "use", "android": "skip", "apple": "use"},
+                        dict.fromkeys(routers, "skip"), dict.fromkeys(routers, "unclear")]:
+            with patch.dict(main.__globals__, {"request": pick}), contextlib.redirect_stdout(io.StringIO()) as out:
+                main()
+            assert {k: v["choice"] for k, v in json.loads(out.getvalue()).items()} == choices
+        os.environ["OPENROUTER_DECISION_FALLBACK"] = "other"
+        with patch.dict(main.__globals__, {"request": Mock(return_value=(503, ""))}):
+            try:
+                main()
+            except ValueError as error:
+                assert str(error) == "OpenRouter HTTP 503"
+            else:
+                raise AssertionError("unavailable picker should fail")
+            main.__globals__["request"].assert_called_once()
+        del os.environ["OPENROUTER_DECISION_FALLBACK"]
         (home / "test.png").write_bytes(b"abc")
         sys.argv = ["decide-run", "--raw", "--stdin", "--image", str(home / "test.png"), "-o", str(home / "result")]
         with patch("sys.stdin", io.StringIO("sample")):

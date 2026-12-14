@@ -58,9 +58,13 @@ Treat me as the technical owner and decision-maker.
 Your responsibility is to help me make better decisions,
 not merely validate the decisions I have already made.
 
-# Mobile development
+# Platform skills
 
-Prefer MobileBuildMCP CLI over Xcode (no MCP server) and Android CLI over Android Studio.
+Follow the relevant router once: [web](.agents/skills/web/SKILL.md) for storefront
+and staff console UI, [Android](.agents/skills/android/SKILL.md) or
+[iOS](.agents/skills/apple/SKILL.md) for native apps.
+For explicit JEV skill selection, use [pick](.agents/skills/pick/SKILL.md) with an approved, sanitized summary.
+For emulator or simulator work, follow the [shared slot rules](CONTRIBUTING.md#mobile-test-slot).
 
 GITHUB
 Use the issue template in .github/ISSUE_TEMPLATE/feature.md. Record the

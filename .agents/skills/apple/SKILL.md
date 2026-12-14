@@ -3,13 +3,21 @@ name: apple
 description: Use for Narita iOS development, SwiftUI, Xcode, and simulator tests.
 ---
 
-## Choose a guide
+Narita workflows take precedence over generic guides. For routine Swift edits, follow nearby code without opening a specialist guide.
 
-- For Apple development, pick a folder below and search headings in `../../xcode/<topic>/SKILL.md`. Read only relevant sections. Resolve references from the guide’s directory.
-- For builds, runs and debugging, use the MobileBuildMCP CLI only. Check `mobilebuildmcp --help` and session defaults first. Prefer `build-and-run` for simulator launches.
-- For simulator tests, follow the [iOS guide](../../../ios/README.md#simulator) and use `ops/mobile-slot`.
+| Task | Start here |
+| --- | --- |
+| Build, run, debug | [iOS README](../../../ios/README.md). MobileBuildMCP CLI only, no MCP server. Check `mobilebuildmcp --help` and session defaults; prefer `simulator build-and-run` for launches. |
+| Run existing tests | [Simulator](../../../ios/README.md#simulator) via `ops/mobile-slot`, not `modernize-tests`. |
+| Manual simulator work | [Interactive preview](../../../ios/README.md#interactive-preview). Run `python3 ops/mobile-slot --hold` before launching. Release the slot after cleanup and before automated suites, which acquire it themselves. |
+| SwiftUI implementation or review | `swiftui-specialist` → matching reference, e.g. `references/dataflow.md` for state and bindings |
+| VoiceOver, text scaling or contrast | Matching `accessibility-*` topic below |
+| Profile performance or investigate traces | `xctrace` |
 
-Read directly for routine tasks. For heavy research, delegate to one fresh subagent (fork_turns="none") with the question, constraints and resolved paths. Request brief findings with sources.
+For specialist work, start with the requested or closest topic in `../../xcode/<topic>/SKILL.md` relative to this router.
+Check prerequisites and headings first. Read only relevant sections and references, resolving references from the guide’s directory.
+
+Work directly by default. For substantial independent research, delegate only if a fresh-context subagent is available and worthwhile. Send the question, constraints and resolved paths; request brief findings with sources.
 
 ## Xcode topic folders
 
