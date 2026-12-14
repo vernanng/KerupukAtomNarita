@@ -57,20 +57,29 @@ if sys.argv[1:] == ["--pinned"]:
             with closing(p.connect(self.folder)) as db:
                 return list(map(tuple, db.execute("SELECT * FROM task_events ORDER BY task_id")))
 
+        def resume_after_stop(self):
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            p.switch(self.folder, "active")
+
         def test_blocked(self):
             with self.assertRaisesRegex(ValueError, "approval"):
                 p.advance(self.folder, review, report)
+            self.resume_after_stop()
             for kwargs in (dict(tool="live"), dict(task_cap=89), dict(daily_cap=0)):
                 with self.assertRaises(ValueError):
                     self.step(**kwargs)
+                self.resume_after_stop()
             for key in p.CHECKS:
                 for bad in (None, (key, "old", "success"), (key, p.fixture(1)[0]["head"], "failed")):
                     with self.assertRaisesRegex(ValueError, "CI"):
                         self.step(collect=lambda h: {**p.receipts(h), key: bad})
+                    self.resume_after_stop()
             self.assertEqual(self.rows(), [])
             self.step()
             with self.assertRaisesRegex(ValueError, "budget"):
                 self.step(daily_cap=149)
+            self.resume_after_stop()
             self.assertEqual(len(self.rows()), 1)
 
         def test_interrupt_and_rollback(self):
@@ -114,6 +123,9 @@ if sys.argv[1:] == ["--pinned"]:
             (self.folder / "approved-1").write_text("expired")
             with self.assertRaisesRegex(ValueError, "stale"):
                 self.step()
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            p.switch(self.folder, "manual")
             self.assertEqual(len(self.rows()), 1)
 
         def test_pair_math(self):

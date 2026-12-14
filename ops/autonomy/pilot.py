@@ -91,12 +91,17 @@ def reconcile(folder, db):
 
 
 @contextmanager
-def checkpoint(folder):
+def checkpoint(folder, *, pause_on_failure=False):
     with closing(connect(folder)) as db:
         reconcile(folder, db)
         try:
             with db:
                 yield db
+        except Exception:
+            if pause_on_failure:
+                with db:
+                    db.execute("UPDATE control SET mode='paused' WHERE mode='active'")
+            raise
         finally:
             reconcile(folder, db)
 
@@ -132,7 +137,7 @@ def advance(folder, review, report, *, approved=False, tool="fixture-a",
             task_cap=150, daily_cap=500, collect=receipts):
     """Replay the committed prefix before admitting at most one more fixture."""
     runs = []
-    with checkpoint(folder) as db:
+    with checkpoint(folder, pause_on_failure=True) as db:
         require(db.execute("SELECT mode FROM control").fetchone()[0] == "active", "stopped")
         rows = db.execute("SELECT * FROM task_events ORDER BY task_id").fetchall()
         spent = 0

@@ -76,7 +76,8 @@ interrupt after insert rolls back the pending task. Reopening also removes
 its uncommitted proof after a simulated hard stop. Resume once without
 duplicating the charge. Switching to manual preserves committed drafts and
 proofs and blocks reactivation. The CLI discards its temporary directory
-on exit. Recovery tests reopen the same directory. No live lease recovery
+on exit. Admission, stale-proof and verification failures pause the journal
+until explicit resume or manual rollback. Recovery tests reopen the same directory. No live lease recovery
 or persistent service was tested.
 
 ## Owner decisions and blockers
