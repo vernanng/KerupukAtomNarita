@@ -1,6 +1,6 @@
 # Narita operations
 
-Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../README.md#develop-on-the-macbook)
+Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../CONTRIBUTING.md#run-a-macbook-preview)
 
 ## Agent workflow helpers
 
@@ -14,22 +14,14 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 | `sh ops/board-status <N> <Backlog\|Backlog Review\|In Progress\|Done>` | Adds the issue to the board if needed and sets Status. Uses `NARITA_WORK_STATUS_OWNER` and `NARITA_WORK_STATUS_PROJECT`. |
 | `sh ops/check --plan PATH...` | Lists checks and review hints for repository-relative files without reading the worktree, calling a model or running tests. Confirm the scope in the code. |
 | `sh ops/check [--affected] [--base REF] [--all]` | Selects checks from changed paths (gofmt, `go vet`, `go test`, `ops/test-*`, node tests, iOS, Android) and prints `PASS/FAIL/SKIP <step> (<s>s)`, adding the output tail only on failure. Missing tools fail affected checks. Explicit `--all` reports unavailable tooling as SKIP for diagnostics. On macOS the Android checks can use Android Studio’s bundled Java and the default SDK. |
-| `sh ops/finish <N> [--merge]` | With `--merge`, validates the local receipt, marks the PR ready, waits for expected workflows and required checks, then revalidates evidence and pins the merge to that head. Waits for Go and applicable native push workflows on the exact merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree or one with commits outside `origin/main`, and for the current worktree it prints the removal command. |
+| `sh ops/finish <N> [--merge]` | With `--merge`, marks the PR ready, waits for required checks and merges with a merge commit. Then waits for the `go-ci.yml` push run on the merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree or one with commits outside `origin/main`, and for the current worktree it prints the removal command. |
 | `sh ops/worktree-prune [--dry-run]` | Removes clean worktrees with no commits outside `origin/main`, never the primary or current one. Stops their loopback `narita`/`preview` listeners and deletes merged local branches that have no worktree. Refuses to run when `origin` cannot be fetched (except `--dry-run`). |
-| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](../docs/development.md#choosing-checks-and-models). Combines intake and skill selection. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
-| `sh ops/deepseek-run [chat\|reason] [--model M] [--system S] [--file F] [--json] [--max-tokens N] [-o OUT] [PROMPT]` | Stateless DeepSeek API helper for low-cost summaries, triage, boilerplate, or copy drafts. Reads `DEEPSEEK_API_KEY` or `DEEPSEEK_OFFICIAL_API` and `DEEPSEEK_MODEL` from env or the primary `.env` without exposing keys in `argv`. |
-
-## Verification and recovery
-
-Run `git fetch origin main` and work from current main. Commit and push the draft, then run `sh ops/check --record` on a clean worktree alongside CI and an independent review of that commit. The affected suite records the head and base in ignored `.preview/check/passed` only on success. Check it with `sh ops/check --evidence "$(git rev-parse HEAD)"`. Keep output and review findings with both commit IDs in the PR. The local receipt is a convenience for the same trusted checkout. It covers only local path-selected checks, which can be empty for unrecognized root files. It cannot attest to review or replace CI. Repeat after a base, head, toolchain or environment change.
-
-Only empty diffs and additions or modifications to root AGENTS.md, root, iOS, Android or ops README.md and Markdown under docs/ can use lightweight CI. It validates whitespace and keeps existing jobs visible. Applications, web posts, tooling, mixed paths, deletions, renames, manual dispatch and an unavailable first parent keep full applicable CI. Native triggers remain path based. The offline plan uses proposed names only.
-
-PR workflow names bind the PR number and base revision to the head-specific run. Pushes use distinct concurrency groups so a later merge cannot cancel them. An unavailable, cancelled or failed run blocks completion. After main advances, integrate it, push the updated branch and repeat checks and review. Older runs without the revision label cannot satisfy this pilot gate. Use a single merge coordinator. GitHub pins the head during merge but another client can advance main. A mismatch in either merge parent blocks Done and requires review of the actual revision. Inspect the exact run and retry that revision. If already merged, use `sh ops/finish N` without `--merge` after repairing CI. Keep incomplete work open. Revert the workflow change to restore unconditional builds.
+| `sh ops/decide-run --preset skills [--platform web] "summary"` | [JEV specialist picker](../.agents/README.md#jev-skill-picker). Repeat `--platform` for any subset of `web`, `android`, `apple`. Defaults to all three. One OpenRouter request per selected catalog, pinned to `typesafe/jev-1.14` with no fallback. `--raw` returns the provider response per platform. |
+| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](#github-triage). Combines intake and platform classification (`--preset platforms`) without scanning specialist catalogs. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
 
 ## Verify a merged release
 
-1. Record the merged revision and successful Go plus applicable iOS and Android push runs on that exact revision.
+1. Record the merged revision and the **Go CI** push run for that revision. If a later push cancels the run, confirm the later successful revision contains the merge.
 2. Build the merged checkout on the MacBook. Start a loopback preview with synthetic data in an ignored `.preview/<name>` directory. Use the resizable toolbar to exercise the changed path at desktop and phone widths. Check an ordinary link or form submission when the workflow supports it.
 3. For checkout, place a mixed order on the disposable database and compare its stored total, quantities and stock movements with an independent calculation. For payment changes, verify the saved receipt and repeat the provider response or form submit to check that it applies once.
 4. For a migration, take a consistent copy of the preceding schema with representative records. Start the candidate on the copy and verify earlier orders, quotes, payment references and Bon balances. Run `PRAGMA foreign_key_check` on the copy. Check whether the preceding binary can still start and serve the flows it supports.
@@ -132,7 +124,7 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 
 ### Google in the disposable preview
 
-Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
+Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../CONTRIBUTING.md#run-a-macbook-preview)
 
 ### Facebook sign-in activation
 
