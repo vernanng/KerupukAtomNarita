@@ -1,18 +1,21 @@
 ---
 name: pick
-description: Use when the user asks JEV to pick Narita platform skills or explicitly invokes $pick. Do not invoke for ordinary tasks.
+description: Use for explicit $pick requests or JEV specialist selection across web, Android and Apple. Do not invoke for ordinary tasks.
 ---
 
-# Pick platform skills with JEV
+# Pick specialist guides with JEV
 
-With no task, list `$web`, `$android` and `$apple` locally. Do not call a model.
+With no task, list [web](../web/SKILL.md), [Android](../android/SKILL.md) and [Apple](../apple/SKILL.md) locally. Do not call a model.
 
-For a task, send only a short, approved, sanitized summary to OpenRouter. If external sharing is not approved, ask first. Never forward a raw prompt, code, files, credentials or customer data. Run once from the repository root, passing the summary as a single safely quoted argument in place of the example:
+For a task, use the picker below, not your own file search. Send only a short sanitized summary approved for OpenRouter. Ask first if sharing is not approved. Never forward raw prompts, code, files, credentials or customer data.
+
+- For explicit platform names, pass `--platform` once per requested catalog (`web`, `android`, `apple`; map iOS to `apple`).
+- Without a platform, omit `--platform` to evaluate all three independently. Do not guess a platform or ask for one first.
+- Run once from the repository root. Substitute the approved summary as one safely quoted argument. Examples:
 
 ```sh
-sh ops/decide-run --preset skills --model typesafe/jev-1.14 --no-fallback "Review web and iOS cart labels"
+sh ops/decide-run --preset skills --platform apple "UI motion design"
+sh ops/decide-run --preset skills "UI motion design"
 ```
 
-Read each result’s `choice` independently. Report all `use` matches: `web` → [web](../web/SKILL.md), `android` → [Android](../android/SKILL.md), `apple` → [iOS](../apple/SKILL.md). Skip `skip`; if all are skipped, no platform skill applies. Clarify material `unclear` results. If JEV fails, report that and offer local selection, not a second provider.
-
-A suggestion does not authorize implementation. For an already authorized task, follow the selected routers once. Never route back to `$pick`.
+Report each platform’s returned `choice`, `path` and `confidence`. `none` means no specialist matched. Report failures explicitly; do not substitute local guesses or another provider. For already authorized work, follow the corresponding platform router once and use the chosen guide. Picking a guide does not authorize implementation.

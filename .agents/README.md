@@ -10,7 +10,15 @@ Start a prompt with `$web`, `$android` or `$apple` and describe the task. You do
 
 ## JEV skill picker
 
-Type [`$pick`](skills/pick/SKILL.md) alone to list the platform routers locally. To ask JEV for a recommendation, give it a short summary approved for OpenRouter, for example `$pick Review web and iOS cart labels`. This can cost money. Direct platform prompts bypass JEV. The picker works in chat, not inside Codex's autocomplete menu.
+[`$pick`](skills/pick/SKILL.md) lists the three routers locally. With a task, JEV selects a specialist from each requested platform’s installed guides. Use a short task summary approved for OpenRouter. Each platform costs one request and requires `OPENROUTER_API_KEY`.
+
+| Prompt | Catalogs searched |
+| --- | --- |
+| `$pick apple UI animation` | Apple only |
+| `$pick android web UI animation` | Android and web separately |
+| `$pick modern animation` | Web, Android and Apple separately |
+
+The picker sends the summary and public topic labels, not guide bodies. It returns the winning guide path or `none` and the provider's confidence per platform. Direct `$web`, `$android` and `$apple` prompts bypass JEV. This works in chat, not in Codex's autocomplete menu.
 
 For terminal commands, see the [Android](../android/README.md) and [iOS](../ios/README.md) guides. Both platforms use the [shared mobile test slot](../CONTRIBUTING.md#mobile-test-slot).
 

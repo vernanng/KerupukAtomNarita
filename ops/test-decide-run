@@ -43,21 +43,62 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NARITA_PREVI
         for skill in routers:
             assert Path(f".agents/skills/{skill}/SKILL.md").is_file()
 
+        expected = {
+            "web": {p.stem: p for p in Path(".agents/modern-web-guidance/guides").rglob("*.md")},
+            "android": {p.parent.name: p for p in Path(".agents/android-cli").glob("*/SKILL.md")},
+            "apple": {p.parent.name: p for p in Path(".agents/xcode").glob("*/SKILL.md")},
+        }
+        choices = {"web": "motion", "android": "jetpack-compose-performance", "apple": "swiftui-specialist"}
+        calls = []
+
         def pick(key, model, payload, timeout):
             assert model == "typesafe/jev-1.14"
-            assert payload["state"] == "Review web and iOS cart labels"
-            assert payload["questions"].keys() == routers
-            assert all(set(q["criteria"]) == {"use", "skip", "unclear"} for q in payload["questions"].values())
-            return 200, json.dumps({"answers": {name: {"type": "choice", "choice": value}
-                for name, value in choices.items()}})
+            assert payload["state"] == "UI animations"
+            (platform,) = payload["questions"]
+            calls.append(platform)
+            labels = payload["questions"][platform]["criteria"]
+            assert set(labels) == set(expected[platform]) | {"none"}
+            if platform == "android":
+                assert "animation" in labels["jetpack-compose-performance"]
+            answer = {"type": "choice", "choice": choices[platform], "confidence": 0.8}
+            return 200, json.dumps({"answers": {platform: answer}, "model": model})
 
-        sys.argv = ["decide-run", "--preset", "skills", "--model", "typesafe/jev-1.14",
-                    "--no-fallback", "Review web and iOS cart labels"]
-        for choices in [{"web": "use", "android": "skip", "apple": "use"},
-                        dict.fromkeys(routers, "skip"), dict.fromkeys(routers, "unclear")]:
+        def run_pick(*flags):
+            sys.argv = ["decide-run", "--preset", "skills", *flags, "UI animations"]
+            calls.clear()
             with patch.dict(main.__globals__, {"request": pick}), contextlib.redirect_stdout(io.StringIO()) as out:
                 main()
-            assert {k: v["choice"] for k, v in json.loads(out.getvalue()).items()} == choices
+            return json.loads(out.getvalue())
+
+        results = run_pick()
+        assert set(calls) == routers and len(calls) == 3
+        for platform, choice in choices.items():
+            result = results[platform]
+            assert result["choice"] == choice and result["confidence"] == 0.8
+            assert result["candidates"] == len(expected[platform])
+            assert result["path"] == str(expected[platform][choice])
+        run_pick("--platform", "apple", "--platform", "web", "--platform", "apple")
+        assert calls == ["apple", "web"]
+        choices["apple"] = "none"
+        assert run_pick("--platform", "apple")["apple"]["path"] is None
+        assert calls == ["apple"]
+        assert run_pick("--platform", "apple", "--raw")["apple"]["answers"]["apple"]["choice"] == "none"
+        choices["apple"] = "motion"
+        try:
+            run_pick("--platform", "apple")
+        except ValueError as error:
+            assert "invalid answer for apple" in str(error)
+        else:
+            raise AssertionError("accepted a web result from the Apple router")
+        for flags in [["--file", "private"], ["--stdin"], ["--image", "private"], ["--model", "other"], ["--fallback", "other"]]:
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    run_pick(*flags)
+                except SystemExit as error:
+                    assert error.code == 2 and not calls
+                else:
+                    raise AssertionError(flags)
+        sys.argv = ["decide-run", "--preset", "skills", "--platform", "apple", "UI animations"]
         os.environ["OPENROUTER_DECISION_FALLBACK"] = "other"
         with patch.dict(main.__globals__, {"request": Mock(return_value=(503, ""))}):
             try:
