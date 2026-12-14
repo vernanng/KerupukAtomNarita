@@ -17,23 +17,22 @@ def read(*cmd):
 
 def instructions():
     skills = Path(".agents/skills")
-    library = Path(".agents/design-library")
-    daisy = (skills if (skills / "daisyui").is_dir() else library) / "daisyui"
     agents = [Path("AGENTS.md")]
-    feature = agents + [skills / "feature/SKILL.md"]
-    backend = feature + [skills / "feature/references/narita-orders.md"]
-    ui = feature + [skills / "narita-design/SKILL.md"]
-    references = [library / "CATALOG.md", library / "ask-emil/SKILL.md"]
-    references += [daisy / f for f in ("SKILL.md", "usage/SKILL.md", "colors/SKILL.md",
-                                       "components/button.md", "components/card.md")]
+    picker = agents + [skills / "pick/SKILL.md"]
+    scenarios = {"always_loaded": agents, "picker": picker}
+    for name in ("web", "android", "apple"):
+        router = skills / name / "SKILL.md"
+        scenarios[name] = agents + [router]
+        scenarios[f"picked_{name}"] = picker + [router]
+    scenarios["web_with_reference"] = scenarios["web"] + [
+        Path(".agents/modern-web-guidance/guides/forms/autofill-address-form.md")]
     result = {}
-    for name, files in {"always_loaded": agents, "backend_orders": backend, "ui_core": ui,
-                        "ui_with_references": ui + references}.items():
+    for name, files in scenarios.items():
         sizes = {str(f): f.stat().st_size for f in files}
         total = sum(sizes.values())
         result[name] = dict(file_bytes=sizes, bytes=total, approx_tokens=round(total / 4))
 
-    texts = [f.read_text() for f in ui]
+    texts = [f.read_text() for f in scenarios["picked_web"]]
     patterns = ("ops/work-status", "Live State", "git worktree remove", "fresh-context",
                 "Closes #", "model-name|human-readable model")
     hits = {p: sum(bool(re.search(p, t)) for t in texts) for p in patterns}
