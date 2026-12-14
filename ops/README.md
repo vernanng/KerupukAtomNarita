@@ -1,6 +1,6 @@
 # Narita operations
 
-Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../README.md#develop-on-the-macbook)
+Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../DEVELOPMENT.md#run-a-macbook-preview)
 
 ## Agent workflow helpers
 
@@ -16,7 +16,7 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 | `sh ops/check [--affected] [--base REF] [--all]` | Selects checks from changed paths (gofmt, `go vet`, `go test`, `ops/test-*`, node tests, iOS, Android) and prints `PASS/FAIL/SKIP <step> (<s>s)`, adding the output tail only on failure. Missing tools fail affected checks. Explicit `--all` reports unavailable tooling as SKIP for diagnostics. On macOS the Android checks can use Android Studio’s bundled Java and the default SDK. |
 | `sh ops/finish <N> [--merge]` | With `--merge`, marks the PR ready, waits for required checks and merges with a merge commit. Then waits for the `go-ci.yml` push run on the merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree or one with commits outside `origin/main`, and for the current worktree it prints the removal command. |
 | `sh ops/worktree-prune [--dry-run]` | Removes clean worktrees with no commits outside `origin/main`, never the primary or current one. Stops their loopback `narita`/`preview` listeners and deletes merged local branches that have no worktree. Refuses to run when `origin` cannot be fetched (except `--dry-run`). |
-| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](../docs/development.md#choosing-checks-and-models). Combines intake and skill selection. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
+| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](#github-triage). Combines intake and skill selection. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
 
 ## Verify a merged release
 
@@ -123,7 +123,7 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 
 ### Google in the disposable preview
 
-Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
+Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../DEVELOPMENT.md#run-a-macbook-preview)
 
 ### Facebook sign-in activation
 

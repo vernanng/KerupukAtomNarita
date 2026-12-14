@@ -58,7 +58,49 @@ Treat me as the technical owner and decision-maker.
 Your responsibility is to help me make better decisions,
 not merely validate the decisions I have already made.
 
-#TOOLS
+# Mobile development
 
-- use MobileBuildMCP CLI Version, over XCode for developing IOS. Remember Not using the MobileBuildMCP(MCP VERSION) server But the use the CLI.
-- use Android CLI over Android Studio for developing Android app with supporting skill on project skill folder "android-cli"
+Prefer MobileBuildMCP CLI over Xcode (no MCP server) and Android CLI over Android Studio.
+
+GITHUB
+Use the issue template in .github/ISSUE_TEMPLATE/feature.md. Record the
+expected behavior, failure case, acceptance criteria and shared files.
+For authorized GitHub work, sh ops/claim <N> <slug> creates or reuses
+the issue-<N>-<slug> worktree, pushes the branch and opens a draft PR
+against main. Keep the issue's Live State current with sh ops/live-state.
+Follow .github/PULL_REQUEST_TEMPLATE.md. Use Refs #<N> in drafts and
+switch to Closes #<N> when the full scope is ready. Record verification
+and peer review findings. Split or explain changes over roughly 600
+non-generated lines.
+After merge, sh ops/finish <N> checks push CI on main, updates the
+issue and board, and cleans up the branch, worktree and previews.
+PROJECT
+Kerupuk Atom Narita sells fish crackers from Moro. Shoppers choose a
+variety and pack size, then order for pickup or delivery. The Go server
+handles checkout, stock, shipping and payments for the storefront.
+
+Repository layout
+cmd/server/ starts the server. internal/httpserver/ handles HTTP
+requests and internal/catalog/ defines the product catalog.
+internal/sqlite/ handles persistence. See db/schema.go and
+db/migrations/ for schema changes.
+web/templates/, web/static/ and web/posts/ contain the storefront
+templates, browser assets and articles.
+ios/NaritaApp/ and android/app/ contain the mobile clients.
+ops/README.md documents workflow scripts and release checks.
+Local previews
+Run sh ops/local-preview [port] with the private preview client
+configured. The default port is 18478. Use disposable data.
+For iOS simulator debug builds, use 127.0.0.1:28638. For Android
+emulator debug builds, use 10.0.2.2:8080. Start the preview on
+the matching port.
+Verification
+sh ops/check --plan <path> ... lists applicable checks without running
+them. Run sh ops/check for changed files or go test ./... for the
+full Go suite, including tests/storefront_test.go.
+Check storefront changes at desktop and phone widths. For checkout,
+compare stored totals, quantities and stock movements with an independent
+calculation. Verify that repeated payment submissions apply only once.
+Test migrations on a copy of the previous database. Verify existing
+orders, payment references and Bon balances, then run
+PRAGMA foreign_key_check on the copy.
