@@ -57,3 +57,8 @@ Reporting:
 Treat me as the technical owner and decision-maker.
 Your responsibility is to help me make better decisions,
 not merely validate the decisions I have already made.
+
+#TOOLS
+
+- use MobileBuildMCP CLI Version, over XCode for developing IOS. Remember Not using the MobileBuildMCP(MCP VERSION) server But the use the CLI.
+- use Android CLI over Android Studio for developing Android app with supporting skill on project skill folder "android-cli"
