@@ -38,7 +38,77 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NARITA_PREVI
                 main()
             assert captured[-1]["state"] == "sample"
             assert json.loads(out.getvalue()).keys() == captured[-1]["questions"].keys()
-        assert {"ready_for_claim", "needs_narita_orders", "needs_narita_design"} <= captured[-1]["questions"].keys()
+        routers = {"web", "android", "apple"}
+        assert {"ready_for_claim", *routers} <= captured[-1]["questions"].keys()
+        for skill in routers:
+            assert Path(f".agents/skills/{skill}/SKILL.md").is_file()
+
+        expected = {
+            "web": {p.stem: p for p in Path(".agents/modern-web-guidance/guides").rglob("*.md")},
+            "android": {p.parent.name: p for p in Path(".agents/android-cli").glob("*/SKILL.md")},
+            "apple": {p.parent.name: p for p in Path(".agents/xcode").glob("*/SKILL.md")},
+        }
+        choices = {"web": "motion", "android": "jetpack-compose-performance", "apple": "swiftui-specialist"}
+        calls = []
+
+        def pick(key, model, payload, timeout):
+            assert model == "typesafe/jev-1.14"
+            assert payload["state"] == "UI animations"
+            (platform,) = payload["questions"]
+            calls.append(platform)
+            labels = payload["questions"][platform]["criteria"]
+            assert set(labels) == set(expected[platform]) | {"none"}
+            if platform == "android":
+                assert "animation" in labels["jetpack-compose-performance"]
+            answer = {"type": "choice", "choice": choices[platform], "confidence": 0.8}
+            return 200, json.dumps({"answers": {platform: answer}, "model": model})
+
+        def run_pick(*flags):
+            sys.argv = ["decide-run", "--preset", "skills", *flags, "UI animations"]
+            calls.clear()
+            with patch.dict(main.__globals__, {"request": pick}), contextlib.redirect_stdout(io.StringIO()) as out:
+                main()
+            return json.loads(out.getvalue())
+
+        results = run_pick()
+        assert set(calls) == routers and len(calls) == 3
+        for platform, choice in choices.items():
+            result = results[platform]
+            assert result["choice"] == choice and result["confidence"] == 0.8
+            assert result["candidates"] == len(expected[platform])
+            assert result["path"] == str(expected[platform][choice])
+        run_pick("--platform", "apple", "--platform", "web", "--platform", "apple")
+        assert calls == ["apple", "web"]
+        choices["apple"] = "none"
+        assert run_pick("--platform", "apple")["apple"]["path"] is None
+        assert calls == ["apple"]
+        assert run_pick("--platform", "apple", "--raw")["apple"]["answers"]["apple"]["choice"] == "none"
+        choices["apple"] = "motion"
+        try:
+            run_pick("--platform", "apple")
+        except ValueError as error:
+            assert "invalid answer for apple" in str(error)
+        else:
+            raise AssertionError("accepted a web result from the Apple router")
+        for flags in [["--file", "private"], ["--stdin"], ["--image", "private"], ["--model", "other"], ["--fallback", "other"]]:
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    run_pick(*flags)
+                except SystemExit as error:
+                    assert error.code == 2 and not calls
+                else:
+                    raise AssertionError(flags)
+        sys.argv = ["decide-run", "--preset", "skills", "--platform", "apple", "UI animations"]
+        os.environ["OPENROUTER_DECISION_FALLBACK"] = "other"
+        with patch.dict(main.__globals__, {"request": Mock(return_value=(503, ""))}):
+            try:
+                main()
+            except ValueError as error:
+                assert str(error) == "OpenRouter HTTP 503"
+            else:
+                raise AssertionError("unavailable picker should fail")
+            main.__globals__["request"].assert_called_once()
+        del os.environ["OPENROUTER_DECISION_FALLBACK"]
         (home / "test.png").write_bytes(b"abc")
         sys.argv = ["decide-run", "--raw", "--stdin", "--image", str(home / "test.png"), "-o", str(home / "result")]
         with patch("sys.stdin", io.StringIO("sample")):
