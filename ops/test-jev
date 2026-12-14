@@ -110,6 +110,30 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringI
     assert "skills/web calls 2 errors 1 escalations 2" in report
     assert "skills/apple calls 2 errors 0" in report
 
+    assert env["local_routers"]("Android and iOS") == [routers["android"], routers["apple"]]
+    assert not env["local_routers"]("backend migration")
+    assert not env["local_routers"]("$pick web motion")
+    for route, collision, confidence, expected in [
+            ("ios", "independent", .9, "apple"), ("android", "independent", .9, "android"),
+            ("design", "independent", .8, "web"), ("design", "overlap", .95, None),
+            ("design", "duplicate", .95, None), ("ios", "independent", .79, None),
+            ("workflow", "independent", .95, None)]:
+        def auto_reply(questions, summary, image):
+            assert summary == "private"
+            if "route" in questions:
+                return {"answers": {"route": dict(choice=route, confidence=confidence),
+                                    "collision": dict(choice=collision, confidence=.9)}}
+            assert list(questions) == [expected]
+            return {"answers": {expected: dict(choice="none", confidence=.9)}}
+        with patch.dict(env, ask=auto_reply):
+            rc, rows = cli("start", "--live")
+            assert rc == 0 and len(rows) == (2 if expected else 1)
+            if expected:
+                assert rows[-1]["stages"] == [expected] and rows[-1]["escalate"]
+    with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("jev", 15)) as call:
+        rc, rows = cli("start", "--live")
+        assert rc == 1 and call.call_count == 1 and rows[0]["escalate"]
+
     def down(*args, **kw):
         return dict(error="offline", advice={}, escalate=True, ms=1)
     assert bench["benchmark"](down, False, env["failure_summary"]) is None

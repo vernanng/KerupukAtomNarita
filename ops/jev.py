@@ -77,6 +77,22 @@ def router(platform):
     return f".agents/skills/{platform}/SKILL.md"
 
 
+# Local task hints: never log or forward prompt text to a provider.
+SIGNPOSTS = {
+    "web": r"web|storefront|css|html|htmx|web/templates|web/static",
+    "android": r"android|jetpack compose|kotlin",
+    "apple": r"ios|ipados|swiftui|xcode|voiceover",
+}
+
+
+def local_routers(text):
+    # Never rewrite structured packets or handle an explicit $pick twice.
+    if text.lstrip().startswith(("{", "[", "```")) or "$pick" in text:
+        return []
+    return [router(p) for p, pattern in SIGNPOSTS.items()
+            if re.search(r"\b(?:" + pattern + r")\b", text, re.I) and (ROOT / router(p)).is_file()]
+
+
 def event(stages, summary, image=None, benchmark=False):
     start = time.monotonic()
     row = dict(time=int(time.time()), stages=stages, benchmark=benchmark, advice={}, escalate=True)
@@ -195,11 +211,12 @@ def verify(summary, image):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, epilog=(
-        "skills lists local routers. For specialist advice, pipe an approved sanitized summary "
+        "auto matches local routers offline; skills lists local routers. For specialist advice, pipe an approved sanitized summary "
         "to skills --live [--platform web]. One request per distinct catalog; default: all three. "
-        "start, failure and verify also require --live and approved input on stdin. "
+        "start --live uses one intake request plus at most one automatic matching specialist "
+        "for independent UI tasks. failure and verify also require --live and approved input on stdin. "
         "Use sh ops/check for normal offline verification. Advice never authorizes changes."))
-    parser.add_argument("stage", choices=["start", "skills", "failure", "verify", "dashboard", "benchmark"])
+    parser.add_argument("stage", choices=["auto", "start", "skills", "failure", "verify", "dashboard", "benchmark"])
     parser.add_argument("--approved-png", type=Path)
     parser.add_argument("--live", action="store_true", help="allow paid JEV requests via OpenRouter")
     parser.add_argument("--platform", action="append", choices=[*PLATFORMS, "ios"],
@@ -209,6 +226,13 @@ def main():
         parser.error("--approved-png requires verify")
     if args.platform and args.stage != "skills":
         parser.error("--platform requires skills")
+    if args.stage == "auto":
+        if args.live:
+            parser.error("auto is local only")
+        paths = local_routers(sys.stdin.read())
+        if paths:
+            print("Local routing hint (only if relevant, once): " + ", ".join(paths))
+        return
     if args.stage == "dashboard":
         return dashboard()
     if args.stage == "benchmark":
@@ -234,7 +258,12 @@ def main():
     if args.stage == "failure":
         event(["failure"], failure_summary(summary.splitlines()))
     else:
-        event(["route", "collision"], summary)
+        intake = event(["route", "collision"], summary)
+        if not intake["escalate"]:
+            platform = ROUTES.get(intake["advice"]["route"]["choice"])
+            if platform:
+                return int("error" in event([platform], summary))
+        return int("error" in intake)
 
 
 if __name__ == "__main__":
