@@ -24,6 +24,38 @@ class CustomerSessionTest {
 
     private suspend fun CustomerSession.idle() = withTimeout(5000) { state.first { !it.busy } }
 
+    @Test fun recoveryRequiresAValidReceiptAndDoesNotSignIn() = runBlocking {
+        MockWebServer().use { server ->
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            try {
+                val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {
+                    folder.root.resolve("recovery.preferences_pb")
+                })
+                val session = CustomerSession(scope, store, OkHttpClient(), cipher, server.url("/").toString().dropLast(1))
+                session.idle()
+                session.setRecoveryMode(true)
+                suspend fun send(response: MockResponse): AccountState {
+                    server.enqueue(response)
+                    session.requestRecovery("shopper@example.test", "new shopper password")
+                    val result = session.idle()
+                    assertEquals("/api/v1/auth/email/recover", server.takeRequest().path)
+                    assertNull(store.customerToken())
+                    assertNull(result.profile)
+                    return result
+                }
+                assertNotNull(send(MockResponse().setResponseCode(404)).error)
+                assertNotNull(send(MockResponse().setResponseCode(202).setBody("""{"reference":"bad"}""")).error)
+                val reference = "b".repeat(24)
+                val receipt = send(MockResponse().setResponseCode(202).setBody("""{"reference":"$reference"}"""))
+                assertEquals(reference, receipt.recoveryReference)
+                session.setRecoveryMode(false)
+                assertEquals(AccountState(), session.idle())
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test fun socialLoginAndRegistrationRequireTheOriginalBrowserState() = runBlocking {
         MockWebServer().use { server ->
             val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -63,6 +95,8 @@ class CustomerSessionTest {
                 assertEquals(0, matched)
                 customer = session()
                 customer.idle()
+                customer.setRecoveryMode(true)
+                assertTrue(finish(code, token).recovering)
                 val success = """{"session_token":"$token","account":$profile}"""
                 server.enqueue(MockResponse().setBody(success))
                 assertEquals("Rika", finish(code, google.getValue("state")).profile?.name)
@@ -78,7 +112,17 @@ class CustomerSessionTest {
                 customer.idle()
                 server.takeRequest()
                 assertNotNull(finish(code, google.getValue("state")).error)
-                assertEquals("Masuk dibatalkan.", finish("error=canceled", start("facebook").getValue("state")).error)
+                val pending = start("facebook").getValue("state")
+                customer.setRecoveryMode(true)
+                val reference = "d".repeat(24)
+                server.enqueue(MockResponse().setResponseCode(202).setBody("""{"reference":"$reference"}"""))
+                customer.requestRecovery("shopper@example.test", "new shopper password")
+                assertEquals(reference, customer.idle().recoveryReference)
+                server.takeRequest()
+                val canceled = finish("error=canceled", pending)
+                assertEquals("Masuk dibatalkan.", canceled.error)
+                assertEquals(reference, canceled.recoveryReference)
+                customer.setRecoveryMode(false)
                 val state = start("facebook").getValue("state")
                 server.enqueue(MockResponse().setResponseCode(202).setBody("""{"needs_registration":true,
                     "registration_ticket":"$token","provider":"facebook","suggested_name":"Rika"}"""))

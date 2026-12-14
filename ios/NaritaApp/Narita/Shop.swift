@@ -98,11 +98,13 @@ enum API {
 
 @Observable final class Shop {
     var config: Bootstrap?
+    var protectsSavedSignIn = false
     var token: String? {
         didSet {
             guard oldValue != token else { return }
             checkoutNavigationID = UUID()
             if oldValue != nil {
+                if token == nil { protectsSavedSignIn = false }
                 cart = [:]
                 receiptID = nil
                 receiptToken = nil
@@ -180,7 +182,7 @@ enum API {
         guard (200...299).contains(status) else {
             if status == 401, sent != nil, token == sent, !path.hasPrefix("/api/v1/auth/") {
                 token = nil
-                try KeychainStore.save(nil)
+                try KeychainStore.clearCustomerSession()
             }
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let detail = object?["error"] as? [String: Any]

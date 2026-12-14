@@ -57,6 +57,8 @@ data class AccountState(
     val retryRestore: Boolean = false,
     val error: String? = null,
     val registrationName: String? = null,
+    val recovering: Boolean = false,
+    val recoveryReference: String? = null,
 )
 
 internal class CustomerSession(
@@ -114,6 +116,20 @@ internal class CustomerSession(
         AccountState(error = "Silakan masuk kembali.")
     }
 
+    fun setRecoveryMode(enabled: Boolean) {
+        if (current.value.busy || token != null || registration != null) return
+        current.value = AccountState(recovering = enabled)
+    }
+
+    fun requestRecovery(email: String, password: String) = runAction {
+        check(current.value.recovering && current.value.recoveryReference == null)
+        val body = naritaJson.encodeToString(mapOf("email" to email.trim(), "password" to password))
+        val receipt = naritaJson.decodeFromString<Map<String, String>>(request("auth/email/recover", body))
+        val reference = receipt.getValue("reference")
+        require(reference.matches(Regex("[a-f0-9]{24}")))
+        AccountState(recovering = true, recoveryReference = reference)
+    }
+
     fun authenticate(email: String, password: String, name: String?, phone: String) = runAction {
         val fields = mutableMapOf("email" to email.trim(), "password" to password)
         if (name != null) {
@@ -158,13 +174,13 @@ internal class CustomerSession(
             val match = callback.matchEntire(uri)
             val flow = store.oauthFlow()?.let(cipher::decrypt)?.let { naritaJson.decodeFromString<OAuthFlow>(it) }
             if (match == null || flow == null || flow.state != match.groupValues[2] || flow.expires < System.currentTimeMillis()) {
-                return@runAction AccountState(error = "Tautan masuk tidak valid atau kedaluwarsa. Coba lagi.")
+                return@runAction account.copy(error = "Tautan masuk tidak valid atau kedaluwarsa. Coba lagi.")
             }
             store.saveOAuthFlow(null)
             onMatched()
             val result = match.groupValues[1]
-            if (result == "error=canceled") return@runAction AccountState(error = "Masuk dibatalkan.")
-            if (result == "error=unavailable") return@runAction AccountState(error = "Layanan masuk tidak tersedia.")
+            if (result == "error=canceled") return@runAction account.copy(error = "Masuk dibatalkan.")
+            if (result == "error=unavailable") return@runAction account.copy(error = "Layanan masuk tidak tersedia.")
             val raw = request("auth/oauth/exchange", naritaJson.encodeToString(mapOf(
                 "code" to result.removePrefix("code="), "code_verifier" to flow.verifier)))
             val next = naritaJson.decodeFromString<Registration>(raw)

@@ -1,12 +1,38 @@
 # Narita for iPhone and iPad
 
-Start with **MobileBuildMCP** on the MacBook using the shared **Narita** scheme and the Xcode 27.2 toolchain. Use **Xcode** directly only as a [fallback](../.agents/skills/ios-skill/SKILL.md#xcode-fallback) for a blocked step. The deployment target is iOS 26. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
+Use the **MobileBuildMCP CLI** on the MacBook. For help in Codex, start your prompt with [`$apple`](../.agents/README.md).
+
+| Setting | Value |
+| --- | --- |
+| Shared scheme | `Narita` |
+| Toolchain | Xcode 27.2 |
+| Deployment target | iOS 26 |
+| Debug simulator | <http://127.0.0.1:28638> |
+| Device and Release | <https://kerupukatomnarita.com> with the matching Go revision |
+
+Check the installed CLI for available simulator commands and flags.
+
+```sh
+mobilebuildmcp --help
+mobilebuildmcp simulator --help
+```
+
+## Storefront controls
 
 Swipe the featured photo to browse varieties or tap it for details. The size picker updates both the featured offer and the grid. A red outline and quantity controls identify packs in the cart. Reduce Motion disables the custom photo, label, number and cart transitions.
 
 ## Simulator
 
-Run these commands from the repository root with a disposable SQLite database.
+Run from the repository root outside a manual [mobile slot](../CONTRIBUTING.md#mobile-test-slot) hold.
+
+- `python3 ops/mobile-slot --ios-unit` runs only NaritaTests. This is also the iOS step in `sh ops/check`.
+- `python3 ops/mobile-slot --ios-ui` uses port 28638 for a disposable storefront with seeded stock and dummy DOKU sandbox credentials. It runs shopping, recovery, launch and postal UI tests, including a pickup reservation. Apple sign-in has a separate fixture below.
+
+Both use the MobileBuildMCP CLI with this worktree’s project, Narita Debug, a fresh iPhone Air and parallel testing off. They default to full Xcode under /Applications for this process. Only creation and deletion use simctl because the CLI lacks those operations. Hosted CI uses its own Xcode toolchain.
+
+### Interactive preview
+
+Hold the [mobile slot](../CONTRIBUTING.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
 
 ```sh
 mkdir -p .preview/ios
@@ -20,17 +46,37 @@ Leave the server running. In a second terminal at the repository root, seed only
 sqlite3 .preview/ios/preview.db "UPDATE online_stock SET kg=25;"
 ```
 
-1. Call `session_show_defaults` in MobileBuildMCP. Check the absolute path to this worktree’s [Narita.xcodeproj](NaritaApp/Narita.xcodeproj), the **Narita** scheme and a signed-out iPhone simulator.
-2. If the defaults are missing or stale, use `list_schemes` and `list_sims` to confirm the targets. Set the project path, scheme and simulator ID with `session_set_defaults`.
-3. Use `build_run_sim` for a preview or `test_sim` for the test suite. Inspect the UI with `snapshot_ui` and save any screenshots under `.preview/ios/`.
+In a separate terminal, check any defaults in `.mobilebuildmcp/config.yaml`. Select a disposable signed-out simulator and set `UDID` to its identifier.
 
-If MobileBuildMCP cannot find `xcodebuild`, check that its environment points to full Xcode (for example, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). Retry `list_schemes`. If discovery still fails, use the Xcode fallback for the affected operation. Report any checks that remain blocked.
+```sh
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+mobilebuildmcp simulator list
+mobilebuildmcp simulator build-and-run --project-path "$PWD/ios/NaritaApp/Narita.xcodeproj" --scheme Narita --configuration Debug --simulator-id "${UDID:?Select a disposable simulator}"
+mobilebuildmcp simulator snapshot-ui --simulator-id "$UDID"
+```
+
+Save screenshots under `.preview/ios/`. Stop the server and shut down the simulator you started before releasing the slot.
+
+### Simulate Apple sign-in
+
+Use a signed-out Debug simulator and a free port 28638. Instead of the standard preview server, start this disposable test server from the repository root.
+
+```sh
+mkdir -p .preview/apple/tmp
+TMPDIR="$PWD/.preview/apple/tmp" NARITA_TEST_APPLE_SIMULATOR=1 go test ./internal/httpserver -run '^TestIOSAppleSimulator$' -count=1 -timeout=45m -v
+```
+
+Launch Narita with the argument `--mock-apple`. In **Akun**, tap **Simulasi masuk dengan Apple**. Choose **Batal** to cancel, or complete Sari’s registration with a fictional WhatsApp number such as `08123456789`. Relaunch to check the saved session. Choose **Keluar** and repeat sign-in to return to the same account. Sign out before stopping the server with Control-C. Restarting the server creates a fresh database.
+
+For automation, keep the manual slot and use the project, scheme, configuration and simulator flags above with `mobilebuildmcp simulator test`. Pass `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/AppleMockTests"],"testRunnerEnv":{"NARITA_TEST_APPLE_SIMULATOR":"1"}}'`. The test supplies the launch argument.
+
+The loopback test server signs synthetic credentials and simulates Apple’s token exchange. Narita verifies them and uses its normal registration, SQLite and Keychain session flows. This skips Apple’s authorization sheet and device credential checks. The button is excluded from devices and Release builds. The regular Go server has no mock endpoint.
 
 ### Test coverage
 
 At launch, Narita reads the saved session off the main thread before enabling the tabs. It requests store settings and the live catalog in parallel, then groups packs once per catalog update. Prices and availability still come from the server. A failed first load offers **Coba lagi**.
 
-For a launch comparison, run MobileBuildMCP `test_sim` with `-only-testing:NaritaUITests/StorefrontTests/testLaunchPerformance` on the same simulator before and after a change. Compare the XCTest AppLaunch samples separately from build time and time to load the catalog.
+For a launch comparison, use `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/StorefrontTests/testLaunchPerformance"]}'` with the preview target flags and run `mobilebuildmcp simulator test` on the same simulator before and after a change. Compare the XCTest AppLaunch samples separately from build time and time to load the catalog.
 
 The UI smoke test expects a signed-out simulator and the running server with seeded stock, and passes `--uitest-reset-cart` for deterministic cart runs plus `--uitest-fail-first-refresh` to test offline error recovery. The Swift Testing suites cover decoding, sign-in challenges, callbacks, mixed packs, postal conflicts, return links, variety grouping, and bundle image caching. `PerformanceBenchmarks` measures catalog/order decoding, formatter throughput, cart aggregation, and cache hits with `XCTClockMetric`, `XCTMemoryMetric`, and `XCTCPUMetric`; `StorefrontTests.testLaunchPerformance` measures cold launch with `XCTApplicationLaunchMetric`. Run `go test ./...` for Go and SQLite cases, including simulated provider failures.
 
@@ -49,11 +95,11 @@ The iOS 27 Figma kit informs the native controls and layout. The app still targe
 - **Beranda** pairs the storefront’s gold poster and Lilita One lettering with native paging. Swipe the photo to change varieties or tap it for details. The 500 g / 1 kg picker changes both the featured pack and the grid. Adding a pack keeps you on Beranda. Tap the floating bag with its count and estimated subtotal to open Pesan. Larger text stacks the controls and uses one column. The Moro journal and wholesale contact follow the catalog.
 - **Pesan** keeps pack counts on the device, supports a signed-in saved cart and obtains final freight and totals from Go. Delivery choices depend on weight and payment configuration. If you edit packs on Beranda during review, return to Pengiriman and tap Tinjau Pesanan for updated totals. If confirmation was interrupted, retry the original payment method to check the same reservation.
 - **Pesanan** shows order history, receipts and order status. Guests can reopen their latest guest order on the same device. Returning from DOKU prompts a server status check. A return URL alone grants no receipt access.
-- **Akun** supports email and configured social providers, contact details, WhatsApp consent, Apple linking and account deletion. Signing out clears the local customer cart and delivery form. Transactions remain available to the store. Active orders and unsettled legacy balances block deletion.
+- **Akun** supports email and configured social providers, contact details, WhatsApp consent, Apple linking and account deletion. Signing out clears the local customer cart and delivery form. Transactions remain available to the store. Active orders and unsettled legacy balances block deletion. On a compatible device, **Aktifkan Face ID** protects your saved sign-in after a restart. **Buka dengan Face ID** offers device passcode fallback when iOS allows it. Regular sign-in remains available. See [the account guide](../docs/ios-accounts.md#unlock-a-saved-sign-in-with-face-id).
 
 In **Pengiriman**, iOS can suggest the recipient name, phone number, street address and postcode when those details are available on the device. Signed-in shoppers can edit the name and WhatsApp number loaded from their Narita account. For Kantor Pos, choose the correct area from the search results before reviewing the order. Enter a port name manually for Karimun.
 
-`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. Run it with MobileBuildMCP `test_sim` and set `NARITA_TEST_POSTAL_CHECKOUT=1` in `testRunnerEnv`. The standard UI suite skips this case unless the test runner requests the postal fixture. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
+`CheckoutAutoFillTests` exercises the postal lookup and review with a disposable server. Use seeded stock and sandbox DOKU settings with dummy credentials and a loopback return origin. The `--ios-ui` command supplies this fixture and enables `NARITA_TEST_POSTAL_CHECKOUT=1`. To run it alone under the manual hold, use a disposable sandbox server. Use `mobilebuildmcp simulator test` with the preview target flags and `--json '{"extraArgs":["-parallel-testing-enabled","NO","-only-testing:NaritaUITests/CheckoutAutoFillTests"],"testRunnerEnv":{"NARITA_TEST_POSTAL_CHECKOUT":"1"}}'`. The test stops at review. To check actual iOS suggestions, use a device with a synthetic My Card in Contacts and focus each field in Pengiriman.
 
 ## Provider setup
 

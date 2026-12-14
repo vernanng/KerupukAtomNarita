@@ -132,6 +132,10 @@ func main() {
 		log.Printf("Listening on https://%s", *addr)
 		log.Fatal(server.ListenAndServeTLS(*cert, *key))
 	}
-	log.Printf("Listening on http://%s", *addr)
-	log.Fatal(server.ListenAndServe())
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("Listening on http://%s", ln.Addr())
+	log.Fatal(server.Serve(ln))
 }

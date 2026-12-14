@@ -395,3 +395,43 @@ func TestCheckoutDeliveryRuleAndCalculatedPortFees(t *testing.T) {
 		accessCode(t, forty, 200, want)
 	}
 }
+
+func TestRestoreLastHalfKgAtCheckout(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	buyer := browser()
+	accessExec(t, store, "UPDATE online_stock SET grams=500 WHERE variant='bulat'")
+	form := regionalForm(t, buyer, url.Values{"bulat-500g": {"1"}}, "pickup", "", "at_pickup")
+	form.Set("guest_name", "Tamu")
+	adjust := func(action string) string {
+		t.Helper()
+		form.Set("adjust", action)
+		page := buyer.request("POST", "/checkout/quotes", form)
+		accessCode(t, page, http.StatusOK, `value="Tamu"`)
+		key := regexp.MustCompile(`name="key" value="([a-f0-9]{32})"`).FindStringSubmatch(page.Body.String())
+		if key == nil {
+			t.Fatal("missing key after adjustment")
+		}
+		form.Set("key", key[1])
+		return page.Body.String()
+	}
+	empty := adjust("bulat-500g:-1")
+	if !strings.Contains(empty, `name="bulat-500g" value="0"`) || !regexp.MustCompile(`value="bulat-500g:1" aria-label="[^"]*"\s*>`).MatchString(empty) {
+		t.Fatal("cannot restore the last 500 g pack in the delivery form")
+	}
+	form.Set("bulat-500g", "0")
+	restored := adjust("bulat-500g:1")
+	if !strings.Contains(restored, `name="bulat-500g" value="1"`) || !strings.Contains(restored, "Rp 60.000") {
+		t.Fatal("expected one restored pack at Rp 60.000")
+	}
+	form.Set("bulat-500g", "1")
+	form.Del("adjust")
+	quote := "/checkout/quotes/" + form.Get("key")
+	expectRedirect(t, buyer.request("POST", "/checkout/quotes", form), quote)
+	expectRedirect(t, buyer.request("POST", quote+"/reserve", nil), "/orders/1")
+	var grams, total, left int
+	err := store.QueryRow(`SELECT o.total_grams,o.total,s.grams FROM orders o JOIN order_lines l ON l.order_id=o.id
+		JOIN online_stock s ON s.variant=l.variant WHERE o.id=1 AND l.variant='bulat' AND l.pack_grams=500 AND l.quantity=1`).Scan(&grams, &total, &left)
+	if err != nil || grams != 500 || total != 60000 || left != 0 {
+		t.Fatalf("restored order: %d g, Rp %d, %d g left: %v", grams, total, left, err)
+	}
+}

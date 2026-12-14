@@ -52,9 +52,15 @@ with tempfile.TemporaryDirectory() as tmp:
         p = subprocess.run([sys.executable, script], env=env, capture_output=True)
         assert p.returncode == rc and not p.stderr, p.stderr
         report = json.loads(p.stdout)
-        assert set(report["instructions"]["scenarios"]) == {
-            "always_loaded", "backend_orders", "ui_core", "ui_with_references"
-        }
+        scenarios = report["instructions"]["scenarios"]
+        assert set(scenarios) == {"always_loaded", "picker", "web", "android", "apple",
+                                  "picked_web", "picked_android", "picked_apple", "web_with_reference"}
+        overhead = Path(".agents/skills/pick/SKILL.md").stat().st_size
+        for skill in ("web", "android", "apple"):
+            direct = scenarios[skill]
+            assert set(direct["file_bytes"]) == {"AGENTS.md", f".agents/skills/{skill}/SKILL.md"}
+            assert scenarios[f"picked_{skill}"]["bytes"] == direct["bytes"] + overhead
+        assert scenarios["web_with_reference"]["bytes"] > scenarios["web"]["bytes"]
         assert report["local_checks"]["all"]["skipped"] == "BENCH_SKIP_CHECKS"
         assert report["preflight"]["offline"]["ok"] == (rc == 0)
 PY

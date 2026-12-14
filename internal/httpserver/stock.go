@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -75,7 +76,7 @@ func parseStockGrams(raw string) (int64, bool) {
 		}
 	}
 	whole, err := strconv.ParseUint(wholeStr, 10, 63)
-	if err != nil || whole > uint64(sqlite.MaxStockKg) {
+	if err != nil {
 		return 0, false
 	}
 	var fracGrams int64
@@ -88,7 +89,9 @@ func parseStockGrams(raw string) (int64, bool) {
 			return 0, false
 		}
 	}
-	if whole > (1<<62)/1000 {
+	// The form enforces each row’s entry cap against its previous balance.
+	// Leave room for all rows in the displayed total, including returned stock.
+	if whole > uint64((math.MaxInt64/int64(len(products))-fracGrams)/1000) {
 		return 0, false
 	}
 	return int64(whole)*1000 + fracGrams, true
@@ -146,7 +149,7 @@ func registerStock(mux *http.ServeMux, store *sqlite.Store, views *template.Temp
 		}
 		var totalGrams int64
 		for _, line := range lines {
-			if grams, ok := parseStockGrams(line.Value); ok {
+			if grams, ok := parseStockGrams(line.Value); ok && line.Error == "" {
 				totalGrams += grams
 			} else {
 				totalGrams += line.PreviousGrams
