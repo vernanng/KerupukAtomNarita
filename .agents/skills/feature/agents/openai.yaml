@@ -1,4 +1,0 @@
-interface:
-  display_name: "Feature"
-  short_description: "Deliver a feature via the issue-first workflow"
-  default_prompt: "Use $feature to deliver this request: ops/work-status, ops/claim, build and ops/check, fresh peer review, ops/finish --merge."

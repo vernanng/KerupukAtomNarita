@@ -1,12 +1,29 @@
 # Narita for iPhone and iPad
 
-Use the installed `$mobilebuildmcp-cli` skill on the MacBook. Check `mobilebuildmcp --help` and `mobilebuildmcp simulator --help` for available commands. Narita uses the shared **Narita** scheme, the Xcode 27.2 toolchain and an iOS 26 deployment target. Debug simulator builds use http://127.0.0.1:28638. Device and Release builds use https://kerupukatomnarita.com and require the matching Go revision on that host.
+Use the **MobileBuildMCP CLI** on the MacBook. For help in Codex, start your prompt with [`$apple`](../.agents/README.md).
+
+| Setting | Value |
+| --- | --- |
+| Shared scheme | `Narita` |
+| Toolchain | Xcode 27.2 |
+| Deployment target | iOS 26 |
+| Debug simulator | <http://127.0.0.1:28638> |
+| Device and Release | <https://kerupukatomnarita.com> with the matching Go revision |
+
+Check the installed CLI for available simulator commands and flags.
+
+```sh
+mobilebuildmcp --help
+mobilebuildmcp simulator --help
+```
+
+## Storefront controls
 
 Swipe the featured photo to browse varieties or tap it for details. The size picker updates both the featured offer and the grid. A red outline and quantity controls identify packs in the cart. Reduce Motion disables the custom photo, label, number and cart transitions.
 
 ## Simulator
 
-Run from the repository root outside a manual [mobile slot](../README.md#mobile-test-slot) hold.
+Run from the repository root outside a manual [mobile slot](../CONTRIBUTING.md#mobile-test-slot) hold.
 
 - `python3 ops/mobile-slot --ios-unit` runs only NaritaTests. This is also the iOS step in `sh ops/check`.
 - `python3 ops/mobile-slot --ios-ui` uses port 28638 for a disposable storefront with seeded stock and dummy DOKU sandbox credentials. It runs shopping, recovery, launch and postal UI tests, including a pickup reservation. Apple sign-in has a separate fixture below.
@@ -15,7 +32,7 @@ Both use the MobileBuildMCP CLI with this worktree’s project, Narita Debug, a 
 
 ### Interactive preview
 
-Hold the [mobile slot](../README.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
+Hold the [mobile slot](../CONTRIBUTING.md#mobile-test-slot) with `python3 ops/mobile-slot --hold`. Start a disposable server from the repository root.
 
 ```sh
 mkdir -p .preview/ios
