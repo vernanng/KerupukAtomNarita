@@ -26,7 +26,6 @@ data class NaritaDraftSnapshot(
     val streetAddress: String = "",
     val recipientName: String = "",
     val whatsappPhone: String = "",
-    val baseUrl: String = NaritaApiClient.DEFAULT_BASE_URL,
     val encryptedOwnerToken: String? = null,
 )
 
@@ -36,7 +35,8 @@ class NaritaPreferencesStore(
     constructor(context: Context) : this(context.applicationContext.naritaDataStore)
 
     val snapshotFlow: Flow<NaritaDraftSnapshot> = dataStore.data.map { prefs ->
-        val storefront = prefs[KEY_CACHED_STOREFRONT]?.let { raw ->
+        // A legacy server selection may not match the last successful catalog fetch.
+        val storefront = prefs[KEY_CACHED_STOREFRONT]?.takeIf { prefs[KEY_BASE_URL] == null }?.let { raw ->
             runCatching { parseStorefrontJson(raw) }.getOrNull()
         }
         val cart = prefs[KEY_CART_QUANTITIES]?.let { raw ->
@@ -54,7 +54,6 @@ class NaritaPreferencesStore(
             streetAddress = prefs[KEY_STREET_ADDRESS].orEmpty(),
             recipientName = prefs[KEY_RECIPIENT_NAME].orEmpty(),
             whatsappPhone = prefs[KEY_WHATSAPP_PHONE].orEmpty(),
-            baseUrl = prefs[KEY_BASE_URL]?.takeIf { it.isNotBlank() } ?: NaritaApiClient.DEFAULT_BASE_URL,
             encryptedOwnerToken = prefs[KEY_ENCRYPTED_OWNER_TOKEN],
         )
     }
@@ -93,6 +92,7 @@ class NaritaPreferencesStore(
         val raw = encodeStorefrontJson(storefront)
         dataStore.edit { prefs ->
             prefs[KEY_CACHED_STOREFRONT] = raw
+            prefs.remove(KEY_BASE_URL)
         }
     }
 

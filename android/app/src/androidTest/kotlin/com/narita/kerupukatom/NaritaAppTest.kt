@@ -4,9 +4,14 @@ import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -21,9 +26,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.narita.kerupukatom.data.OrderLine
+import com.narita.kerupukatom.data.Receipt
+import com.narita.kerupukatom.ui.state.OrdersUiState
+import kotlinx.collections.immutable.persistentListOf
+import org.junit.Assert.assertTrue
 import com.narita.kerupukatom.data.AccountState
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
+import com.narita.kerupukatom.model.DeliveryOption
+import com.narita.kerupukatom.model.PackSize
 import com.narita.kerupukatom.ui.customer.CustomerAccountScreen
 import com.narita.kerupukatom.ui.NaritaApp
 import com.narita.kerupukatom.ui.NaritaAppShell
@@ -39,6 +51,41 @@ import org.junit.Test
 class NaritaAppTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun paymentFollowsTotalAndDisappearsAfterRefresh() {
+        val receipt = Receipt(11, "pending", 838800, "kantor_pos",
+            listOf(OrderLine("panjang", 6, 1000)), "", "2026-12-13", can_pay = true)
+        val order = androidx.compose.runtime.mutableStateOf(receipt.card())
+        var paidId = 0L
+        var repeatId = 0L
+        composeTestRule.setContent {
+            NaritaAppShell(
+                navState = NavigationUiState(customerTab = CustomerTab.ORDERS),
+                ordersState = OrdersUiState(orders = persistentListOf(order.value)),
+                onPay = { paidId = it },
+                onRecheckOrder = {
+                    assertEquals(receipt.id, it)
+                    order.value = receipt.copy(status = "paid", can_pay = false).card()
+                },
+                onRepeatOrder = { repeatId = it.id },
+            )
+        }
+        val pay = composeTestRule.onNodeWithText("Bayar via DOKU")
+        pay.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val total = composeTestRule.onNodeWithText("Rp 838.800")
+        assertTrue(total.getUnclippedBoundsInRoot().bottom <= pay.getUnclippedBoundsInRoot().top)
+        pay.performClick()
+        assertEquals(11L, paidId)
+        composeTestRule.onNodeWithText("Menunggu pembayaran").assertExists()
+        composeTestRule.onNodeWithText("Periksa status").performScrollTo().performClick()
+        pay.assertDoesNotExist()
+        composeTestRule.onNodeWithText("Lunas").assertExists()
+        composeTestRule.onNodeWithText("Pesan lagi").performScrollTo().performClick()
+        assertEquals(11L, repeatId)
+        composeTestRule.onNodeWithText("Belum dibayar").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Tidak ada tagihan aktif").assertExists()
+    }
 
     @Test
     fun systemNightModeKeepsBothRolesLight() {
@@ -60,11 +107,12 @@ class NaritaAppTest {
     @Test
     fun customerHomeShowsBrandAndCatalog() {
         composeTestRule.setContent {
-            NaritaAppShell(navState = NavigationUiState(mode = AppMode.CUSTOMER))
+            NaritaAppShell()
         }
         composeTestRule.onNodeWithText("Kerupuk Atom").assertIsDisplayed()
         composeTestRule.onNodeWithText("Pesan 1 kg Bulat").assertExists()
-        composeTestRule.onNodeWithText("Pemilik").assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText("Pemilik").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Admin Console").assertDoesNotExist()
         val list = composeTestRule.onNodeWithTag("storefront")
         list.performScrollToNode(hasText("Produk Kami"))
         list.performScrollToNode(hasText("Chat WhatsApp Grosir · +62 812 6841 5522"))
@@ -113,6 +161,27 @@ class NaritaAppTest {
     }
 
     @Test
+    fun checkoutHintsMatchTheSelectedDeliveryMethod() {
+        val vm = NaritaViewModel()
+        vm.stepPackVariant("bulat", PackSize.PACK_1KG, 20L)
+        vm.selectDeliveryMethod(DeliveryOption.KANTOR_POS)
+        composeTestRule.setContent { NaritaApp(viewModel = vm) }
+        composeTestRule.onNodeWithText("Keranjang").performClick()
+        fun checkHint(label: String, type: ContentType) {
+            composeTestRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+            composeTestRule.onNodeWithText(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, type))
+        }
+        checkHint("Alamat jalan & nomor rumah", ContentType.AddressStreet)
+        checkHint("Nama penerima", ContentType.PersonFullName)
+        checkHint("Nomor WhatsApp", ContentType.PhoneNumber)
+        vm.selectDeliveryMethod(DeliveryOption.BATAM)
+        checkHint("Alamat lengkap di Batam", ContentType.PostalAddress)
+        vm.selectDeliveryMethod(DeliveryOption.KARIMUN)
+        composeTestRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Nama pelabuhan tujuan"))
+        composeTestRule.onNodeWithText("Nama pelabuhan tujuan").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentType))
+    }
+
+    @Test
     fun shopperCanNavigateEmptyCartAndOrdersAndReturnToProducts() {
         val vm = NaritaViewModel()
         composeTestRule.setContent { NaritaApp(viewModel = vm) }
@@ -137,17 +206,5 @@ class NaritaAppTest {
         }
         composeTestRule.onNodeWithText("Koneksi gagal").assertIsDisplayed()
         composeTestRule.onNodeWithText("Coba lagi").assertHeightIsAtLeast(48.dp)
-    }
-
-    @Test
-    fun ownerModeShowsEnglishAdminConsoleAndStock() {
-        composeTestRule.setContent {
-            NaritaApp(viewModel = androidx.compose.runtime.remember { NaritaViewModel().apply { setMode(AppMode.OWNER) } })
-        }
-        composeTestRule.onNodeWithText("Admin Console").assertExists()
-        composeTestRule.onNodeWithText("Needs attention").assertExists()
-        composeTestRule.onNodeWithText("Storefront").assertHeightIsAtLeast(48.dp)
-        composeTestRule.onNodeWithText("Stock").performClick()
-        composeTestRule.onNodeWithText("Online Stock").assertIsDisplayed()
     }
 }

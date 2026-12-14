@@ -1,4 +1,5 @@
 import AuthenticationServices
+import LocalAuthentication
 import SwiftUI
 
 private struct CustomerProfile: Decodable {
@@ -14,6 +15,10 @@ private struct AccountAuthResponse: Decodable {
     let needs_registration: Bool?
     let registration_ticket: String?
     let suggested_name: String?
+}
+
+private struct RecoveryReceipt: Decodable {
+    let reference: String
 }
 
 private struct AccountRegistration: Identifiable {
@@ -38,6 +43,8 @@ struct AccountView: View {
     @State private var rawNonce: String?
     @State private var busy = false
     @State private var emailRegistration = false
+    @State private var recovering = false
+    @State private var receipt: RecoveryReceipt?
     @State private var confirmDeletion = false
     @State private var wholesale = false
     @State private var errorMessage: String?
@@ -61,7 +68,12 @@ struct AccountView: View {
                 ProgressView("Mohon tunggu…")
             }
             if shop.token == nil {
-                signIn
+                if recovering {
+                    recovery
+                } else {
+                    if shop.protectsSavedSignIn { savedSignInUnlock }
+                    signIn
+                }
             } else if let profile {
                 signedIn(profile)
             } else if !busy {
@@ -74,7 +86,7 @@ struct AccountView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
-        .navigationTitle(shop.token == nil ? "Masuk" : "Akun")
+        .navigationTitle(recovering ? "Pulihkan akun" : (shop.token == nil ? "Masuk" : "Akun"))
         .tint(Brand.red)
         .naritaKeyboardDone(focused: $fieldFocused)
         .sheet(isPresented: $wholesale) {
@@ -104,6 +116,22 @@ struct AccountView: View {
             Button("Batal", role: .cancel) {}
         } message: {
             Text("Tindakan ini tidak dapat dibatalkan. Anda akan keluar dari akun.")
+        }
+    }
+
+    private var savedSignInUnlock: some View {
+        Section {
+            Button("Buka dengan Face ID", systemImage: "faceid") {
+                run {
+                    let session = try await KeychainStore.unlockCustomerSession()
+                    guard shop.protectsSavedSignIn, shop.token == nil else { return }
+                    shop.token = session.token
+                    await shop.checkAppleSession(session)
+                }
+            }
+            .disabled(busy)
+        } footer: {
+            Text("Jika Face ID tidak dapat digunakan, ikuti pilihan kode sandi perangkat atau masuk dengan cara lain di bawah.")
         }
     }
 
@@ -139,6 +167,19 @@ struct AccountView: View {
             .listRowBackground(Color.clear)
         }
         if let config = shop.config {
+            #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--mock-apple"), API.base.host == "127.0.0.1" {
+                Section("Simulator") {
+                    Button("Simulasi masuk dengan Apple") {
+                        run {
+                            let response: AccountAuthResponse = try await shop.request("/debug/apple", method: "POST")
+                            try accept(response, provider: "apple")
+                        }
+                    }
+                    .accessibilityIdentifier("mock-apple")
+                }
+            }
+            #endif
             if config.apple || config.google || config.facebook {
                 Section {
                     if config.apple { appleButton(linking: false) }
@@ -167,12 +208,7 @@ struct AccountView: View {
             }
             if config.email {
                 Section(emailRegistration ? "Daftar dengan email" : "Masuk dengan email") {
-                    TextField("Alamat email", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($fieldFocused)
+                    emailField
                     SecureField("Kata sandi", text: $password)
                         .textContentType(emailRegistration ? .newPassword : .password)
                         .focused($fieldFocused)
@@ -188,6 +224,15 @@ struct AccountView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(email.isEmpty || password.isEmpty || (emailRegistration && !contactComplete))
+                    if !emailRegistration {
+                        Button("Lupa kata sandi?") {
+                            fieldFocused = false
+                            password = ""
+                            errorMessage = nil
+                            notice = nil
+                            recovering = true
+                        }
+                    }
                     Button(emailRegistration ? "Sudah punya akun? Masuk" : "Daftar akun baru") {
                         emailRegistration.toggle()
                         password = ""
@@ -208,6 +253,56 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var emailField: some View {
+        TextField("Alamat email", text: $email)
+            .keyboardType(.emailAddress)
+            .textContentType(.username)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($fieldFocused)
+    }
+
+    private var recovery: some View {
+        Section {
+            if let receipt {
+                Text("Nomor referensi")
+                    .font(.headline)
+                Text(verbatim: receipt.reference)
+                    .monospaced()
+                    .textSelection(.enabled)
+                Text("Simpan nomor ini dan tunjukkan kepada petugas Narita dalam 24 jam. Jangan bagikan kata sandi atau gunakan nomor dari orang lain.")
+                Text("Jika email terdaftar, petugas akan memeriksa kepemilikan akun. Setelah disetujui, semua perangkat akan keluar. Masuk lagi dengan kata sandi baru.")
+            } else {
+                Text("Masukkan email akun Anda dan buat kata sandi baru. Kata sandi lama tetap berlaku sampai petugas Narita memverifikasi Anda dan menyetujui permintaan.")
+                emailField
+                SecureField("Kata sandi baru", text: $password)
+                    .textContentType(.newPassword)
+                    .focused($fieldFocused)
+                Text("Gunakan minimal 15 karakter.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Ajukan pemulihan") {
+                    fieldFocused = false
+                    run {
+                        receipt = try await shop.request("/api/v1/auth/email/recover", method: "POST",
+                            body: ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password])
+                        password = ""
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.unicodeScalars.count < 15)
+            }
+            Button("Kembali ke Masuk") {
+                fieldFocused = false
+                password = ""
+                receipt = nil
+                errorMessage = nil
+                recovering = false
+            }
+        }
+        .disabled(busy)
     }
 
     private func signedIn(_ customer: CustomerProfile) -> some View {
@@ -260,6 +355,15 @@ struct AccountView: View {
                     appleButton(linking: true)
                 }
             }
+            if shop.protectsSavedSignIn || KeychainStore.canUseFaceID {
+                Section {
+                    Button(shop.protectsSavedSignIn ? "Nonaktifkan Face ID" : "Aktifkan Face ID", systemImage: "faceid") {
+                        run { try await changeSavedSignInProtection() }
+                    }
+                } footer: {
+                    Text("Face ID melindungi sesi tersimpan saat Anda membuka kembali aplikasi.")
+                }
+            }
             Section {
                 Toggle("Promo WhatsApp", isOn: Binding(
                     get: { profile?.whatsapp_opt_in ?? false },
@@ -291,6 +395,27 @@ struct AccountView: View {
             }
         }
         .disabled(busy)
+    }
+
+    private func changeSavedSignInProtection() async throws {
+        guard let token = shop.token else { return }
+        if shop.protectsSavedSignIn {
+            let session = try await KeychainStore.unlockCustomerSession()
+            guard shop.token == token, shop.protectsSavedSignIn, session.token == token else { return }
+            try KeychainStore.unprotectCustomerSession(session)
+            shop.protectsSavedSignIn = false
+            notice = "Face ID dinonaktifkan."
+        } else {
+            let context = LAContext()
+            guard try await context.evaluatePolicy(
+                .deviceOwnerAuthenticationWithBiometrics,
+                localizedReason: "Lindungi sesi masuk yang tersimpan dengan Face ID."
+            ) else { throw AccountError.deviceUnlock }
+            guard shop.token == token, !shop.protectsSavedSignIn else { return }
+            try KeychainStore.protectCustomerSession(token: token)
+            shop.protectsSavedSignIn = true
+            notice = "Face ID diaktifkan."
+        }
     }
 
     private var contactFields: some View {
@@ -470,7 +595,8 @@ struct AccountView: View {
             whatsapp = ""
             registration = AccountRegistration(ticket: ticket, provider: provider, appleUserID: appleUserID)
         } else if let token = response.session_token, let customer = response.account {
-            try KeychainStore.save(token, appleUserID: appleUserID)
+            try KeychainStore.saveCustomerSession(token, appleUserID: appleUserID)
+            shop.protectsSavedSignIn = false
             apply(customer)
             shop.token = token
             registration = nil
@@ -501,7 +627,7 @@ struct AccountView: View {
         profile = nil
         name = ""
         whatsapp = ""
-        try KeychainStore.save(nil)
+        try KeychainStore.clearCustomerSession()
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
@@ -513,6 +639,8 @@ struct AccountView: View {
             defer { busy = false }
             do { try await action() }
             catch is CancellationError {}
+            catch let error as LAError where error.code == .userCancel {}
+            catch is LAError { show(AccountError.deviceUnlock) }
             catch let error as ASAuthorizationError where error.code == .canceled {}
             catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {}
             catch { show(error) }

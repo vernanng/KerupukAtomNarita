@@ -1,6 +1,43 @@
 import XCTest
 
 final class StorefrontTests: XCTestCase {
+    @MainActor func testPasswordRecovery() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let account = app.descendants(matching: .any)["Akun"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 12))
+        account.tap()
+        let forgot = app.buttons["Lupa kata sandi?"]
+        XCTAssertTrue(forgot.waitForExistence(timeout: 12))
+        forgot.tap()
+        let submit = app.buttons["Ajukan pemulihan"]
+        XCTAssertFalse(submit.isEnabled)
+        let email = app.textFields["Alamat email"]
+        email.tap()
+        email.typeText("recovery@example.test")
+        XCTAssertEqual(email.value as? String, "recovery@example.test")
+        let password = app.secureTextFields["Kata sandi baru"]
+        password.tap()
+        let suggestion = app.buttons["GenerateStrongPasswordButton"]
+        if suggestion.waitForExistence(timeout: 4) {
+            app.buttons["xmark"].tap()
+            XCTAssertTrue(suggestion.waitForNonExistence(timeout: 4))
+            password.tap()
+        }
+        // After first-use Password AutoFill, bulk typeText can deliver just one character.
+        for character in "short" { password.typeText(String(character)) }
+        XCTAssertEqual((password.value as? String)?.count, 5)
+        XCTAssertFalse(submit.isEnabled)
+        for character in "password12" { password.typeText(String(character)) }
+        XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+        if app.buttons["Selesai"].exists { app.buttons["Selesai"].tap() }
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["Nomor referensi"].waitForExistence(timeout: 8))
+        app.buttons["Kembali ke Masuk"].tap()
+        XCTAssertTrue(forgot.waitForExistence(timeout: 4))
+    }
+
     @MainActor func testFeaturedPackAndCartShortcut() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-reset-cart"]
@@ -9,6 +46,12 @@ final class StorefrontTests: XCTestCase {
         XCTAssertTrue(half.waitForExistence(timeout: 12))
         half.tap()
         app.buttons["Tambah pilihan Bulat, 500 g"].tap()
+        XCTAssertTrue(app.staticTexts["1 kemasan di keranjang"].waitForExistence(timeout: 4))
+        app.segmentedControls.buttons["1 kg"].tap()
+        XCTAssertTrue(app.buttons["Tambah pilihan Bulat, 1 kg"].waitForExistence(timeout: 4))
+        half.tap()
+        XCTAssertTrue(app.buttons["Tambah pilihan Bulat, 500 g"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["1 kemasan di keranjang"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["Pilih varian"].exists)
         app.buttons["open-cart"].tap()
         let subtotal = app.staticTexts["checkout-subtotal"]

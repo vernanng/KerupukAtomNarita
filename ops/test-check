@@ -2,7 +2,7 @@
 # Exercise ops/check path selection and output with stubbed toolchains.
 set -eu
 umask 077
-unset CDPATH ANDROID_HOME ANDROID_SDK_ROOT NARITA_IOS_DESTINATION
+unset CDPATH ANDROID_HOME ANDROID_SDK_ROOT
 
 script=$(cd "$(dirname "$0")" && pwd)/check
 tmp=$(mktemp -d)
@@ -12,14 +12,15 @@ export log="$tmp/calls"
 : >"$log"
 
 # Toolchain stubs log their arguments; *_rc variables force failures.
-for tool in go gofmt node xcodebuild java; do
+for tool in go gofmt node xcrun mobilebuildmcp java; do
 	cat >"$tmp/bin/$tool" <<STUB
 #!/bin/sh
 printf '%s %s\n' "$tool" "\$*" >>"\$log"
 case "$tool \$1" in
 "go test") [ -z "\${go_test_rc:-}" ] || { printf 'FAIL example\\nline two\\n'; exit "\$go_test_rc"; } ;;
 "gofmt -l") [ "\${gofmt_rc:-0}" = 0 ] || exit 1; [ -z "\${gofmt_bad:-}" ] || printf 'internal/a.go\n' ;;
-"xcodebuild -version") exit "\${xcode_rc:-0}" ;;
+"xcrun simctl") echo fixture-id ;;
+"mobilebuildmcp simulator") exit "\${xcode_rc:-0}" ;;
 "java -version") exit "\${java_rc:-1}" ;;
 esac
 exit 0
@@ -32,6 +33,8 @@ printf '#!/bin/sh\necho Linux\n' > "$tmp/bin/uname"
 chmod 700 "$tmp/bin/uname"
 
 cd "$tmp/repo"
+sed "s|/tmp/narita-mobile-|$tmp/narita-mobile-|" "$(dirname "$script")/mobile-slot" >ops/mobile-slot
+cp "$(dirname "$script")/mobile_tests.py" ops/
 git init -q -b main
 git config user.name "Narita Test"
 git config user.email "test@example.test"
@@ -159,12 +162,15 @@ rm web/static/app.js
 printf 'x\n' >ios/file.swift
 printf 'x\n' >android/file.kt
 expect_rc 1
-has '^PASS ios build'
 has '^PASS ios test'
-grep -q 'xcodebuild test-without-building .*-only-testing:NaritaTests' "$log"
+grep -q 'mobilebuildmcp simulator test .*--simulator-id fixture-id .*parallel-testing-enabled.*-only-testing:NaritaTests' "$log"
 has '^FAIL android \(0s\): no usable Java'
 (xcode_rc=1 expect_rc 1)
-has '^FAIL ios \(0s\): Xcode'
+has '^FAIL ios test'
+grep -q 'xcrun simctl delete fixture-id' "$log"
+if grep -q 'NaritaUITests' "$log"; then exit 1; fi
+if python3 ops/mobile-slot --ios-unit --ios-ui 2>"$tmp/extra"; then exit 1; fi
+grep -q 'no extra arguments' "$tmp/extra"
 (java_rc=0 expect_rc 1)
 has '^FAIL android \(0s\): no Android SDK'
 rm ios/file.swift android/file.kt
@@ -178,11 +184,11 @@ has '^PASS go test'
 git switch -q -f main
 
 # --all runs everything; explicit missing base and bad flags exit 2.
-(xcode_rc=1 expect_rc 0 --all)
+(expect_rc 0 --all)
 has '^PASS gofmt'
 has '^PASS go test'
 has '^PASS ops/test-pass'
-has '^SKIP ios'
+has '^PASS ios test'
 has '^SKIP android'
 expect_rc 2 --base nope
 expect_rc 2 --bogus

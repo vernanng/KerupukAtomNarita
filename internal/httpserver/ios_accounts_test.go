@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdsa"
@@ -13,7 +14,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,8 +135,16 @@ func TestIOSAccountEmailProfileConsentAndDeletion(t *testing.T) {
 	}
 }
 
-func TestIOSAppleSignInAndRevocation(t *testing.T) {
-	store, mux, api := iosAccountFixture(t)
+type appleFixture struct {
+	signer                  jose.Signer
+	claims                  map[string]any
+	exchangeToken           string
+	failRevoke              bool
+	tokenCalls, revokeCalls int
+}
+
+func installAppleFixture(t *testing.T, api *iosAccountsHTTP) *appleFixture {
+	t.Helper()
 	apple := &iosAppleProvider{bundleID: "com.narita.test", teamID: "test-team", keyID: "test-id", signIn: true,
 		tokenURL: iosAppleIssuer + "/auth/token", revokeURL: iosAppleIssuer + "/auth/revoke"}
 	signingKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -159,23 +170,12 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawNonce := strings.Repeat("1", 64)
 	claims := map[string]any{
-		"iss": iosAppleIssuer, "aud": apple.bundleID, "sub": "apple-stable-subject", "nonce": iosAppleNonce(rawNonce),
+		"iss": iosAppleIssuer, "aud": apple.bundleID, "sub": "apple-stable-subject", "nonce": iosAppleNonce(fixtureNonce),
 		"exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(),
 		"email": "relay@privaterelay.appleid.com", "email_verified": "true", "is_private_email": true,
 	}
-	createJWT := func() string {
-		t.Helper()
-		token, err := jwt.Signed(signer).Claims(claims).Serialize()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return token
-	}
-	var exchangeToken string
-	var failRevoke bool
-	var tokenCalls, revokeCalls int
+	f := &appleFixture{signer: signer, claims: claims}
 	apple.client = &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
 		response := func(status int, body any) (*http.Response, error) {
 			payload, err := json.Marshal(body)
@@ -202,18 +202,18 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 		}
 		switch req.URL.String() {
 		case apple.tokenURL:
-			tokenCalls++
+			f.tokenCalls++
 			if req.PostForm.Get("grant_type") != "authorization_code" || req.PostForm.Get("code") != "fixture-grant" ||
 				req.PostForm.Get("client_id") != apple.bundleID {
 				return response(400, map[string]string{"error": "invalid_grant"})
 			}
-			return response(200, map[string]string{"id_token": exchangeToken, "refresh_token": "fixture-refresh"})
+			return response(200, map[string]string{"id_token": f.exchangeToken, "refresh_token": "fixture-refresh"})
 		case apple.revokeURL:
-			revokeCalls++
+			f.revokeCalls++
 			if req.PostForm.Get("token") != "fixture-refresh" || req.PostForm.Get("token_type_hint") != "refresh_token" {
 				return nil, errors.New("unexpected revocation token")
 			}
-			if failRevoke {
+			if f.failRevoke {
 				return response(503, nil)
 			}
 			return response(200, nil)
@@ -224,8 +224,63 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 	jwks := oidc.NewRemoteKeySet(oidc.ClientContext(t.Context(), apple.client), iosAppleIssuer+"/auth/keys")
 	apple.verifier = oidc.NewVerifier(iosAppleIssuer, jwks, &oidc.Config{ClientID: apple.bundleID})
 	api.apple = apple
+	return f
+}
+
+const fixtureNonce = "1111111111111111111111111111111111111111111111111111111111111111"
+
+func TestIOSAppleSimulator(t *testing.T) {
+	if os.Getenv("NARITA_TEST_APPLE_SIMULATOR") != "1" {
+		t.Skip("manual loopback server for AppleMockTests")
+	}
+	store, mux, api := iosAccountFixture(t)
+	f := installAppleFixture(t, api)
+	if _, err := store.Exec("UPDATE online_stock SET kg=25"); err != nil {
+		t.Fatal(err)
+	}
+	registerIOSCatalog(mux, store, false, func(*http.Request) []string { return []string{"email"} })
+	registerIOSOrders(mux, store, nil, nil)
+	mux.HandleFunc("POST /debug/apple", func(w http.ResponseWriter, r *http.Request) {
+		now := time.Now()
+		f.claims["iat"], f.claims["exp"] = now.Unix(), now.Add(time.Minute).Unix()
+		signed, err := jwt.Signed(f.signer).Claims(f.claims).Serialize()
+		if err != nil {
+			iosAuthUnavailable(w)
+			return
+		}
+		f.exchangeToken = signed
+		data, err := json.Marshal(iosAppleCredential{IdentityToken: signed, RawNonce: fixtureNonce, AuthorizationCode: "fixture-grant", SuggestedName: "Sari"})
+		if err != nil {
+			iosAuthUnavailable(w)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		api.appleSession(w, r)
+	})
+	// The signed provider fixture holds mutable exchange and revocation state.
+	var mu sync.Mutex
+	server := &http.Server{Addr: "127.0.0.1:28638", ReadTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		mux.ServeHTTP(w, r)
+	})}
+	t.Fatal(server.ListenAndServe())
+}
+
+func TestIOSAppleSignInAndRevocation(t *testing.T) {
+	store, mux, api := iosAccountFixture(t)
+	f := installAppleFixture(t, api)
+	claims, apple := f.claims, api.apple
+	createJWT := func() string {
+		t.Helper()
+		token, err := jwt.Signed(f.signer).Claims(claims).Serialize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
 	sessionPath := "/api/v1/auth/apple"
-	credential := iosAppleCredential{IdentityToken: createJWT(), RawNonce: rawNonce, AuthorizationCode: "fixture-grant", SuggestedName: " Sari "}
+	credential := iosAppleCredential{IdentityToken: createJWT(), RawNonce: fixtureNonce, AuthorizationCode: "fixture-grant", SuggestedName: " Sari "}
 	bad := credential
 	bad.RawNonce = strings.Repeat("2", 64)
 	accessCode(t, iosAccountRequest(t, mux, "POST", sessionPath, "", bad), 401, "invalid_apple_credential")
@@ -237,13 +292,13 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 	claims["exp"] = time.Now().Add(-time.Minute).Unix()
 	bad.IdentityToken = createJWT()
 	accessCode(t, iosAccountRequest(t, mux, "POST", sessionPath, "", bad), 401, "invalid_apple_credential")
-	if tokenCalls != 0 {
+	if f.tokenCalls != 0 {
 		t.Fatal("invalid ID tokens reached Apple's token endpoint")
 	}
 	claims["exp"] = time.Now().Add(time.Minute).Unix()
 	claims["email_verified"] = true
 	claims["is_private_email"] = "true"
-	exchangeToken = createJWT()
+	f.exchangeToken = createJWT()
 	first := iosAccountDecode[iosRegistrationResponse](t, iosAccountRequest(t, mux, "POST", sessionPath, "", credential), 202)
 	if !first.NeedsRegistration || first.SuggestedName != "Sari" || first.Provider != "apple" {
 		t.Fatal("unexpected Apple registration response")
@@ -268,13 +323,13 @@ func TestIOSAppleSignInAndRevocation(t *testing.T) {
 		result.Account.ID).Scan(&sealed, &private); err != nil || !private || strings.Contains(string(sealed), "fixture-refresh") {
 		t.Fatal("Apple credential was not encrypted or relay metadata was missing", err)
 	}
-	failRevoke = true
+	f.failRevoke = true
 	accessCode(t, iosAccountRequest(t, mux, "DELETE", "/api/v1/account", again.Token, nil), 503, "unavailable")
 	accessCode(t, iosAccountRequest(t, mux, "GET", "/api/v1/account", again.Token, nil), 200, "Sari")
-	failRevoke = false
+	f.failRevoke = false
 	accessCode(t, iosAccountRequest(t, mux, "DELETE", "/api/v1/account", again.Token, nil), 204, "")
 	accessCode(t, iosAccountRequest(t, mux, "GET", "/api/v1/account", result.Token, nil), 401, "unauthorized")
-	if revokeCalls != 2 {
+	if f.revokeCalls != 2 {
 		t.Fatal("account deletion did not retry Apple revocation")
 	}
 	email := map[string]string{
@@ -354,4 +409,65 @@ func TestIOSGoogleOAuthCodeRequiresVerifierAndBrowser(t *testing.T) {
 	if strings.Join(signedIn.Account.Providers, ",") != "google" || signedIn.Account.Role != "customer" || google.exchanges != 1 {
 		t.Fatalf("unexpected OAuth result: %+v", signedIn.Account)
 	}
+}
+
+func TestIOSPasswordRecovery(t *testing.T) {
+	store, mux, _ := iosAccountFixture(t)
+	const email = "recovery@example.test"
+	const replacement = "a new long password"
+	post := func(action, address, password string) *httptest.ResponseRecorder {
+		body := map[string]string{"email": address, "password": password}
+		if action == "register" {
+			body["customer_name"], body["whatsapp"] = "Rika", "08123456789"
+		}
+		return iosAccountRequest(t, mux, "POST", "/api/v1/auth/email/"+action, "", body)
+	}
+	first := iosAccountDecode[iosSessionResponse](t, post("register", email, samplePassword), 200)
+	id := first.Account.ID
+	accessCode(t, post("recover", email, "short"), 400, "invalid_credentials")
+	request := func(address string) string {
+		t.Helper()
+		res := post("recover", address, replacement)
+		body := iosAccountDecode[map[string]string](t, res, 202)
+		if res.Header().Get("Cache-Control") != "no-store" || len(body) != 1 || len(body["reference"]) != 24 {
+			t.Fatal("unexpected recovery receipt")
+		}
+		return body["reference"]
+	}
+	now := time.Now().Unix()
+	deny := func(ref string, account, when int64) {
+		t.Helper()
+		if !errors.Is(store.ApprovePasswordReset(t.Context(), ref, account, when), sqlite.ErrAccountRecoveryDenied) {
+			t.Fatal("expected denial")
+		}
+	}
+	deny(request("missing@example.test"), id, now)
+	other := request(email)
+	ref := request(" RECOVERY@example.test ")
+	deny(ref, id+1, now)
+	deny(ref, id, now+86460)
+	accessCode(t, post("login", email, replacement), 401, "invalid_credentials")
+	second := iosAccountDecode[iosSessionResponse](t, post("login", email, samplePassword), 200)
+	if _, err := store.Exec("INSERT INTO exclusive_admin_access(email,subject,account_id) VALUES(?,?,?)", email, "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	deny(ref, id, now)
+	privileged := request(email)
+	if _, err := store.Exec("DELETE FROM exclusive_admin_access"); err != nil {
+		t.Fatal(err)
+	}
+	deny(privileged, id, now)
+	if err := store.ApprovePasswordReset(t.Context(), ref, id, now); err != nil {
+		t.Fatal(err)
+	}
+	deny(ref, id, now)
+	deny(other, id, now)
+	for _, session := range []string{first.Token, second.Token} {
+		accessCode(t, iosAccountRequest(t, mux, "GET", "/api/v1/account", session, nil), 401, "unauthorized")
+	}
+	accessCode(t, post("login", email, samplePassword), 401, "invalid_credentials")
+	if iosAccountDecode[iosSessionResponse](t, post("login", email, replacement), 200).Account.ID != id {
+		t.Fatal("account changed")
+	}
+	accessCode(t, post("recover", email, replacement), 429, "rate_limited")
 }

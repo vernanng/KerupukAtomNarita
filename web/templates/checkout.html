@@ -218,7 +218,7 @@
 {{define "checkout-cost-breakdown"}}
 <h2 id="ringkasan-pesanan">Ringkasan pesanan</h2>
 <ul class="checkout-summary-items">
-{{range .Cart.Lines}}{{if or .Qty (and (not $.Cart.WeightGrams) (eq .PackGrams 1000))}}<li><span>{{.Name}} · {{.QuantityLabel}}</span><strong>{{rupiah .Amount}}</strong><div class="quantity-stepper">
+{{range .Cart.Lines}}{{if or .Qty (and (not $.Cart.WeightGrams) (or (eq .PackGrams 1000) .CanAddOne))}}<li><span>{{.Name}} · {{.QuantityLabel}}</span><strong>{{rupiah .Amount}}</strong><div class="quantity-stepper">
 {{if eq .PackGrams 500}}
 <button class="quantity-step" form="delivery-form" formnovalidate name="adjust" value="{{.CartKey}}:-1" aria-label="Kurangi 500 g {{.Name}}" {{if not .Qty}}disabled{{end}}>−500 g</button>
 <button class="quantity-step" form="delivery-form" formnovalidate name="adjust" value="{{.CartKey}}:1" aria-label="+500 g {{.Name}}" {{if not .CanAddOne}}disabled{{end}}>+500 g</button>

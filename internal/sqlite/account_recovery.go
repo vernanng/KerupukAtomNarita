@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 )
@@ -71,6 +72,57 @@ func (s *Store) ApproveAccountRecovery(ctx context.Context, request, account, no
 		return ErrAccountRecoveryDenied
 	}
 	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Check persistent roles even when exclusive-admin mode masks a staff role.
+const resetCustomer = `SELECT e.account_id FROM email_credentials e
+JOIN main.account_access_roles a ON a.id=e.account_id
+WHERE a.role='customer' AND NOT a.managed
+AND NOT EXISTS (SELECT 1 FROM owner_access WHERE email=e.email)
+AND NOT EXISTS (SELECT 1 FROM exclusive_admin_access WHERE account_id=e.account_id OR email=e.email)`
+
+func (s *Store) RequestPasswordReset(ctx context.Context, email string, digest []byte, reference string, now, expires int64) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM password_resets WHERE expires_at<=?", now); err != nil {
+		return err
+	}
+	key := sha256.Sum256([]byte(reference))
+	// An unknown or privileged address gets the same receipt without a usable request.
+	_, err = tx.ExecContext(ctx, `INSERT INTO password_resets(reference_hash,account_id,password_hash,expires_at)
+		SELECT ?,account_id,?,? FROM (`+resetCustomer+` AND e.email=?)`, key[:], digest, expires, email)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) ApprovePasswordReset(ctx context.Context, reference string, account, now int64) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	key := sha256.Sum256([]byte(reference))
+	var digest []byte
+	err = tx.QueryRowContext(ctx, `DELETE FROM password_resets WHERE reference_hash=? AND account_id=?
+		AND expires_at>? AND account_id IN (`+resetCustomer+`) RETURNING password_hash`, key[:], account, now).Scan(&digest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrAccountRecoveryDenied
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE email_credentials SET password_hash=? WHERE account_id=?", digest, account); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=?", account); err != nil {
 		return err
 	}
 	return tx.Commit()

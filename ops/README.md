@@ -1,6 +1,6 @@
 # Narita operations
 
-Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../README.md#develop-on-the-macbook)
+Develop, test and preview on the MacBook. A feature release is the reviewed merge on GitHub and passing push CI on `main`. GTA serves its pinned private installation. See the project guide for branch workflow and the local browser toolbar. [Development and preview](../CONTRIBUTING.md#run-a-macbook-preview)
 
 ## Agent workflow helpers
 
@@ -16,8 +16,8 @@ POSIX `sh` scripts. Each prints `-h` usage, exits 2 on bad arguments, and stops 
 | `sh ops/check [--affected] [--base REF] [--all]` | Selects checks from changed paths (gofmt, `go vet`, `go test`, `ops/test-*`, node tests, iOS, Android) and prints `PASS/FAIL/SKIP <step> (<s>s)`, adding the output tail only on failure. Missing tools fail affected checks. Explicit `--all` reports unavailable tooling as SKIP for diagnostics. On macOS the Android checks can use Android Studio’s bundled Java and the default SDK. |
 | `sh ops/finish <N> [--merge]` | With `--merge`, marks the PR ready, waits for required checks and merges with a merge commit. Then waits for the `go-ci.yml` push run on the merge SHA, sets Live State and the board to Done, and removes the worktree, branch and previews. It keeps a dirty worktree or one with commits outside `origin/main`, and for the current worktree it prints the removal command. |
 | `sh ops/worktree-prune [--dry-run]` | Removes clean worktrees with no commits outside `origin/main`, never the primary or current one. Stops their loopback `narita`/`preview` listeners and deletes merged local branches that have no worktree. Refuses to run when `origin` cannot be fetched (except `--dry-run`). |
-| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](../docs/development.md#choosing-checks-and-models). Combines intake and skill selection. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
-| `sh ops/deepseek-run [chat\|reason] [--model M] [--system S] [--file F] [--json] [--max-tokens N] [-o OUT] [PROMPT]` | Stateless DeepSeek API helper for low-cost summaries, triage, boilerplate, or copy drafts. Reads `DEEPSEEK_API_KEY` or `DEEPSEEK_OFFICIAL_API` and `DEEPSEEK_MODEL` from env or the primary `.env` without exposing keys in `argv`. |
+| `sh ops/decide-run --preset skills [--platform web] "summary"` | [JEV specialist picker](../.agents/README.md#jev-skill-picker). Repeat `--platform` for any subset of `web`, `android`, `apple`. Defaults to all three. One OpenRouter request per selected catalog, pinned to `typesafe/jev-1.14` with no fallback. `--raw` returns the provider response per platform. |
+| `sh ops/decide-run --preset route "summary"` | Optional [OpenRouter advice](#github-triage). Combines intake and platform classification (`--preset platforms`) without scanning specialist catalogs. Use only approved, sanitized inputs. Run `--help` for other presets and input formats. |
 
 ## Verify a merged release
 
@@ -124,7 +124,7 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 
 ### Google in the disposable preview
 
-Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../README.md#develop-on-the-macbook)
+Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../CONTRIBUTING.md#run-a-macbook-preview)
 
 ### Facebook sign-in activation
 
@@ -149,6 +149,21 @@ An unauthenticated `GET /admin/akses` redirects to sign-in. An ordinary signed-i
 - If a password credential on another account already owns the mailbox, verify its holder and an unused replacement address independently. Rehearse changing only the conflicting login and expiring that account's sessions and pending requests while retaining its account ID and business records.
 - If a Google subject already links to the wrong account, establish a working alternate login for that account and confirm both identities. On a backed-up maintenance copy, test detaching only that Google subject and expiring that account's sessions. Verify both resulting sign-ins and the retained data before any service change.
 - For a lost owner password, sign in through the pinned Google identity and enroll a replacement. For a permanently lost Google identity, use the established owner channel to verify the replacement administrator, take a consistent backup, and retire the old managed binding, password and sessions through an authorized maintenance procedure.
+
+### iOS password recovery
+
+Use **Akun → Lupa kata sandi?** for an existing customer email login. The customer enters a new password privately and saves the reference before leaving the screen. A reference alone proves nothing. Verify identity in person or through an independently established channel and match the customer to the account ID in shop records. Have them show the exact reference generated by their own request. Reject forwarded references. Never ask for a password.
+
+After verification, use the existing account-recovery tool with the verified customer ID and the 24-character reference. Use the migrated database and matching binary.
+
+```sh
+go build -o .preview/recovery/narita-account-recovery ./cmd/account-recovery
+.preview/recovery/narita-account-recovery -db "$DB" -account "$VERIFIED_ID" -reset "$REFERENCE"
+```
+
+Approval replaces the password, signs out all sessions and voids other pending password resets for this account. Ask the customer to sign in again. Unknown, privileged, mismatched, used or expired references cannot be approved. If the reference is lost or older than 24 hours, have the customer start again. Use `-request` only for legacy linking below.
+
+Migration 045 adds a reset table and credential cleanup triggers. The previous binary can use the upgraded database but cannot accept or approve password resets. Rolling back the app does not reverse approvals.
 
 ### Legacy account recovery
 
@@ -298,6 +313,10 @@ The former activation wrapper recorded a rejected release under `/opt/go-web-app
 SQLite upgrades validate all foreign keys once before committing any new migrations. Invalid historical payment holds roll back the upgrade. Correct the source records before retrying.
 
 ## GitHub triage
+
+If PR runs show **Startup failure** before any jobs start while issue runs succeed, open the failed run summary and check the event policy message. A blocked event never reaches `ops/triage.py`. Use the manual run below to recover missed labels.
+
+GitHub [blocks `pull_request_target` by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target) on public repositories. For automatic PR labeling, scope the Actions event policy to `.github/workflows/triage.yml` alone and allow `issues`, `pull_request_target` and `workflow_dispatch`. Keep both checkouts on trusted `main` and never execute PR content. Remove this exception to restore the default block.
 
 Triage runs on open, edit and reopen for issues and main-bound PRs, plus PR pushes. It reads the current title and up to 100 changed paths. Only trusted main code runs with the temporary repository token. The labeling job has issue and PR write access. Board credentials stay on the Mac.
 

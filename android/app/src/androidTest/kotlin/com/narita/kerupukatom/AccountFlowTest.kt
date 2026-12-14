@@ -1,5 +1,7 @@
 package com.narita.kerupukatom
 
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,6 +32,12 @@ class AccountFlowTest {
         }
         tap("Akun")
         tap("Belum punya akun? Daftar")
+        ui.onNodeWithText("Nama lengkap").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.PersonFullName)
+        )
+        ui.onNodeWithText("Nomor WhatsApp Indonesia").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.PhoneNumber)
+        )
         fill("Nama lengkap", "Rika")
         fill("Nomor WhatsApp Indonesia", "0812$id")
         fill("Email", email)
@@ -50,6 +58,16 @@ class AccountFlowTest {
         tap("Pesanan")
         see("Pesanan yang dibuat di perangkat ini")
         tap("Akun")
+        fill("Email", email)
+        tap("Lupa kata sandi?")
+        fill("Kata sandi baru", "terlalu pendek")
+        ui.onNodeWithText("Minta pemulihan").assertIsNotEnabled()
+        fill("Kata sandi baru", "sandi-baru-$id")
+        tap("Minta pemulihan")
+        see("Nomor referensi")
+        ui.onNodeWithText("Keluar").assertDoesNotExist()
+        tap("Kembali ke masuk")
+        ui.onNodeWithText("Masuk").assertIsNotEnabled()
         fill("Email", email)
         fill("Kata sandi", "wrongpassword")
         tap("Masuk")

@@ -55,9 +55,13 @@ func registerIOSCatalog(mux *http.ServeMux, store *sqlite.Store, ready bool, pro
 			http.NotFound(w, r)
 			return
 		}
-		writeJSON(w, 200, "id", map[string]any{"applinks": map[string]any{"details": []any{map[string]any{
-			"appIDs":     []string{team + "." + bundle},
-			"components": []map[string]string{{"/": "/orders/*/terima-kasih/*"}, {"/": "/produk/*"}, {"/": "/orders/*"}},
-		}}}})
+		appID := team + "." + bundle
+		writeJSON(w, 200, "id", map[string]any{
+			"applinks": map[string]any{"details": []any{map[string]any{
+				"appIDs":     []string{appID},
+				"components": []map[string]string{{"/": "/orders/*/terima-kasih/*"}, {"/": "/produk/*"}, {"/": "/orders/*"}},
+			}}},
+			"webcredentials": map[string]any{"apps": []string{appID}},
+		})
 	})
 }

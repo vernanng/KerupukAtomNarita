@@ -5,14 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import com.narita.kerupukatom.data.PreviewFixtures
-import com.narita.kerupukatom.model.AppMode
 import com.narita.kerupukatom.model.CustomerTab
 import com.narita.kerupukatom.model.DeliveryOption
-import com.narita.kerupukatom.model.OwnerTab
 import com.narita.kerupukatom.ui.NaritaAppShell
 import com.narita.kerupukatom.ui.state.CartUiState
 import com.narita.kerupukatom.ui.state.NavigationUiState
-import com.narita.kerupukatom.ui.state.OwnerUiState
 import kotlinx.collections.immutable.toImmutableMap
 
 @Preview(
@@ -23,7 +20,7 @@ import kotlinx.collections.immutable.toImmutableMap
 @Composable
 fun CustomerHomePreview() {
     NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        navState = NavigationUiState(customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
     )
 }
@@ -37,7 +34,7 @@ fun CustomerHomePreview() {
 @Composable
 fun CustomerHomeSystemNightPreview() {
     NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        navState = NavigationUiState(customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = mapOf("bulat-500g" to 1L).toImmutableMap()),
     )
 }
@@ -51,7 +48,7 @@ fun CustomerHomeSystemNightPreview() {
 @Composable
 fun CustomerHomeLargeFontPreview() {
     NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.HOME),
+        navState = NavigationUiState(customerTab = CustomerTab.HOME),
         cartState = CartUiState(packQuantities = mapOf("bulat" to 1L).toImmutableMap()),
     )
 }
@@ -64,7 +61,7 @@ fun CustomerHomeLargeFontPreview() {
 @Composable
 fun CustomerCartKantorPosPreview() {
     NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.CART),
+        navState = NavigationUiState(customerTab = CustomerTab.CART),
         cartState = CartUiState(
             packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap(),
             deliveryMethod = DeliveryOption.KANTOR_POS,
@@ -84,33 +81,7 @@ fun CustomerCartKantorPosPreview() {
 @Composable
 fun CustomerOrdersPreview() {
     NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.CUSTOMER, customerTab = CustomerTab.ORDERS),
+        navState = NavigationUiState(customerTab = CustomerTab.ORDERS),
         cartState = CartUiState(packQuantities = PreviewFixtures.sampleCartQuantities.toImmutableMap()),
-    )
-}
-
-@Preview(
-    name = "Owner Console Overview",
-    device = Devices.PIXEL_7,
-    showSystemUi = true,
-)
-@Composable
-fun OwnerConsoleOverviewPreview() {
-    NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.OVERVIEW),
-    )
-}
-
-@Preview(
-    name = "Owner Online Stock",
-    device = Devices.PIXEL_7,
-    showSystemUi = true,
-)
-@Composable
-fun OwnerOnlineStockPreview() {
-    NaritaAppShell(
-        navState = NavigationUiState(mode = AppMode.OWNER, ownerTab = OwnerTab.STOCK),
-        ownerState = OwnerUiState().withStockStep("bulat", 5L)
-            .withStockStep("warna-warni-panjang", 10L),
     )
 }

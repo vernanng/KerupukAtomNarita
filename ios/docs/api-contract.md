@@ -63,6 +63,7 @@ Native account routes require a Bearer session. They ignore browser cookies and 
 | `POST` | `/api/v1/auth/apple` | Verifies Apple OIDC `identity_token` + `nonce` (see [Sign in with Apple Specification](sign-in-with-apple.md)). Returns session token or `needs_registration` ticket. |
 | `POST` | `/api/v1/auth/apple/complete` | Completes first-time Apple sign-up with `registration_ticket`, `customer_name`, and `whatsapp`. |
 | `POST` | `/api/v1/auth/email/login` | Email + password sign-in → returns `session_token` + `account`. |
+| `POST` | `/api/v1/auth/email/recover` | Send `email` and a new `password` (15+ characters, up to 1024 bytes). Returns 202 with an opaque `reference` even for unknown or ineligible addresses. No session. Staff approval within 24 hours replaces the password and revokes sessions. |
 | `POST` | `/api/v1/auth/email/register` | Email + password + `customer_name` + `whatsapp` → creates account + session. |
 | `GET` | `/api/v1/auth/oauth/{provider}/start` | Starts Google or Facebook OAuth via `ASWebAuthenticationSession` with custom callback URI (`narita://auth/callback`) or Universal Link. |
 | `POST` | `/api/v1/auth/oauth/exchange` | Exchanges short-lived one-time code from OAuth callback for a Bearer `session_token` (or `needs_registration` ticket). |
