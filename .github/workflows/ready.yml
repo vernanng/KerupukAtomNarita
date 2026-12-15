@@ -1,0 +1,103 @@
+name: Ready issue
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+concurrency:
+  group: ready-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.event.label.name == 'ready' && github.event.issue.state == 'open'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      start: ${{ steps.start.outputs.sha }}
+    steps:
+      - id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_SET: ${{ secrets.OPENAI_API_KEY != '' }}
+          BRANCH: issue-${{ github.event.issue.number }}-codex
+        run: |
+          set -euo pipefail
+          level=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)
+          case "$level" in admin|write|maintain) ;; *) echo "Maintainer label required"; exit 1 ;; esac
+          [[ "$KEY_SET" == true ]] || { echo "::error::Set the OPENAI_API_KEY Actions secret"; exit 1; }
+          pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open --json headRefOid,isDraft,isCrossRepository --jq '[.[] | select(.isCrossRepository == false)]')
+          if jq -e 'length == 0' <<< "$pr" >/dev/null; then
+            # Recover a branch published before PR creation was interrupted.
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$BRANCH")
+            sha=$(jq -r --arg ref "refs/heads/$BRANCH" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")
+            echo "sha=${sha:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          elif jq -e '.[0].isDraft' <<< "$pr" >/dev/null; then
+            echo "sha=$(jq -r '.[0].headRefOid' <<< "$pr")" >> "$GITHUB_OUTPUT"
+          else
+            echo "Existing PR is already ready for review."
+          fi
+
+  round1:
+    needs: prepare
+    if: needs.prepare.outputs.start != ''
+    uses: ./.github/workflows/codex-round.yml
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    with:
+      start: ${{ needs.prepare.outputs.start }}
+      attempt: 1
+      feedback: ''
+
+  round2:
+    needs: round1
+    if: needs.round1.outputs.verdict == 'revise'
+    uses: ./.github/workflows/codex-round.yml
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    with:
+      start: ${{ needs.round1.outputs.sha }}
+      attempt: 2
+      feedback: ${{ needs.round1.outputs.feedback }}
+
+  round3:
+    needs: round2
+    if: needs.round2.outputs.verdict == 'revise'
+    uses: ./.github/workflows/codex-round.yml
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    with:
+      start: ${{ needs.round2.outputs.sha }}
+      attempt: 3
+      feedback: ${{ needs.round2.outputs.feedback }}
+
+  report:
+    needs: [prepare, round1, round2, round3]
+    if: always() && github.event.label.name == 'ready' && github.event.issue.state == 'open'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          PASSED: ${{ needs.round1.outputs.verdict == 'pass' || needs.round2.outputs.verdict == 'pass' || needs.round3.outputs.verdict == 'pass' }}
+          EXISTING: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.start == '' }}
+        run: |
+          if [[ "$PASSED" == true || "$EXISTING" == true ]]; then exit 0; fi
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "Automation stopped before marking a PR ready. See the [run and checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          exit 1
