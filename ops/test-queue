@@ -24,6 +24,10 @@ case "$1 $2" in
 	;;
 'pr view')
 	case "$*" in
+	*headRefOid,baseRefOid*)
+		head=$("$(dirname "$0")/fake-gh" "$@")
+		echo "$head $(git rev-parse origin/main)"
+		exit ;;
 	*headRefOid,isDraft,state,baseRefName,mergeStateStatus*)
 		n=$3
 		branch=$(awk -v n="$n" '$1 == n {print $2}' "$state/prs")
@@ -66,7 +70,9 @@ chmod 700 "$tmp/bin/gh" "$tmp/bin/fake-gh"
 git init -q --bare -b main "$tmp/origin"
 git clone -q "$tmp/origin" "$tmp/repo" 2>/dev/null
 cd "$tmp/repo"
-git commit -q --allow-empty -m base
+echo .preview/ >.gitignore
+git add .gitignore
+git commit -qm base
 git push -q -u origin main
 git clone -q "$tmp/origin" "$FAKE_GH_STATE/merger"
 for issue in 61 62; do
@@ -80,6 +86,10 @@ for issue in 61 62; do
 	printf '## Live State\n- **Status:** In Progress\n' >"$FAKE_GH_STATE/body-$issue"
 done
 git switch -q main
+for n in 61 62; do
+	git worktree add -q "$tmp/w$n" "issue-$n-work"
+	(cd "$tmp/w$n" && mkdir -p .preview/check && git rev-parse HEAD origin/main >.preview/check/passed)
+done
 first=$(git rev-parse issue-61-work)
 second=$(git rev-parse issue-62-work)
 
@@ -133,7 +143,7 @@ mv "$tmp/prs" "$FAKE_GH_STATE/prs"
 
 touch "$FAKE_GH_STATE/late-failure"
 run_queue 1 --execute "61=$first"
-grep -q 'final checks did not pass' "$tmp/err"
+grep -Eq '(final|required) checks did not pass' "$tmp/err"
 rm "$FAKE_GH_STATE/late-failure"
 
 touch "$FAKE_GH_STATE/late-ios"

@@ -9,10 +9,11 @@ usage() {
 	cat <<'EOF'
 Usage: sh ops/finish <issue-number> [--merge]
 
-Finds the PR for branch issue-<N>-*. With --merge: marks it ready, waits for
+Finds the PR for branch issue-<N>-*. With --merge, verifies the local receipt
+from sh ops/check --record, marks the PR ready, waits for
 required checks, and merges with a merge commit. Then requires the PR to be
-merged, waits for Go and applicable native push runs on the merge commit,
-sets Live State and the board to Done, and removes the local worktree (refused when
+merged, waits for Go and applicable native push runs on main for the merge commit, sets
+Live State and the board to Done, and removes the local worktree (refused when
 dirty; skipped with a hint when it is the current one), branch and previews.
 EOF
 }
@@ -90,11 +91,15 @@ watch_checks() {
 
 watch_run() {
 	workflow=$1
+	query='.[0].databaseId // empty'
+	if [ "$event" = pull_request ]; then
+		query="map(select(.displayTitle == \"pull_request $number $pr_base\")) | .[0].databaseId // empty"
+	fi
 	run=
 	i=0
 	while [ "$i" -lt "$tries" ]; do
-		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 1 \
-			--json databaseId --jq '.[0].databaseId // empty' 2>/dev/null) || run=
+		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 20 \
+			--json databaseId,displayTitle --jq "$query" 2>/dev/null) || run=
 		[ -z "$run" ] || break
 		i=$((i + 1))
 		[ "$i" -ge "$tries" ] || sleep "$pause"
@@ -174,30 +179,50 @@ fi
 [ "$queue" != execute ] || [ "$state" = OPEN ] ||
 	fail "PR #$number must be open for queue execution; use finish without --merge to verify an existing merge"
 
-if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
-	if [ "$queue" = execute ]; then
-		queue_ready
-	else
-		# Pin the merge to the head whose checks passed.
-		head=$(cd "$root" && gh pr view "$number" --json headRefOid --jq .headRefOid 2>/dev/null) || head=
-		[ -n "$head" ] || fail "cannot read the head commit of #$number"
-		if [ "$draft" = true ]; then
-			(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
-		fi
+path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
+	/^worktree / { p = substr($0, 10) }
+	$0 == ref { print p; exit }
+')
+
+verify_local() {
+	git -C "$root" fetch -q origin main || fail 'cannot refresh main'
+	[ "$pr_base" = "$(git -C "$root" rev-parse origin/main)" ] || fail 'PR base changed; refresh and retest'
+	[ -n "$path" ] && (cd "$path" && sh "$ops_dir/check" --evidence "$head") >/dev/null ||
+		fail "missing or stale local evidence for $head; run sh ops/check --record in $branch"
+}
+
+if [ "$state" = OPEN ] && [ "$merge" != 1 ]; then
+	fail "PR #$number is OPEN; merge it first or pass --merge"
+fi
+revisions=$(cd "$root" && gh pr view "$number" --json headRefOid,baseRefOid --jq '[.headRefOid,.baseRefOid] | @tsv') ||
+	fail "cannot read revisions of #$number"
+set -- $revisions
+[ "$#" = 2 ] || fail "missing revisions for #$number"
+head=$1 pr_base=$2
+if [ "$queue" = execute ]; then
+    expected=$head
+    queue_ready
+    [ "$expected" = "$head" ] || fail "revision changed during preflight"
+fi
+if [ "$state" = OPEN ]; then
+	verify_local
+	if [ "$draft" = true ]; then
+		(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
 	fi
+fi
+# Recovery after an external merge still needs the original PR evidence.
+pr_paths >"$tmp/paths"
+watch_applicable pull_request "$branch" "$head"
+if [ "$state" = OPEN ]; then
 	if ! watch_checks; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
-	# Triage can finish before the build checks even register.
-	pr_paths >"$tmp/paths"
-	watch_applicable pull_request "$branch" "$head"
-	# GitHub pins the head during merge. Other clones can advance main after this check.
 	if [ "$queue" = execute ]; then
-		# Other checks may have registered while we waited for the builds.
 		watch_checks || fail "final checks did not pass on #$number"
 		queue_ready
 	fi
+	verify_local
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
 		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
 fi
@@ -214,7 +239,11 @@ git -C "$root" merge-base --is-ancestor "$sha" origin/main || fail "merged revis
 git -C "$root" diff --no-renames --name-only "$sha^" "$sha" >"$tmp/paths" ||
 	fail "cannot read changed paths for $short"
 # A rebase merge can push several commits. Its last commit may omit paths present in the PR.
-if ! git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
+if git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
+	[ "$(git -C "$root" rev-parse "$sha^1")" = "$pr_base" ] &&
+		[ "$(git -C "$root" rev-parse "$sha^2")" = "$head" ] ||
+		fail "merged parents differ from the verified PR revisions; review $sha before Done"
+else
 	pr_paths >>"$tmp/paths"
 fi
 
@@ -228,10 +257,6 @@ sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 current=$(real_dir "$root")
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
-path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
-	/^worktree / { p = substr($0, 10) }
-	$0 == ref { print p; exit }
-')
 cleanup=
 keep=0
 if [ -z "$path" ] && ! git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then

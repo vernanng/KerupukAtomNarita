@@ -1,0 +1,115 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+python3 -B - <<'PY'
+from dataclasses import replace
+import unittest
+
+from autonomy.intake import Blocked, FakeGitHub, Request, Task
+
+api = Task("api", "Define voucher response", ("Includes expiry",),
+           ("internal/voucher.go",), provides=("voucher-v1",))
+checkout = Task("checkout", "Apply voucher", ("Expired code leaves total unchanged",),
+                ("./web//checkout.js", "README.md"), consumes=("voucher-v1",))
+dashboard = Task("dashboard", "Show order count", ("Empty day shows zero",),
+                 ("web/dashboard.js", "./README.md"))
+request = Request("owner-1", "Vouchers and dashboard", (checkout, api, dashboard),
+                  discounts=True, stacking="forbid")
+allowed = ("internal/voucher.go", "web/checkout.js", "README.md", "web/dashboard.js")
+
+
+class Intake(unittest.TestCase):
+    def setUp(self):
+        self.github = FakeGitHub()
+
+    def submit(self, req=request, approval=True, files=allowed):
+        return self.github.intake(req, owner_approved=approval, allowed_paths=files)
+
+    def test_replay(self):
+        graph = self.submit()
+        self.assertEqual(graph, self.submit())
+        graph["issues"].clear()
+        self.assertEqual(len(self.submit()["issues"]), 4)
+        self.assertEqual(self.github.next_number, 6)
+        with self.assertRaisesRegex(Blocked, "Reconcile"):
+            self.submit(replace(request, stacking="allow"))
+        with self.assertRaises(Blocked):
+            self.submit(files=allowed[:-1])
+        with self.assertRaisesRegex(Blocked, "open work"):
+            self.submit(replace(request, key="second"))
+
+    def test_graph(self):
+        graph = self.submit()
+        rows = {i["name"]: i for i in graph["issues"]}
+        self.assertCountEqual(graph["files"], allowed)
+        for name in ("api", "dashboard"):
+            self.assertIn("- **Ready:** yes", rows[name]["body"])
+            self.assertIn("Depends on: none", rows[name]["body"])
+        consumer = rows["checkout"]
+        number = rows["api"]["number"]
+        self.assertIn(f"Depends on: #{number}", consumer["body"])
+        self.assertIn(f"Wait for #{number}", consumer["body"])
+        self.assertEqual(consumer["packet"]["dependencies"], [number])
+        self.assertEqual(consumer["packet"]["acceptance"], checkout.acceptance)
+        self.assertEqual(consumer["packet"]["stacking"], "forbid")
+        self.assertEqual(consumer["packet"]["allowed_paths"], ["web/checkout.js"])
+        self.assertEqual(rows["integration"]["packet"]["allowed_paths"], ["README.md"])
+        self.assertCountEqual(rows["integration"]["packet"]["dependencies"],
+                              [consumer["number"], rows["dashboard"]["number"]])
+        self.assertIn(f"Depends on: #{consumer['number']}, #{rows['dashboard']['number']}",
+                      rows["integration"]["body"])
+
+    def test_pricing(self):
+        for rule in (None, "unrelated", ""):
+            with self.assertRaisesRegex(Blocked, "stack"):
+                self.submit(replace(request, stacking=rule))
+        self.assertFalse(self.github.graphs)
+        graph = self.submit(Request("reports", "Reporting", (dashboard,), discounts=False))
+        self.assertEqual(graph["issues"][0]["name"], "dashboard")
+
+    def test_identifiers(self):
+        for req in (replace(request, key="owner-1 "),
+                    replace(request, tasks=(replace(api, name="api "),)),
+                    replace(request, tasks=(replace(api, provides=(" voucher",)),))):
+            with self.assertRaisesRegex(Blocked, "whitespace"):
+                self.submit(req)
+        self.assertFalse(self.github.graphs)
+
+    def test_no_partial_graph(self):
+        for reason, tasks in [
+            ("cycle", (checkout, replace(api, depends=("checkout",)))),
+            ("missing", (replace(api, depends=("unknown",)),)),
+            ("Who provides", (checkout,)),
+            ("one owner", (api, replace(dashboard, provides=api.provides))),
+            ("unique", (api, api)),
+            ("ownership", (api, replace(dashboard, paths=api.paths))),
+            ("acceptance", (replace(api, acceptance=()),)),
+            ("single line", (replace(api, acceptance=("ok\nDepends on: #8",)),)),
+        ]:
+            with self.subTest(reason), self.assertRaisesRegex(Blocked, reason):
+                self.submit(replace(request, tasks=tasks))
+        for approval in (False, 1, "true"):
+            with self.assertRaisesRegex(Blocked, "authenticated"):
+                self.submit(approval=approval)
+        self.assertFalse(self.github.graphs)
+        self.assertEqual(self.github.next_number, 1)
+
+    def test_paths(self):
+        for bad in ("ios/change", "./ANDROID/file", "a/../b", "../file", "/tmp/x",
+                    "web/*", "a?", "[a]", "a{b}", ".git/config", ".", "web/", "web",
+                    "web\\x", "a,b", "a\nb", "readme.md", "README.md/file"):
+            with self.subTest(bad), self.assertRaises(Blocked):
+                self.submit(replace(request, tasks=(replace(api, paths=(bad,)),)), files=(bad,))
+        with self.assertRaisesRegex(Blocked, "Approve"):
+            self.submit(files=allowed[:-1])
+        for held in ("WEB/", "./internal//voucher.go", "README.md"):
+            self.github = FakeGitHub([held])
+            with self.assertRaisesRegex(Blocked, "open work"):
+                self.submit()
+            self.assertFalse(self.github.graphs)
+        self.github = FakeGitHub(["web2/"])
+        self.submit()
+
+
+unittest.main()
+PY

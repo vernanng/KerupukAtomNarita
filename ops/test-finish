@@ -21,11 +21,32 @@ cp "$ops/testlib/fake-gh" "$tmp/bin/fake-gh"
 cat >"$tmp/bin/gh" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
+'pr view')
+	case "$*" in
+	*headRefOid,baseRefOid*)
+		head=$("$(dirname "$0")/fake-gh" "$@") || exit 1
+		base=$(git rev-parse origin/main)
+		merged=$(awk -v n="$3" '$1 == n && $3 == "MERGED" {print $5}' "$FAKE_GH_STATE/prs")
+		if [ -n "$merged" ]; then
+			base=$(git -C "$FAKE_GH_STATE/merger" rev-parse "$merged^1")
+		fi
+		[ -z "${mismatch:-}" ] || base=$head
+		echo "$head $base"
+		echo "pull_request $3 $base" >"$FAKE_GH_STATE/expected"
+		exit 0 ;;
+	esac
+	;;
 'api repos/'*/files)
 	if [ "$2" = 'repos/{owner}/{repo}/pulls/504/files' ]; then echo ios/example.swift; fi
 	exit 0 ;;
 'run list')
-	if [ "$8" = pull_request ] && [ "$4" = ios.yml ]; then echo 9004; exit 0; fi
+	if [ "$8" = pull_request ]; then
+		echo "$*" >>"$FAKE_GH_STATE/gh.log"
+		case "$*" in *"$(cat "$FAKE_GH_STATE/expected")"*) ;; *) exit 1 ;; esac
+		[ -z "${stale_pr:-}" ] || exit 0
+		echo 9004
+		exit 0
+	fi
 	case "$4" in
 	ios.yml|android.yml)
 		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
@@ -37,6 +58,7 @@ case "$1 $2" in
 	;;
 'run watch')
 	case "$3" in
+	9004) exit "${pr_rc:-0}" ;;
 	9002|9003)
 		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
 		[ "${native_failed:-}" != "$3" ]
@@ -57,7 +79,8 @@ git clone -q "$tmp/origin.git" "$primary" 2>/dev/null
 cd "$primary"
 git checkout -q -B main
 printf 'hello\n' >README.md
-git add README.md
+echo '/.preview/' >.gitignore
+git add README.md .gitignore
 git commit -q -m init
 git push -q -u origin main 2>/dev/null
 git clone -q "$tmp/origin.git" "$state/merger" 2>/dev/null
@@ -85,6 +108,9 @@ grep_line() {
 	grep -qxF -- "$1" "$2" || fail "missing line: $1
 $(cat "$2")"
 }
+evidence() {
+	(cd "$1" && mkdir -p .preview/check && git rev-parse HEAD origin/main >.preview/check/passed)
+}
 claim_with_change() {
 	sh "$ops/claim" "$1" "$2" --files "$2.txt" >/dev/null
 	w=$tmp/home/KerupukAtomNarita-worktrees/issue-$1-$2
@@ -107,6 +133,11 @@ grep_line 'finish: no open or merged PR into main for branch issue-99-*' "$tmp/e
 run_finish 1 42
 grep_line 'finish: PR #500 is OPEN; merge it first or pass --merge' "$tmp/err"
 [ -d "$wt" ] || fail 'worktree removed for an unmerged PR'
+
+run_finish 1 42 --merge
+grep -q 'missing or stale local evidence' "$tmp/err"
+if grep -q '^pr ready' "$state/gh.log"; then fail 'readied before evidence'; fi
+(cd "$wt" && sh "$ops/check" --record >/dev/null)
 
 # Failing required checks stop before merging.
 (checks_rc=1 run_finish 1 42 --merge)
@@ -154,6 +185,12 @@ rm "$tmp/bin/lsof"
 
 # Re-running is idempotent; a failing push run is reported.
 rm -f "$state/polls"
+(mismatch=1 run_finish 1 42)
+grep -q 'merged parents differ' "$tmp/err"
+(stale_pr=1 run_finish 1 42)
+grep -q 'no go-ci.yml pull_request run' "$tmp/err"
+(pr_rc=1 run_finish 1 42)
+grep -q 'pull_request CI failed' "$tmp/err"
 run_finish 0 42
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; nothing to clean" "$tmp/out"
 (run_rc=1 run_finish 1 42)
@@ -165,10 +202,14 @@ grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
 
 # Dirty worktree is refused after the GitHub side is done.
 claim_with_change 45 dirty
+evidence "$w"
 printf 'scratch\n' >"$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty/scratch.txt"
 rm -f "$state/polls" "$state/check-polls"
 : >"$state/gh.log"
 (required_checks=1 run_finish 1 45 --merge)
+grep -q 'missing or stale local evidence' "$tmp/err"
+gh pr merge 501 --merge --match-head-commit "$(git -C "$w" rev-parse HEAD)"
+run_finish 1 45
 if grep -qx 'pr checks 501 --watch' "$state/gh.log"; then fail 'required checks should be enough'; fi
 grep -q 'finish: worktree dirty, not removed:' "$tmp/err"
 [ -d "$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty" ] || fail 'dirty worktree removed'
@@ -177,6 +218,7 @@ grep_line '- **Status:** Done' "$state/body-45"
 
 # The current worktree is kept with a hint.
 claim_with_change 46 current
+evidence "$w"
 cur=$tmp/home/KerupukAtomNarita-worktrees/issue-46-current
 rm -f "$state/polls"
 (cd "$cur" && run_finish 0 46 --merge)
@@ -209,6 +251,7 @@ touch "$native/ios/例" "$native/.github/workflows/android.yml"
 git -C "$native" add ios/例 .github/workflows/android.yml
 git -C "$native" commit -q -m native
 git -C "$native" push -q 2>/dev/null
+evidence "$native"
 (native_missing=ios.yml run_finish 1 49 --merge)
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
