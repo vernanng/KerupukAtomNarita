@@ -36,7 +36,7 @@ class Policy:
     version: str = "v1"
 
     def __post_init__(self):
-        if not (0 < self.threshold <= 1 and self.jev in MODELS and self.strong in MODELS
+        if not (type(self.threshold) in (float, int) and 0 < self.threshold <= 1 and self.jev in MODELS and self.strong in MODELS
                 and self.worker in ("Luna", "Terra") and self.reviewer in ("Sol", "Astra")):
             raise ValueError("invalid routing policy")
 
@@ -171,6 +171,11 @@ class Router:
             answers, error = {}, "unavailable"
         except (TypeError, KeyError, ValueError):
             answers, error = {}, "invalid"
+        # No attributable usage on an interrupted call. Keep the entire
+        # reservation until independently reconciled.
+        if error in ("timeout", "unavailable"):
+            self.log.append(("failed", error))
+            return {}, error
         settlement = replace(request, stage="review_failed" if error else "review",
                              output_tokens=output,
                              charge_usd_micros=request.input_tokens * price_in + output * price_out)

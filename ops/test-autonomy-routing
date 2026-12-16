@@ -11,6 +11,14 @@ from types import SimpleNamespace
 from ops.autonomy.routing import MODELS, Policy, Router, encode, tokens
 
 
+for bad in (True, False, "1", None, float("nan")):
+    try:
+        Policy(threshold=bad)
+    except ValueError:
+        continue
+    raise AssertionError("invalid threshold accepted")
+
+
 @dataclass
 class Event:
     task_id: int = 586
@@ -110,12 +118,16 @@ for value, reason in [(TimeoutError(), "timeout"), (PermissionError(), "missing-
                       (reply(route="merge"), "invalid"), (reply(True, route="orders"), "invalid"),
                       (reply(float("nan"), route="backend"), "invalid"),
                       (reply(route="unknown"), "uncertain"), (reply(.79, route="backend"), "uncertain")]:
+    previous = len(gate.rows)
     fake.reply = value
     r = Router(gate, fake)
     for _ in range(2):
         assert r.decide(packet("misc/a"), event, trusted=True) == dict(next="inspect", reason=reason)
     assert [x for x, _ in r.log] == ["requested", "failed", "cached"]
-    assert gate.rows[-1].stage == "review_failed"
+    if reason in ("timeout", "unavailable"):
+        assert len(gate.rows) == previous
+    else:
+        assert gate.rows[-1].stage == "review_failed"
     fake.reply = reply(route="design")
     assert r.decide(packet("misc/a"), replace(event, attempt=2, sequence=2, event_id="2"*32),
                     trusted=True)["next"] == "check"
@@ -179,12 +191,13 @@ def benchmark(mode):
             assert result["next"] == "inspect" and result["reason"] in ("unresolved", "timeout", "uncertain")
             failed += 1
     calls = len(fake.calls)
-    assert calls == len(gate.rows) == dict(strong=12, deterministic=0, hybrid=5)[mode]
+    assert len(gate.rows) == calls - int(mode != "deterministic")
+    assert calls == dict(strong=12, deterministic=0, hybrid=5)[mode]
     assert correct == (8 if mode == "deterministic" else 11)
     assert failed == len(cases) - correct
     print(mode, "correct", correct, "/", len(cases), "calls", calls,
           "tokens", sum(e.input_tokens + e.output_tokens for e in gate.rows),
-          "USD micros", sum(e.charge_usd_micros for e in gate.rows),
+          "unsettled calls", calls - len(gate.rows), "settled USD micros", sum(e.charge_usd_micros for e in gate.rows),
           "unresolved", failed, "failed calls", sum(k == "failed" for k, _ in router.log),
           "calls avoided/verified", round((12-calls)/correct, 3))
 
@@ -213,9 +226,17 @@ if sys.argv[1:] == ["--integration"]:
         row = ledger.checkpoint(586)
         assert row.stage == "review" and row.model == "fixture-a"
         assert row.charge_usd_micros == tokens(encode(fake.calls[0][1])) + 2*tokens(encode(fake.reply))
+        fake.reply = TimeoutError()
+        timeout = replace(e, sequence=2, event_id="2"*32)
+        assert router.decide(p, timeout, trusted=True, policy=Policy(prompt="timeout"))["reason"] == "timeout"
+        import sqlite3
+        with sqlite3.connect(Ledger(directory).path) as db:
+            assert db.execute("select count(*) from reservations").fetchone() == (2,)
+            assert db.execute("select count(*) from task_events").fetchone() == (1,)
+        assert Ledger(directory).checkpoint(586) == row
         budget.set_stopped(True)
-        assert router.decide(p, replace(e, event_id="3"*32, sequence=2), trusted=True,
+        assert router.decide(p, replace(e, event_id="3"*32, sequence=3), trusted=True,
                              policy=Policy(prompt="new"))["reason"] == "budget"
-        assert len(fake.calls) == 1
+        assert len(fake.calls) == 2
         print("Packet v1 + budget + ledger passed", ledger.summary(586))
 PY
