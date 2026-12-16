@@ -207,14 +207,45 @@ function setupPackSwipe(stage, step) {
 }
 
 function setupStorePicker() {
+  if (!guestPage() || document.querySelector('.quick-receipt, [data-meta-purchase]') ||
+      /^\/(?:orders|masuk|keluar|akun)(?:\/|$)/.test(location.pathname)) guestSelection = null;
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
   form.dataset.ready = 'true';
   if (location.pathname === '/' && new URLSearchParams(location.search).get('belanja') === 'baru') {
+    guestSelection = null;
     history.replaceState(history.state, '', '/' + location.hash);
   }
   const cards = Array.from(form.querySelectorAll('.choice'));
   const inputs = Array.from(form.querySelectorAll('.choice input[type="number"]'));
+  const params = new URLSearchParams(location.search);
+  if (guestSelection && !form.closest('[data-private-navigation]')) {
+    const explicit = inputs.some(input => params.has(input.name) || input.valueAsNumber > 0);
+    for (const [name, value] of guestSelection) {
+      const field = form.elements.namedItem(name);
+      if (!field || (field.type === 'hidden' && name !== 'locality') || (explicit && inputs.includes(field))) continue;
+      if (field.tagName !== 'SELECT' || Array.from(field.options).some(option => option.value === value)) {
+        field.value = value;
+      }
+    }
+  }
+  function edited() {
+    if (!form.isConnected || !guestPage()) return;
+    // Capture editable guest values only. Never reuse checkout keys or totals.
+    const fields = ['guest_name', 'contact_phone', 'method', 'payment_method',
+      'province', 'city', 'postal_code', 'address', 'locality'];
+    guestSelection = new Map(inputs.map(input => [input.name, input.value]));
+    for (const name of fields) {
+      const field = form.elements.namedItem(name);
+      if (field && (name === 'locality' || !['hidden', 'checkbox', 'radio'].includes(field.type))) guestSelection.set(name, field.value);
+    }
+  }
+  form.addEventListener('input', edited);
+  form.addEventListener('change', edited);
+  form.addEventListener('reset', () => {
+    guestSelection = null;
+    queueMicrotask(update);
+  });
   const currency = new Intl.NumberFormat('id-ID');
   const money = amount => 'Rp ' + currency.format(amount);
   const formatGramsID = grams => {
@@ -584,6 +615,8 @@ function setupStorePicker() {
     const previousError = form.parentElement.querySelector('#quick-order-error');
     if (previousError) previousError.hidden = true;
     if (!pickupBody) {
+      // A possibly accepted pickup must only be retried with its original key.
+      guestSelection = null;
       pickupBody = new URLSearchParams(new FormData(form, action));
       // Include the associated inquiry controls outside the form. Disabled
       // pack inputs would otherwise disappear from a concurrent draft.
@@ -642,6 +675,7 @@ function setupStorePicker() {
             }
           }
         }
+        guestSelection = null;
         form.dataset.orderReceived = 'true';
         // The purchased packs are no longer an editable inquiry basket.
         const inquiry = document.createElement('a');
@@ -668,6 +702,7 @@ function setupStorePicker() {
       const rejected = result.querySelector('#quick-order-error');
       if (response.status >= 400 && response.status < 500 && rejected) {
         pickupBody = undefined;
+        edited();
         for (const control of lockedControls) control.disabled = false;
         lockedControls = [];
         form.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
@@ -745,5 +780,12 @@ function setupStorePicker() {
   update();
   prepareOrder();
 }
+// This document is the lifetime of an unfinished guest selection. Browser
+// storage and the server's explicitly saved cart remain independent.
+let guestSelection;
+function guestPage() {
+  return Boolean(document.querySelector('.masthead [data-shopper-guest]'));
+}
+window.addEventListener('pagehide', () => { guestSelection = null; });
 setupStorePicker();
-document.addEventListener('htmx:after:swap', setupStorePicker);
+document.addEventListener('htmx:after:swap', () => queueMicrotask(setupStorePicker));

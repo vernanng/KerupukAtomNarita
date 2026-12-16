@@ -1545,8 +1545,42 @@
     status.textContent = '';
   });
 
+  // Re-fetch shopper history from Go without caching private HTML or
+  // replacing this tab's JS context. Leave account and admin history alone.
+  let renderedShopperURL = location.href;
+  function shopperPath(path) {
+    return /^\/(?:produk\/[^/]+|blog(?:\/[^/]+)?|pesan(?:\/keranjang)?|grosir)?$/.test(path);
+  }
+
+  document.addEventListener('htmx:before:history:restore', event => {
+    const dest = new URL(event.detail.path, location.href);
+    if (dest.origin !== location.origin || !shopperPath(dest.pathname) ||
+        !shopperPath(new URL(renderedShopperURL).pathname) ||
+        !shell.querySelector('.masthead:not(.owner-masthead)')) return;
+    // Rapid Back/Forward can overtake an earlier history fetch.
+    if (request && request.ctx.request.method !== 'GET') return;
+    if (request) {
+      request.ctx.superseded = true;
+      request.ctx.request.abort();
+      request = null;
+    }
+    event.preventDefault();
+    const controller = new AbortController();
+    window.htmx.ajax('GET', dest.href, {
+      target: shell, select: '#narita-page', swap: 'innerHTML settle:0', push: false,
+      request: {
+        headers: {'HX-History-Restore-Request': 'true'},
+        signal: controller.signal, abort: () => controller.abort()
+      }
+    });
+  });
+
   document.addEventListener('htmx:before:swap', event => {
     const { ctx, tasks } = event.detail;
+    if (ctx.superseded) {
+      event.preventDefault();
+      return;
+    }
     if (ctx.target !== shell && request?.ctx !== ctx) return;
     const type = ctx.response.headers.get('Content-Type') || '';
     const hasPage = type.startsWith('text/html') && tasks.some(task =>
@@ -1554,6 +1588,17 @@
     const target = ctx.fragmentTarget;
     const hasFragment = target?.isConnected && ctx.hx?.retarget === '#' + target.id &&
       tasks.some(task => task.target === target && task.fragment.firstElementChild?.id === target.id);
+    if (hasPage && ctx.response.status < 400) {
+      const current = shell.querySelector('header.masthead:not(.owner-masthead)');
+      const incoming = tasks.find(task => task.target === shell)?.fragment
+        .querySelector('header.masthead:not(.owner-masthead)');
+      if (current && incoming) {
+        // Let HTMX preserve the mounted header only if the swap proceeds.
+        current.id = incoming.id = 'shopper-masthead';
+        incoming.setAttribute('hx-preserve', 'true');
+        ctx.shopperHeader = incoming.cloneNode(true);
+      }
+    }
     if (hasPage || hasFragment) {
       if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
@@ -1571,13 +1616,20 @@
 
   document.addEventListener('htmx:error', event => {
     const { ctx } = event.detail;
-    if (ctx?.target === shell) showError(ctx.sourceElement, requestError(ctx.request.method));
+    if (ctx?.target !== shell || ctx.superseded) return;
+    if (ctx.request.headers?.['HX-History-Restore-Request'] && request?.ctx === ctx) {
+      history.replaceState(history.state, '', renderedShopperURL);
+    }
+    showError(ctx.sourceElement, requestError(ctx.request.method));
   });
 
   document.addEventListener('htmx:before:history:update', event => {
     const update = event.detail.history;
     const destination = new URL(update.path, location.href);
     const source = event.detail.sourceElement;
+    if (update.type === 'push' && shopperPath(location.pathname) && shopperPath(destination.pathname)) {
+      history.replaceState({ ...history.state, shopperScroll: window.scrollY }, '', location.href);
+    }
     // Sign-in, registration and recovery share one temporary history entry.
     const authStep = location.pathname === '/masuk' &&
       (destination.pathname === '/masuk' || source?.matches('form[action="/masuk/email"]'));
@@ -1588,6 +1640,14 @@
   document.addEventListener('htmx:after:swap', event => {
     const { ctx } = event.detail;
     if (ctx.target !== shell && request?.ctx !== ctx) return;
+    queueMicrotask(() => { renderedShopperURL = location.href; });
+    if (ctx.shopperHeader) {
+      const header = shell.querySelector('#shopper-masthead');
+      if (header) {
+        header.replaceChildren(...ctx.shopperHeader.childNodes);
+        window.htmx.process(header.firstElementChild);
+      }
+    }
     const savedY = preservedScrollY;
     preservedScrollY = null;
     if (ctx.request.form?.getAttribute('action') === '/keluar') {
@@ -1651,7 +1711,9 @@
       focus.scrollIntoView({ block: 'nearest' });
     } else {
       focus.focus({ preventScroll: true });
-      if (anchor) anchor.scrollIntoView();
+      if (ctx.request.headers?.['HX-History-Restore-Request'] && Number.isFinite(history.state?.shopperScroll)) {
+        window.scrollTo(0, history.state.shopperScroll);
+      } else if (anchor) anchor.scrollIntoView();
       else window.scrollTo(0, 0);
     }
   });
