@@ -215,7 +215,7 @@ def benchmark():
 
 
 def intake():
-    from autonomy.intake import FakeGitHub, Request, Task
+    from ops.autonomy.intake import FakeGitHub, Request, Task
 
     api = Task("api", "Define voucher", ("Includes expiry",), ("internal/voucher.go",),
                provides=("voucher-v1",))
