@@ -1,0 +1,243 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -B - "$@" <<'PY'
+import json
+import re
+import subprocess
+import sys
+import unittest
+
+from ops.autonomy.packet import build
+
+task = dict(objective="Apply voucher", acceptance=("Expired code leaves total unchanged",),
+            allowed_paths=["web/checkout.js"], dependencies=[2], stacking="forbid",
+            provides=(), consumes=("voucher-v1",))
+args = dict(role="reviewer", base="a"*40, head="b"*40, instructions="Read only",
+            checks=["sh ops/check"], sanitized=True, diff="diff --git a/web/checkout.js b/web/checkout.js\n+change", count=len)
+path = task["allowed_paths"][0]
+
+
+class TestPacket(unittest.TestCase):
+    def test_roundtrip(self):
+        packet = build(task, **args)
+        data = json.loads(packet.text)
+        self.assertEqual({k: data[k] for k in task}, json.loads(json.dumps(task)))
+        self.assertEqual(data["version"], 1)
+        for key in ("instructions", "checks", "base", "head", "diff"):
+            self.assertEqual(data[key], args[key])
+        self.assertNotIn("context", data)
+        self.assertEqual(packet.costs, ())
+        self.assertEqual(packet.action, "within target")
+
+    def test_targets(self):
+        cases = ["first", "重要 " * 9000, "last", "last"]
+        for role, target in (("worker", 8000), ("reviewer", 5000)):
+            options = dict(args, role=role, diff="" if role == "worker" else args["diff"])
+            for n in (target, target+1):
+                packet = build(dict(task, acceptance=cases), **dict(options, count=lambda _: n))
+                data = json.loads(packet.text)
+                self.assertEqual(data["budget"]["soft_input_tokens"], target)
+                self.assertEqual(data["acceptance"], cases)
+                self.assertEqual(data["instructions"], args["instructions"])
+                self.assertEqual("split" in packet.action, n > target)
+
+    def test_context(self):
+        first = build(task, **args)
+        more = build(task, **args, expansions=[(path, "check caller", "source")])
+        self.assertEqual(more.costs, ((path, "check caller", more.tokens-first.tokens),))
+        self.assertEqual(json.loads(more.text)["context"][0]["excerpt"], "source")
+        self.assertEqual(build(task, **args), first)
+
+    def test_reject(self):
+        for change in (dict(acceptance=[]), dict(acceptance="case"), dict(chat="history"),
+                       dict(dependencies=[True]), dict(allowed_paths=["../outside"])):
+            with self.assertRaises(ValueError):
+                build(dict(task, **change), **args)
+        for change in (dict(sanitized=False), dict(diff="diff --git a/private b/private"),
+                       dict(diff=args["diff"]+"\n+++ b/private"), dict(diff=""), dict(head="HEAD"), dict(checks=[]),
+                       dict(instructions=" "), dict(count=lambda _: -1),
+                       dict(expansions=[("unknown", "why", "text")])):
+            with self.assertRaises(ValueError):
+                build(task, **dict(args, **change))
+
+    def test_secrets(self):
+        for secret in ("::add-mask::CanaryValue", "https://example.org/?code=CanaryValue",
+                       "--password CanaryValue", "Authorization: Bearer CanaryValue", "ghp_CanaryValue",
+                       "https://user:CanaryValue@example.org", "sk-proj-CanaryValue",
+                       '{"api_key":"CanaryValue"}', "Set-Cookie: id=CanaryValue",
+                       "-----BEGIN RSA PRIVATE KEY-----\n" + "x"*2000 + "CanaryValue"):
+            packet = build(task, **args, last_failure=secret)
+            self.assertNotIn("CanaryValue", repr(packet))
+            self.assertEqual(json.loads(packet.text)["last_failure"], "[REDACTED]")
+            for key in ("objective", "acceptance", "consumes", "provides", "allowed_paths"):
+                with self.assertRaisesRegex(ValueError, "sanitized") as error:
+                    build(dict(task, **{key: secret if key == "objective" else [secret]}), **args)
+                self.assertNotIn("CanaryValue", str(error.exception))
+            for change in (dict(instructions=secret), dict(diff=secret), dict(checks=[secret]),
+                           dict(expansions=[(path, secret, "safe")]),
+                           dict(expansions=[(path, "reason", secret)])):
+                with self.assertRaisesRegex(ValueError, "sanitized"):
+                    build(task, **dict(args, **change))
+        self.assertEqual(json.loads(build(task, **args, last_failure="a"*1010+"end").text)
+                         ["last_failure"], "a"*997+"end")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True)
+
+
+def count(text):
+    script = """
+    const enc = require('./.preview/packet/node_modules/js-tiktoken').getEncoding('o200k_base')
+    console.log(enc.encode(require('fs').readFileSync(0, 'utf8'), [], []).length)
+    """
+    return int(subprocess.check_output(["node", "-e", script], input=text, text=True))
+
+
+# Scope and checklist snapshots from issues #573 and #575, excluding live state.
+examples = [
+    (574, "5710e60b75e6b97998440812ff20589ce65c7f6c", "068d607a71d77df1d93ea6734e5888efc6474a4e",
+     """Shoppers swipe the featured packs and adjust a 500 g checkout; owners save stock after holds expire.
+Independent gestures clean up correctly under Node 22 and CI. A shopper can restore a 500 g pack in an emptied checkout. Owners can retain or reduce previously returned stock above the normal entry cap.
+Failure case: No additional stock above the cap, stale updates, or oversold reservations.""",
+     ["Reproduce each problem with a test, then verify fixes.",
+      "Check checkout recovery, saved quantities and totals using SQLite.",
+      "Run affected Go and JS checks and document findings."]),
+    (576, "e363a260f53dabbb163c2e3a994bd1a82ba0f0c9", "63ca4335dbc7c80043a62b4ec1ff28e4b3ecb8f2",
+     """Agents inspect an existing triage run or request independent read-only review when the pinned model is unavailable.
+Actions explains why advice was skipped or requested; review can explicitly select the installed CLI default.
+Failure case: No false claim of provider success, no private input in the reason, no widened paid triggers, no silent fallback or change to the sandbox.""",
+     ["Cover eligible and skipped triage reasons with tests. Compare old vs new routing decisions.",
+      "Test opt-in review against pinned behavior and run a real independent review.",
+      "Keep #533 and #555 and all existing release holds separate. No scheduled activity."])
+]
+
+
+def fixture(head, path):
+    text = git("show", head+":"+path)
+    if path == "web/static/home.js":
+        # These four dynamic assignments contain no fixed credentials.
+        lines = text.splitlines(keepends=True)
+        for i in (59, 85, 113, 123):
+            assert "document.cookie =" in lines[i-1]
+            lines[i-1] = "[REDACTED cookie assignment]\n"
+        text = "".join(lines)
+    return text
+
+
+def quality(pr, source, options, files):
+    # Synthetic follow-up patches. The unchanged definitions determine the result.
+    if pr == 574:
+        path = "internal/httpserver/stock.go"
+        good = "if !ok || grams > line.MaxGrams {"
+        bad = good.replace(" > ", " >= ")
+        start, end = "func newStockLine(", "func parseStockGrams("
+        def violates(code, context):
+            if "maxGrams := max(previousGrams, sqlite.MaxStockGrams)" not in context:
+                return None
+            assert re.search(r"MaxGrams:\s+maxGrams,", context)
+            previous, cap = 1500, 1000
+            limit = max(previous, cap)
+            op = re.search(r"\+\s*if !ok \|\| grams (>=?) line.MaxGrams", code)[1]
+            return previous >= limit if op == ">=" else previous > limit
+
+        reason = "Can the previous balance equal the row limit?"
+    else:
+        path = "ops/codex-run"
+        good = 'if [ -n "$model" ]; then set -- "$@" -m "$model"; fi'
+        bad = good.replace("-n", "-z")
+        start, end = "case $cmd in", "shift\n"
+        def violates(code, context):
+            default = re.search(r"astra\|review\) model=(\S+?) ;;", context)
+            if not default:
+                return None
+            model = default[1]
+            flag = re.search(r'if \[ (-[nz]) "\$model"', code)[1]
+            passed = bool(model) if flag == "-n" else not model
+            return not passed
+
+        reason = "Is the default review model nonempty?"
+    body = next(text for p, _, text in files if p == path)
+    assert good in body
+    excerpt = body[body.index(start):body.index(end, body.index(start))]
+
+    def diagnose(packet):
+        data = json.loads(packet.text)
+        evidence = data["diff"] + "".join(c["excerpt"] for c in data.get("context", []))
+        result = violates(data["diff"], evidence)
+        return {None: "needs context", True: "defect", False: "clean"}[result]
+
+    for line, expected in ((good, "clean"), (bad, "defect")):
+        diff = options["diff"]
+        if pr == 574:
+            # Add a synthetic hunk to the original stock patch at the row validation site.
+            index = diff.index("@@ -146,7 +149,7 @@")
+            diff = diff[:index] + f"@@ -115 +118 @@\n-\t\t{good}\n+\t\t{line}\n" + diff[index:]
+        else:
+            assert diff.count(good) == 1
+            diff = diff.replace(good, line)
+        patch = dict(options, diff=diff)
+        first = build(source, **patch)
+        more = build(source, **patch, expansions=[(path, reason, excerpt)])
+        assert diagnose(first) == "needs context" and diagnose(more) == expected
+        assert json.loads(more.text)["acceptance"] == source["acceptance"]
+        assert more.costs == ((path, reason, more.tokens-first.tokens),)
+    print(f"#{pr} seed needs context -> defect, control clean, +{more.costs[0][2]} tokens: {reason}")
+
+
+def benchmark():
+    small = large = 0
+    for pr, base, head, scope, cases in examples:
+        diff = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--abbrev=7",
+                   "--diff-algorithm=myers", "-U3", base, head)
+        paths = git("diff", "--name-only", base, head).splitlines()
+        files = [(p, "whole file baseline", fixture(head, p)) for p in paths]
+        source = dict(objective=scope, acceptance=cases, allowed_paths=paths,
+                      dependencies=[], stacking=None, provides=[], consumes=[])
+        options = dict(args, base=base, head=head, instructions=git("show", head+":AGENTS.md"),
+                       diff=diff, count=count, last_failure="TOKEN=CanaryValue")
+        compact = build(source, **options)
+        full = build(source, **options, expansions=files)
+        baseline = json.loads(full.text)
+        assert len(baseline.pop("context")) == len(paths)
+        assert baseline == json.loads(compact.text)
+        assert full.tokens == compact.tokens + sum(c[2] for c in full.costs)
+        assert baseline["objective"] == scope and baseline["acceptance"] == cases and baseline["diff"] == diff
+        assert "CanaryValue" not in full.text
+        quality(pr, source, options, files)
+        small += compact.tokens
+        large += full.tokens
+        print(f"#{pr} o200k_base full={full.tokens} diff={compact.tokens} "
+              f"saved={1-compact.tokens/full.tokens:.1%} criteria={len(cases)}/{len(cases)} "
+              f"{compact.action}", flush=True)
+    print(f"combined {large} -> {small} saved={1-small/large:.1%}")
+
+
+def intake():
+    from ops.autonomy.intake import FakeGitHub, Request, Task
+
+    api = Task("api", "Define voucher", ("Includes expiry",), ("internal/voucher.go",),
+               provides=("voucher-v1",))
+    checkout = Task("checkout", task["objective"], task["acceptance"], (path, "README.md"),
+                    consumes=task["consumes"])
+    request = Request("fixture", "Vouchers", (checkout, api), discounts=True, stacking="forbid")
+    graph = FakeGitHub().intake(request, owner_approved=True, allowed_paths=checkout.paths+api.paths)
+    assert [i["name"] for i in graph["issues"]] == ["api", "checkout", "integration"]
+    for issue in graph["issues"]:
+        source = issue["packet"]
+        for role in ("worker", "reviewer"):
+            file = source["allowed_paths"][0]
+            patch = f"diff --git a/{file} b/{file}\n+fixture" if role == "reviewer" else ""
+            data = json.loads(build(source, **dict(args, role=role, diff=patch)).text)
+            assert {k: data[k] for k in source} == json.loads(json.dumps(source))
+            print(issue["name"], role, "OK")
+
+
+if sys.argv[1:] == ["--intake"]:
+    intake()
+elif sys.argv[1:] == ["--benchmark"]:
+    benchmark()
+else:
+    unittest.main()
+PY
