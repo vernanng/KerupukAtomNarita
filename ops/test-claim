@@ -50,6 +50,9 @@ x
 EOF
 cp "$state/body-42" "$state/body-43"
 cp "$state/body-42" "$state/body-44"
+cp "$state/body-42" "$state/body-46"
+cp "$state/body-42" "$state/body-47"
+cp "$state/body-42" "$state/body-49"
 
 expect_rc() {
 	want=$1
@@ -86,6 +89,11 @@ grep -qx 'claim: cannot read issue #42 from GitHub' "$tmp/err"
 [ ! -e "$wt" ] || fail 'offline claim created a worktree'
 if git show-ref --verify --quiet refs/heads/issue-42-demo; then fail 'offline claim created a branch'; fi
 
+# A new claim must declare concrete scope and leaves no checkout when blocked.
+expect_rc 1 42 demo
+grep -q 'pass --files' "$tmp/err"
+[ ! -e "$wt" ] || fail 'unscoped claim created a worktree'
+
 # Fresh claim in a new worktree.
 expect_rc 0 42 demo --port 18555 --files 'ops/a, ops/b'
 grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/out"
@@ -113,17 +121,34 @@ grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/o
 [ "$(grep -c '^pr create' "$state/gh.log")" = 1 ] || fail 'second claim opened another PR'
 grep -qxF -- '- **Preview port:** 18555' "$state/body-42"
 
-# Custom worktree root.
+# Declared issue scope, dependencies, and uncommitted ownership guard a fresh claim.
+printf '%s\n' 'Depends on: #42' >>"$state/body-44"
+expect_rc 1 44 elsewhere --files 'docs/elsewhere.md'
+grep -q 'dependency #42 is not completed' "$tmp/err"
+printf 'COMPLETED\n' >"$state/closed-41"
+printf '## Live State\n- **Status:** In Progress\n' >"$state/closed-body-41"
+sed 's/Depends on: #42/Depends on: #41/' "$state/body-44" >"$tmp/body"
+mv "$tmp/body" "$state/body-44"
+expect_rc 1 44 elsewhere --files 'docs/elsewhere.md'
+grep -q 'dependency #41 is not completed' "$tmp/err"
+printf '## Live State\n- **Status:** Done\n' >"$state/closed-body-41"
+expect_rc 1 44 elsewhere --files 'ops/'
+grep -q 'ops/ overlaps claim #42 (ops/a)' "$tmp/err"
+printf 'docs/renamed.md|docs/in-use.md\n' >"$state/pr-files-500"
+expect_rc 1 44 elsewhere --files 'docs/in-use.md'
+grep -q 'overlaps PR #500' "$tmp/err"
+sed 's@areas:\*\* none@areas:** ops/elsewhere@' "$state/body-44" >"$tmp/body"
+mv "$tmp/body" "$state/body-44"
 (NARITA_WORKTREE_ROOT=$tmp/custom expect_rc 0 44 elsewhere)
 [ -d "$tmp/custom/issue-44-elsewhere" ] || fail 'NARITA_WORKTREE_ROOT ignored'
 
 # --here refuses a dirty worktree, then switches a clean one.
 printf 'scratch\n' >scratch.txt
-expect_rc 1 43 here-test --here
+expect_rc 1 43 here-test --here --files docs/here.md
 grep -q 'dirty' "$tmp/err"
 [ "$(git symbolic-ref --short HEAD)" = main ]
 rm scratch.txt
-expect_rc 0 43 here-test --here
+expect_rc 0 43 here-test --here --files docs/here.md
 [ "$(git symbolic-ref --short HEAD)" = issue-43-here-test ]
 grep -qx "claim: issue-43-here-test @ $primary PR https://github.com/o/r/pull/502" "$tmp/out"
 grep -qxF -- "- **Branch / Worktree:** \`issue-43-here-test\` @ \`$primary\`" "$state/body-43"
@@ -135,13 +160,39 @@ expect_rc 1 42 demo --here
 grep -q 'already checked out' "$tmp/err"
 
 # Staged work in an existing worktree is never swept into the start commit.
-cp "$state/body-42" "$state/body-49"
 git worktree add -q --no-track -b issue-49-staged "$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged" origin/main
 staged=$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged
 printf 'wip\n' >"$staged/wip.txt"
 git -C "$staged" add wip.txt
-expect_rc 0 49 staged
+(
+	fake_precheck_delay=1
+	export fake_precheck_delay
+	sh "$ops/claim" 49 staged --files wip.txt >"$tmp/first.out" 2>"$tmp/first.err"
+) &
+claim_pid=$!
+poll=0
+lock=$(git rev-parse --path-format=absolute --git-common-dir)/narita-claim.lock
+while [ ! -d "$lock" ] && [ "$poll" -lt 20 ]; do
+	sleep 0.1
+	poll=$((poll + 1))
+done
+(cd "$wt" && expect_rc 1 49 staged --files wip.txt)
+grep -q "could not acquire $lock" "$tmp/err"
+wait "$claim_pid" || { cat "$tmp/first.out" "$tmp/first.err"; exit 1; }
+[ ! -e "$lock" ] || fail 'claim lock still exists'
 [ "$(git -C "$staged" log -1 --format=%s)" = 'Start issue-49-staged' ]
 [ -z "$(git -C "$staged" diff-tree --no-commit-id --name-only -r HEAD)" ] || fail 'start commit is not empty'
 [ "$(git -C "$staged" diff --cached --name-only)" = wip.txt ] || fail 'staged change lost'
+# An unsuccessful reservation never publishes a branch. A failed draft leaves a re-runnable reservation.
+(fake_issue_edit_fail=1 expect_rc 1 46 recover --files docs/reserved.md)
+grep -q 'could not reserve file scope on issue #46' "$tmp/err"
+if git --git-dir="$tmp/origin.git" show-ref --verify --quiet refs/heads/issue-46-recover; then
+	fail 'failed reservation published its branch'
+fi
+(fake_pr_create_fail=1 expect_rc 1 46 recover --files docs/reserved.md)
+grep -q 'pr create failed' "$tmp/err"
+grep -qxF -- '- **Claimed files / areas:** docs/reserved.md' "$state/body-46"
+expect_rc 1 47 overlap --files docs/reserved.md
+grep -q 'overlaps claim #46' "$tmp/err"
+expect_rc 0 46 recover
 printf 'ok test-claim\n'

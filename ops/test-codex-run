@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
-unset CDPATH NARITA_CODEX_SESSION_DIR
+unset CDPATH NARITA_CODEX_SESSION_DIR NARITA_AUTO_SKILLS
 run=$(cd "$(dirname "$0")" && pwd)/codex-run
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -192,3 +192,15 @@ status 2 session bogus
 status 2 sol -C "$tmp/missing-dir" prompt
 NARITA_CODEX_BIN=/nonexistent/codex status 127 astra prompt
 grep -q '/nonexistent/codex' "$tmp/err"
+
+# Automatic hints stay local and never change JSON packets or schema jobs.
+mkdir -p "$repo/.agents/skills/web"
+status 0 sol --ephemeral -C "$repo" 'Web CSS layout'
+grep -Fx 'Local routing hint (only if relevant, once): .agents/skills/web/SKILL.md' "$log" >/dev/null
+packet='{"version":1,"objective":"Web CSS layout","allowed_paths":["web/static/a.css"]}'
+status 0 sol --ephemeral -C "$repo" "$packet"
+[ "$(tail -1 "$log")" = "$packet" ]
+status 0 sol --ephemeral -C "$repo" --json-schema schema 'Web CSS layout'
+[ "$(tail -1 "$log")" = 'Web CSS layout' ]
+(NARITA_AUTO_SKILLS=0 status 0 sol --ephemeral -C "$repo" 'Web CSS layout')
+[ "$(tail -1 "$log")" = 'Web CSS layout' ]

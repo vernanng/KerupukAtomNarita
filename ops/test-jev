@@ -1,0 +1,144 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - <<'PY'
+import contextlib
+import io
+import json
+import runpy
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+event = runpy.run_path("ops/jev.py")["event"]
+env = event.__globals__
+bench = runpy.run_path("ops/jev_bench.py")
+assert env["failure_summary"](["secret expected 3"]) == "Observed signals: assertion mismatch"
+assert env["failure_summary"](["secret"]) == "Observed signals: unspecified"
+with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as stdout:
+    env["LOG"] = Path(tmp)/"events"
+    def reply(stages, summary, image):
+        choices = dict(completion="supported", review="clear", collision="overlap", route="ios")
+        return {"answers": {s: dict(choice=choices[s], confidence=.80) for s in stages}}
+    with patch.dict(env, ask=reply):
+        assert not event(["completion","review"], "private")["escalate"]
+        assert event(["collision"], "private")["escalate"]
+        assert event(["route"], "private")["advice"]["route"]["router"] == ".agents/skills/apple/SKILL.md"
+    for conf in (.79, None, float("nan")):
+        with patch.dict(env, ask=lambda *a: {"answers":{"route":dict(choice="ios",confidence=conf)}}):
+            assert event(["route"], "private")["escalate"]
+    with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("jev", 15)):
+        assert event(["route"], "private")["error"] == "TimeoutExpired"
+    with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([],1,"","OpenRouter HTTP 400")):
+        assert event(["visual"], "private", bench["preview"](True))["error"] == "OpenRouter HTTP 400"
+    assert "private" not in env["LOG"].read_text()
+    env["dashboard"]()
+    assert "feature calls" in stdout.getvalue()
+    with patch.object(subprocess, "Popen") as popen, patch.dict(env, event=lambda *args: calls.append(args)):
+        proc = popen.return_value.__enter__.return_value
+        calls = []
+        proc.stdout = ["Review hints: migration", "PASS timeout", "FAIL test", "  secret connection refused"]
+        proc.returncode = 7
+        assert env["verify"]("private", None) == 7
+        assert calls == [(["failure"], "Observed signals: network error")]
+        calls.clear()
+        proc.stdout = ["PASS"]
+        proc.returncode = 0
+        assert env["verify"]("summary", b"png") == 0
+        assert [c[0] for c in calls] == [["completion","review"],["visual"]]
+    with patch.object(env["sys"], "argv", ["jev.py", "failure", "--live"]), patch.object(
+            env["sys"], "stdin", io.StringIO("private timed out")), patch.dict(
+            env, event=lambda *args: calls.append(args) or {"error": "timeout"}):
+        assert env["main"]() == 1
+        assert calls[-1] == (["failure"], "Observed signals: timeout")
+    def cli(*args, text="private"):
+        with patch.object(env["sys"], "argv", ["jev.py", *args]), patch.object(
+                env["sys"], "stdin", io.StringIO(text)), contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = env["main"]()
+            return rc, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    with patch.object(subprocess, "run", side_effect=AssertionError("unexpected call")):
+        _, (routers,) = cli("skills")
+        assert set(routers) == {"web", "android", "apple"}
+        assert all(Path(path).is_file() for path in routers.values())
+        for args in [("start",), ("verify",), ("failure",), ("skills", "--live"),
+                     ("start", "--live", "--platform", "web")]:
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    cli(*args, text="" if args[0] == "skills" else "private")
+                except SystemExit as e:
+                    assert e.code == 2
+                else:
+                    raise AssertionError(args)
+
+    requests = []
+    def specialist(cmd, **kwargs):
+        assert "private" not in cmd and kwargs["input"] == "private"
+        assert "--no-fallback" in cmd and cmd[cmd.index("--model")+1] == "typesafe/jev-1.14"
+        questions = json.loads(Path(cmd[cmd.index("--questions")+1]).read_text())
+        assert ".agents/" not in json.dumps(questions)
+        platform, = questions
+        requests.append(platform)
+        choice = dict(web="motion", apple="swiftui-specialist", android="none")[platform]
+        assert choice in questions[platform]["criteria"]
+        answer = dict(choice=choice, confidence=.6 if platform == "web" else .9)
+        result = {"answers": {platform: answer}, "usage": {"cost": .001}}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(result), "")
+
+    with patch.object(subprocess, "run", side_effect=specialist):
+        rc, rows = cli("skills", "--live")
+        assert rc == 0 and requests == ["web", "android", "apple"]
+        assert [r["escalate"] for r in rows] == [True, True, False]
+        assert rows[1]["advice"]["android"]["path"] is None
+        assert rows[2]["advice"]["apple"]["path"] == ".agents/xcode/swiftui-specialist/SKILL.md"
+        assert all(r["usd"] == .001 for r in rows)
+        requests.clear()
+        cli("skills", "--live", "--platform", "ios", "--platform", "apple")
+        assert requests == ["apple"]
+    with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("jev", 15)):
+        rc, (row,) = cli("skills", "--live", "--platform", "web")
+        assert rc == 1 and row["escalate"] and not row["advice"]
+    assert "private" not in env["LOG"].read_text()
+    with env["LOG"].open("a") as log:
+        print(json.dumps(dict(benchmark=False, stages=["route"], escalate=False, ms=1,
+                              advice={"route": {"value": "backend"}})), file=log)
+    with contextlib.redirect_stdout(io.StringIO()) as display:
+        env["dashboard"]()
+    report = display.getvalue()
+    assert "swiftui-specialist" in report and "backend" in report
+    assert "skills/web calls 2 errors 1 escalations 2" in report
+    assert "skills/apple calls 2 errors 0" in report
+
+    assert env["local_routers"]("Android and iOS") == [routers["android"], routers["apple"]]
+    assert not env["local_routers"]("backend migration")
+    assert not env["local_routers"]("$pick web motion")
+    for route, collision, confidence, expected in [
+            ("ios", "independent", .9, "apple"), ("android", "independent", .9, "android"),
+            ("design", "independent", .8, "web"), ("design", "overlap", .95, None),
+            ("design", "duplicate", .95, None), ("ios", "independent", .79, None),
+            ("workflow", "independent", .95, None)]:
+        def auto_reply(questions, summary, image):
+            assert summary == "private"
+            if "route" in questions:
+                return {"answers": {"route": dict(choice=route, confidence=confidence),
+                                    "collision": dict(choice=collision, confidence=.9)}}
+            assert list(questions) == [expected]
+            return {"answers": {expected: dict(choice="none", confidence=.9)}}
+        with patch.dict(env, ask=auto_reply):
+            rc, rows = cli("start", "--live")
+            assert rc == 0 and len(rows) == (2 if expected else 1)
+            if expected:
+                assert rows[-1]["stages"] == [expected] and rows[-1]["escalate"]
+    with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("jev", 15)) as call:
+        rc, rows = cli("start", "--live")
+        assert rc == 1 and call.call_count == 1 and rows[0]["escalate"]
+
+    def down(*args, **kw):
+        return dict(error="offline", advice={}, escalate=True, ms=1)
+    assert bench["benchmark"](down, False, env["failure_summary"]) is None
+    assert bench["benchmark"](down, True, env["failure_summary"]) == 1
+    assert "Stopped after three" in stdout.getvalue()
+    for stage, expected, _, *extra in bench["CASES"]:
+        assert expected in env["QUESTIONS"][stage]["criteria"]
+PY

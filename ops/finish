@@ -9,9 +9,10 @@ usage() {
 	cat <<'EOF'
 Usage: sh ops/finish <issue-number> [--merge]
 
-Finds the PR for branch issue-<N>-*. With --merge: marks it ready, waits for
+Finds the PR for branch issue-<N>-*. With --merge, verifies the local receipt
+from sh ops/check --record, marks the PR ready, waits for
 required checks, and merges with a merge commit. Then requires the PR to be
-merged, waits for the go-ci.yml push run on main for the merge commit, sets
+merged, waits for Go and applicable native push runs on main for the merge commit, sets
 Live State and the board to Done, and removes the local worktree (refused when
 dirty; skipped with a hint when it is the current one), branch and previews.
 EOF
@@ -27,7 +28,7 @@ fail() {
 	exit 1
 }
 
-issue= merge=0
+issue= merge=0 queue= reviewed=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-h|--help)
@@ -35,6 +36,13 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	--merge) merge=1 ;;
+	--queue-plan) queue=plan ;;
+	--queue-execute)
+		[ "$#" -ge 2 ] || bad 'reviewed head SHA required'
+		queue=execute
+		reviewed=$2
+		shift
+		;;
 	-*) bad "unknown option: $1" ;;
 	*)
 		[ -z "$issue" ] || bad "unexpected argument: $1"
@@ -44,6 +52,13 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$issue" in ''|*[!0-9]*) bad 'issue number required' ;; esac
+if [ "$queue" = execute ]; then
+	case "$reviewed" in ''|*[!0-9a-f]*) bad 'reviewed head SHA must be 40 lowercase hex digits' ;; esac
+	[ "${#reviewed}" -eq 40 ] || bad 'reviewed head SHA must be 40 lowercase hex digits'
+	merge=1
+elif [ "$queue" = plan ] && [ "$merge" = 1 ]; then
+	bad 'cannot merge during a queue preview'
+fi
 
 ops_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(git rev-parse --show-toplevel 2>/dev/null) || fail 'not inside a git worktree'
@@ -51,7 +66,8 @@ tries=${NARITA_FINISH_CI_TRIES:-60}
 pause=${NARITA_FINISH_CI_SLEEP:-5}
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+lock=
+trap 'rm -rf "$tmp"; if [ -n "$lock" ]; then rmdir "$lock"; fi' EXIT
 trap 'exit 130' INT TERM
 
 # Wait for required checks; without branch protection, wait for every check.
@@ -59,8 +75,11 @@ trap 'exit 130' INT TERM
 watch_checks() {
 	wc_try=0
 	while :; do
-		(cd "$root" && gh pr checks "$number" --watch --required) >"$tmp/checks" 2>&1 && return 0
-		if grep -q 'no required checks reported' "$tmp/checks"; then
+		if [ "$queue" = execute ]; then
+			(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
+		elif (cd "$root" && gh pr checks "$number" --watch --required) >"$tmp/checks" 2>&1; then
+			return 0
+		elif grep -q 'no required checks reported' "$tmp/checks"; then
 			(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
 		fi
 		grep -q 'no checks reported' "$tmp/checks" || return 1
@@ -70,10 +89,73 @@ watch_checks() {
 	done
 }
 
+watch_run() {
+	workflow=$1
+	query='.[0].databaseId // empty'
+	if [ "$event" = pull_request ]; then
+		query="map(select(.displayTitle == \"pull_request $number $pr_base\")) | .[0].databaseId // empty"
+	fi
+	run=
+	i=0
+	while [ "$i" -lt "$tries" ]; do
+		run=$(cd "$root" && gh run list --workflow "$workflow" --branch "$ref" --event "$event" --commit "$revision" --limit 20 \
+			--json databaseId,displayTitle --jq "$query" 2>/dev/null) || run=
+		[ -z "$run" ] || break
+		i=$((i + 1))
+		[ "$i" -ge "$tries" ] || sleep "$pause"
+	done
+	[ -n "$run" ] || fail "no $workflow $event run found on $ref for $label"
+	if ! (cd "$root" && gh run watch "$run" --exit-status) >"$tmp/run" 2>&1; then
+		tail -n 30 "$tmp/run" >&2
+		fail "$event CI failed for $label in $workflow (gh run view $run)"
+	fi
+}
+
+watch_applicable() {
+	event=$1 ref=$2 revision=$3
+	label=$(printf '%.7s' "$revision")
+	watch_run go-ci.yml
+	for platform in ios android; do
+		if grep -Eq "^\"?($platform/|\.github/workflows/$platform\.yml$)" "$tmp/paths"; then
+			watch_run "$platform.yml"
+		fi
+	done
+}
+
+pr_paths() {
+	(cd "$root" && gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate \
+		--jq '.[] | .filename, (.previous_filename // empty)') || fail "cannot read changed paths in PR #$number"
+}
+
+queue_ready() {
+	queued=$(cd "$root" && gh pr view "$number" --json headRefOid,isDraft,state,baseRefName,mergeStateStatus \
+		--jq '[.headRefOid, .isDraft, .state, .baseRefName, .mergeStateStatus] | @tsv') ||
+		fail "cannot read queue state for PR #$number"
+	set -- $queued
+	[ "$#" = 5 ] && [ "$2" = false ] && [ "$3" = OPEN ] && [ "$4" = main ] ||
+		fail "PR #$number must be open, ready for review and target main"
+	head=$1
+	[ -z "$reviewed" ] || [ "$head" = "$reviewed" ] ||
+		fail "PR #$number head changed from reviewed $reviewed to $head"
+	case "$5" in BLOCKED|DIRTY|UNKNOWN) fail "PR #$number merge state is $5" ;; esac
+	remote=$(git -C "$root" ls-remote --exit-code origin refs/heads/main) || fail 'cannot read origin/main'
+	base=$(printf '%s\n' "$remote" | cut -f 1)
+	relation=$(cd "$root" && gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .status) ||
+		fail "cannot compare PR #$number against main"
+	[ "$relation" = ahead ] || fail "PR #$number must include current main ($base); update and review again"
+}
+
+lock_merge() {
+	git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+	candidate=$git_dir/narita-integration.lock
+	mkdir "$candidate" 2>/dev/null || fail "cannot acquire merge lock at $candidate"
+	lock=$candidate
+}
+
 # PRs into main from issue-<N>-* branches; refuse two open ones, else take the
 # open one or the newest merged one.
-(cd "$root" && gh pr list --state all --base main --limit 200 --json number,headRefName,state,isDraft,url \
-	--jq ".[] | select(.headRefName | startswith(\"issue-$issue-\")) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"") \
+(cd "$root" && gh pr list --state all --base main --limit 200 --json number,headRefName,state,isDraft,url,isCrossRepository \
+	--jq ".[] | select(.isCrossRepository == false) | select(.headRefName | startswith(\"issue-$issue-\")) | \"\(.number) \(.state) \(.isDraft) \(.headRefName) \(.url)\"") \
 	>"$tmp/prs" 2>/dev/null || fail 'cannot list pull requests'
 open=$(awk '$2 == "OPEN"' "$tmp/prs")
 if [ "$(printf '%s' "$open" | grep -c .)" -gt 1 ]; then
@@ -84,17 +166,63 @@ pr=${open:-$(awk '$2 == "MERGED" { print; exit }' "$tmp/prs")}
 set -- $pr
 number=$1 state=$2 draft=$3 branch=$4
 
-if [ "$merge" = 1 ] && [ "$state" = OPEN ]; then
-	# Pin the merge to the head whose checks passed.
-	head=$(cd "$root" && gh pr view "$number" --json headRefOid --jq .headRefOid 2>/dev/null) || head=
-	[ -n "$head" ] || fail "cannot read the head commit of #$number"
+if [ "$queue" = plan ]; then
+	queue_ready
+	printf 'queue preview (registered checks only): issue #%s PR #%s head %s based on main %s\n' "$issue" "$number" "$head" "$base"
+	(cd "$root" && gh pr checks "$number")
+	exit
+fi
+
+if [ "$merge" = 1 ]; then
+	lock_merge
+fi
+[ "$queue" != execute ] || [ "$state" = OPEN ] ||
+	fail "PR #$number must be open for queue execution; use finish without --merge to verify an existing merge"
+
+path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
+	/^worktree / { p = substr($0, 10) }
+	$0 == ref { print p; exit }
+')
+
+verify_local() {
+	git -C "$root" fetch -q origin main || fail 'cannot refresh main'
+	[ "$pr_base" = "$(git -C "$root" rev-parse origin/main)" ] || fail 'PR base changed; refresh and retest'
+	[ -n "$path" ] && (cd "$path" && sh "$ops_dir/check" --evidence "$head") >/dev/null ||
+		fail "missing or stale local evidence for $head; run sh ops/check --record in $branch"
+}
+
+if [ "$state" = OPEN ] && [ "$merge" != 1 ]; then
+	fail "PR #$number is OPEN; merge it first or pass --merge"
+fi
+revisions=$(cd "$root" && gh pr view "$number" --json headRefOid,baseRefOid --jq '[.headRefOid,.baseRefOid] | @tsv') ||
+	fail "cannot read revisions of #$number"
+set -- $revisions
+[ "$#" = 2 ] || fail "missing revisions for #$number"
+head=$1 pr_base=$2
+if [ "$queue" = execute ]; then
+    expected=$head
+    queue_ready
+    [ "$expected" = "$head" ] || fail "revision changed during preflight"
+fi
+if [ "$state" = OPEN ]; then
+	verify_local
 	if [ "$draft" = true ]; then
 		(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
 	fi
+fi
+# Recovery after an external merge still needs the original PR evidence.
+pr_paths >"$tmp/paths"
+watch_applicable pull_request "$branch" "$head"
+if [ "$state" = OPEN ]; then
 	if ! watch_checks; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
+	if [ "$queue" = execute ]; then
+		watch_checks || fail "final checks did not pass on #$number"
+		queue_ready
+	fi
+	verify_local
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
 		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
 fi
@@ -106,20 +234,20 @@ set -- $merged
 sha=$2
 short=$(printf '%.7s' "$sha")
 
-run=
-i=0
-while [ "$i" -lt "$tries" ]; do
-	run=$(cd "$root" && gh run list --workflow go-ci.yml --branch main --event push --commit "$sha" --limit 1 \
-		--json databaseId --jq '.[0].databaseId // empty' 2>/dev/null) || run=
-	[ -z "$run" ] || break
-	i=$((i + 1))
-	[ "$i" -ge "$tries" ] || sleep "$pause"
-done
-[ -n "$run" ] || fail "no go-ci.yml push run found on main for $short"
-if ! (cd "$root" && gh run watch "$run" --exit-status) >"$tmp/run" 2>&1; then
-	tail -n 30 "$tmp/run" >&2
-	fail "push CI failed for $short (gh run view $run)"
+git -C "$root" fetch -q origin main || fail 'cannot fetch origin/main to determine applicable push CI'
+git -C "$root" merge-base --is-ancestor "$sha" origin/main || fail "merged revision $short is not in origin/main"
+git -C "$root" diff --no-renames --name-only "$sha^" "$sha" >"$tmp/paths" ||
+	fail "cannot read changed paths for $short"
+# A rebase merge can push several commits. Its last commit may omit paths present in the PR.
+if git -C "$root" rev-parse --verify -q "$sha^2" >/dev/null; then
+	[ "$(git -C "$root" rev-parse "$sha^1")" = "$pr_base" ] &&
+		[ "$(git -C "$root" rev-parse "$sha^2")" = "$head" ] ||
+		fail "merged parents differ from the verified PR revisions; review $sha before Done"
+else
+	pr_paths >>"$tmp/paths"
 fi
+
+watch_applicable push main "$sha"
 
 rc=0
 sh "$ops_dir/live-state" "$issue" status=Done checkpoint="Merged $short, push CI green" >/dev/null || rc=1
@@ -129,10 +257,6 @@ sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 current=$(real_dir "$root")
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
-path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
-	/^worktree / { p = substr($0, 10) }
-	$0 == ref { print p; exit }
-')
 cleanup=
 keep=0
 if [ -z "$path" ] && ! git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then

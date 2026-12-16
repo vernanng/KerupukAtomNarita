@@ -1,4 +1,5 @@
 name: Android
+run-name: ${{ github.event_name }} ${{ github.event.number }} ${{ github.event.pull_request.base.sha || github.sha }}
 on:
   pull_request:
     branches: [main]
@@ -14,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.event.pull_request.number || github.ref }}
+  group: android-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   android:
@@ -27,12 +28,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Classify the complete change
+        id: route
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        working-directory: .
+        run: sh ops/check --ci "$BASE" >> "$GITHUB_OUTPUT"
       # app/build.gradle.kts sets kotlin.jvmToolchain(17); Gradle 9.1 runs on it too.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.route.outputs.mode != 'light'
         with:
           distribution: temurin
           java-version: '17'
       # Caches Gradle dependencies and wrapper; PR runs read the cache that main writes.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.route.outputs.mode != 'light'
       - name: Unit tests and debug build
+        if: steps.route.outputs.mode != 'light'
         run: ./gradlew --stacktrace :app:testDebugUnitTest :app:assembleDebug

@@ -14,6 +14,7 @@ Usage: ops/codex-run luna|terra|sol|astra [--new] [--ephemeral] [--write] [--wor
        ops/codex-run session [show|clear|list] [--session KEY] [-C DIR]
        ops/codex-run -h|--help
 Review --cli-model uses the configured Codex CLI model instead of the pinned reviewer.
+Plain tasks get offline platform hints. Set NARITA_AUTO_SKILLS=0 to disable.
 Fresh runs default to read-only. Changing sandbox starts a fresh session unless --session KEY separates them.
 EOF
 }
@@ -208,6 +209,20 @@ if [ "$ephemeral" = 0 ]; then
 		else
 			printf 'codex-run: starting fresh %s session (saved session is %s)\n' "$sandbox" "${saved_sandbox:-missing}" >&2
 		fi
+	fi
+fi
+
+# Match plain tasks locally, not reviews, queue messages, or structured jobs.
+# Use this script's helper, never run code from an arbitrary -C target.
+if [ "${NARITA_AUTO_SKILLS:-1}" = 1 ] && [ -z "$schema" ] && [ -d "$dir/.agents/skills" ]; then
+	if hint=$(printf '%s' "$prompt" | python3 -IB "$(dirname "$0")/jev.py" auto); then
+		if [ -n "$hint" ]; then
+			prompt="$prompt
+
+$hint"
+		fi
+	else
+		printf 'codex-run: local routing unavailable; keeping original prompt\n' >&2
 	fi
 fi
 

@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+python3 -B - <<'PY'
+from evaluate import report
+
+def pr(n, path):
+    return dict(number=n, headRefName=f"issue-{n}-work", mergeCommit={"oid":str(n)},
+                createdAt="2026-01-01T00:01:00Z", mergedAt="2026-01-01T00:05:00Z",
+                files=[{"path":"README.md"}, {"path":path}], changedFiles=2)
+
+prs = [pr(1,"ios/a"), pr(2,"ios/a"), pr(3,"b"), pr(4,"android/c")]
+runs = [dict(headSha=str(n), workflowName=name, conclusion=result, updatedAt="2026-01-01T00:10:00Z")
+        for n,name,result in [(1,"Go CI","success"),(2,"Go CI","success"),(2,"iOS","failure"),
+                              (3,"Go CI","success"),(4,"Android","success")]]
+issues = [dict(number=3, scope="b", createdAt="2026-01-01T00:00:00Z", events=["Rework of: #2","Regression of: #9"])]
+data = report(prs,runs,issues)
+obs = data["observed"]
+assert obs["scope_audit"] == dict(sampled=1,parseable=1,covered_except_root_readme=1)
+child = report(prs, runs, [dict(issues[0], scope="b/child")])
+assert child["observed"]["scope_audit"]["covered_except_root_readme"] == 0
+assert obs["failed_push"] == [2] and obs["incomplete_or_cancelled"] == [1,4]
+assert obs["green_go_without_native_success"] == [1,2]
+assert obs["verified_by_utc_day"] == {"2026-01-01":1} and obs["median_minutes"] == 10
+assert obs["reported_rework"] == 1 and obs["reported_regressions"] == 0
+assert obs["concurrent_pairs"] == 6 and obs["concurrent_overlaps_excluding_root_readme"] == 1
+late = dict(headSha="1", workflowName="iOS", conclusion="success", updatedAt="2026-01-01T00:11:30Z")
+verified = report(prs, runs + [late], issues)["observed"]
+assert verified["native_verified"] == 1 and verified["native_after_go_seconds"] == {"1":90}
+sim = data["simulated"][2]
+assert sim["fifo"]["pairs_excluding_root_readme"] == 1 and sim["exclusive"]["waves"] == 4
+assert sim["shared_readme"]["pairs_excluding_root_readme"] == 0 and sim["shared_readme"]["waves"] == 2
+prs[0]["changedFiles"] = 3
+try:
+    report(prs,runs,issues)
+except ValueError:
+    pass
+else:
+    raise AssertionError("truncated scope accepted")
+PY

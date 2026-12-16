@@ -1,0 +1,247 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - "$@" <<'PY'
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+sys.path.insert(0, os.getcwd())
+from ops.autonomy.worker import Fixtures, Result, git, head
+
+deps = Path(sys.argv.pop()).resolve() if len(sys.argv) == 2 else None
+if deps:
+    sys.path.insert(0, str(deps / "ops"))
+    from autonomy import dispatch, routing, packet
+
+
+class Worker(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / "fixture"
+        self.f = Fixtures.create(self.root, {"ops/a": b"A", "ops/b": b"B"})
+        self.sha = head(self.f.repo)
+        self.route = dict(next="check", candidate="Terra")
+        self.snap = dict(proposed=[1, 2], blocked={}, paused=False, outstanding={})
+        self.packets = {}
+        for n, path in enumerate(["ops/a", "ops/b"], 1):
+            self.snap["outstanding"][n] = dict(id=f"1:{n}", paths=[path], reserved=[path],
+                                               revision=self.sha, expires=100, uncertain=False)
+            self.packets[n] = SimpleNamespace(action="within target", text=json.dumps(dict(
+                version=1, role="worker", allowed_paths=[path], head=self.sha)))
+
+    def claim(self, n=1, budget=30):
+        return self.f.claim(n, self.snap, self.packets[n], self.route, now=1, budget=budget, cost=10)
+
+    def step(self, attempt, result, n=1):
+        return self.f.step(n, self.snap, self.packets[n], self.route,
+                           lambda *args: result, clock=lambda: attempt+1, attempt=attempt)
+
+    def test_isolation_and_review(self):
+        self.claim()
+        self.claim(2)
+        state = self.step(1, Result("passed", {"ops/a": b"new"}))
+        diff = git(self.root/"1", "diff", "--binary", self.sha, "HEAD")
+        self.assertEqual(state["review"], dict(mode="read-only", base=self.sha, head=head(self.root/"1"),
+                                               digest=hashlib.sha256(diff).hexdigest()))
+        self.assertEqual((self.root/"1/ops/a").read_bytes(), b"new")
+        self.assertEqual((self.root/"2/ops/a").read_bytes(), b"A")
+        self.assertEqual(head(self.f.repo), self.sha)
+        self.assertEqual(self.step(1, Result("passed", {"ops/b": b"B2"}), 2)["next"], "review")
+        self.assertFalse(git(self.f.repo, "remote"))
+
+    def test_locked_rename(self):
+        self.claim()
+        self.claim(2)
+        r = self.step(1, Result("passed", {"ops/a": None, "ops/b": b"A"}))
+        self.assertEqual(r["checkpoint"], "ownership")
+        self.assertEqual(head(self.root/"1"), self.sha)
+        self.assertEqual((self.root/"2/ops/b").read_bytes(), b"B")
+
+    def test_owned_rename(self):
+        paths = ["ops/a", "ops/new"]
+        self.snap["outstanding"][1].update(paths=paths, reserved=paths)
+        self.packets[1].text = json.dumps(dict(json.loads(self.packets[1].text), allowed_paths=paths))
+        self.claim()
+        r = self.step(1, Result("passed", {"ops/a": None, "ops/new": b"A"}))
+        names = git(self.root/"1", "diff", "--no-renames", "--name-only", self.sha, r["head"])
+        self.assertEqual(names.splitlines(), [b"ops/a", b"ops/new"])
+
+    def test_case_alias(self):
+        for paths in (["ops/A"], ["OPS/a"], ["NEW/x", "new/y"]):
+            with self.subTest(paths=paths):
+                self.snap["outstanding"][1].update(paths=paths, reserved=paths)
+                self.packets[1].text = json.dumps(dict(json.loads(self.packets[1].text), allowed_paths=paths))
+                with self.assertRaises(ValueError):
+                    self.claim()
+                self.assertFalse(self.f.live_state(1))
+        self.assertFalse((self.root/"1").exists())
+
+    def test_concurrent_replay(self):
+        calls = []
+        def run(_):
+            self.claim()
+            def invoke(*args):
+                calls.append(1)
+                return Result("passed", {"ops/a": b"once"})
+            self.f.step(1, self.snap, self.packets[1], self.route, invoke, clock=lambda: 2, attempt=1)
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(run, range(2)))
+        self.assertEqual(calls, [1])
+        self.assertEqual(len(self.f.live_state(1)["attempts"]), 1)
+        self.assertEqual(git(self.f.repo, "worktree", "list", "--porcelain").count(b"worktree "), 2)
+
+    def test_lost_tree_during_execution(self):
+        self.claim()
+        def lost(*args):
+            (self.root/"1").rename(self.root/"preserved")
+            return Result("passed", {"ops/a": b"lost"})
+        state = self.f.step(1, self.snap, self.packets[1], self.route, lost, clock=lambda: 2, attempt=1)
+        self.assertEqual(state["next"], "inspect")
+        self.assertEqual(state["head"], self.sha)
+
+    def test_repair_limit(self):
+        self.claim()
+        for i in range(1, 4):
+            r = self.step(i, Result("failed", {}, f"error {i}"))
+            self.assertEqual(r["next"], "repair" if i < 3 else "stop")
+        self.assertEqual(self.step(4, Result("passed", {})), r)
+
+    def test_repeated_and_resume(self):
+        self.claim()
+        first = self.step(1, Result("failed", {"ops/a": b"half"}, "private error"))
+        self.f = Fixtures(self.root)
+        self.snap.update(proposed=[], blocked={1: "already proposed"})
+        self.assertEqual(self.claim(), first)
+        self.assertEqual(self.step(1, None), first)
+        def repair(task_packet, files, previous):
+            self.assertEqual(files, {"ops/a": b"half"})
+            self.assertEqual(previous, first["attempts"][0]["failure"])
+            return Result("failed", {}, "private error")
+        r = self.f.step(1, self.snap, self.packets[1], self.route, repair, clock=lambda: 3, attempt=2)
+        self.assertEqual(r["checkpoint"], "repeated")
+        self.assertNotIn("private error", json.dumps(r))
+        self.assertEqual(r["next"], "stop")
+
+    def test_crash_after_charge(self):
+        self.claim()
+        def crash(*args):
+            raise RuntimeError("interrupted")
+        with self.assertRaises(RuntimeError):
+            self.f.step(1, self.snap, self.packets[1], self.route, crash, clock=lambda: 2, attempt=1)
+        self.f = Fixtures(self.root)
+        self.assertEqual(self.claim()["checkpoint"], "pending")
+        self.assertEqual(self.f.live_state(1)["next"], "inspect")
+        self.assertEqual(self.step(1, None)["checkpoint"], "pending")
+        with closing(sqlite3.connect(self.root/"worker.sqlite3")) as db:
+            rows = db.execute("SELECT state FROM tasks").fetchall()
+            self.assertEqual(len(rows), 1)
+            state = json.loads(rows[0][0])
+            self.assertEqual(state["draft"], 1)
+            self.assertEqual([r["charge"] for r in state["attempts"]], [10])
+        self.assertEqual(git(self.f.repo, "worktree", "list", "--porcelain").count(b"worktree "), 2)
+
+    def test_budget(self):
+        with self.assertRaises(ValueError):
+            self.claim(budget=9)
+        self.claim(budget=10)
+        self.step(1, Result("failed", {}, "first"))
+        self.assertEqual(self.step(2, None)["checkpoint"], "budget")
+        with self.assertRaises(ValueError):
+            self.claim(budget=100)
+
+    def test_cancellation(self):
+        self.claim()
+        self.f.cancel(1)
+        self.assertFalse(self.step(1, None)["attempts"])
+        self.claim(2)
+        def cancel(*args):
+            self.f.cancel(2)
+            return Result("passed", {"ops/b": b"late"})
+        r = self.f.step(2, self.snap, self.packets[2], self.route, cancel, clock=lambda: 2, attempt=1)
+        self.assertEqual(r["checkpoint"], "cancelled")
+        self.assertEqual(head(self.root/"2"), self.sha)
+
+    def test_unknown_or_dirty(self):
+        self.claim()
+        self.assertEqual(self.step(1, None)["next"], "inspect")
+        self.claim(2)
+        (self.root/"2/ops/a").write_text("other")
+        self.assertEqual(self.step(1, None, 2)["next"], "inspect")
+        self.assertEqual((self.root/"2/ops/a").read_text(), "other")
+
+    def test_expired_during_execution(self):
+        self.claim()
+        clock = iter([2, 100])
+        r = self.f.step(1, self.snap, self.packets[1], self.route,
+                        lambda *args: Result("passed", {"ops/a": b"late"}),
+                        clock=lambda: next(clock), attempt=1)
+        self.assertEqual(r["next"], "inspect")
+        self.assertEqual(head(self.root/"1"), self.sha)
+        self.assertEqual(r["heartbeat"], 100)
+
+    def test_bad_packet(self):
+        data = json.loads(self.packets[1].text)
+        for change in (dict(version=True), dict(allowed_paths={"ops/a": 1})):
+            self.packets[1].text = json.dumps(data | change)
+            with self.assertRaises(ValueError):
+                self.claim()
+
+    def test_no_stale_start(self):
+        self.claim()
+        self.snap.update(proposed=[], blocked={1: "duplicate or stale delivery"})
+        self.assertEqual(self.claim()["checkpoint"], "claimed")
+        with self.assertRaises(ValueError):
+            self.step(1, None)
+        self.snap["paused"] = True
+        with self.assertRaises(ValueError):
+            self.step(1, None)
+        self.assertFalse(self.f.live_state(1)["attempts"])
+
+    def test_lease_and_route(self):
+        for change in (dict(uncertain=True), dict(expires=1), dict(revision="a"*40), dict(active=True),
+                       dict(reserved=[]), dict(reserved=["ops/b"])):
+            old = self.snap["outstanding"][1]
+            self.snap["outstanding"][1] = old | change
+            with self.assertRaises(ValueError):
+                self.claim()
+            self.snap["outstanding"][1] = old
+        self.route["next"] = "inspect"
+        with self.assertRaises(ValueError):
+            self.claim()
+
+    if deps:
+        def test_pinned_drafts(self):
+            task = dict(objective="Change workflow", acceptance=["passes"], allowed_paths=["ops/a"],
+                        dependencies=[], stacking=None, provides=[], consumes=[])
+            self.packets[1] = packet.build(task, role="worker", base=self.sha, head=self.sha,
+                                            instructions="offline", checks=["fixture"], count=len,
+                                            sanitized=True)
+            event = SimpleNamespace(revision=self.sha, task_id=1)
+            router = routing.Router(None, self.fail)
+            self.route = router.decide(self.packets[1], event, trusted=True, mode="deterministic")
+            self.assertEqual(self.route["candidate"], "Terra")
+            def wake(serial):
+                return dispatch.wake(self.root, [dict(number=1, packet=task)],
+                                     {1: dispatch.Observation("ready", self.sha)},
+                                     SimpleNamespace(checkpoint=lambda n: None), serial=serial, now=serial,
+                                     capabilities=dispatch.REQUIRED, external={})
+            self.snap = wake(1)
+            state = self.claim()
+            self.snap = wake(1)
+            self.assertEqual(self.claim(), state)
+            self.snap = wake(2)
+            self.assertEqual(self.step(1, Result("passed", {"ops/a": b"yes"}))["next"], "review")
+
+
+unittest.main(verbosity=2)
+PY
