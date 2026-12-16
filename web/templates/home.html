@@ -138,6 +138,7 @@
 {{range .Quick.Cart.Lines}}{{if .Qty}}<input type="hidden" name="{{.CartKey}}" value="{{.Qty}}">{{end}}{{end}}
 </form>
 {{end}}
+<div data-inquiry-controls>
 <label class="grosir-city">Kota tujuan pengiriman grosir (opsional)
 <input type="text" name="delivery_city" form="{{if and .Quick .Quick.Review}}quote-basket{{else}}quick-basket{{end}}" maxlength="100" autocomplete="off">
 </label>
@@ -147,6 +148,7 @@
 {{if and .Quick .Quick.Review}}<button class="more" form="quote-basket" type="submit">Chat WhatsApp <span aria-hidden="true">↗</span></button>
 {{else}}<button class="more" form="quick-basket" type="submit" name="intent" value="grosir_whatsapp" formnovalidate>Chat WhatsApp <span aria-hidden="true">↗</span></button>
 <noscript><button class="more wholesale-correct-quantity" form="quick-basket" type="submit">Perbaiki jumlah kemasan untuk chat WhatsApp</button></noscript>{{end}}
+</div>
 </div>
 <div>
 <details name="faq"><summary>Bisa pesan beberapa varian dan ukuran sekaligus?</summary><p>Bisa. Pilih kemasan 500 g ({{rupiah .Price500g}}) atau 1 kg ({{rupiah .Price}}) untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>

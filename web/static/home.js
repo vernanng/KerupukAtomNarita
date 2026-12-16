@@ -643,6 +643,12 @@ function setupStorePicker() {
           }
         }
         form.dataset.orderReceived = 'true';
+        // The purchased packs are no longer an editable inquiry basket.
+        const inquiry = document.createElement('a');
+        inquiry.href = '/grosir?basket=1';
+        inquiry.className = 'more';
+        inquiry.textContent = 'Mulai pertanyaan grosir baru';
+        document.querySelector('[data-inquiry-controls]')?.replaceWith(inquiry);
         shortcut?.remove();
         gallery?.remove();
         jump.remove();
