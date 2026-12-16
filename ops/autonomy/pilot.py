@@ -11,9 +11,9 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from types import ModuleType
 
-REVIEW = "83923a90845f475bb2be5ecfad841c32fbaf3d25"
-REPORT = "2db7210d23a4b9a04df09a1cd87a2e34f72f7236"
-REPLAY = "11deebc37afe8417148443659e09851ad0b0d62e"
+REVIEW = "247e78b5e86abaeec8bd920cce05c34170828f88"
+REPORT = "247e78b5e86abaeec8bd920cce05c34170828f88"
+REPLAY = "247e78b5e86abaeec8bd920cce05c34170828f88"
 CHECKS = ("test", "review", "pull_request")
 # Workload, baseline and pilot (inclusive input, USD micros, lead ms, regressions).
 PAIRS = (
