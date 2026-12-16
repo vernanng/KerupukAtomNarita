@@ -207,7 +207,8 @@ function setupPackSwipe(stage, step) {
 }
 
 function setupStorePicker() {
-  if (!guestPage() || document.querySelector('.quick-receipt')) guestSelection = null;
+  if (!guestPage() || document.querySelector('.quick-receipt, [data-meta-purchase]') ||
+      /^\/(?:orders|masuk|keluar|akun)(?:\/|$)/.test(location.pathname)) guestSelection = null;
   const form = document.querySelector('.warisan-order');
   if (!form || form.dataset.ready) return;
   form.dataset.ready = 'true';
@@ -219,10 +220,10 @@ function setupStorePicker() {
   const inputs = Array.from(form.querySelectorAll('.choice input[type="number"]'));
   const params = new URLSearchParams(location.search);
   if (guestSelection && !form.closest('[data-private-navigation]')) {
-    const explicit = inputs.some(input => params.has(input.name));
+    const explicit = inputs.some(input => params.has(input.name) || input.valueAsNumber > 0);
     for (const [name, value] of guestSelection) {
       const field = form.elements.namedItem(name);
-      if (!field || field.type === 'hidden' || (explicit && inputs.includes(field))) continue;
+      if (!field || (field.type === 'hidden' && name !== 'locality') || (explicit && inputs.includes(field))) continue;
       if (field.tagName !== 'SELECT' || Array.from(field.options).some(option => option.value === value)) {
         field.value = value;
       }
@@ -236,7 +237,7 @@ function setupStorePicker() {
     guestSelection = new Map(inputs.map(input => [input.name, input.value]));
     for (const name of fields) {
       const field = form.elements.namedItem(name);
-      if (field && field.type !== 'hidden') guestSelection.set(name, field.value);
+      if (field && (name === 'locality' || !['hidden', 'checkbox', 'radio'].includes(field.type))) guestSelection.set(name, field.value);
     }
   }
   form.addEventListener('input', edited);
@@ -783,7 +784,7 @@ function setupStorePicker() {
 // storage and the server's explicitly saved cart remain independent.
 let guestSelection;
 function guestPage() {
-  return Boolean(document.querySelector('.masthead .profile a[aria-label="Masuk"]'));
+  return Boolean(document.querySelector('.masthead [data-shopper-guest]'));
 }
 window.addEventListener('pagehide', () => { guestSelection = null; });
 setupStorePicker();

@@ -79,7 +79,7 @@
 {{/* Implicit Enter opens retail review. Only an explicit checkout action may place an order. */}}
 {{if eq .WholesaleForm "quick-basket"}}<button hidden form="quick-basket" type="submit" name="intent" value="order">Tinjau pesanan</button>
 {{else if eq .WholesaleForm "edit-cart"}}<noscript><button hidden form="edit-cart" type="submit" name="action" value="update">Perbarui jumlah</button></noscript>{{end}}
-<header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
+<header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner"{{if and (not $en) (not .SignedIn)}} data-shopper-guest{{end}}>
 <a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{else if and $en (eq .ActiveAdmin "overview")}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
 <button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu" aria-label="Menu">Menu</button>
