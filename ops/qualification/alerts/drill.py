@@ -62,7 +62,7 @@ def setup_synthetic_db(db_path: str) -> None:
         )
         conn.execute(
             "INSERT INTO financial_records VALUES (?,?,?,?,?,?,?)",
-            ("FIN-301", "2026-04", 500.0, 640.5, 500.0, "overrun", SENTINELS[2]),
+            ("FIN-301", "2026-04", 500.0, None, 640.5, "overrun", SENTINELS[2]),
         )
         conn.execute(
             "INSERT INTO telemetry_exporters VALUES (?,?,?,?)",
@@ -163,14 +163,15 @@ def receiver_worker(sock: socket.socket) -> None:
 def evaluate_scenarios(conn: sqlite3.Connection) -> list:
     conn.row_factory = sqlite3.Row
     scenarios = []
-    ok_claim = conn.execute("SELECT claim_id, state FROM claims WHERE claim_id='CLM-102'").fetchone()
+    claims = conn.execute("SELECT claim_id, state, overdue_sec, fixture_amount_usd FROM claims").fetchall()
+    [ok_claim] = [row for row in claims if row["state"] == "active" and row["overdue_sec"] == 0]
     if ok_claim["state"] != "active":
         raise ValueError("healthy control must have an active lease")
     scenarios.append({
         "scenario": "healthy_control", "originating_transition": f"lease:{ok_claim['state']}->{ok_claim['state']}",
         "expected_recipient": None, "alert": None,
     })
-    od = conn.execute("SELECT claim_id, overdue_sec, fixture_amount_usd FROM claims WHERE state='overdue'").fetchone()
+    [od] = [row for row in claims if row["state"] == "overdue" and row["overdue_sec"] > 0]
     scenarios.append({
         "scenario": "overdue_lease", "originating_transition": "lease:active->overdue",
         "expected_recipient": "ops-primary@local",
@@ -197,7 +198,7 @@ def evaluate_scenarios(conn: sqlite3.Connection) -> list:
                         "actual_spend_usd": None},
         },
     })
-    fn = conn.execute("SELECT record_id, budget_usd, actual_spend_usd, fixture_amount_usd FROM financial_records WHERE state='overrun'").fetchone()
+    fn = conn.execute("SELECT record_id, budget_usd, actual_spend_usd, fixture_amount_usd FROM financial_records WHERE state='overrun' AND fixture_amount_usd > budget_usd").fetchone()
     scenarios.append({
         "scenario": "spending_overrun", "originating_transition": "spend:within_budget->overrun",
         "expected_recipient": "finance-oncall@local",
@@ -211,7 +212,7 @@ def evaluate_scenarios(conn: sqlite3.Connection) -> list:
                         "actual_spend_usd": fn["actual_spend_usd"]},
         },
     })
-    ex = conn.execute("SELECT exporter_id, last_heartbeat_age_sec, threshold_sec FROM telemetry_exporters WHERE state='heartbeat_lost'").fetchone()
+    ex = conn.execute("SELECT exporter_id, last_heartbeat_age_sec, threshold_sec FROM telemetry_exporters WHERE state='heartbeat_lost' AND last_heartbeat_age_sec > threshold_sec").fetchone()
     scenarios.append({
         "scenario": "missing_exporter", "originating_transition": "telemetry:reporting->heartbeat_lost",
         "expected_recipient": "sre-telemetry@local",
@@ -293,6 +294,12 @@ def run_qualification() -> int:
             rfile.close()
             tx.close()
             proc.join(5.0)
+        for key in FORBIDDEN_KEYS:
+            if check_hygiene(dict(first_alert, extra=[{key: "redacted"}])):
+                raise AssertionError("forbidden field escaped")
+        for secret in SENTINELS:
+            if check_hygiene(dict(first_alert, extra=[secret])):
+                raise AssertionError("private data escaped")
         after = snapshot_db(db_path)
     unchanged = before == after
     passed = all([
