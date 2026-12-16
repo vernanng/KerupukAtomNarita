@@ -1,0 +1,325 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - "$@" <<'PY'
+import json
+import os
+import shlex
+import sqlite3
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+from dataclasses import dataclass, replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+sys.path.insert(0, os.getcwd())
+from ops.autonomy.evidence import Evidence
+
+deps = Path(sys.argv.pop()).resolve() if len(sys.argv) == 2 else None
+if deps:
+    sys.path.insert(0, str(deps / "ops"))
+    from autonomy.packet import build
+    from autonomy.ledger import Event, Ledger
+else:
+    @dataclass
+    class Event:
+        task_id: int
+        revision: str
+        event_id: str
+        sequence: int
+        stage: str = "verify"
+        evidence_sha256: str = "0"*64
+
+    class Ledger:
+        def __init__(self, directory):
+            self.last = None
+
+        def record(self, event):
+            self.last = event
+
+        def checkpoint(self, task_id):
+            return self.last
+
+check = r'''set -eu
+head=$(git rev-parse HEAD)
+base=$(git rev-parse origin/main)
+case "$1" in
+--record)
+    printf 'PASS ops/test-case (0s)\ncheck: PASS\n%s\n%s\n' "$head" "$base"
+    ;;
+--evidence)
+    test "$2" = "$head"
+    printf 'check: verified head and base\n%s\n%s\n' "$head" "$base"
+    ;;
+esac
+'''
+adapter = r'''#!/usr/bin/env python3
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+name = sys.argv[1]
+head = Path("ops/test-case").exists()
+if name == "regression":
+    if not head:
+        print("FAIL regression")
+        sys.exit(1)
+    print("PASS regression")
+elif name == "benchmark":
+    print("PASS benchmark", 80 if head else 100)
+elif name.endswith("_expected"):
+    print("PASS", name, 3*8 if name.startswith("money") else 10-3)
+elif name.endswith("_committed_sql"):
+    db = sqlite3.connect(Path(__file__).with_name("upgraded.db"))
+    money, stock = db.execute("SELECT money, stock FROM totals").fetchone()
+    print("PASS", name, money if name.startswith("money") else stock)
+elif name == "previous_binary":
+    subprocess.run([sys.executable, Path(__file__).with_name("old-reader")], check=True)
+    print("PASS", name)
+elif name in ("success", "failure"):
+    db = sqlite3.connect(Path(__file__).with_name("upgraded.db"))
+    quantity = 3 if name == "success" else 8
+    db.execute("UPDATE totals SET stock=stock-? WHERE stock>=?", (quantity, quantity))
+    remaining = db.execute("SELECT stock FROM totals").fetchone()[0]
+    db.rollback()
+    if remaining != (4 if name == "success" else 7):
+        sys.exit(1)
+    print("PASS", name)
+elif name in ("htmx", "no_js"):
+    print("PASS", name)
+'''
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
+                                    "user.email=fixture@example.invalid", *args],
+                                   cwd=root, text=True).strip()
+
+
+class TestEvidence(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.folder = Path(tmp.name).resolve()
+        cls.root = root = cls.folder / "repo"
+        cls.old = cls.folder / "before"
+        root.mkdir()
+        git(root, "init", "-q")
+        (root / "ops").mkdir()
+        (root / ".gitignore").write_text(".preview/\n")
+        (root / "ops/check").write_text((deps / "check").read_text() if deps else check)
+        cls.adapter = cls.folder / "controller-case"
+        cls.adapter.write_text(adapter)
+        cls.adapter.chmod(0o700)
+        old = cls.folder / "old-reader"
+        old.write_text("""import sqlite3, sys
+from pathlib import Path
+db = sqlite3.connect(Path(__file__).with_name("upgraded.db"))
+sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
+""")
+        db = sqlite3.connect(cls.folder / "upgraded.db")
+        db.executescript("""
+            CREATE TABLE totals (money INTEGER);
+            INSERT INTO totals VALUES (24);
+            ALTER TABLE totals ADD COLUMN stock INTEGER DEFAULT 7;
+        """)
+        db.close()
+        git(root, "add", ".")
+        git(root, "commit", "-qm", "base")
+        cls.base = git(root, "rev-parse", "HEAD")
+        git(root, "update-ref", "refs/remotes/origin/main", cls.base)
+        git(root, "worktree", "add", "-q", "--detach", str(cls.old), cls.base)
+        (root / "ops/test-case").write_text("exit 0\n")
+        git(root, "add", ".")
+        git(root, "commit", "-qm", "head")
+        cls.head = git(root, "rev-parse", "HEAD")
+
+    def setUp(self):
+        tmp = TemporaryDirectory(dir=self.folder)
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.ledger = Ledger(self.directory)
+        self.names = ["success", "failure"]
+        self.scopes = ["feature"]
+        self.steps = ["ops/test-case"]
+
+    def make(self, *, database=None, **overrides):
+        proofs = {name: (str(self.adapter), name) for name in self.names} | overrides
+        fields = dict(head=self.head, base=self.base, role="worker",
+                      checks=["sh ops/check", *map(shlex.join, proofs.values())])
+        task = dict(objective="Verify", acceptance=["Accept valid", "Reject invalid"],
+                    allowed_paths=["ops/test-case"], dependencies=[], stacking=None,
+                    provides=[], consumes=[])
+        if deps:
+            packet = build(task, **fields, instructions="Offline", count=len, sanitized=True)
+        else:
+            packet = SimpleNamespace(text=json.dumps(dict(task, **fields, version=1)))
+        return Evidence(packet, self.scopes, proofs, self.steps,
+                        inputs=[self.folder / "old-reader", database or self.folder / "upgraded.db"])
+
+    def collect(self, gate, sequence=1):
+        args = (589, self.head, f"{sequence:032x}", sequence)
+        event = (Event(*args, "verify", 1, 1, "fixture-a", 0, 0, 0, 0, "0"*64)
+                 if deps else Event(*args))
+        result = gate.collect(self.root, self.old, self.directory, self.ledger, event)
+        self.path = self.directory / (result.evidence_sha256 + ".json")
+        return json.loads(self.path.read_bytes())
+
+    def approved(self, gate):
+        return gate.approved(self.root, self.directory, self.ledger, 589)
+
+    def test_full(self):
+        self.scopes += ["fix", "performance", "interface", "stock", "money", "migration"]
+        self.names += ["regression", "benchmark", "htmx", "no_js", "money_expected",
+                       "money_committed_sql", "stock_expected", "stock_committed_sql", "previous_binary"]
+        gate = self.make()
+        manifest = self.collect(gate)
+        self.assertTrue(self.approved(gate), manifest)
+        rows = manifest["checks"]
+        self.assertEqual([(r["revision"], r["exit"]) for r in rows if r["case"] == "regression"],
+                         [(self.base, 1), (self.head, 0)])
+        self.assertEqual([r["value"] for r in rows if r["case"] == "benchmark"], [100, 80])
+        self.assertTrue(all(r["elapsed_ns"] >= 0 for r in rows))
+        for name in self.names:
+            with self.assertRaises(ValueError):
+                self.make_missing(name)
+
+    def make_missing(self, name):
+        self.names.remove(name)
+        try:
+            self.make()
+        finally:
+            self.names.append(name)
+
+    def test_stale_missing_and_fabricated(self):
+        gate = self.make()
+        self.assertFalse(self.approved(gate))
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        self.assertFalse(self.approved(self.make(success=(str(self.adapter), "other"))))
+        self.assertFalse(gate.approved(self.old, self.directory, self.ledger, 589))
+        with self.assertRaises(ValueError):
+            self.make().capture(self.old, "success", ("sh", "case", "success"))
+        self.path.write_text('{"passed":true}')
+        self.assertFalse(self.approved(gate))
+        self.path.unlink()
+        self.assertFalse(self.approved(gate))
+
+    def test_failed_rerun(self):
+        gate = self.make()
+        self.collect(gate)
+        self.steps.append("omitted")
+        manifest = self.collect(self.make(), 2)
+        self.assertFalse(manifest["passed"])
+        self.assertFalse(self.approved(gate))
+
+    def test_redaction_missing_tool_and_skips(self):
+        # Secret appears only in process output, never in trusted command metadata.
+        bad = self.folder / "bad"
+        bad.write_text("#!/bin/sh\necho 'password=hidden'; exit 17\n")
+        bad.chmod(0o700)
+        cases = [((str(bad),), 17), ((str(self.folder / "missing-tool"),), 127),
+                 (("/bin/echo", "SKIP failure"), 0), (("/bin/echo", "model says PASS"), 0)]
+        for seq, (command, code) in enumerate(cases, 1):
+            with self.subTest(command=command):
+                gate = self.make(failure=command)
+                data = self.collect(gate, seq)
+                self.assertFalse(self.approved(gate))
+                row = next(r for r in data["checks"] if r["case"] == "failure")
+                self.assertEqual(row["exit"], code)
+                self.assertIn("[REDACTED]", row["failure"])
+                self.assertNotIn("hidden", self.path.read_text())
+
+    def test_git_overrides_and_external_inputs(self):
+        gate = self.make()
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        with patch.dict(os.environ, GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root)):
+            self.assertFalse(gate.approved(self.old, self.directory, self.ledger, 589))
+        for name in ("old-reader", "upgraded.db"):
+            path = self.folder / name
+            data = path.read_bytes()
+            try:
+                path.write_bytes(data + b"changed")
+                self.assertFalse(self.approved(gate))
+            finally:
+                path.write_bytes(data)
+
+    def test_missing_baseline(self):
+        for scope, proof in [("fix", "regression"), ("performance", "benchmark")]:
+            with self.subTest(scope=scope):
+                self.scopes = [scope]
+                self.names = [proof]
+                gate = self.make()
+                with patch.object(subprocess, "run", side_effect=AssertionError("unexpected call")):
+                    with self.assertRaisesRegex(ValueError, "baseline"):
+                        gate.collect(self.root, None, self.directory, self.ledger, SimpleNamespace(task_id=589))
+
+    def test_aborted_rerun(self):
+        self.scopes.append("fix")
+        self.names.append("regression")
+        gate = self.make()
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        dirty = self.old / "untracked"
+        dirty.touch()
+        try:
+            with self.assertRaises(ValueError):
+                self.collect(gate, 2)
+        finally:
+            dirty.unlink()
+        self.assertFalse(self.approved(gate))
+
+    def test_substitute_input(self):
+        gate = self.make()
+        self.collect(gate)
+        self.assertTrue(self.approved(gate))
+        database = self.folder / "upgraded.db"
+        backup = self.directory / "backup.db"
+        backup.write_bytes(database.read_bytes())
+        try:
+            database.write_bytes(b"changed")
+            self.assertFalse(self.approved(self.make(database=backup)))
+        finally:
+            database.write_bytes(backup.read_bytes())
+        with self.assertRaisesRegex(ValueError, "untrusted"):
+            self.collect(self.make(database=self.old / "ops/check"), 2)
+
+    def test_forged_runner_and_adapter(self):
+        with self.assertRaises(ValueError):
+            self.collect(self.make(success=(str(self.root / "ops/test-case"),)))
+        forged = self.folder / "forged"
+        git(self.root, "worktree", "add", "-q", "--detach", str(forged), self.head)
+        (forged / "ops/check").write_text(check + "# changed\n")
+        git(forged, "commit", "-qam", "replace runner")
+        self.root = forged
+        self.head = git(forged, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "untrusted"):
+            self.collect(self.make())
+
+    def test_wrong_rows(self):
+        gate = self.make()
+        valid = f"PASS ops/test-case (0s)\ncheck: PASS\n{self.head}\n{self.base}\n".encode()
+        self.assertTrue(gate.affected(valid))
+        for output in (valid.replace(b"PASS", b"SKIP", 1), valid.split(b"\n", 1)[1],
+                       valid.replace(self.head.encode(), self.base.encode()),
+                       valid.replace(self.base.encode(), self.head.encode())):
+            self.assertFalse(gate.affected(output))
+
+    def test_no_red_or_mismatched_totals(self):
+        self.scopes += ["fix", "money"]
+        self.names += ["regression", "money_expected", "money_committed_sql"]
+        for seq, override in enumerate([dict(regression=("/bin/echo", "PASS regression")),
+                                        dict(money_committed_sql=("/bin/echo", "PASS money_committed_sql 23"))], 1):
+            gate = self.make(**override)
+            self.assertFalse(self.collect(gate, seq)["passed"])
+            self.assertFalse(self.approved(gate))
+
+
+unittest.main(verbosity=2)
+PY
