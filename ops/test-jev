@@ -49,8 +49,8 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringI
         assert [c[0] for c in calls] == [["completion","review"],["visual"]]
     with patch.object(env["sys"], "argv", ["jev.py", "failure", "--live"]), patch.object(
             env["sys"], "stdin", io.StringIO("private timed out")), patch.dict(
-            env, event=lambda *args: calls.append(args)):
-        env["main"]()
+            env, event=lambda *args: calls.append(args) or {"error": "timeout"}):
+        assert env["main"]() == 1
         assert calls[-1] == (["failure"], "Observed signals: timeout")
     def cli(*args, text="private"):
         with patch.object(env["sys"], "argv", ["jev.py", *args]), patch.object(

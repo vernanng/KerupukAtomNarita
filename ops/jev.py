@@ -256,7 +256,7 @@ def main():
             parser.error("expected approved PNG up to 2 MB")
         return verify(summary, image)
     if args.stage == "failure":
-        event(["failure"], failure_summary(summary.splitlines()))
+        return int("error" in event(["failure"], failure_summary(summary.splitlines())))
     else:
         intake = event(["route", "collision"], summary)
         if not intake["escalate"]:
