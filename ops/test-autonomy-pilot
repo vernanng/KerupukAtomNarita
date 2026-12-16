@@ -1,0 +1,170 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - "$@" <<'PY'
+import json
+import sys
+import unittest
+from contextlib import closing
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path("ops").resolve()))
+from autonomy import pilot as p
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        p.initialize(self.folder)
+
+
+class Policy(Workspace):
+    def test_limits(self):
+        p.admission(True, "fixture-a", 10, 20, 10, 10)
+        for args in [(False, "fixture-a", 10, 20), (1, "fixture-a", 10, 20),
+                     (True, "remote", 10, 20), (True, "fixture-a", 9, 20),
+                     (True, "fixture-a", 10, 19), (True, "fixture-a", 10, None)]:
+            with self.assertRaises(ValueError):
+                p.admission(*args, 10, 10)
+
+    def test_stop(self):
+        p.switch(self.folder, "paused")
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            p.advance(self.folder, None, None, approved=True)
+        p.switch(self.folder, "manual")
+        for mode in ("active", "paused"):
+            with self.assertRaises(ValueError):
+                p.switch(self.folder, mode)
+
+
+if sys.argv[1:] == ["--pinned"]:
+    sys.argv.pop()
+    review = p.dependency(p.REVIEW, "review")
+    report = p.dependency(p.REPORT, "report")
+    replay = p.dependency(p.REPLAY, "replay")
+    raw = p.source(p.REPLAY, "ops/testdata/autonomy/replay.json")
+
+    class Pilot(Workspace):
+        def step(self, **kwargs):
+            return p.advance(self.folder, review, report, approved=True, **kwargs)
+
+        def rows(self):
+            with closing(p.connect(self.folder)) as db:
+                return list(map(tuple, db.execute("SELECT * FROM task_events ORDER BY task_id")))
+
+        def resume_after_stop(self):
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            p.switch(self.folder, "active")
+
+        def test_blocked(self):
+            with self.assertRaisesRegex(ValueError, "approval"):
+                p.advance(self.folder, review, report)
+            self.resume_after_stop()
+            for kwargs in (dict(tool="live"), dict(task_cap=89), dict(daily_cap=0)):
+                with self.assertRaises(ValueError):
+                    self.step(**kwargs)
+                self.resume_after_stop()
+            for key in p.CHECKS:
+                for bad in (None, (key, "old", "success"), (key, p.fixture(1)[0]["head"], "failed")):
+                    with self.assertRaisesRegex(ValueError, "CI"):
+                        self.step(collect=lambda h: {**p.receipts(h), key: bad})
+                    self.resume_after_stop()
+            self.assertEqual(self.rows(), [])
+            self.step()
+            with self.assertRaisesRegex(ValueError, "budget"):
+                self.step(daily_cap=149)
+            self.resume_after_stop()
+            self.assertEqual(len(self.rows()), 1)
+
+        def test_interrupt_and_rollback(self):
+            self.step()
+            prefix = self.rows()
+            # Interrupt after insertion, before the second transaction commits.
+            real = report.verified
+            def interrupt(folder, run, row):
+                if run["task"] == 2:
+                    raise KeyboardInterrupt
+                return real(folder, run, row)
+            with patch.object(report, "verified", interrupt), self.assertRaises(KeyboardInterrupt):
+                self.step()
+            self.assertEqual(self.rows(), prefix)
+            marker = self.folder / "approved-2"
+            run, _, proof = p.fixture(2)
+            manifest = self.folder / (run["approval"] + ".json")
+            self.assertFalse(marker.exists() or manifest.exists())
+            # Recreate the disk state left by a hard kill before SQLite commit.
+            marker.write_text(run["approval"])
+            manifest.write_bytes(proof)
+            p.switch(self.folder, "paused")
+            self.assertFalse(marker.exists() or manifest.exists())
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            p.switch(self.folder, "active")
+            self.step()
+            saved = self.rows()
+            self.assertEqual(saved[:1], prefix)
+            self.assertEqual([r[0] for r in saved], [1, 2])
+            p.switch(self.folder, "manual")
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            self.assertEqual(self.rows(), saved)
+            for i, row in enumerate(saved, 1):
+                self.assertEqual((self.folder / f"approved-{i}").read_text(), row[-1])
+                self.assertEqual((self.folder / (row[-1]+".json")).read_bytes(), p.fixture(i)[2])
+
+        def test_stale(self):
+            self.step()
+            (self.folder / "approved-1").write_text("expired")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                self.step()
+            with self.assertRaisesRegex(ValueError, "stopped"):
+                self.step()
+            p.switch(self.folder, "manual")
+            self.assertEqual(len(self.rows()), 1)
+
+        def test_pair_math(self):
+            path = self.folder / "replay.json"
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                p.compare(self.folder, review, report, path)
+            self.assertFalse(self.rows())
+            for _ in range(6):
+                self.step()
+            result = p.compare(self.folder, review, report, path)
+            self.assertEqual(len(self.rows()), 6)
+            self.assertEqual(result["baseline"], dict(input_tokens=4000, micros_per_verified_draft=300/3,
+                                                      median_ms=1000, regressions=1))
+            self.assertEqual(result["pilot"], dict(input_tokens=2200, micros_per_verified_draft=195/3,
+                                                   median_ms=750, regressions=1))
+
+        def test_schedule(self):
+            claims, counts = p.shadow(raw, replay)
+            paths = [set(t["files"]) for t in json.loads(raw)["tasks"]]
+            self.assertEqual(len(paths), 82)
+            pairs = sum(bool(a & b) for i in range(0, 82, 3)
+                        for a, b in combinations(paths[i:i+3], 2))
+            self.assertEqual(pairs, 62)
+            # First-fit packing independently of replay's batch loop.
+            batches = []
+            for files in paths:
+                for batch in batches:
+                    if len(batch) < 3 and all(files.isdisjoint(other) for other in batch):
+                        batch.append(files)
+                        break
+                else:
+                    batches.append([files])
+            self.assertEqual(len(batches), 62)
+            self.assertEqual(counts, {"1 fifo": (82, 0), "1 exclusive": (82, 0),
+                                      "3 fifo": (28, pairs), "3 exclusive": (len(batches), 0)})
+            with self.assertRaises(ValueError):
+                p.shadow(raw+b" ", replay)
+
+
+unittest.main(verbosity=2)
+PY
