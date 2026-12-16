@@ -2,7 +2,7 @@
 # Exercise ops/finish against a temp origin, the stateful fake gh and a stubbed lsof.
 set -eu
 umask 077
-unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after
+unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after native_missing native_failed
 
 ops=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -17,8 +17,59 @@ state=$tmp/state
 export FAKE_GH_STATE="$state" PATH="$tmp/bin:$PATH" NARITA_AGENT='Codex / Test Model (High)'
 export NARITA_FINISH_CI_SLEEP=0 NARITA_FINISH_CI_TRIES=3
 mkdir -p "$state" "$tmp/bin" "$tmp/home"
-cp "$ops/testlib/fake-gh" "$tmp/bin/gh"
-chmod 700 "$tmp/bin/gh"
+cp "$ops/testlib/fake-gh" "$tmp/bin/fake-gh"
+cat >"$tmp/bin/gh" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+'pr view')
+	case "$*" in
+	*headRefOid,baseRefOid*)
+		head=$("$(dirname "$0")/fake-gh" "$@") || exit 1
+		base=$(git rev-parse origin/main)
+		merged=$(awk -v n="$3" '$1 == n && $3 == "MERGED" {print $5}' "$FAKE_GH_STATE/prs")
+		if [ -n "$merged" ]; then
+			base=$(git -C "$FAKE_GH_STATE/merger" rev-parse "$merged^1")
+		fi
+		[ -z "${mismatch:-}" ] || base=$head
+		echo "$head $base"
+		echo "pull_request $3 $base" >"$FAKE_GH_STATE/expected"
+		exit 0 ;;
+	esac
+	;;
+'api repos/'*/files)
+	if [ "$2" = 'repos/{owner}/{repo}/pulls/504/files' ]; then echo ios/example.swift; fi
+	exit 0 ;;
+'run list')
+	if [ "$8" = pull_request ]; then
+		echo "$*" >>"$FAKE_GH_STATE/gh.log"
+		case "$*" in *"$(cat "$FAKE_GH_STATE/expected")"*) ;; *) exit 1 ;; esac
+		[ -z "${stale_pr:-}" ] || exit 0
+		echo 9004
+		exit 0
+	fi
+	case "$4" in
+	ios.yml|android.yml)
+		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
+		[ "${native_missing:-}" != "$4" ] || exit 0
+		case "$4" in ios.yml) echo 9002 ;; android.yml) echo 9003 ;; esac
+		exit 0
+		;;
+	esac
+	;;
+'run watch')
+	case "$3" in
+	9004) exit "${pr_rc:-0}" ;;
+	9002|9003)
+		printf '%s\n' "$*" >>"$FAKE_GH_STATE/gh.log"
+		[ "${native_failed:-}" != "$3" ]
+		exit "$?"
+		;;
+	esac
+	;;
+esac
+exec "$(dirname "$0")/fake-gh" "$@"
+STUB
+chmod 700 "$tmp/bin/gh" "$tmp/bin/fake-gh"
 export GIT_AUTHOR_NAME="Narita Test" GIT_AUTHOR_EMAIL=test@example.test
 export GIT_COMMITTER_NAME="Narita Test" GIT_COMMITTER_EMAIL=test@example.test
 
@@ -28,12 +79,13 @@ git clone -q "$tmp/origin.git" "$primary" 2>/dev/null
 cd "$primary"
 git checkout -q -B main
 printf 'hello\n' >README.md
-git add README.md
+echo '/.preview/' >.gitignore
+git add README.md .gitignore
 git commit -q -m init
 git push -q -u origin main 2>/dev/null
 git clone -q "$tmp/origin.git" "$state/merger" 2>/dev/null
 
-for n in 42 45 46 47; do
+for n in 42 45 46 47 49; do
 	printf '## Live State\n- **Status:** Backlog\n- **Last checkpoint:** Intake\n\n## Scope\nx\n' >"$state/body-$n"
 done
 
@@ -56,8 +108,11 @@ grep_line() {
 	grep -qxF -- "$1" "$2" || fail "missing line: $1
 $(cat "$2")"
 }
+evidence() {
+	(cd "$1" && mkdir -p .preview/check && git rev-parse HEAD origin/main >.preview/check/passed)
+}
 claim_with_change() {
-	sh "$ops/claim" "$1" "$2" >/dev/null
+	sh "$ops/claim" "$1" "$2" --files "$2.txt" >/dev/null
 	w=$tmp/home/KerupukAtomNarita-worktrees/issue-$1-$2
 	printf '%s\n' "$2" >"$w/$2.txt"
 	git -C "$w" add "$2.txt"
@@ -78,6 +133,11 @@ grep_line 'finish: no open or merged PR into main for branch issue-99-*' "$tmp/e
 run_finish 1 42
 grep_line 'finish: PR #500 is OPEN; merge it first or pass --merge' "$tmp/err"
 [ -d "$wt" ] || fail 'worktree removed for an unmerged PR'
+
+run_finish 1 42 --merge
+grep -q 'missing or stale local evidence' "$tmp/err"
+if grep -q '^pr ready' "$state/gh.log"; then fail 'readied before evidence'; fi
+(cd "$wt" && sh "$ops/check" --record >/dev/null)
 
 # Failing required checks stop before merging.
 (checks_rc=1 run_finish 1 42 --merge)
@@ -105,11 +165,13 @@ head_sha=$(git -C "$wt" rev-parse HEAD)
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; removed $wt, deleted branch issue-42-demo" "$tmp/out"
+grep -q "^run list --workflow go-ci.yml --branch issue-42-demo --event pull_request --commit $head_sha" "$state/gh.log"
 grep -q "^pr merge 500 --merge --match-head-commit $head_sha\$" "$state/gh.log"
 grep -qx 'pr checks 500 --watch' "$state/gh.log"
 [ "$(cat "$state/check-polls")" -ge 2 ] || fail 'checks were not retried'
 grep -q "^run list --workflow go-ci.yml --branch main --event push --commit $sha" "$state/gh.log"
 grep -q '^run watch 9001 --exit-status' "$state/gh.log"
+if grep -Eq '^run list --workflow (ios|android)' "$state/gh.log"; then fail 'unaffected native workflow was polled'; fi
 grep_line '- **Status:** Done' "$state/body-42"
 grep_line "- **Last checkpoint:** Merged $short, push CI green" "$state/body-42"
 grep -q 'single-select-option-id OPT_DONE' "$state/gh.log"
@@ -123,6 +185,12 @@ rm "$tmp/bin/lsof"
 
 # Re-running is idempotent; a failing push run is reported.
 rm -f "$state/polls"
+(mismatch=1 run_finish 1 42)
+grep -q 'merged parents differ' "$tmp/err"
+(stale_pr=1 run_finish 1 42)
+grep -q 'no go-ci.yml pull_request run' "$tmp/err"
+(pr_rc=1 run_finish 1 42)
+grep -q 'pull_request CI failed' "$tmp/err"
 run_finish 0 42
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; nothing to clean" "$tmp/out"
 (run_rc=1 run_finish 1 42)
@@ -134,10 +202,14 @@ grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
 
 # Dirty worktree is refused after the GitHub side is done.
 claim_with_change 45 dirty
+evidence "$w"
 printf 'scratch\n' >"$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty/scratch.txt"
 rm -f "$state/polls" "$state/check-polls"
 : >"$state/gh.log"
 (required_checks=1 run_finish 1 45 --merge)
+grep -q 'missing or stale local evidence' "$tmp/err"
+gh pr merge 501 --merge --match-head-commit "$(git -C "$w" rev-parse HEAD)"
+run_finish 1 45
 if grep -qx 'pr checks 501 --watch' "$state/gh.log"; then fail 'required checks should be enough'; fi
 grep -q 'finish: worktree dirty, not removed:' "$tmp/err"
 [ -d "$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty" ] || fail 'dirty worktree removed'
@@ -146,6 +218,7 @@ grep_line '- **Status:** Done' "$state/body-45"
 
 # The current worktree is kept with a hint.
 claim_with_change 46 current
+evidence "$w"
 cur=$tmp/home/KerupukAtomNarita-worktrees/issue-46-current
 rm -f "$state/polls"
 (cd "$cur" && run_finish 0 46 --merge)
@@ -169,4 +242,29 @@ printf '600 issue-48-a OPEN true -\n601 issue-48-b OPEN true -\n' >>"$state/prs"
 run_finish 1 48 --merge
 grep_line 'finish: several open PRs for issue-48-*: #601 #600' "$tmp/err"
 if grep -q '^pr ready\|^pr merge' "$state/gh.log"; then fail 'ambiguous PRs were touched'; fi
+
+# Native path and workflow changes gate Done on both workflows at the merged SHA.
+sh "$ops/claim" 49 native --files "ios/例, .github/workflows/android.yml" >/dev/null
+native=$tmp/home/KerupukAtomNarita-worktrees/issue-49-native
+mkdir -p "$native/ios" "$native/.github/workflows"
+touch "$native/ios/例" "$native/.github/workflows/android.yml"
+git -C "$native" add ios/例 .github/workflows/android.yml
+git -C "$native" commit -q -m native
+git -C "$native" push -q 2>/dev/null
+evidence "$native"
+(native_missing=ios.yml run_finish 1 49 --merge)
+sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
+short=$(printf '%.7s' "$sha")
+grep_line "finish: no ios.yml push run found on main for $short" "$tmp/err"
+if grep -q 'Status:\*\* Done' "$state/body-49"; then fail 'marked Done with missing iOS CI'; fi
+(native_failed=9003 run_finish 1 49)
+grep_line "finish: push CI failed for $short in android.yml (gh run view 9003)" "$tmp/err"
+[ -d "$native" ] || fail 'worktree removed after failed Android CI'
+if grep -q 'Status:\*\* Done' "$state/body-49"; then fail 'marked Done with failing Android CI'; fi
+run_finish 0 49
+for workflow in go-ci ios android; do
+	grep -q "^run list --workflow $workflow.yml --branch main --event push --commit $sha " "$state/gh.log" ||
+		fail "wrong merge revision for $workflow"
+done
+grep_line '- **Status:** Done' "$state/body-49"
 printf 'ok test-finish\n'
