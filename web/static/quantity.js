@@ -2,7 +2,99 @@
 (() => {
   let active;
   const pending = [];
+  let openInquiryAfterEdit = false;
   const status = document.querySelector('.navigation-status');
+
+  function validWholesaleQuantity(field) {
+    if (field.validity.badInput) return false;
+    if (field.value === '') return true;
+    const amount = field.valueAsNumber;
+    if (!Number.isInteger(amount) || amount < 0 || amount > 4294967295) return false;
+    // A number input may round a tiny fractional part away in valueAsNumber.
+    // Count fractional places in its actual text before accepting the whole count.
+    const [mantissa, exponent = '0'] = field.value.toLowerCase().split('e');
+    const [integer, fraction = ''] = mantissa.replace(/^-/, '').split('.');
+    const digits = integer + fraction;
+    let end = digits.length;
+    while (end > 0 && digits[end - 1] === '0') end--;
+    if (end === 0) return true;
+    const trailingZeros = digits.length - end;
+    return Number(exponent) + trailingZeros >= fraction.length;
+  }
+
+  document.addEventListener('submit', event => {
+    if (event.target.getAttribute('action') === '/grosir/whatsapp') event.target.target = '_blank';
+    if (event.submitter?.value !== 'grosir_whatsapp') return;
+    // Wholesale shares the pack inputs, but retail stock and delivery limits do not apply.
+    for (const field of event.target.querySelectorAll('input[data-pack-grams]:enabled')) {
+      if (validWholesaleQuantity(field)) continue;
+      event.preventDefault();
+      const previous = field.validity.customError ? field.validationMessage : '';
+      field.setCustomValidity('Masukkan jumlah kemasan bulat antara 0 dan 4294967295.');
+      field.reportValidity();
+      field.setCustomValidity(previous);
+      return;
+    }
+    event.submitter.formTarget = '_blank';
+  });
+
+  // FormData has captured the draft. Start the next inquiry with empty fields.
+  document.addEventListener('formdata', event => {
+    const form = event.target;
+    const inquiry = form.getAttribute('action') === '/grosir/whatsapp' || event.formData.get('intent') === 'grosir_whatsapp';
+    for (const name of ['delivery_city', 'inquiry_note']) {
+      const field = form.elements.namedItem(name);
+      if (!field?.closest('.grosir-city')) continue;
+      if (inquiry) field.value = '';
+      else event.formData.delete(name);
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    for (const field of document.querySelectorAll('.grosir-city input')) field.value = '';
+  });
+
+  // Use current inputs even if every field was cleared. Review pages carry a read-only snapshot.
+  function wholesaleHref() {
+    const quick = document.querySelector('.warisan-order:not([data-order-received])');
+    const fields = quick
+      ? quick.querySelectorAll('input[type="number"][data-pack-grams]')
+      : document.querySelectorAll('.quantity-edit input[form="edit-cart"]');
+    const snapshot = document.querySelector('[data-wholesale-basket]');
+    if (!quick && !snapshot) return '/grosir';
+    const query = new URLSearchParams(fields.length ? '' : snapshot?.dataset.wholesaleBasket);
+    query.set('basket', '1');
+    for (const field of fields) {
+      if (!validWholesaleQuantity(field)) query.set(field.name, 'invalid');
+      else if (field.value !== '' && field.valueAsNumber !== 0) query.set(field.name, field.value);
+    }
+    return '/grosir?' + query;
+  }
+
+  function refreshWholesaleLinks() {
+    const href = wholesaleHref();
+    for (const link of document.querySelectorAll('[data-wholesale-link]')) {
+      link.setAttribute('href', href);
+    }
+  }
+
+  for (const type of ['input', 'change']) {
+    document.addEventListener(type, event => {
+      if (event.target.closest('.warisan-order, .quantity-edit')) refreshWholesaleLinks();
+    });
+  }
+  window.addEventListener('pageshow', refreshWholesaleLinks);
+  document.addEventListener('htmx:after:swap', refreshWholesaleLinks);
+  document.addEventListener('click', event => {
+    const link = event.target.closest('[data-wholesale-link]');
+    if (!link) return;
+    // A stepper or removal updates the visible inputs after its server response.
+    if (active && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      openInquiryAfterEdit = true;
+      return;
+    }
+    link.setAttribute('href', wholesaleHref());
+  }, true);
 
   function actionButton(form, value) {
     return Array.from(form.elements).find(el => el.name === 'action' && el.value === value);
@@ -101,6 +193,7 @@
     active = null;
     if (ctx.response?.status !== 200) {
       pending.length = 0;
+      openInquiryAfterEdit = false;
       return;
     }
     const form = document.getElementById('edit-cart');
@@ -129,8 +222,12 @@
       const button = actionButton(form, action);
       if (button && !button.disabled) {
         setTimeout(() => form.requestSubmit(button), 0);
-        break;
+        return;
       }
+    }
+    if (openInquiryAfterEdit) {
+      openInquiryAfterEdit = false;
+      location.assign(wholesaleHref());
     }
   });
 })();

@@ -39,7 +39,8 @@ func TestStorefrontShowcase(t *testing.T) {
 				`aria-label="Salin kode lokasi`, `data-copied="Kode lokasi tersalin"`, `data-copy-fallback="Kode dipilih. Salin teks yang tersorot."`,
 				`inputmode="tel" placeholder="Contoh 081234567890"`, `enterkeyhint="next"`, `enterkeyhint="done"`, `Kepulauan Riau`,
 				`data-stock-label hidden></p>`,
-				`href="https://wa.me/6281268415522?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp`,
+				`form="quick-basket" type="submit" name="intent" value="grosir_whatsapp"`,
+				`name="inquiry_note" form="quick-basket" autocomplete="off"`,
 			}
 			for _, content := range want {
 				if !strings.Contains(body, content) {

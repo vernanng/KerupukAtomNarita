@@ -569,6 +569,10 @@ function setupStorePicker() {
       event.preventDefault();
       return;
     }
+    if (event.submitter?.value === 'grosir_whatsapp') {
+      if (pickupBody) event.preventDefault();
+      return;
+    }
     if (event.defaultPrevented || event.submitter?.formTarget || !window.htmx) return;
     if (event.submitter !== action || form.dataset.inlinePickup !== 'true') {
       event.preventDefault();
@@ -581,8 +585,11 @@ function setupStorePicker() {
     if (previousError) previousError.hidden = true;
     if (!pickupBody) {
       pickupBody = new URLSearchParams(new FormData(form, action));
-      lockedControls = Array.from(form.querySelectorAll('input:enabled, button:enabled, select:enabled, textarea:enabled'))
-        .filter(control => control !== action && control !== unlockButton);
+      // Include the associated inquiry controls outside the form. Disabled
+      // pack inputs would otherwise disappear from a concurrent draft.
+      lockedControls = Array.from(form.elements)
+        .filter(control => control !== action && control !== unlockButton &&
+          control.matches('input:enabled, button:enabled, select:enabled, textarea:enabled'));
       for (const control of lockedControls) control.disabled = true;
     }
     submitting = true;
@@ -636,6 +643,12 @@ function setupStorePicker() {
           }
         }
         form.dataset.orderReceived = 'true';
+        // The purchased packs are no longer an editable inquiry basket.
+        const inquiry = document.createElement('a');
+        inquiry.href = '/grosir?basket=1';
+        inquiry.className = 'more';
+        inquiry.textContent = 'Mulai pertanyaan grosir baru';
+        document.querySelector('[data-inquiry-controls]')?.replaceWith(inquiry);
         shortcut?.remove();
         gallery?.remove();
         jump.remove();

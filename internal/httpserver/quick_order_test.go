@@ -121,6 +121,34 @@ func TestQuickOrderGetRedirectsToProducts(t *testing.T) {
 	}
 }
 
+func TestQuickOrderImplicitSubmitReviewsBeforePlacement(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	guest := browser()
+	home := guest.request("GET", "/", nil).Body.String()
+	// Implicit Enter activates the first submit button in tree order. This
+	// button must exist even when JS upgrades the visible button to "place".
+	before, _, found := strings.Cut(home, `<button hidden form="quick-basket" type="submit" name="intent" value="order">`)
+	if !found || strings.Contains(before, `form="quick-basket"`) || strings.Contains(before, `id="quick-basket"`) ||
+		strings.LastIndex(before, "<noscript>") > strings.LastIndex(before, "</noscript>") {
+		t.Fatal("implicit Enter must select retail review with or without scripting")
+	}
+	if _, err := store.Exec("UPDATE online_stock SET kg=7 WHERE variant IN ('bulat','panjang')"); err != nil {
+		t.Fatal(err)
+	}
+	form := quickOrderFixture()
+	form.Set("key", startQuickOrderFixture(t, guest))
+	form.Set("inquiry_note", "Untuk grosir")
+	form.Set("intent", "order")
+	res := guest.request("POST", "/pesan/cepat", form)
+	if res.Code != 303 || !strings.HasPrefix(res.Header().Get("Location"), "/pesan/cepat/") {
+		t.Fatalf("expected retail review, got %d %q", res.Code, res.Header().Get("Location"))
+	}
+	var orders, quotes int
+	if err := store.QueryRow("SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM delivery_quotes)").Scan(&orders, &quotes); err != nil || orders != 0 || quotes != 1 {
+		t.Fatalf("expected one quote and no orders, got %d quotes and %d orders, err %v", quotes, orders, err)
+	}
+}
+
 func TestQuickOrderNativeReview(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest, other := browser(), browser()
@@ -128,6 +156,7 @@ func TestQuickOrderNativeReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := quickOrderFixture()
+	f.Set("order_note", "Pisahkan kemasan")
 	f.Set("intent", "cart")
 	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", f), "/pesan/keranjang?bulat=2&panjang=1")
 	f.Set("intent", "order")
@@ -141,6 +170,10 @@ func TestQuickOrderNativeReview(t *testing.T) {
 	review := guest.request(http.MethodGet, path, nil)
 	if review.Code != 200 || review.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("private quote unavailable: %d", review.Code)
+	}
+	accessCode(t, review, 200, `name="inquiry_note" form="quote-basket" autocomplete="off"`)
+	if strings.Contains(review.Body.String(), "Pisahkan kemasan") {
+		t.Fatal("retail review carried over an inquiry note")
 	}
 	accessCode(t, review, 200, `href="`+path+`?ubah=1#quick-order"`)
 	edit := guest.request("GET", path+"?ubah=1", nil)
@@ -185,6 +218,66 @@ func TestPaymentLinkDefaults(t *testing.T) {
 	accessCode(t, rejected, 400, `value="at_pickup" selected`)
 }
 
+func TestGrosirUsesCurrentBasket(t *testing.T) {
+	_, newBrowser := authFixture(t, nil)
+	guest := newBrowser()
+	guest.request("POST", "/pesan/keranjang", url.Values{"action": {"panjang:5"}, "account": {"0"}})
+	const intro = "Halo Narita, saya ingin meminta penawaran grosir untuk Kerupuk Atom Narita berikut:"
+	const generic = "Halo Narita, saya ingin informasi lebih lanjut tentang pesanan grosir Kerupuk Atom Narita."
+	check := func(b *authBrowser, path, want string) {
+		t.Helper()
+		expectRedirect(t, b.request("GET", path, nil), storeWhatsAppURL+"?text="+url.QueryEscape(want))
+	}
+	page := guest.request("GET", "/grosir?basket=1&panjang=2&bulat-500g=3&delivery_city=Batam", nil)
+	accessCode(t, page, 200, `href="/grosir?basket=1&amp;bulat-500g=3&amp;panjang=2" aria-current="page"`)
+	empty := guest.request("GET", "/grosir?basket=1", nil)
+	accessCode(t, empty, 200, `href="/grosir?basket=1" aria-current="page"`)
+	accessCode(t, empty, 200, `data-wholesale-basket=""`)
+	for _, field := range []string{`name="basket" value="1"`, `name="panjang" value="2"`, `name="bulat-500g" value="3"`} {
+		accessCode(t, page, http.StatusOK, field)
+	}
+	if strings.Contains(page.Body.String(), `value="Batam"`) {
+		t.Fatal("new inquiry prefilled a city")
+	}
+	check(guest, "/grosir/whatsapp", intro+"\n- Panjang, 1 kg: 5 kemasan")
+	check(guest, "/grosir/whatsapp?basket=1&bulat-500g=3&panjang=2", intro+"\n- Bulat, 500 g: 3 kemasan\n- Panjang, 1 kg: 2 kemasan")
+	check(guest, "/grosir/whatsapp?basket=1&bulat-500g=0&panjang=1", intro+"\n- Panjang, 1 kg: 1 kemasan")
+	const batamDestination = "\nKota tujuan: Batam\nMohon informasi ongkir ke Batam."
+	check(guest, "/grosir/whatsapp?basket=1&delivery_city=Batam", generic+batamDestination)
+	check(guest, "/grosir/whatsapp?basket=1&panjang=2&delivery_city=Batam&order_note=++Satu+%26+dua++", intro+"\n- Panjang, 1 kg: 2 kemasan\nCatatan pesanan: Satu & dua"+batamDestination)
+	check(guest, "/grosir/whatsapp?basket=1&delivery_city=Batam&order_note=Hubungi+saya", generic+"\nCatatan pertanyaan: Hubungi saya"+batamDestination)
+	check(guest, "/grosir/whatsapp?basket=1&order_note=++", generic)
+	check(guest, "/grosir/whatsapp?basket=1", generic)
+	check(guest, "/grosir/whatsapp?basket=1&delivery_city=++", generic)
+	check(guest, "/grosir/whatsapp?delivery_city=Batam", intro+"\n- Panjang, 1 kg: 5 kemasan"+batamDestination)
+	singleURL := storeWhatsAppURL + "?text=" + url.QueryEscape(intro+"\n- Bulat, 500 g: 4 kemasan")
+	expectRedirect(t, guest.request("GET", "/grosir/whatsapp?basket=1&bulat-500g=4", nil), singleURL)
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"intent": {"grosir_whatsapp"}, "bulat-500g": {"4"}, "contact_phone": {"081234567890"},
+	}), singleURL)
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"intent": {"grosir_whatsapp"}, "order_note": {"  Hubungi saya  "}, "delivery_city": {"Batam"},
+	}), storeWhatsAppURL+"?text="+url.QueryEscape(generic+"\nCatatan pertanyaan: Hubungi saya"+batamDestination))
+	city := "Tanjung Pinang & Sekitar"
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"intent": {"grosir_whatsapp"}, "bulat-500g": {"4"}, "delivery_city": {" " + city + " "}, "order_note": {"  Pisahkan A & B  "},
+	}), singleURL+url.QueryEscape("\nCatatan pesanan: Pisahkan A & B\nKota tujuan: "+city+"\nMohon informasi ongkir ke "+city+"."))
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"intent": {"grosir_whatsapp"}, "bulat-500g": {"4"}, "delivery_city": {""}, "order_note": {"　 "},
+	}), singleURL)
+	for _, invalid := range []string{"a\nb", "a\u2028b", "a\u2029b", strings.Repeat("x", 101)} {
+		accessCode(t, guest.request("GET", "/grosir/whatsapp?delivery_city="+url.QueryEscape(invalid), nil), 400, "Kota tujuan tidak valid.")
+		accessCode(t, guest.request("POST", "/pesan/cepat", url.Values{"intent": {"grosir_whatsapp"}, "delivery_city": {invalid}}), 400, "Kota tujuan tidak valid.")
+	}
+	for _, invalid := range []string{"a\nb", "a\u2028b"} {
+		accessCode(t, guest.request("GET", "/grosir/whatsapp?order_note="+url.QueryEscape(invalid), nil), 400, "Catatan tidak valid.")
+		accessCode(t, guest.request("POST", "/pesan/cepat", url.Values{"intent": {"grosir_whatsapp"}, "order_note": {invalid}}), 400, "Catatan tidak valid.")
+	}
+	check(newBrowser(), "/grosir/whatsapp", generic)
+	check(guest, "/grosir/whatsapp", intro+"\n- Panjang, 1 kg: 5 kemasan")
+	accessCode(t, guest.request("GET", "/grosir?basket=1&panjang=1&panjang=2", nil), 400, "Keranjang tidak valid.")
+}
+
 func TestGrosirWhatsAppInquiry(t *testing.T) {
 	store, browser := authFixture(t, nil)
 	guest := browser()
@@ -194,8 +287,9 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 		}
 		for _, want := range []string{
 			"Ingin informasi lebih lanjut tentang pesanan grosir?",
-			`href="` + strings.ReplaceAll(grosirWhatsAppURL, "+", "&#43;") + `" target="_blank" rel="noopener noreferrer" hx-boost="false"`,
-			`href="https://wa.me/6281268415522?text=`,
+			`action="/grosir/whatsapp"`,
+			`name="delivery_city"`,
+			`name="inquiry_note"`,
 			"Hubungi via WhatsApp",
 			`href="/#produk"`,
 			`href="/grosir" aria-current="page">Grosir</a>`,
@@ -203,7 +297,7 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 			accessCode(t, res, http.StatusOK, want)
 		}
 		body := res.Body.String()
-		for _, forbidden := range []string{`<form`, `action="/pesan/cepat"`, `id="delivery-method"`, `value="batam"`, `Pembayaran online`, "628983703325"} {
+		for _, forbidden := range []string{`action="/pesan/cepat"`, `id="delivery-method"`, `value="batam"`, `Pembayaran online`, "628983703325"} {
 			if strings.Contains(body, forbidden) {
 				t.Errorf("/grosir leaked buying UI fragment %s", forbidden)
 			}
@@ -217,11 +311,11 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 	}
 	guest.handler = handler
 	home := guest.request("GET", "/", nil)
-	accessCode(t, home, 200, `href="/grosir">Grosir</a>`)
+	accessCode(t, home, 200, `href="/grosir?basket=1">Grosir</a>`)
 	for _, want := range []string{`id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`, `id="postal-query"`, `id="delivery-address"`} {
 		accessCode(t, home, 200, want)
 	}
-	for _, wholesaleOnly := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `name="intent" value="grosir"`} {
+	for _, wholesaleOnly := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`} {
 		if strings.Contains(home.Body.String(), wholesaleOnly) {
 			t.Errorf("homepage quick-order form leaked wholesale option %s", wholesaleOnly)
 		}
@@ -230,7 +324,19 @@ func TestGrosirWhatsAppInquiry(t *testing.T) {
 	checkGrosirPage(guest.request("GET", "/grosir?bulat=20", nil))
 	accessCode(t, guest.request("POST", "/grosir", nil), http.StatusMethodNotAllowed, "")
 
-	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{"bulat": {"20"}, "intent": {"grosir"}}), "/grosir")
+	native := `form="quick-basket" formaction="/pesan/cepat" type="submit" name="intent" value="grosir" formnovalidate`
+	if strings.Count(home.Body.String(), native) != 2 {
+		t.Fatal("homepage header and FAQ must submit the visible basket")
+	}
+	for _, path := range []string{"/pesan?bulat=20", "/pesan/keranjang?bulat=20"} {
+		accessCode(t, guest.request("GET", path, nil), 200, `form="edit-cart" formaction="/pesan/cepat"`)
+	}
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"bulat": {"20"}, "panjang": {"0"}, "intent": {"grosir"}, "contact_phone": {"081234567890"}, "address": {"Moro"},
+	}), "/grosir?basket=1&bulat=20")
+	expectRedirect(t, guest.request("POST", "/pesan/cepat", url.Values{
+		"bulat": {""}, "intent": {"grosir"}, "account": {"0"}, "step": {"cart"}, "original": {"bulat=20"}, "base": {"bulat=20"},
+	}), "/grosir?basket=1")
 
 	fromGrosir := quickOrderFixture()
 	fromGrosir.Set("from", "grosir")

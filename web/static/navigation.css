@@ -36,6 +36,17 @@ html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }
   letter-spacing: -.07em;
   text-decoration: none;
 }
+@media (scripting: none) {
+  [data-wholesale-link][data-native-fallback] { display: none !important; }
+  .site-menu noscript { display: contents; }
+
+  /* A blank cart quantity is allowed for wholesale. A partly typed number hides its placeholder. */
+  body:has(#quick-basket input[data-pack-grams]:invalid, .quantity-edit input:invalid:not(:placeholder-shown))
+    :is(button[value="grosir_whatsapp"], .wholesale-navigation[value="grosir"]) { display: none; }
+  body:not(:has(#quick-basket input[data-pack-grams]:invalid, .quantity-edit input:invalid:not(:placeholder-shown)))
+    .wholesale-correct-quantity { display: none; }
+}
+.wholesale-navigation { background: transparent; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .site-menu {
   display: flex;
   flex-wrap: wrap;
@@ -45,7 +56,7 @@ html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }
   list-style: none;
 }
 .is-inline .site-menu { flex-wrap: nowrap; }
-.masthead .site-menu a, .masthead .site-menu-toggle {
+.masthead .site-menu :is(a,.wholesale-navigation), .masthead .site-menu-toggle {
   display: flex;
   align-items: center;
   min-block-size: 44px;
@@ -63,7 +74,7 @@ html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }
   cursor: pointer;
 }
 @media (hover: hover) {
-  .masthead .site-menu a:hover, .masthead .site-menu-toggle:hover { background: var(--soft); }
+  .masthead .site-menu :is(a,.wholesale-navigation):hover, .masthead .site-menu-toggle:hover { background: var(--soft); }
 }
 
 @supports selector(:popover-open) {
@@ -137,7 +148,7 @@ form[aria-busy="true"] button { cursor: wait; }
   @media (max-width: 27rem) {
     html { scroll-padding-block-start: calc(var(--header-height) + 3.75rem); }
     #brand-navigation { flex-basis: 100%; }
-    .masthead .site-menu a { padding-inline: .625rem; }
+    .masthead .site-menu :is(a,.wholesale-navigation) { padding-inline: .625rem; }
   }
 }
 
@@ -171,7 +182,7 @@ form[aria-busy="true"] button { cursor: wait; }
   }
   #brand-navigation { flex: 1 0 auto; justify-content: end; }
   .shop-actions { list-style: none; padding: 0; margin: 0; }
-  .shop-actions a, .site-menu a {
+  .shop-actions a, .site-menu a, .site-menu .wholesale-navigation {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -249,13 +260,13 @@ form[aria-busy="true"] button { cursor: wait; }
     box-shadow: 0 18px 50px #1c121726;
     transform-origin: top right;
   }
-  .site-menu:popover-open a {
+  .site-menu:popover-open :is(a,.wholesale-navigation) {
     justify-content: start;
     border-radius: 1rem;
     min-height: 52px;
     font-size: 1rem;
   }
-  .site-menu:popover-open a::after { content: "↗" / ""; margin-left: auto; font-size: 1.1rem; }
+  .site-menu:popover-open :is(a,.wholesale-navigation)::after { content: "↗" / ""; margin-left: auto; font-size: 1.1rem; }
   .site-menu:popover-open a[aria-current] { background: #fff1f2; box-shadow: none; }
 }
 @media (width < 32rem) {
