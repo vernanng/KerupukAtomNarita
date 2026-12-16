@@ -49,7 +49,13 @@ foreign key checks. Stale delivery proposed nothing in all four cases.
 | After review | claim and review | 2 | 0 / 650 | inspection only |
 | SQLITE_FULL during a subsequent write | claim and review | 2 | 0 / 650 | inspection only |
 
-The storage failure uses SQLite's page limit. Host disk exhaustion,
+The storage failure uses SQLite's page limit. A temporary trigger forces
+a page allocation inside Ledger.record for a verification event. The
+transaction must fail without committing the event or trigger data.
+For quarantined images a separate inspection process opens both stores
+with mode=ro. A fresh serial 8 and a matching settlement must each return
+SQLITE_READONLY. This is a restriction of the recovery environment.
+A normal writable process would still be dangerous. Host disk exhaustion,
 physical power loss, device write caches, provider authenticity, a live
 runtime and automatic resumption remain untested. A preliminary
 single-table model recovered an earlier checkpoint during one worker

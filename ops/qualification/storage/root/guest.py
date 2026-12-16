@@ -44,13 +44,28 @@ assert budget.complete(replace(job, output_tokens=150, charge_usd_micros=650))
 assert ledger.record(replace(job, event_id="d"*32, sequence=2, stage="review_passed",
                              input_tokens=0, output_tokens=0, charge_usd_micros=0))
 checkpoint("review", "review", "7:621 reviewed")
-with sqlite3.connect(ledger.path) as db:
+
+# Apply the page limit to the connection used by Ledger.record. The TEMP
+# trigger forces that specific INSERT to allocate pages in the main file.
+connect = sqlite3.connect
+
+
+def limited(path):
+    db = connect(path)
     pages = db.execute("PRAGMA page_count").fetchone()[0]
     db.execute(f"PRAGMA max_page_count={pages}")
-    try:
-        db.execute("CREATE TABLE pressure AS SELECT zeroblob(1048576)")
-    except sqlite3.OperationalError as error:
-        assert error.sqlite_errorcode == sqlite3.SQLITE_FULL
-        print("CUT full", flush=True)
-    else:
-        raise AssertionError("write failure was not exercised")
+    db.execute("""CREATE TEMP TRIGGER pressure BEFORE INSERT ON task_events
+                  BEGIN INSERT INTO task_events SELECT 622,NEW.revision,NEW.event_id,
+                      NEW.sequence,NEW.stage,1,1,NEW.model,0,0,0,0,zeroblob(1048576); END""")
+    return db
+
+
+sqlite3.connect = limited
+try:
+    ledger.record(replace(job, event_id="e"*32, sequence=3, stage="verify_passed",
+                          input_tokens=0, output_tokens=0, charge_usd_micros=0))
+except sqlite3.OperationalError as error:
+    assert error.sqlite_errorcode == sqlite3.SQLITE_FULL
+    print("CUT full", flush=True)
+else:
+    raise AssertionError("write failure was not exercised")
