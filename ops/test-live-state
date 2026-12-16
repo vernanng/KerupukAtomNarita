@@ -1,0 +1,105 @@
+#!/bin/sh
+# Exercise ops/live-state with a stubbed gh that stores issue bodies in files.
+set -eu
+umask 077
+unset CDPATH
+
+script=$(cd "$(dirname "$0")" && pwd)/live-state
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+export PATH="$tmp/bin:$PATH" state="$tmp"
+
+cat >"$tmp/bin/gh" <<'STUB'
+#!/bin/sh
+set -eu
+printf '%s\n' "$*" >>"$state/gh.log"
+case "$1 $2" in
+"issue view")
+	[ -f "$state/body-$3" ] || { echo "no issue $3" >&2; exit 1; }
+	cat "$state/body-$3"
+	printf '\n'
+	;;
+"issue edit")
+	[ "$4" = --body-file ]
+	cp "$5" "$state/body-$3"
+	;;
+*) exit 1 ;;
+esac
+STUB
+chmod 700 "$tmp/bin/gh"
+
+# CRLF body as stored by GitHub's web editor, without a trailing newline.
+printf '## Live State\r\n- **Status:** Backlog\r\n- **Owner / Tool / Model:** unassigned\r\n- **Branch / Worktree:** pending\r\n- **PR:** pending\r\n- **Claimed files / areas:** none\r\n- **Preview port:** none\r\n- **Last checkpoint:** Intake\r\n- **Next step / Blockers:** Review\r\n\r\n## Scope\r\n- **Status:** keep this line outside Live State\r\n' >"$tmp/body-7"
+printf '## Scope\nNo live state here\n' >"$tmp/body-8"
+printf '## Live State\n- **Status:** Backlog\n\n## Scope\nx\n' >"$tmp/body-9"
+
+expect_rc() {
+	want=$1
+	shift
+	rc=0
+	sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+	if [ "$rc" != "$want" ]; then
+		printf 'expected exit %s, got %s for: %s\n' "$want" "$rc" "$*" >&2
+		cat "$tmp/out" "$tmp/err" >&2
+		exit 1
+	fi
+}
+
+expect_rc 0 7 status='In Progress' checkpoint='Tests green & pushed \1 "ok"' owner='Codex / Model (High)'
+grep -qx 'live-state: #7 updated status, checkpoint, owner' "$tmp/out"
+cat >"$tmp/want" <<'EOF'
+## Live State
+- **Status:** In Progress
+- **Owner / Tool / Model:** Codex / Model (High)
+- **Branch / Worktree:** pending
+- **PR:** pending
+- **Claimed files / areas:** none
+- **Preview port:** none
+- **Last checkpoint:** Tests green & pushed \1 "ok"
+- **Next step / Blockers:** Review
+
+## Scope
+- **Status:** keep this line outside Live State
+EOF
+diff -u "$tmp/want" "$tmp/body-7"
+
+# Re-running with the same values does not edit the issue.
+: >"$tmp/gh.log"
+expect_rc 0 7 status='In Progress'
+grep -qx 'live-state: #7 unchanged (status)' "$tmp/out"
+if grep -q '^issue edit' "$tmp/gh.log"; then
+	printf 'unchanged run should not edit\n' >&2
+	exit 1
+fi
+
+# Missing lines are appended inside the Live State section; newlines are flattened.
+expect_rc 0 9 port=18555 next="$(printf 'line one\nline two')"
+cat >"$tmp/want" <<'EOF'
+## Live State
+- **Status:** Backlog
+- **Preview port:** 18555
+- **Next step / Blockers:** line one line two
+
+## Scope
+x
+EOF
+diff -u "$tmp/want" "$tmp/body-9"
+
+: >"$tmp/gh.log"
+expect_rc 2 7 colour=red
+grep -q 'unknown key: colour' "$tmp/err"
+grep -q 'Usage: sh ops/live-state' "$tmp/err"
+expect_rc 2 7 status
+expect_rc 2 seven status=Done
+expect_rc 2 7
+if [ -s "$tmp/gh.log" ]; then
+	printf 'bad arguments should not call gh\n' >&2
+	exit 1
+fi
+expect_rc 1 8 status=Done
+grep -q 'no "## Live State" section' "$tmp/err"
+expect_rc 1 404 status=Done
+grep -q 'cannot read issue #404' "$tmp/err"
+expect_rc 0 --help
+printf 'ok test-live-state\n'

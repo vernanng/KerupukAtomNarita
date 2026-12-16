@@ -4,12 +4,12 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,7 +18,10 @@ import (
 	"example.com/go-web-app/internal/whatsapp"
 )
 
-const whatsappAdminPath = "/admin/whatsapp"
+const (
+	whatsappAdminPath = "/admin/whatsapp"
+	whatsappInboxPath = "/admin/whatsapp/inbox"
+)
 
 var validTemplateName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
@@ -70,6 +73,8 @@ type whatsappAdminPage struct {
 	Consents          []whatsappConsentRow
 	Campaigns         []whatsappCampaignRow
 	Messages          []whatsappMessageRow
+	UnconfirmedOnly   bool
+	OlderMessageID    int64
 	Events            []whatsappEventRow
 	Health            *whatsapp.HealthReport
 	FormToken         string
@@ -85,11 +90,9 @@ type whatsappAdminPage struct {
 }
 
 var whatsappAdminNotices = map[string]string{
-	"template-saved":   "Template routing category saved.",
-	"consent-updated":  "WhatsApp marketing preference updated.",
-	"campaign-sent":    "Marketing campaign sent via /marketing_messages.",
-	"campaign-partial": "Marketing campaign finished with some failed deliveries. Check the delivery log.",
-	"campaign-failed":  "Marketing campaign failed for all recipients. Check the delivery log.",
+	"template-saved":  "Template routing category saved.",
+	"consent-updated": "WhatsApp marketing preference updated.",
+	"campaign-queued": "Marketing campaign queued. Check Recent campaigns for delivery progress.",
 }
 
 func whatsappFormToken(session string) string {
@@ -101,6 +104,15 @@ func registerWhatsApp(mux *http.ServeMux, store *sqlite.Store, views *template.T
 	mux.HandleFunc("GET /webhooks/whatsapp", h.verifyWebhook)
 	mux.HandleFunc("POST /webhooks/whatsapp", h.receiveWebhook)
 	mux.HandleFunc("GET "+whatsappAdminPath, h.adminPage)
+	mux.HandleFunc("GET "+whatsappInboxPath, h.inboxPage)
+	mux.HandleFunc("GET "+whatsappInboxPath+"/media/{mediaID}", h.inboxMedia)
+	mux.HandleFunc("GET "+whatsappInboxPath+"/contact/vcard", h.downloadContactVCard)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/reply", h.replyInbox)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/location", h.sendInboxLocation)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/template", h.sendInboxTemplate)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/contact", h.saveInboxContact)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/quick-replies", h.manageQuickReplies)
+	mux.HandleFunc("POST "+whatsappInboxPath+"/read", h.markInboxRead)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/check", h.checkConnection)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/templates", h.saveTemplate)
 	mux.HandleFunc("POST "+whatsappAdminPath+"/campaigns", h.sendCampaign)
@@ -148,8 +160,15 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	for _, ev := range events {
+		if (ev.Kind == whatsapp.WebhookEventInboundMessage || ev.Kind == whatsapp.WebhookEventOptOut) &&
+			(cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
+			continue
+		}
 		switch ev.Kind {
 		case whatsapp.WebhookEventStatus:
+			if ev.PhoneNumberID != "" && (cfg.PhoneNumberID == "" || ev.PhoneNumberID != cfg.PhoneNumberID) {
+				continue
+			}
 			if err := h.store.ApplyWhatsAppStatusWebhook(ctx, ev.ProviderMessageID, ev.Status, ev.PricingCategory, ev.ErrorDetail); err != nil {
 				log.Printf("whatsapp webhook status: %v", err)
 			}
@@ -161,17 +180,40 @@ func (h *whatsappHTTP) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
 		case whatsapp.WebhookEventTemplateStatus:
 			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), "", ev.TemplateName, ev.Summary)
-		case whatsapp.WebhookEventOptOut:
+		case whatsapp.WebhookEventInboundMessage:
 			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
-				if err := h.store.UpsertWhatsAppConsent(ctx, phone, 0, "", false, "webhook_stop"); err != nil {
-					log.Printf("whatsapp webhook opt-out: %v", err)
+				inserted, err := h.store.RecordInboundWhatsAppMessageWithMeta(ctx, phone, ev.ContactName, ev.ProviderMessageID, ev.MessageType, ev.MessageBody, ev.MediaID, ev.MediaFilename, ev.ReplyToProviderID, ev.Timestamp)
+				if err != nil {
+					log.Printf("whatsapp webhook inbound: %v", err)
+					http.Error(w, "Could not store inbound message.", http.StatusInternalServerError)
+					return
+				}
+				if inserted {
+					_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), ev.ProviderMessageID, "", ev.Summary)
 				}
 			}
-			_ = h.store.RecordWhatsAppWebhookEvent(ctx, string(ev.Kind), ev.ProviderMessageID, "", ev.Summary)
+		case whatsapp.WebhookEventOptOut:
+			if phone := normalizedPhone(ev.RecipientPhone); phone != "" {
+				if err := h.store.ApplyWhatsAppStop(ctx, phone, ev.ProviderMessageID, ev.Summary); err != nil {
+					log.Printf("whatsapp webhook opt-out: %v", err)
+					http.Error(w, "Could not save opt-out.", http.StatusInternalServerError)
+					return
+				}
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+}
+
+func (h *whatsappHTTP) verifyAdminWhatsAppCSRF(w http.ResponseWriter, r *http.Request) bool {
+	session := readCookieToken(r, sessionCookie)
+	if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
+		subtle.ConstantTimeCompare([]byte(whatsappFormToken(session)), []byte(r.PostForm.Get("form_token"))) != 1 {
+		http.Error(w, "Reopen WhatsApp API and try again.", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -180,15 +222,12 @@ func (h *whatsappHTTP) requireAdminPost(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Sign in to continue.", http.StatusUnauthorized)
 		return 0, false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "The form is invalid.", http.StatusBadRequest)
 		return 0, false
 	}
-	session := readCookieToken(r, sessionCookie)
-	if r.Header.Get("Sec-Fetch-Site") == "same-site" ||
-		subtle.ConstantTimeCompare([]byte(whatsappFormToken(session)), []byte(r.PostForm.Get("form_token"))) != 1 {
-		http.Error(w, "Reopen WhatsApp API and try again.", http.StatusForbidden)
+	if !h.verifyAdminWhatsAppCSRF(w, r) {
 		return 0, false
 	}
 	return actor, true
@@ -314,7 +353,23 @@ func (h *whatsappHTTP) buildAdminPage(r *http.Request, page whatsappAdminPage) w
 			Time:             formatWhatsAppTimestamp(c.CreatedAt),
 		})
 	}
-	messages, _ := h.store.ListWhatsAppMessages(ctx, 25)
+	const messagePageSize = 25
+	var beforeID int64
+	messageLimit := messagePageSize
+	page.UnconfirmedOnly = r.URL.Query().Get("messages") == "unconfirmed"
+	if page.UnconfirmedOnly {
+		beforeID, _ = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		beforeID = max(beforeID, 0)
+		messageLimit++
+	}
+	messages, err := h.store.ListWhatsAppMessages(ctx, messageLimit, page.UnconfirmedOnly, beforeID)
+	if err != nil && page.UnconfirmedOnly {
+		page.Message = "Could not load unconfirmed deliveries. Reload this page to retry."
+	}
+	if len(messages) > messagePageSize {
+		messages = messages[:messagePageSize]
+		page.OlderMessageID = messages[len(messages)-1].ID
+	}
 	for _, m := range messages {
 		page.Messages = append(page.Messages, whatsappMessageRow{
 			WhatsAppMessage: m,
@@ -478,7 +533,10 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "Enter a valid approved marketing template name and language code.")
 		return
 	}
-	if policy != "" && policy != "STRICT" && policy != "CLOUD_API_FALLBACK" {
+	if policy == "" {
+		policy = cfg.MarketingProductPolicy
+	}
+	if policy != "STRICT" && policy != "CLOUD_API_FALLBACK" {
 		fail(http.StatusBadRequest, "Product policy must be STRICT or CLOUD_API_FALLBACK.")
 		return
 	}
@@ -504,102 +562,37 @@ func (h *whatsappHTTP) sendCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
-	var recipients []string
+	testPhone := ""
 	if targetMode == "test_phone" {
-		phone := normalizedPhone(testPhoneRaw)
-		if phone == "" {
-			fail(http.StatusBadRequest, "Enter a valid test recipient WhatsApp number.")
-			return
-		}
-		recipients = []string{phone}
-	} else {
-		consents, err := h.store.ListOptedInWhatsAppConsents(ctx)
-		if err != nil {
-			http.Error(w, "Could not load opted-in recipients.", http.StatusInternalServerError)
-			return
-		}
-		for _, c := range consents {
-			recipients = append(recipients, c.Phone)
-		}
-		if len(recipients) == 0 {
-			fail(http.StatusBadRequest, "There are no opted-in WhatsApp recipients yet.")
+		testPhone = normalizedPhone(testPhoneRaw)
+		if testPhone == "" || !cfg.AllowsMarketingTestPhone(testPhone) {
+			fail(http.StatusBadRequest, "Enter a valid test number listed in WHATSAPP_MARKETING_TEST_RECIPIENTS.")
 			return
 		}
 	}
+	ctx := r.Context()
 
 	if existingCat, err := h.store.TemplateCategory(ctx, tmpl, ""); err == nil && existingCat == "" {
 		_ = h.store.UpsertWhatsAppTemplate(ctx, tmpl, lang, string(whatsapp.CategoryMarketing), "manual")
 	}
 
-	effectivePolicy := policy
-	if effectivePolicy == "" {
-		effectivePolicy = cfg.MarketingProductPolicy
-	}
-	campaignID, err := h.store.CreateWhatsAppCampaign(ctx, sqlite.WhatsAppCampaign{
+	err := h.store.QueueWhatsAppCampaign(ctx, sqlite.WhatsAppCampaign{
 		TemplateName:     tmpl,
 		TemplateLanguage: lang,
 		BodyParam:        bodyParam,
 		TTLSeconds:       ttl,
-		ProductPolicy:    effectivePolicy,
+		ProductPolicy:    policy,
 		TargetMode:       targetMode,
 		CreatedBy:        actor,
-		RecipientCount:   int64(len(recipients)),
-	})
-	if err != nil {
-		http.Error(w, "Could not record campaign.", http.StatusInternalServerError)
+	}, cfg.PhoneNumberID, testPhone)
+	if errors.Is(err, sqlite.ErrNoCampaignRecipients) {
+		fail(http.StatusBadRequest, "There are no opted-in WhatsApp recipients yet.")
 		return
 	}
-
-	var components []map[string]any
-	if bodyParam != "" {
-		components = []map[string]any{{
-			"type":       "body",
-			"parameters": []map[string]string{{"type": "text", "text": bodyParam}},
-		}}
+	if err != nil {
+		log.Printf("queue WhatsApp campaign: %v", err)
+		http.Error(w, "Could not queue campaign.", http.StatusInternalServerError)
+		return
 	}
-
-	client := whatsapp.NewClient(cfg)
-	var acceptedCount, failedCount int64
-	for _, phone := range recipients {
-		msgID, _ := h.store.CreateWhatsAppMessage(ctx, sqlite.WhatsAppMessage{
-			CampaignID:       campaignID,
-			Phone:            phone,
-			TemplateName:     tmpl,
-			TemplateLanguage: lang,
-			TemplateCategory: string(whatsapp.CategoryMarketing),
-			APIEndpoint:      string(whatsapp.EndpointMarketingMessages),
-			Status:           "queued",
-			TTLSeconds:       ttl,
-		})
-		res, sendErr := client.SendTemplate(ctx, whatsapp.TemplateRequest{
-			To:            phone,
-			Template:      tmpl,
-			Language:      lang,
-			Category:      whatsapp.CategoryMarketing,
-			Components:    components,
-			TTLSeconds:    ttl,
-			ProductPolicy: effectivePolicy,
-		})
-		if sendErr != nil {
-			failedCount++
-			if msgID > 0 {
-				_ = h.store.UpdateWhatsAppMessageOutcome(ctx, msgID, "", "failed", sendErr.Error())
-			}
-			continue
-		}
-		acceptedCount++
-		if msgID > 0 {
-			_ = h.store.UpdateWhatsAppMessageOutcome(ctx, msgID, res.MessageID, "accepted", "")
-		}
-	}
-	_ = h.store.FinishWhatsAppCampaign(ctx, campaignID, acceptedCount, failedCount)
-
-	notice := "campaign-sent"
-	if acceptedCount == 0 {
-		notice = "campaign-failed"
-	} else if failedCount > 0 {
-		notice = "campaign-partial"
-	}
-	redirectPage(w, r, whatsappAdminPath+"?notice="+url.QueryEscape(notice))
+	redirectPage(w, r, whatsappAdminPath+"?notice=campaign-queued")
 }

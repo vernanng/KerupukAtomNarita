@@ -30,7 +30,7 @@ func TestSnapshotAndRestore(t *testing.T) {
 		UPDATE online_stock SET kg=8 WHERE variant='bulat';
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key)
 			VALUES(10,101,'pickup','',160000,0,160000,2,1000,2000,'test-order');
-		INSERT INTO order_lines VALUES(10,'bulat',2,80000);
+		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(10,'bulat',2,80000);
 		INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total)
 			VALUES(11,101,'test-bon','counter','requested',3,240000);
 		INSERT INTO bon_lines VALUES(11,'panjang',3,80000);

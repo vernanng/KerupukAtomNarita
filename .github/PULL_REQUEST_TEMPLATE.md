@@ -7,15 +7,17 @@ Refs #<issue-number>
 
 ## Summary
 -
+- **Size:** <changed non-generated lines> (budget ~600; larger work is split into sub-issues or explained here)
 
 ## Verification Evidence
-- **Commands run:**
+- **`sh ops/check`:**
 - **Browser / preview checks:**
 - **SQLite / migration checks (if applicable):**
 
 ## Peer Agent Review
-- [ ] Fresh-context read-only peer reviewer pass completed (`<tool> / <model-name>`)
-- [ ] Findings resolved and checks re-run
+- **Reviewer:** `<tool> / <model-name>` (fresh context, read-only, diff + acceptance criteria only)
+- **Findings:** blocker <n> · major <n> · minor <n>
+- [ ] Valid findings resolved and `ops/check` re-run
 
-## Cleanup Plan
-- [ ] After merge, confirm issue is `Done`, run `git worktree remove`, and prune merged local branch
+## Cleanup
+- [ ] `sh ops/finish <N>` after merge (Done, worktree, branch, previews)

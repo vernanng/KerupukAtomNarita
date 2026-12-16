@@ -1,13 +1,13 @@
 {{/* Native Go port of the ReUI Base Number Field Group, Input, Decrement and Increment. */}}
 {{define "store-number-field"}}
-<div class="kg" data-slot="number-field-group">
+<div class="kg du-join" data-slot="number-field-group">
   {{template "store-number-field-button" .Decrement}}
-  <input data-slot="number-field-input" aria-label="{{.Name}} (kg)" aria-describedby="{{.Description}}"{{if .Invalid}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.VariantKey}}" data-variant="{{.VariantID}}" value="{{.Value}}">
+  <input id="{{.InputID}}" class="du-join-item" data-slot="number-field-input" aria-label="Jumlah {{.Name}}" aria-describedby="{{.Description}}"{{if .Invalid}} aria-invalid="true"{{end}} type="number" inputmode="numeric" min="0" max="4294967295" step="1" name="{{.VariantKey}}" data-variant="{{.VariantID}}" data-variant-name="{{.Name}}" data-variety="{{.VarietyKey}}" data-pack-grams="{{.PackGrams}}" data-price="{{.UnitPrice}}" value="{{.Value}}">
   {{template "store-number-field-button" .Increment}}
 </div>
 {{end}}
 
 {{/* Native Go port of shadcn/ui Button using its outline and icon variants. */}}
 {{define "store-number-field-button"}}
-<button hidden type="button" data-slot="button" data-variant="outline" data-size="icon" data-number-field-action="{{.Action}}" data-by="{{.Delta}}" aria-label="{{.Label}}">{{.Glyph}}</button>
+<button class="du-join-item" hidden type="button" data-slot="button" data-variant="outline" data-size="icon" data-number-field-action="{{.Action}}" data-by="{{.Delta}}" aria-label="{{.Label}}">{{.Glyph}}</button>
 {{end}}

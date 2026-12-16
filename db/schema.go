@@ -49,6 +49,7 @@ func Migrate(db *sql.DB) (err error) {
 	if _, err := tx.Exec("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY)"); err != nil {
 		return err
 	}
+	changed := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == "001_notes.sql" {
@@ -75,20 +76,21 @@ func Migrate(db *sql.DB) (err error) {
 		if _, err := tx.Exec(string(script)); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
-		switch name {
-		case "030_payment_holds.sql":
+		changed = true
+		if name == "030_payment_holds.sql" {
 			if err := importPaymentHolds(tx); err != nil {
 				return fmt.Errorf("importing historical payment holds: %w", err)
 			}
-		case "012_account_sign_in.sql", "020_panjang_product_key.sql", "022_doku_sandbox.sql", "025_guest_checkout.sql", "029_regional_checkout.sql", "034_facebook_sign_in.sql", "035_whatsapp_api.sql", "036_google_analytics_attribution.sql", "037_meta_capi.sql":
-			var table string
-			err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
-			switch {
-			case err == nil:
-				return fmt.Errorf("migration %s: invalid foreign key in %s", name, table)
-			case err != sql.ErrNoRows:
-				return fmt.Errorf("migration %s: checking foreign keys: %w", name, err)
-			}
+		}
+	}
+	if changed {
+		var table string
+		err := tx.QueryRow("SELECT `table` FROM pragma_foreign_key_check LIMIT 1").Scan(&table)
+		switch {
+		case err == nil:
+			return fmt.Errorf("migration: invalid foreign key in %s", table)
+		case err != sql.ErrNoRows:
+			return fmt.Errorf("checking migration foreign keys: %w", err)
 		}
 	}
 	return tx.Commit()

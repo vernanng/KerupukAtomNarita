@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"example.com/go-web-app/internal/bon"
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/doku"
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -194,33 +195,49 @@ func (p *dokuPayments) start(w http.ResponseWriter, r *http.Request, installment
 		bonError(w, err)
 		return
 	}
-	if a.URL == "" {
-		path := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, dokuReturnToken(p.client.Secret, id, a.Ref, a.RequestID))
-		if installment {
-			path = fmt.Sprintf("/bon/%d", id)
-		}
-		a.URL, err = p.client.Checkout(r.Context(), doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, p.origin+path, a.Minutes)
-		if err == nil {
-			err = resolutionChanged(p.store.ExecContext(r.Context(), `UPDATE doku_attempts SET checkout_url=?
-				WHERE reference=? AND state='pending' AND checkout_url=''`, a.URL, a.Ref))
-		}
-		if err != nil {
-			if !installment {
-				dokuLinkUnavailable(w, r, id)
-			} else {
-				dokuBonLinkUnavailable(w, r, id)
-			}
-			return
-		}
-	}
-	if !p.client.CheckoutURL(a.URL) {
+	paymentURL, _, err := p.openCheckout(r.Context(), id, a, installment)
+	if errors.Is(err, errDokuInvalidCheckoutURL) {
 		http.Error(w, "Tautan DOKU tidak valid.", 502)
+		return
+	}
+	if err != nil {
+		if !installment {
+			dokuLinkUnavailable(w, r, id)
+		} else {
+			dokuBonLinkUnavailable(w, r, id)
+		}
 		return
 	}
 	if !installment {
 		p.meta.addPaymentInfo(w, r, id)
+		p.analytics.sendAddPaymentInfo(r.Context(), r, id)
 	}
-	http.Redirect(w, r, a.URL, 303)
+	http.Redirect(w, r, paymentURL, 303)
+}
+
+var errDokuInvalidCheckoutURL = errors.New("invalid DOKU checkout URL")
+
+func (p *dokuPayments) openCheckout(ctx context.Context, id int64, a sqlite.DokuAttempt, installment bool) (paymentURL, returnURL string, err error) {
+	path := fmt.Sprintf("/orders/%d/terima-kasih/%s", id, dokuReturnToken(p.client.Secret, id, a.Ref, a.RequestID))
+	if installment {
+		path = fmt.Sprintf("/bon/%d", id)
+	}
+	returnURL = p.origin + path
+	if a.URL == "" {
+		details := p.checkoutDetails(ctx, id, a.Amount, installment)
+		a.URL, err = p.client.Checkout(ctx, doku.Order{Reference: a.Ref, Amount: doku.Amount(a.Amount), Currency: a.Currency}, a.RequestID, returnURL, a.Minutes, details)
+		if err != nil {
+			return "", "", err
+		}
+		if err = resolutionChanged(p.store.ExecContext(ctx, `UPDATE doku_attempts SET checkout_url=?
+			WHERE reference=? AND state='pending' AND checkout_url=''`, a.URL, a.Ref)); err != nil {
+			return "", "", err
+		}
+	}
+	if !p.client.CheckoutURL(a.URL) {
+		return "", "", errDokuInvalidCheckoutURL
+	}
+	return a.URL, returnURL, nil
 }
 
 func (p *dokuPayments) webhook(w http.ResponseWriter, r *http.Request) {
@@ -336,6 +353,8 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 		return
 	}
 	o.Address = ""
+	o.ShippingProvince = ""
+	o.RecipientName = ""
 	o.ThankYou = true
 	o.ReturnView = true
 	o.CheckAction = fmt.Sprintf("/orders/%d/terima-kasih/%s/periksa", o.ID, rawToken)
@@ -347,8 +366,13 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 	_ = views.ExecuteTemplate(w, "order-status", o)
 }
 
+func canCheckDokuOrder(status, ref, attemptState string) bool {
+	// Inventory expiry can precede the provider's final payment result.
+	return (status == "pending" || status == "expired") && ref != "" && attemptState == "pending"
+}
+
 func (p *dokuPayments) performOrderStatusCheck(ctx context.Context, orderID int64, status, ref, attemptState string) (string, error) {
-	if status != "pending" || ref == "" || attemptState != "pending" {
+	if !canCheckDokuOrder(status, ref, attemptState) {
 		return "", nil
 	}
 	err := p.recheckWithCooldown(ctx, ref, 0, 15)
@@ -508,4 +532,136 @@ func adminPaymentTime(seconds int64) string {
 		return "Unknown"
 	}
 	return wibPaymentTime(seconds)
+}
+
+func dokuProvinceName(province string) string {
+	if name := kantorPosProvinceName(province); name != "" {
+		return name
+	}
+	return strings.TrimSpace(province)
+}
+
+func dokuShippingLineName(method, province string) string {
+	switch method {
+	case "kantor_pos":
+		if prov := dokuProvinceName(province); prov != "" {
+			return "Ongkos Kirim Kantor Pos " + prov
+		}
+		return "Ongkos Kirim Kantor Pos"
+	case "moro":
+		return "Ongkos Kirim Moro"
+	case "batam":
+		return "Ongkos Kirim Batam"
+	case "karimun":
+		return "Ongkos Kirim Karimun"
+	case "tanjung_batu":
+		return "Ongkos Kirim Tanjung Batu"
+	default:
+		return "Ongkos Kirim"
+	}
+}
+
+func formatDokuAddress(address, province string) string {
+	normalized := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(address)
+	parts := strings.Split(normalized, "\n")
+	lines := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	joined := strings.Join(lines, ", ")
+	if joined == "" {
+		return ""
+	}
+	if prov := dokuProvinceName(province); prov != "" && !strings.Contains(strings.ToLower(joined), strings.ToLower(prov)) {
+		joined += ", " + prov
+	}
+	return joined
+}
+
+func (p *dokuPayments) checkoutDetails(ctx context.Context, id, amount int64, installment bool) doku.CheckoutDetails {
+	if installment {
+		items := []doku.LineItem{{
+			ID:       fmt.Sprintf("bon-%d", id),
+			Name:     fmt.Sprintf("Cicilan Bon Narita %d", id),
+			Price:    doku.Amount(amount),
+			Quantity: 1,
+			SKU:      fmt.Sprintf("BON-%d", id),
+			Category: "installment",
+		}}
+		info, err := p.store.DokuBonDetails(ctx, id)
+		if err != nil {
+			log.Printf("doku bon %d checkout details: %v", id, err)
+			return doku.CheckoutDetails{LineItems: items}
+		}
+		return doku.CheckoutDetails{
+			LineItems: items,
+			Customer: &doku.Customer{
+				ID:      fmt.Sprintf("acct-%d", info.AccountID),
+				Name:    info.CustomerName,
+				Email:   info.Email,
+				Phone:   normalizedPhone(info.ContactPhone),
+				Country: "ID",
+			},
+		}
+	}
+	info, err := p.store.DokuOrderDetails(ctx, id)
+	if err != nil {
+		log.Printf("doku order %d checkout details: %v", id, err)
+		return doku.CheckoutDetails{}
+	}
+	items := make([]doku.LineItem, 0, len(info.Lines)+1)
+	for _, line := range info.Lines {
+		slug := catalog.Slug(line.Variant)
+		packGrams := line.PackGrams
+		if packGrams <= 0 {
+			packGrams = catalog.Pack1Kg
+		}
+		qty := line.Quantity
+		if qty <= 0 {
+			qty = line.Kg
+		}
+		packKey := catalog.PackKey(slug, packGrams)
+		sku := packKey
+		name := productName(line.Variant)
+		title := "Kerupuk Atom Narita " + name + " " + catalog.FormatGramsID(packGrams)
+		if prod, ok := productByStorageKey(line.Variant); ok {
+			sku = prod.PackID(packGrams)
+			title = prod.PackTitle(packGrams)
+		}
+		items = append(items, doku.LineItem{
+			ID:       packKey,
+			Name:     title,
+			Price:    doku.Amount(line.UnitPrice),
+			Quantity: qty,
+			SKU:      sku,
+			Category: "food-and-beverage",
+		})
+	}
+	if info.ShippingFee > 0 {
+		items = append(items, doku.LineItem{
+			ID:       "shipping-" + info.Method,
+			Name:     dokuShippingLineName(info.Method, info.ShippingProvince),
+			Price:    doku.Amount(info.ShippingFee),
+			Quantity: 1,
+			SKU:      "SHIPPING-" + strings.ToUpper(strings.ReplaceAll(info.Method, "_", "-")),
+			Category: "shipping",
+		})
+	}
+	customerID := fmt.Sprintf("guest-order-%d", info.OrderID)
+	if info.AccountID > 0 {
+		customerID = fmt.Sprintf("acct-%d", info.AccountID)
+	}
+	return doku.CheckoutDetails{
+		LineItems: items,
+		Customer: &doku.Customer{
+			ID:      customerID,
+			Name:    info.CustomerName,
+			Email:   info.Email,
+			Phone:   normalizedPhone(info.ContactPhone),
+			Address: formatDokuAddress(info.Address, info.ShippingProvince),
+			Country: "ID",
+		},
+	}
 }

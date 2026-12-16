@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"example.com/go-web-app/internal/catalog"
 )
 
 type sitemapURLSet struct {
@@ -51,7 +53,7 @@ func buildXMLSitemap(origin string) ([]byte, error) {
 	for _, item := range products {
 		homeImages = append(homeImages, sitemapImage{
 			Loc:     origin + "/static/" + item.FeedImage,
-			Title:   "Kerupuk Atom Narita " + item.Name + " 1 kg",
+			Title:   item.PackTitle(catalog.Pack1Kg),
 			Caption: item.Alt,
 		})
 	}
@@ -59,17 +61,21 @@ func buildXMLSitemap(origin string) ([]byte, error) {
 		{Loc: origin + "/", ChangeFreq: "daily", Priority: "1.0", Images: homeImages},
 	}
 	for _, item := range products {
-		urls = append(urls, sitemapURL{
-			Loc:        origin + "/produk/" + item.Key,
-			ChangeFreq: "daily",
-			Priority:   "0.9",
-			Images: []sitemapImage{{
-				Loc:     origin + "/static/" + item.FeedImage,
-				Title:   "Kerupuk Atom Narita " + item.Name + " 1 kg",
-				Caption: item.Description,
-			}},
-		})
+		for _, packGrams := range []int64{catalog.Pack1Kg, catalog.Pack500g} {
+			packKey := catalog.PackKey(item.Key, packGrams)
+			urls = append(urls, sitemapURL{
+				Loc:        origin + "/produk/" + packKey,
+				ChangeFreq: "daily",
+				Priority:   "0.9",
+				Images: []sitemapImage{{
+					Loc:     origin + "/static/" + item.FeedImage,
+					Title:   item.PackTitle(packGrams),
+					Caption: item.Description(),
+				}},
+			})
+		}
 	}
+	urls = append(urls, sitemapURL{Loc: origin + "/grosir", ChangeFreq: "weekly", Priority: "0.85"})
 	urls = append(urls, sitemapURL{Loc: origin + "/pesan", ChangeFreq: "weekly", Priority: "0.8"})
 
 	blogImages := make([]sitemapImage, 0, len(blogArticles))
@@ -115,12 +121,12 @@ func registerSearchWithConfig(mux *http.ServeMux, sandbox bool, gcfg googleConfi
 	if err != nil {
 		return nil, err
 	}
-	paths := []string{"/", "/pesan", "/blog"}
+	paths := []string{"/", "/grosir", "/pesan", "/blog"}
 	for _, info := range shopInformationPages {
 		paths = append(paths, info.Path)
 	}
 	for _, item := range products {
-		paths = append(paths, "/produk/"+item.Key)
+		paths = append(paths, "/produk/"+item.Key, "/produk/"+item.Pack500gKey())
 	}
 	var verificationPath string
 	robots := "User-agent: *\nDisallow: /\n"
@@ -137,6 +143,7 @@ func registerSearchWithConfig(mux *http.ServeMux, sandbox bool, gcfg googleConfi
 			"Disallow: /orders",
 			"Disallow: /bon",
 			"Disallow: /buku",
+			"Disallow: /cart",
 			"Disallow: /checkout",
 			"Disallow: /pesan/keranjang",
 			"Disallow: /pesan/checkout",

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -56,12 +55,33 @@ func TestBrowserResponsePolicy(t *testing.T) {
 	}
 }
 
-func TestStorefrontImages(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
+func TestFavicon(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
+	handler, err := New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest("GET", "/", nil))
+	for _, href := range []string{`href="/favicon.ico"`, `href="/static/narita-mark.svg?v=`} {
+		if !strings.Contains(page.Body.String(), href) {
+			t.Errorf("missing icon %s", href)
+		}
+	}
+	icon := httptest.NewRecorder()
+	handler.ServeHTTP(icon, httptest.NewRequest("GET", "/favicon.ico", nil))
+	if icon.Code != 200 || icon.Header().Get("Content-Type") != "image/x-icon" ||
+		!bytes.HasPrefix(icon.Body.Bytes(), []byte{0, 0, 1, 0, 3, 0}) {
+		t.Fatalf("expected three-image ICO, got %d %v", icon.Code, icon.Header())
+	}
+}
+
+func TestStorefrontImages(t *testing.T) {
+	store := fixtureStore(t)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +112,7 @@ func TestStorefrontImages(t *testing.T) {
 		})
 	}
 	for _, path := range []string{
-		"/static/missing.jpg", "/static/missing.webp", "/static/sample-panjang.jpg",
+		"/static/missing.ico", "/static/missing.jpg", "/static/missing.webp", "/static/sample-panjang.jpg",
 		"/static/sample-panjang.webp", "/static/sample-warna-warni-bulat.webp", "/static/sample-warna-warni-panjang.webp",
 		"/static/home-pack-labelled.webp", "/static/home-pack-labelled-560.webp", "/static/pesan-pack.webp",
 		"/static/home-pack-labelled.jpg", "/static/pesan-pack.jpg", "/static/sample-bulat.jpg", "/static/sample-warna-warni-panjang.jpg",
@@ -108,11 +128,7 @@ func TestStorefrontImages(t *testing.T) {
 }
 
 func TestVisitorLocation(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "store.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	handler, err := New(store)
 	if err != nil {
 		t.Fatal(err)

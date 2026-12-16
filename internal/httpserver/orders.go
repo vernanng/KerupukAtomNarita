@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
@@ -19,7 +20,8 @@ type googleAdsPurchaseView struct {
 
 type orderSummary struct {
 	ID, Total                        int64
-	Status, Method, Address          string
+	Status, Method, ShippingProvince string
+	Address, RecipientName           string
 	Items                            string
 	Deadline, Fulfillment            string
 	Subtotal, ShippingFee            int64
@@ -37,8 +39,11 @@ type orderSummary struct {
 }
 
 type orderItem struct {
-	Name       string
-	Kg, Amount int64
+	Name          string
+	PackGrams     int64
+	Qty           int64
+	Kg, Amount    int64
+	QuantityLabel string
 }
 
 var indonesianMonths = [...]string{
@@ -142,9 +147,9 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 		WHERE account_id=? AND (NOT ? OR status='pickup_unpaid' OR (status='pending' AND expires_at>?))
 		ORDER BY id DESC LIMIT 3
 	)
-	SELECT r.id,r.total,r.method,r.display_status,l.variant,COALESCE(l.kg,0)
+	SELECT r.id,r.total,r.method,r.display_status,l.variant,COALESCE(l.pack_grams,1000),COALESCE(l.quantity,0)
 	FROM recent r LEFT JOIN order_lines l ON l.order_id=r.id
-	ORDER BY r.id DESC,l.variant`, now, account, filter == "unpaid", now)
+	ORDER BY r.id DESC,l.variant,l.pack_grams`, now, account, filter == "unpaid", now)
 	if err != nil {
 		return nil, err
 	}
@@ -154,8 +159,8 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 	for rows.Next() {
 		var o orderSummary
 		var variant sql.NullString
-		var kg int64
-		if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Status, &variant, &kg); err != nil {
+		var packGrams, qty int64
+		if err := rows.Scan(&o.ID, &o.Total, &o.Method, &o.Status, &variant, &packGrams, &qty); err != nil {
 			return nil, err
 		}
 		if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
@@ -166,7 +171,7 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 			if order.Items != "" {
 				order.Items += " · "
 			}
-			order.Items += fmt.Sprintf("%s %d kg", productName(variant.String), kg)
+			order.Items += fmt.Sprintf("%s %s", productName(variant.String), catalog.FormatLineQty(packGrams, qty))
 		}
 	}
 	return orders, rows.Err()
@@ -175,7 +180,7 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentReady, signedIn bool, ownerFilter *checkoutBuyer) (orderSummary, error) {
 	o := orderSummary{PaymentReady: paymentReady, SignedIn: signedIn}
 	var deadline int64
-	query := `SELECT o.id,o.total,o.status,o.method,o.address,o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
+	query := `SELECT o.id,o.total,o.status,o.method,o.shipping_province,o.address,COALESCE(o.guest_name,''),o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
 		EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
 		FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 		LEFT JOIN order_pickup_collections p ON p.order_id=o.id
@@ -186,7 +191,7 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 		args = append(args, ownerFilter.accountValue(), ownerFilter.guest)
 	}
 	err := store.QueryRowContext(r.Context(), query, args...).
-		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.Address, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
+		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.ShippingProvince, &o.Address, &o.RecipientName, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, err
 	}
@@ -236,7 +241,7 @@ func applyOrderNotices(o *orderSummary, query url.Values) {
 }
 
 func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, error) {
-	rows, err := store.QueryContext(r.Context(), "SELECT variant,kg,kg*unit_price FROM order_lines WHERE order_id=? ORDER BY variant", id)
+	rows, err := store.QueryContext(r.Context(), "SELECT variant,pack_grams,quantity,quantity*unit_price FROM order_lines WHERE order_id=? ORDER BY variant,pack_grams", id)
 	if err != nil {
 		return nil, err
 	}
@@ -244,10 +249,14 @@ func orderItems(r *http.Request, store *sqlite.Store, id int64) ([]orderItem, er
 	var items []orderItem
 	for rows.Next() {
 		var item orderItem
-		if err := rows.Scan(&item.Name, &item.Kg, &item.Amount); err != nil {
+		if err := rows.Scan(&item.Name, &item.PackGrams, &item.Qty, &item.Amount); err != nil {
 			return nil, err
 		}
 		item.Name = productName(item.Name)
+		item.QuantityLabel = catalog.FormatLineQty(item.PackGrams, item.Qty)
+		if item.PackGrams == catalog.Pack1Kg {
+			item.Kg = item.Qty
+		}
 		items = append(items, item)
 	}
 	return items, rows.Err()

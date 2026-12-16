@@ -1,4 +1,6 @@
 notes.db*
+/.preview/
+# Protect private data in older checkouts awaiting migration.
 /.preview-*/
 /.playwright-mcp/
 /.env

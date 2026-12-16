@@ -2,10 +2,9 @@
 <html lang="en"><head>{{template "page-head"}}<title>Meta Conversions API · Narita</title></head>
 <body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "meta")}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
+  <header class="desk-bar du-card">
     <div><small>Narita &nbsp; / &nbsp; Measurement</small><h1>Meta Conversions API</h1></div>
-    {{template "desk-coast"}}
-    <a class="desk-button" href="/admin/orders">Prepare orders {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin">Admin Console {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
   {{if and .StorefrontActive .DefaultTestCode}}
@@ -13,22 +12,22 @@
   {{end}}
 
   <section class="desk-stats" aria-label="Meta Conversions API readiness">
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Storefront CAPI</small>
       <strong>{{if .StorefrontActive}}Active ({{.GraphVersion}}){{else}}Inactive in preview{{end}}</strong>
       <span>{{if and .IndexingEnabled .MetaEventsFlag .PublicOriginHTTPS}}Public HTTPS enabled{{else}}Requires NARITA_SEARCH_INDEXING=true, NARITA_META_EVENTS=true, HTTPS origin{{end}} · Proxy IP: {{if .TrustProxyIP}}trusted{{else}}direct peer{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Pixel / Dataset</small>
       <strong>{{if .PixelValid}}{{.PixelID}}{{else}}Invalid or unset{{end}}</strong>
       <span>{{if .TokenConfigured}}Access token configured{{else}}NARITA_META_ACCESS_TOKEN not set{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Test Event Code</small>
       <strong>{{if .DefaultTestCode}}{{.DefaultTestCode}}{{else}}Not set{{end}}</strong>
       <span>{{if .PublicOrigin}}Origin: {{.PublicOrigin}}{{else}}NARITA_PUBLIC_URL not set{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Logged dispatches</small>
       <strong>{{.Stats.TotalEvents}} total</strong>
       <span>{{.Stats.SentCount}} sent · {{.Stats.PurchaseCount}} Purchase · {{.Stats.FailedCount}} failed · {{.PendingPurchaseCount}} pending retry</span>
@@ -36,7 +35,7 @@
   </section>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>Send Test Event</h2><span>Requires Meta Test Event Code</span></header>
       <form class="desk-form" method="post" action="/admin/meta/test-event">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
@@ -48,8 +47,8 @@
               <option value="ViewContent"{{if eq .SelectedEvent "ViewContent"}} selected{{end}}>ViewContent (1 kg Bulat)</option>
               <option value="AddToCart"{{if eq .SelectedEvent "AddToCart"}} selected{{end}}>AddToCart (1 kg Bulat)</option>
               <option value="InitiateCheckout"{{if eq .SelectedEvent "InitiateCheckout"}} selected{{end}}>InitiateCheckout (1 kg Bulat)</option>
-              <option value="AddPaymentInfo"{{if eq .SelectedEvent "AddPaymentInfo"}} selected{{end}}>AddPaymentInfo (synthetic Rp 80.000)</option>
-              <option value="Purchase"{{if eq .SelectedEvent "Purchase"}} selected{{end}}>Purchase (synthetic Rp 80.000)</option>
+              <option value="AddPaymentInfo"{{if eq .SelectedEvent "AddPaymentInfo"}} selected{{end}}>AddPaymentInfo (synthetic Rp 120.000)</option>
+              <option value="Purchase"{{if eq .SelectedEvent "Purchase"}} selected{{end}}>Purchase (synthetic Rp 120.000)</option>
               <option value="CompleteRegistration"{{if eq .SelectedEvent "CompleteRegistration"}} selected{{end}}>CompleteRegistration</option>
             </select>
           </div>
@@ -63,13 +62,13 @@
       {{if gt .PendingPurchaseCount 0}}
       <form class="desk-form" method="post" action="/admin/meta/retry-purchases">
         <input type="hidden" name="form_token" value="{{.FormToken}}">
-        <button type="submit" class="desk-btn-secondary">Retry {{.PendingPurchaseCount}} pending paid Purchase event(s)</button>
+        <button type="submit" class="desk-btn-secondary du-btn">Retry {{.PendingPurchaseCount}} pending paid Purchase event(s)</button>
       </form>
       {{end}}
     </section>
 
-    <section class="desk-card">
-      <header><h2>Configured standard events</h2><span>Opt-in via narita_meta_consent=yes</span></header>
+    <section class="desk-card du-card">
+      <header><h2>Configured standard events</h2><span>On by default · Opt out under Privasi</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
           <div><strong>PageView &amp; ViewContent</strong><small>Public pages (/, /produk/&lt;variant&gt;, /pesan, /blog, /policies/*) with hashed external_id</small></div>
@@ -99,7 +98,7 @@
     </section>
   </div>
 
-  <section class="desk-card">
+  <section class="desk-card du-card">
     <header><h2>Meta Dataset Quality API</h2><a href="/admin/meta?quality=1">{{if .QualityChecked}}Refresh live EMQ{{else}}Check Dataset Quality API{{end}}</a></header>
     {{if .QualityChecked}}
       {{if .QualityError}}
@@ -118,7 +117,7 @@
     {{else}}<p>Select <strong>Check Dataset Quality API</strong> to query live Event Match Quality, coverage, and deduplication scores from Meta for Pixel {{if .PixelID}}{{.PixelID}}{{else}}(unset){{end}}.</p>{{end}}
   </section>
 
-  <section class="desk-card">
+  <section class="desk-card du-card">
     <header><h2>Recent Conversions API dispatches</h2><span>Newest 25 events (no PII stored)</span></header>
     {{if .Events}}
     <ul class="desk-list-meta">{{range .Events}}

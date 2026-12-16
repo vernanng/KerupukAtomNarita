@@ -12,8 +12,9 @@ func TestCustomerDashboardActions(t *testing.T) {
 	expectRedirect(t, b.form("/masuk/email", registrationForm("shopper@example.test", samplePassword)), testNext)
 	page := b.loginPage(testNext)
 	for _, want := range []string{
-		`class="dashboard"`, `href="/#produk">Lanjutkan`, `href="/orders"`,
+		`class="dashboard customer-desk"`, `href="/#produk">Lanjutkan`, `href="/orders"`,
 		"Belum ada pesanan.", "Email terhubung", `action="/keluar"`, "</main>",
+		`class="customer-filter du-tabs du-tabs-box"`, `class="du-tab du-tab-active"`,
 		`<footer class="dashboard-footer">`, `href="/policies/contact-information"`, `href="/policies/shipping-policy"`,
 		`href="/policies/refund-policy"`, `href="/policies/privacy-policy"`,
 	} {
@@ -27,8 +28,8 @@ func TestCustomerDashboardActions(t *testing.T) {
 	}
 	for _, selfNext := range []string{"/", "/masuk"} {
 		selfPage := b.loginPage(selfNext)
-		accessCode(t, selfPage, 200, `<a class="desk-button" href="/#produk">Belanja `)
-		if strings.Contains(selfPage.Body.String(), `<a class="desk-button" href="/masuk"`) {
+		accessCode(t, selfPage, 200, `<a class="customer-hero-action du-btn" href="/#produk">Belanja `)
+		if strings.Contains(selfPage.Body.String(), `<a class="customer-hero-action du-btn" href="/masuk"`) {
 			t.Fatalf("dashboard primary action self-looped for next=%q", selfNext)
 		}
 	}
@@ -68,7 +69,13 @@ func TestCustomerDashboardOrderScopeAndFailure(t *testing.T) {
 	if err := store.QueryRow("SELECT status FROM orders WHERE id=14").Scan(&status); err != nil || status != "pending" {
 		t.Fatalf("dashboard changed order status to %q or read failed: %v", status, err)
 	}
-	accessCode(t, b.request("GET", "/orders", nil), 200, "Pesanan #11")
+	history := b.request("GET", "/orders", nil)
+	accessCode(t, history, 200, "Pesanan #11")
+	accessCode(t, history, 200, `class="customer-order-row" href="/orders/11"`)
+	accessCode(t, history, 200, `class="desk-pill du-badge" data-status="paid">Lunas`)
+	if strings.Contains(history.Body.String(), "Pesanan #15") {
+		t.Error("history exposed another account's order")
+	}
 	accessExec(t, store, "ALTER TABLE orders RENAME TO unavailable_orders")
 	failed := b.loginPage("/")
 	accessCode(t, failed, 200, "Coba lagi")

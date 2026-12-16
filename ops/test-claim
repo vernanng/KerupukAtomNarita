@@ -1,0 +1,147 @@
+#!/bin/sh
+# Exercise ops/claim against a temp origin and the stateful fake gh.
+set -eu
+umask 077
+unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline
+
+ops=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tmp=$(cd "$tmp" && pwd -P)
+state=$tmp/state
+export FAKE_GH_STATE="$state" PATH="$tmp/bin:$PATH"
+mkdir -p "$state" "$tmp/bin" "$tmp/home"
+cp "$ops/testlib/fake-gh" "$tmp/bin/gh"
+chmod 700 "$tmp/bin/gh"
+export GIT_AUTHOR_NAME="Narita Test" GIT_AUTHOR_EMAIL=test@example.test
+export GIT_COMMITTER_NAME="Narita Test" GIT_COMMITTER_EMAIL=test@example.test
+
+git init -q --bare -b main "$tmp/origin.git"
+primary=$tmp/home/KerupukAtomNarita
+git clone -q "$tmp/origin.git" "$primary" 2>/dev/null
+cd "$primary"
+git checkout -q -B main
+mkdir .github
+cat >.github/PULL_REQUEST_TEMPLATE.md <<'EOF'
+## Linked Issue
+Refs #<issue-number>
+
+## Author / Model
+- **Created by:** `<tool> / <model-name>`
+- **Reviewer:** `<tool> / <model-name>` (fresh context)
+EOF
+git add .github
+git commit -q -m init
+git push -q -u origin main 2>/dev/null
+
+cat >"$state/body-42" <<'EOF'
+## Live State
+- **Status:** Backlog
+- **Owner / Tool / Model:** unassigned
+- **Branch / Worktree:** pending
+- **PR:** pending
+- **Claimed files / areas:** none
+- **Preview port:** none
+- **Last checkpoint:** Intake
+- **Next step / Blockers:** Review
+
+## Scope
+x
+EOF
+cp "$state/body-42" "$state/body-43"
+cp "$state/body-42" "$state/body-44"
+
+expect_rc() {
+	want=$1
+	shift
+	rc=0
+	sh "$ops/claim" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+	if [ "$rc" != "$want" ]; then
+		printf 'expected exit %s, got %s for: claim %s\n' "$want" "$rc" "$*" >&2
+		cat "$tmp/out" "$tmp/err" >&2
+		exit 1
+	fi
+}
+fail() {
+	printf '%s\n' "$1" >&2
+	exit 1
+}
+
+wt=$tmp/home/KerupukAtomNarita-worktrees/issue-42-demo
+
+# NARITA_AGENT is required; bad arguments exit 2 without touching anything.
+unset NARITA_AGENT
+expect_rc 2 42 demo
+grep -q NARITA_AGENT "$tmp/err"
+export NARITA_AGENT='Codex / Test Model (High)'
+expect_rc 2 42 Bad_Slug
+expect_rc 2 42 demo --bogus
+expect_rc 2 42 demo --port 99999
+expect_rc 2 demo
+[ ! -s "$state/gh.log" ] || fail 'bad arguments should not call gh'
+
+# GitHub unreachable: one line, no branch or worktree.
+(gh_offline=1 expect_rc 1 42 demo)
+grep -qx 'claim: cannot read issue #42 from GitHub' "$tmp/err"
+[ ! -e "$wt" ] || fail 'offline claim created a worktree'
+if git show-ref --verify --quiet refs/heads/issue-42-demo; then fail 'offline claim created a branch'; fi
+
+# Fresh claim in a new worktree.
+expect_rc 0 42 demo --port 18555 --files 'ops/a, ops/b'
+grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/out"
+[ "$(git -C "$wt" symbolic-ref --short HEAD)" = issue-42-demo ]
+[ "$(git -C "$wt" log -1 --format=%s)" = 'Start issue-42-demo' ]
+[ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 1 ]
+[ "$(git --git-dir="$tmp/origin.git" rev-parse issue-42-demo)" = "$(git -C "$wt" rev-parse HEAD)" ]
+grep -q 'pr create --draft --base main --head issue-42-demo --title Fake issue 42' "$state/gh.log"
+grep -qx 'Refs #42' "$state/pr-body-500"
+grep -qxF -- '- **Created by:** `Codex / Test Model (High)`' "$state/pr-body-500"
+grep -qxF -- '- **Reviewer:** `<tool> / <model-name>` (fresh context)' "$state/pr-body-500"
+grep -q 'item-edit --id ITEM_1 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$state/gh.log"
+grep -qxF -- '- **Status:** In Progress' "$state/body-42"
+grep -qxF -- '- **Owner / Tool / Model:** Codex / Test Model (High)' "$state/body-42"
+grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\` @ \`$wt\`" "$state/body-42"
+grep -qxF -- '- **PR:** #500 (draft)' "$state/body-42"
+grep -qxF -- '- **Claimed files / areas:** ops/a, ops/b' "$state/body-42"
+grep -qxF -- '- **Preview port:** 18555' "$state/body-42"
+grep -qxF -- '- **Last checkpoint:** Intake' "$state/body-42"
+
+# Re-running is idempotent: no new commit or PR.
+expect_rc 0 42 demo
+grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/out"
+[ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 1 ]
+[ "$(grep -c '^pr create' "$state/gh.log")" = 1 ] || fail 'second claim opened another PR'
+grep -qxF -- '- **Preview port:** 18555' "$state/body-42"
+
+# Custom worktree root.
+(NARITA_WORKTREE_ROOT=$tmp/custom expect_rc 0 44 elsewhere)
+[ -d "$tmp/custom/issue-44-elsewhere" ] || fail 'NARITA_WORKTREE_ROOT ignored'
+
+# --here refuses a dirty worktree, then switches a clean one.
+printf 'scratch\n' >scratch.txt
+expect_rc 1 43 here-test --here
+grep -q 'dirty' "$tmp/err"
+[ "$(git symbolic-ref --short HEAD)" = main ]
+rm scratch.txt
+expect_rc 0 43 here-test --here
+[ "$(git symbolic-ref --short HEAD)" = issue-43-here-test ]
+grep -qx "claim: issue-43-here-test @ $primary PR https://github.com/o/r/pull/502" "$tmp/out"
+grep -qxF -- "- **Branch / Worktree:** \`issue-43-here-test\` @ \`$primary\`" "$state/body-43"
+grep -qxF -- '- **Preview port:** none' "$state/body-43"
+
+# A branch already checked out elsewhere cannot be claimed --here.
+git switch -q main
+expect_rc 1 42 demo --here
+grep -q 'already checked out' "$tmp/err"
+
+# Staged work in an existing worktree is never swept into the start commit.
+cp "$state/body-42" "$state/body-49"
+git worktree add -q --no-track -b issue-49-staged "$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged" origin/main
+staged=$tmp/home/KerupukAtomNarita-worktrees/issue-49-staged
+printf 'wip\n' >"$staged/wip.txt"
+git -C "$staged" add wip.txt
+expect_rc 0 49 staged
+[ "$(git -C "$staged" log -1 --format=%s)" = 'Start issue-49-staged' ]
+[ -z "$(git -C "$staged" diff-tree --no-commit-id --name-only -r HEAD)" ] || fail 'start commit is not empty'
+[ "$(git -C "$staged" diff --cached --name-only)" = wip.txt ] || fail 'staged change lost'
+printf 'ok test-claim\n'

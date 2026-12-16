@@ -1,79 +1,11 @@
 # Kerupuk Atom Narita
 
-Narita sells four varieties of kerupuk atom ikan tenggiri from Moro, Kepulauan Riau. Shoppers choose quantities on the storefront and can complete pickup or available delivery as a guest or through a Narita account. The owner uses the same app to prepare orders, manage online stock, and manage staff access.
+[Kerupuk Atom Narita](https://kerupukatomnarita.com/) is the online store for Narita, a maker of *kerupuk atom ikan tenggiri* (mackerel crackers) in Moro, Kepulauan Riau, Indonesia.
 
-Homepage quick orders are for free pickup in Moro. **Grosir** (`/grosir`) offers online payment for regional delivery in exact 20 kg increments. The full cart checkout still supports both paths.
+Customers can browse four varieties, choose 500 g or 1 kg packs, and order for free pickup in Moro or delivery across Indonesia. The store is available on the web, Android and iOS.
 
-The server uses Go and SQLite. Laravel Go routes product detail and shopper help pages to standard Go handlers. Go templates render the Indonesian storefront and the English owner console. HTMX enhances links and forms that also work through ordinary browser navigation. [Laravel Go routing reference](https://pkg.go.dev/go.laravel.com/routing@v0.3.0)
+Staff use a shared console to manage stock, prepare orders, track payments and respond to customer messages.
 
-| Guide | What it covers |
-| --- | --- |
-| [Shopping and account guide](docs/shopping.md) | Product selection, checkout, delivery, payment, order status, account access, and buyer policies |
-| [Storefront benchmark](docs/storefront-benchmark.md) | Guest checkout, responsive layout, page transfer, SEO and measurement checks |
-| [Owner console guide](docs/store-operations.md) | Fulfillment, stock, payment exceptions, and customer access |
-| [Development guide](docs/development.md) | MacBook previews, verification, code layout, performance, and delivery |
-| [Operations runbook](ops/README.md) | Provider configuration, recovery, Google measurement and search, and the retired GTA release |
+## Development
 
-## Order from the storefront
-
-Customer footers open [Facebook](https://www.facebook.com/kerupukatomnarita) and [Instagram](https://www.instagram.com/kerupukatomnarita/) in a new tab. **Menu** goes to product selection at `/#produk`.
-
-The four pack photographs are local WebP versions of the supplied images. The packaging shown reads 500 g. Prices, quantity inputs and stock are per kilogram. On `/pesan` and `/pesan/keranjang`, type whole kilograms between the ±1 buttons or use the outer ±5 buttons. Keep the variant keys aligned across the homepage, product metadata, cart and order lines. Refresh both image sizes and the cache version in `internal/httpserver/storefront.go` when replacing an image.
-
-The storefront renders the [ReUI number field and shadcn/ui button ports](web/licenses/store-components.md) as Go templates. Native quantity entry works before JavaScript loads. The homepage links to the Moro journal at `/blog` and omits the posts. The journal highlights one story alongside two smaller cards and opens each story in a focused reading view. Share a story with `/blog#blog-<slug>`. Native fragments work without JavaScript. Older `/blog/<slug>` URLs redirect to the corresponding story. New stories belong in `web/posts` with matching entries in `internal/httpserver/blog.go`.
-
-Select **Pesan 1 kg Bulat** on the homepage to open checkout at Rp 80.000. Enter the recipient name and WhatsApp number for guest pickup, check the total and select **Buat pesanan**. When items are already selected, **Lanjutkan pesanan** keeps them. A product page opens the same form with 1 kg of that variety. Opening a shortcut never reserves stock.
-
-Choose the kilograms for each variety under **Produk**. Enter your order contact and choose how to receive and pay for the order in **Pesanan Anda**. Review the shipping fee and total, then select **Buat pesanan** for pickup or **Bayar online** for DOKU when available. With JavaScript enabled, the pickup confirmation appears on the storefront with a link to the private order page. With JavaScript disabled, **Tinjau pesanan** displays the server-calculated totals before confirmation. Use **Buka di keranjang** for the full cart flow or **Keranjang tersimpan** to reopen your saved selection. See the [shopping guide](docs/shopping.md#choose-products-and-review-the-cart).
-
-Open **Kontak → Hubungi Kami** to chat with customer support on WhatsApp at +62 812 6841 5522. The homepage wholesale link remains separate.
-
-## Continue after sign-in
-
-On the Blog index, **Masuk** opens `/masuk` directly. With JavaScript, selecting an article adds a return link to that story. Product, policy, order and checkout pages keep their own sign-in destinations. The enhanced storefront carries selected kilograms through sign-in and **Pesan**. **Produk** scrolls to the existing picker. Cart checkout goes straight to delivery. Choosing **Ubah pesanan** on a quick review reopens the storefront form. See [shopping and account access](docs/shopping.md#sign-in-or-recover-your-account).
-
-New Bon credit and approvals have been retired. [Existing record handling](docs/store-operations.md#settle-existing-records) covers old balances and reserved stock.
-
-## Store dashboards
-
-Open **Admin Console** to work through the oldest orders needing action and review live queue and stock summaries. Select an order to open its ticket, **Prepare orders** for the full queue, **Online stock** to change availability by variety, **Moro delivery policy** for channel rules, **WhatsApp API** (`/admin/whatsapp`) for Cloud API & Marketing Messages API routing, campaigns, opt-ins, and webhook logs, **Meta CAPI** (`/admin/meta`) for Conversions API readiness, test events, and delivery logs, **Google Products** (`/admin/google`) for Search Console, Merchant Center, GA4, Google Ads, OAuth, and Business Profile readiness and diagnostics, or **Owner access** to manage credentials.
-
-Open **Akun** after signing in to see the three newest orders, manage sign-in methods, view or complete your customer name and WhatsApp contact, and opt in or out of **Promo WhatsApp** (also offered as an explicit opt-in checkbox during checkout). [Customer instructions](docs/shopping.md#sign-in-or-recover-your-account) cover the empty and retry states.
-
-Use **Store pickup** or **Delivery & ports** in the console and **Belum dibayar** in Akun. SQLite filters before selecting the first five or three matching orders. Each row includes the saved varieties and weights. HTMX enhances the same filter URLs used for native navigation.
-
-Both views use local Go templates and shadcn/ui and ReUI style cards, buttons and badges. Edit the named sections in [dashboard.html](web/templates/dashboard.html) and shared tokens in [dashboard.css](web/static/dashboard.css). Payment labels come from [orders.html](web/templates/orders.html). Links and forms work without JavaScript.
-
-## Tests and benchmarks
-
-Go package tests live beside the code in `cmd/`, `db/`, `internal/` and `ops/`. Operational checks are in `ops/test-*`. Run the Go suite with `go test ./...`.
-
-[Storefront tests](tests/storefront_test.go) exercise the HTTP server on loopback with temporary SQLite data. Run `go test ./tests -run TestGuestPickup -count=1` to check invalid phone recovery and a 1 kg Bulat pickup. Only Bulat should drop from 60 to 59 kg, with one unpaid order for Rp 80.000.
-
-Run `go test ./tests -run '^$' -bench '^BenchmarkHomepage$' -benchtime=300x` for 30 warmups and 300 measured homepage requests. The p50 and p95 values include client, server, body read and response validation in microseconds. Compare builds under the same conditions. The [earlier storefront measurements](docs/storefront-benchmark.md) also cover browser rendering, which this HTTP benchmark skips.
-
-## Develop on the MacBook
-
-Use a Git-ignored preview directory with a disposable SQLite database. Development, feature delivery, and release verification run on the MacBook. A delivered change includes a merged PR and successful Go CI on the merged `main` revision. Follow the [MacBook setup and commands](docs/development.md#run-a-macbook-preview).
-
-## Local preview toolbar
-
-Open the storefront through Codex’s built-in @Browser and use **Lebar pratinjau** to check ordering at desktop and phone widths. Leave the requested preview available. See [toolbar setup and browser checks](docs/development.md#local-preview-toolbar).
-
-## Request a feature
-
-Describe the buyer or owner action and the result you expect. Add **plan only**, **backlog only**, **check only**, or **local only** when appropriate. Check live issues, Draft PRs, worktrees, preview ports, and collision warnings with `sh ops/work-status`. The [Feature workflow](.agents/skills/feature/SKILL.md), [Codex collaboration workflow](.agents/skills/codex-collab/SKILL.md) (with `sh ops/codex-run`), and [delivery guide](docs/development.md#verify-and-deliver) describe the issue-first `Live State`, early Draft PR, self-verification, peer review, and release steps.
-
-## Request a UI design or preview
-
-Describe the screen, behavior, and what you need to compare. Open design questions use disposable previews before implementation. The [Narita Design workflow](.agents/skills/narita-design/SKILL.md) explains when a preview becomes a delivery task.
-
-## Public search and measurement
-
-When `NARITA_SEARCH_INDEXING=true` on a public HTTPS Go origin, Narita publishes canonical tags, `hreflang`, optional Google Search Console verification (`NARITA_GOOGLE_SITE_VERIFICATION` meta tag and `NARITA_GOOGLE_SITE_VERIFICATION_FILE` HTML file), Open Graph and Twitter metadata, 640×640 JPEG product images (`varian-*.jpg`), Meta `product:*` Open Graph microdata on product pages, and Schema.org JSON-LD across the homepage (`Store` with `GeoCoordinates` and optional Place ID / Store Code, `WebSite`, `ItemList`, `FAQPage`), product pages (`ProductGroup` with `OfferShippingDetails` and `MerchantReturnPolicy`, plus `BreadcrumbList`), `/pesan` (`CollectionPage`), `/blog` (`Blog` and `BlogPosting`), and policy pages (`ContactPage` / `WebPage`). It also serves an XML image sitemap (`/sitemap.xml`), `/sitemap.txt`, crawler rules (`/robots.txt`), live-stock machine-readable catalog feeds (`/feeds/products.xml`, `/feeds/products.csv`, `/feeds/products.json`, and `/feeds/local-inventory.csv` when `NARITA_GOOGLE_STORE_CODE` is set), and `/llms.txt`. Private previews keep indexing, sitemaps, verification, and catalog feeds disabled. For pure Go public HTTPS without Nginx or Certbot, see [Pure Go public HTTPS](ops/README.md#pure-go-public-https).
-
-Google Ads uses separate actions for landing, product views, and optional purchase conversions. The optional statistics control on the homepage and variant pages enables consented browser page views for the configured destinations in Google Analytics, Ads, and Merchant Center. GA4 also receives `view_item_list`, `view_item`, and `add_to_cart`. With consent and an analytics client ID, the server sends `add_to_cart` on cart imports/repeats, `view_cart` for a nonempty cart, `begin_checkout` when a new checkout quote is accepted, and a deduplicated `purchase` event when a consented order becomes paid. These events use server-calculated quantities, currency, shipping, and product subtotal. Keep the Measurement Protocol secret in the ignored local `.env` with mode `0600` for MacBook work, and use **Google Products** (`/admin/google`) to inspect readiness and validate payloads. See [Google measurement](ops/README.md#google-measurement) and [Google Shopping, Search Console, and Business Profile](ops/README.md#google-shopping-search-console-and-business-profile).
-
-Narita can use the Shopify store’s existing Meta Pixel and Conversions API (`v27.0`, configurable via `NARITA_META_GRAPH_VERSION`) with its own opt-in control (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddPaymentInfo`, paid-only `Purchase`, and `CompleteRegistration`) plus owner diagnostics and live Dataset Quality API checks at `/admin/meta`. See the [Meta measurement runbook](ops/README.md#meta-measurement).
-
-All seven shopper events use the same event name and ID for Meta Pixel and CAPI. For redirects, the Pixel fires on the next consented store page within 30 minutes. Paid purchases require the buyer to view the paid order for the browser event.
+See the [contributor guide](CONTRIBUTING.md) for local setup, testing and release checks. For Codex, see the [web, Android and iOS skill examples](.agents/README.md).

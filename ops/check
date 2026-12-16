@@ -1,0 +1,263 @@
+#!/bin/sh
+# Run the checks that match the changed paths: gofmt, go vet, go test, ops
+# tests, node tests, iOS and Android. Prints one line per step and the output
+# tail only for failures.
+set -eu
+umask 077
+
+usage() {
+	cat <<'EOF'
+Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
+       sh ops/check --plan PATH...
+
+  --plan       Show checks and review hints for proposed repo paths offline. Runs no tests.
+  --affected   Default. Pick checks from paths changed in REF...HEAD plus
+               uncommitted and untracked files
+  --base REF   Compare against REF (default origin/main, then main)
+  --all        Run every check
+Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
+(ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS MobileBuildMCP CLI
+(ios/ changes, CLI and Xcode present); Android unit tests (android/ changes, Java and
+SDK present).
+EOF
+}
+
+go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
+orders= migration= design=
+classify() {
+	path=${1#./}
+	case "$path" in
+	# A quoted Git path can hide an extension or directory. Check every target.
+	\"*) go_changed=1 gofmt_needed=1 ops_changed=1 ios_changed=1 android_changed=1
+		orders=" orders" migration=" migration" design=" design" ;;
+	*.go) go_changed=1 gofmt_needed=1 ;;
+	go.mod|go.sum|web/*|db/*|cmd/*|internal/*|tests/*) go_changed=1 ;;
+	esac
+	case "$path" in
+	ops/*) ops_changed=1 ;;
+	web/static/*.js|web/static/*.mjs) js_changed=1 ;;
+	ios/*) ios_changed=1 ;;
+	android/*) android_changed=1 ;;
+	esac
+	case "$path" in
+	internal/httpserver/storefront.go|*/orders/*|*/order.go|*/orders.go|*/order_*.go|*_order*.go|*preorder*.go|*Order*|*checkout*|*stock*|*price*|*pricing*|*payment*|*doku*|*bon/*|*catalog*|*purchase*|*Cart*|*Stock*|*mobile_api*|*google_analytics*) orders=" orders" ;;
+	esac
+	case "$path" in db/migrations/*|db/schema.go) migration=" migration" ;; esac
+	case "$path" in web/templates/*|web/static/*|android/*/ui/*|ios/*.swift) design=" design" ;; esac
+}
+
+review_hints() {
+	printf 'Review hints:%s%s%s (confirm scope manually)\n' "$orders" "$migration" "$design"
+}
+
+if [ "${1:-}" = --plan ]; then
+	shift
+	[ "$#" -gt 0 ] || { usage >&2; exit 2; }
+	for file do
+		case "$file" in ''|-*|/*|../*|*/../*) usage >&2; exit 2 ;; esac
+		classify "$file"
+	done
+	printf 'Planned checks:'
+	[ "$gofmt_needed" = 0 ] || printf ' gofmt'
+	[ "$go_changed" = 0 ] || printf ' vet go-test'
+	[ "$ops_changed" = 0 ] || printf ' ops'
+	[ "$js_changed" = 0 ] || [ "$ops_changed" = 1 ] || printf ' node'
+	[ "$ios_changed" = 0 ] || printf ' ios'
+	[ "$android_changed" = 0 ] || printf ' android'
+	printf '\n'
+	review_hints
+	exit 0
+fi
+
+mode=affected
+base=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--affected) mode=affected ;;
+	--all) mode=all ;;
+	--base)
+		[ $# -ge 2 ] || {
+			usage >&2
+			exit 2
+		}
+		base=$2
+		shift
+		;;
+	-h|--help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+
+requested=$mode
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+	printf 'check: not inside a git worktree\n' >&2
+	exit 2
+}
+cd "$root"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+if [ "$mode" = affected ]; then
+	if [ -n "$base" ]; then
+		git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
+			printf 'check: base %s not found\n' "$base" >&2
+			exit 2
+		}
+	else
+		for candidate in origin/main main; do
+			if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
+				base=$candidate
+				break
+			fi
+		done
+		[ -n "$base" ] || {
+			printf 'note: no origin/main or main; running --all\n'
+			mode=all
+		}
+	fi
+fi
+if [ "$mode" = affected ]; then
+	# Each discovery command must succeed (e.g. a shallow clone may lack the merge base).
+	if git -c core.quotePath=false diff --no-renames --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
+		git -c core.quotePath=false diff --no-renames --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
+		git -c core.quotePath=false ls-files --others --exclude-standard >"$tmp/untracked" 2>/dev/null; then
+		sort -u "$tmp/committed" "$tmp/uncommitted" "$tmp/untracked" >"$tmp/changed"
+	else
+		printf 'note: cannot list changes against %s; running --all\n' "$base"
+		mode=all
+	fi
+fi
+if [ "$mode" = affected ]; then
+	while IFS= read -r path; do classify "$path"; done <"$tmp/changed"
+	review_hints
+else
+	go_changed=1 gofmt_needed=1 ops_changed=1 js_changed=1 ios_changed=1 android_changed=1
+fi
+
+fails=0
+steps=0
+now() { date +%s; }
+# step NAME COMMAND...: run quietly; show the last 30 lines when it fails.
+step() {
+	st_name=$1
+	shift
+	st_start=$(now)
+	steps=$((steps + 1))
+	if "$@" >"$tmp/log" 2>&1; then
+		printf 'PASS %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
+	else
+		printf 'FAIL %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
+		tail -n 30 "$tmp/log" | sed 's/^/  /'
+		fails=$((fails + 1))
+	fi
+}
+skip() {
+	steps=$((steps + 1))
+	if [ "$requested" = affected ]; then
+		printf 'FAIL %s (0s): %s\n' "$1" "$2"
+		fails=$((fails + 1))
+	else
+		printf 'SKIP %s (0s): %s\n' "$1" "$2"
+	fi
+}
+
+run_gofmt() {
+	git ls-files -z --cached --others --exclude-standard -- '*.go' >"$tmp/gofiles" || return 1
+	[ -s "$tmp/gofiles" ] || return 0
+	# Keep NUL-delimited names intact and omit locally deleted files.
+	unformatted=$(xargs -0 sh -c '
+		for file do
+			shift
+			if [ -f "$file" ]; then set -- "$@" "./$file"; fi
+		done
+		[ "$#" -eq 0 ] || gofmt -l "$@"
+	' sh <"$tmp/gofiles") || return 1
+	[ -z "$unformatted" ] || {
+		printf 'gofmt needed:\n%s\n' "$unformatted"
+		return 1
+	}
+}
+
+run_ops_test() {
+	case "$1" in
+	*.cjs) node "$1" ;;
+	*)
+		if head -n 1 "$1" | grep -q bash; then bash "$1"; else sh "$1"; fi
+		;;
+	esac
+}
+
+if [ "$gofmt_needed" = 1 ]; then
+	if command -v gofmt >/dev/null 2>&1; then step gofmt run_gofmt; else skip gofmt 'gofmt not found'; fi
+fi
+if [ "$go_changed" = 1 ]; then
+	if command -v go >/dev/null 2>&1; then
+		step 'go vet' go vet ./...
+		step 'go test' go test ./...
+	else
+		skip 'go vet/test' 'go not found'
+	fi
+fi
+
+for t in ops/test-*; do
+	[ -f "$t" ] || continue
+	case "$t" in
+	*.cjs) [ "$ops_changed" = 1 ] || [ "$js_changed" = 1 ] || continue ;;
+	*) [ "$ops_changed" = 1 ] || continue ;;
+	esac
+	if [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
+		skip "$t" 'node not found'
+	else
+		step "$t" run_ops_test "$t"
+	fi
+done
+
+if [ "$ios_changed" = 1 ]; then
+	if command -v mobilebuildmcp >/dev/null 2>&1 && command -v xcrun >/dev/null 2>&1; then
+		step 'ios test' python3 ops/mobile-slot --ios-unit
+	else
+		skip ios 'MobileBuildMCP CLI or Xcode not available'
+	fi
+fi
+
+if [ "$android_changed" = 1 ]; then
+	if [ "$(uname -s)" = Darwin ]; then
+		jbr="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+		if [ -z "${JAVA_HOME:-}" ] && [ -x "$jbr/bin/java" ]; then
+			export JAVA_HOME="$jbr" PATH="$jbr/bin:$PATH"
+		fi
+		if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ ! -f android/local.properties ] && [ -d "$HOME/Library/Android/sdk" ]; then
+			export ANDROID_HOME="$HOME/Library/Android/sdk"
+		fi
+	fi
+	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+	if [ -z "$sdk" ] && [ -f android/local.properties ]; then
+		sdk=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
+	fi
+	if ! java -version >/dev/null 2>&1; then
+		skip android 'no usable Java (JAVA_HOME)'
+	elif [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+		skip android 'no Android SDK (ANDROID_HOME)'
+	else
+		step android sh -c 'cd android && ./gradlew :app:testDebugUnitTest --console=plain'
+	fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+	printf 'check: FAIL (%d)\n' "$fails"
+	exit 1
+fi
+if [ "$steps" = 0 ]; then
+	printf 'check: PASS (no affected checks vs %s)\n' "$base"
+else
+	printf 'check: PASS\n'
+fi

@@ -4,20 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"example.com/go-web-app/internal/sqlite"
 )
 
 func TestSharedNavigation(t *testing.T) {
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "navigation.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
+	store := fixtureStore(t)
 	session := strings.Repeat("a", 64)
 	if _, err := store.Exec("INSERT INTO accounts(id,phone,role) VALUES (1,'62811111111','staff')"); err != nil {
 		t.Fatal(err)
@@ -101,16 +94,17 @@ func TestNativeNavigationLoadsOnlyCurrentLayoutStyles(t *testing.T) {
 		path   string
 		active []string
 	}{
-		{"/", []string{"showcase"}},
+		{"/", []string{"showcase", "showcase account customer checkout"}},
 		{"/blog", []string{"blog"}},
-		{"/pesan", []string{"account"}},
+		{"/pesan", []string{"account customer checkout", "showcase account customer checkout"}},
+		{"/masuk", []string{"account customer checkout", "showcase account customer checkout"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			w := guest.request(http.MethodGet, tc.path, nil)
 			if w.Code != http.StatusOK {
 				t.Fatalf("page returned HTTP %d", w.Code)
 			}
-			for _, layout := range []string{"account", "showcase", "blog"} {
+			for _, layout := range []string{"account", "account customer", "account customer checkout", "showcase account customer checkout", "showcase", "blog"} {
 				deferred := strings.Contains(w.Body.String(), `<template data-layout-style="`+layout+`">`)
 				if deferred == slices.Contains(tc.active, layout) {
 					t.Errorf("unexpected stylesheet state for %s, deferred %t", layout, deferred)
@@ -188,7 +182,7 @@ func TestCartImportAfterSignIn(t *testing.T) {
 	}
 	page := b.request("GET", "/pesan/keranjang", nil)
 	accessCode(t, page, 200, "7 kg")
-	accessCode(t, page, 200, "Rp 560.000")
+	accessCode(t, page, 200, "Rp 840.000")
 }
 
 func TestNavigationScriptsAndStylesContracts(t *testing.T) {
@@ -204,10 +198,12 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 	if !ok || !closed {
 		t.Fatal("missing brand navigation")
 	}
+	menuEnd := strings.Index(nav, "</ul>")
+	actions := strings.Index(nav, `<ul class="shop-actions">`)
 	accountIdx := strings.Index(nav, `>Masuk</a>`)
 	bagIdx := strings.Index(nav, `<li class="bag">`)
-	if accountIdx < 0 || bagIdx < 0 || bagIdx < accountIdx {
-		t.Errorf("expected Pesan (.bag) after Masuk in DOM order to match visual order; nav=%s", nav)
+	if menuEnd < 0 || actions < menuEnd || accountIdx < actions || bagIdx < accountIdx {
+		t.Errorf("expected Masuk and Pesan after the collapsible discovery menu; nav=%s", nav)
 	}
 
 	checks := []struct {
@@ -220,10 +216,13 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`location.pathname !== '/'`,
 				`setupPasswordToggles`,
 				`setupStockControls`,
+				`setupOrderPopup`,
+				`expectedSelectorForAction`,
+				`showModal`,
 				`valueAsNumber`,
 				`.password-toggle[hidden]`,
 				`Sembunyikan kata sandi`,
-				`main.querySelector('p[role="alert"]')`,
+				`main.querySelector('p[role="alert"]:not([data-console-notice])')`,
 				`main.querySelector('[aria-invalid="true"]')`,
 			},
 		},
@@ -231,8 +230,8 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 			"/static/navigation.css",
 			[]string{
 				`html:has(#narita-page[lang=id]) { --header-height: clamp(4rem, 6.3vw, 5.5rem); }`,
-				`#narita-page[lang=id] .masthead:not(.is-compact) .bag`,
-				`.bag a { gap:.5rem; }`,
+				`touch-action: manipulation`,
+				`.shop-actions a, .site-menu a`,
 			},
 		},
 		{
@@ -271,6 +270,8 @@ func TestNavigationScriptsAndStylesContracts(t *testing.T) {
 				`.owner-masthead`,
 				`.admin-kpis`,
 				`.stock-grid`,
+				`dialog.admin-dialog`,
+				`overscroll-behavior: contain`,
 				`:focus-visible`,
 				`prefers-reduced-motion`,
 			},

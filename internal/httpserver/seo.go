@@ -1,17 +1,21 @@
 package httpserver
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
 const (
 	storePhoneDisplay = "081268415522"
 	storePhoneE164    = "+6281268415522"
-	storeEmail        = "kerupukatomnarita@gmail.com"
-	storeWhatsAppURL  = "https://wa.me/628983703325"
+	storeEmail        = "store@kerupuknarita.com"
+	storeWhatsAppURL  = "https://wa.me/6281268415522"
+	storeFacebookURL  = "https://www.facebook.com/kerupukatomnarita"
+	storeInstagramURL = "https://www.instagram.com/kerupukatomnarita/"
 	storeCategory     = "Food, Beverages & Tobacco > Food Items > Snack Foods"
 	storeProductType  = "Makanan Ringan > Kerupuk Ikan > Kerupuk Atom"
 )
@@ -47,17 +51,18 @@ func feedAssetPath(asset string) string {
 
 func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 	gcfg, _ := loadGoogleConfig()
+	price500g, price1kg := rupiah(pricePer500g), rupiah(pricePerKg)
 	node := map[string]any{
 		"@type":              "Store",
 		"@id":                origin + "/#store",
 		"name":               shop.Name,
 		"url":                origin + "/",
-		"description":        "Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g dengan penjualan per kilogram.",
+		"description":        fmt.Sprintf("Produsen dan toko Kerupuk Atom ikan tenggiri asli dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Tersedia empat varian dalam kemasan 500 g (%s) dan 1 kg (%s).", price500g, price1kg),
 		"image":              origin + "/static/" + products[0].FeedImage,
 		"logo":               origin + "/static/narita-mark.svg",
 		"telephone":          storePhoneE164,
 		"email":              storeEmail,
-		"priceRange":         "Rp 80.000 / kg",
+		"priceRange":         price500g + " - " + price1kg,
 		"currenciesAccepted": "IDR",
 		"paymentAccepted":    "Cash, Bank Transfer, QRIS, Virtual Account, Credit Card",
 		"hasMap":             shop.MapsURL,
@@ -82,7 +87,7 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 			"email":             storeEmail,
 			"availableLanguage": []string{"id"},
 		},
-		"sameAs": []string{storeWhatsAppURL, shop.MapsURL},
+		"sameAs": []string{storeWhatsAppURL, shop.MapsURL, storeFacebookURL, storeInstagramURL},
 	}
 	if gcfg.StoreCode != "" {
 		node["branchCode"] = gcfg.StoreCode
@@ -98,21 +103,26 @@ func storeOrganizationSchema(origin string, shop sqlite.Shop) map[string]any {
 }
 
 func catalogItemListSchema(origin, id string) map[string]any {
-	elements := make([]map[string]any, 0, len(products))
-	for i, item := range products {
-		elements = append(elements, map[string]any{
-			"@type":    "ListItem",
-			"position": i + 1,
-			"name":     "Kerupuk Atom Narita " + item.Name + " 1 kg",
-			"url":      origin + "/produk/" + item.Key,
-			"image":    origin + "/static/" + item.FeedImage,
-		})
+	elements := make([]map[string]any, 0, len(products)*2)
+	pos := 1
+	for _, item := range products {
+		for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+			packKey := catalog.PackKey(item.Key, packGrams)
+			elements = append(elements, map[string]any{
+				"@type":    "ListItem",
+				"position": pos,
+				"name":     item.PackTitle(packGrams),
+				"url":      origin + "/produk/" + packKey,
+				"image":    origin + "/static/" + item.FeedImage,
+			})
+			pos++
+		}
 	}
 	return map[string]any{
 		"@type":           "ItemList",
 		"@id":             id,
-		"name":            "Varian Kerupuk Atom Narita 1 kg",
-		"numberOfItems":   len(products),
+		"name":            "Varian Kerupuk Atom Narita 500 g dan 1 kg",
+		"numberOfItems":   len(elements),
 		"itemListElement": elements,
 	}
 }
@@ -134,11 +144,12 @@ func breadcrumbListSchema(items ...[2]string) map[string]any {
 }
 
 func homeSEO(origin string, shop sqlite.Shop) seoMeta {
+	price500g, price1kg := rupiah(pricePer500g), rupiah(pricePerKg)
 	seo := seoMeta{
 		PublicOrigin:  origin,
 		CanonicalPath: "/",
 		Title:         "Narita · Kerupuk Atom dari Moro",
-		Description:   "Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli Rp 80.000/kg untuk pengambilan di Moro atau pengiriman tersedia.",
+		Description:   fmt.Sprintf("Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli %s (500 g) dan %s (1 kg) untuk pengambilan di Moro atau pengiriman tersedia.", price500g, price1kg),
 		OGType:        "website",
 		ImagePath:     "/static/" + products[0].FeedImage,
 		ImageAlt:      products[0].Alt,
@@ -154,7 +165,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bisa pesan beberapa varian sekaligus?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Bisa. Isi jumlah kilogram untuk setiap varian. Semua pilihan masuk ke satu pesanan.",
+				"text":  fmt.Sprintf("Bisa. Pilih kemasan 500 g (%s) atau 1 kg (%s) untuk setiap varian. Semua pilihan masuk ke satu pesanan.", price500g, price1kg),
 			},
 		},
 		{
@@ -162,7 +173,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana pengemasannya?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Foto menunjukkan kemasan 500 g. Harga dihitung per kilogram. Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.",
+				"text":  fmt.Sprintf("Foto menunjukkan kemasan 500 g. Tersedia ukuran 500 g (%s) dan 1 kg (%s). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.", price500g, price1kg),
 			},
 		},
 		{
@@ -178,7 +189,7 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 			"name":  "Bagaimana cara memesan grosir?",
 			"acceptedAnswer": map[string]any{
 				"@type": "Answer",
-				"text":  "Hubungi tim Narita melalui WhatsApp untuk mengecek stok dan ongkos kirim dari Moro.",
+				"text":  "Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
 			},
 		},
 	}
@@ -207,16 +218,18 @@ func homeSEO(origin string, shop sqlite.Shop) seoMeta {
 	return seo
 }
 
-func variantSEO(origin string, item product, available int64) seoMeta {
+func variantSEO(origin string, item product, packGrams, availableGrams int64) seoMeta {
 	availability := "out of stock"
-	if available > 0 {
+	if availableGrams >= packGrams {
 		availability = "in stock"
 	}
+	packKey := catalog.PackKey(item.Key, packGrams)
+	packLabel := item.PackLabel(packGrams)
 	seo := seoMeta{
 		PublicOrigin:  origin,
-		CanonicalPath: "/produk/" + item.Key,
-		Title:         "Kerupuk Atom " + item.Name + " 1 kg · Narita",
-		Description:   item.Description,
+		CanonicalPath: "/produk/" + packKey,
+		Title:         "Kerupuk Atom " + item.Name + " " + packLabel + " · Narita",
+		Description:   item.Description(),
 		OGType:        "product",
 		ImagePath:     "/static/" + item.FeedImage,
 		ImageAlt:      item.Alt,
@@ -226,9 +239,9 @@ func variantSEO(origin string, item product, available int64) seoMeta {
 			Brand:          "Narita",
 			Availability:   availability,
 			Condition:      "new",
-			PriceAmount:    strconv.FormatInt(pricePerKg, 10),
+			PriceAmount:    strconv.FormatInt(item.PackPrice(packGrams), 10),
 			PriceCurrency:  "IDR",
-			RetailerItemID: item.ShopifyVariant,
+			RetailerItemID: item.PackID(packGrams),
 			ItemGroupID:    storefrontProductGroup,
 			Category:       storeCategory,
 		},
@@ -239,12 +252,49 @@ func variantSEO(origin string, item product, available int64) seoMeta {
 	breadcrumb := breadcrumbListSchema(
 		[2]string{"Beranda", origin + "/"},
 		[2]string{"Produk", origin + "/#produk"},
-		[2]string{item.Name, origin + "/produk/" + item.Key},
+		[2]string{item.Name + " " + packLabel, origin + "/produk/" + packKey},
 	)
 	breadcrumb["@context"] = "https://schema.org"
 	seo.Schemas = []any{
-		productGroupSchema(origin, item, available),
+		productGroupSchema(origin, item, packGrams, availableGrams),
 		breadcrumb,
+	}
+	return seo
+}
+
+func grosirSEO(origin string, shop sqlite.Shop) seoMeta {
+	seo := seoMeta{
+		PublicOrigin:  origin,
+		CanonicalPath: "/grosir",
+		Title:         "Grosir · Kerupuk Atom Narita",
+		Description:   "Ingin informasi lebih lanjut tentang pesanan grosir Kerupuk Atom Narita dari Moro? Hubungi tim Narita langsung melalui WhatsApp untuk cek stok, harga grosir, dan pengiriman.",
+		OGType:        "website",
+		ImagePath:     "/static/" + products[0].FeedImage,
+		ImageAlt:      products[0].Alt,
+		ImageWidth:    640,
+		ImageHeight:   640,
+	}
+	if origin == "" {
+		return seo
+	}
+	seo.Schemas = []any{
+		map[string]any{
+			"@context": "https://schema.org",
+			"@graph": []any{
+				map[string]any{
+					"@type":       "WebPage",
+					"url":         origin + "/grosir",
+					"name":        "Informasi Pesanan Grosir Kerupuk Atom Narita",
+					"description": seo.Description,
+					"inLanguage":  "id-ID",
+					"publisher":   map[string]string{"@id": origin + "/#store"},
+				},
+				breadcrumbListSchema(
+					[2]string{"Beranda", origin + "/"},
+					[2]string{"Grosir", origin + "/grosir"},
+				),
+			},
+		},
 	}
 	return seo
 }

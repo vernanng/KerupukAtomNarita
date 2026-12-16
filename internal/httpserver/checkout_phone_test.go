@@ -57,6 +57,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 			}
 			kg := fmt.Sprint(tc.kg)
 			page := b.request(http.MethodGet, "/pesan/checkout?bulat="+kg, nil)
+			accessCode(t, page, 200, `placeholder="Contoh 081234567890"`)
 			accessCode(t, page, 200, `<label for="contact-phone">Nomor WhatsApp</label>`)
 			accessCode(t, page, 200, `id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" maxlength="30" required value="`+tc.defaultPhone+`"`)
 			key := keyPattern.FindStringSubmatch(page.Body.String())
@@ -88,7 +89,7 @@ func TestCheckoutRequiresWhatsApp(t *testing.T) {
 				checkState(0, 0, stock)
 			}
 
-			subtotal := tc.kg * 80000
+			subtotal := tc.kg * 120000
 			const oldQuote = formPath + "/old"
 			exec(`INSERT INTO delivery_quotes(id,account_id,guest_browser_hash,guest_name,cart,method,address,subtotal,shipping_fee,total_kg,contact_phone,created_at)
 				VALUES('old',?,?,?,?,?,?,?,?,?,'',unixepoch())`, account, guestHash, guestName, "bulat="+kg, tc.method, address, subtotal, tc.fee, tc.kg)

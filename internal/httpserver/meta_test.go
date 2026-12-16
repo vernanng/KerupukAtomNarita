@@ -211,7 +211,7 @@ func TestMetaViewContentDeduplicates(t *testing.T) {
 			t.Fatal("browser and server event IDs, URL, IP, or match keys differ")
 		}
 		if event.Name == "ViewContent" {
-			if event.Data["value"] != float64(pricePerKg) || tag.Get("cd[value]") != "80000" {
+			if event.Data["value"] != float64(pricePerKg) || tag.Get("cd[value]") != "120000" {
 				t.Fatal("product event emitted the wrong unit price")
 			}
 			if !strings.Contains(tag.Get("cd[contents]"), products[0].ShopifyVariant) {
@@ -360,7 +360,7 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 	form := quickOrderFixture()
 	form.Set("key", startQuickOrderFixture(t, guest))
 	form.Set("intent", "place")
-	form.Set("total", "240000")
+	form.Set("total", "360000")
 	consent := &http.Cookie{Name: metaConsentCookie, Value: "yes"}
 	fbp := &http.Cookie{Name: "narita_meta_fbp", Value: "fb.1.1768000000000.123456"}
 	var handoff []*http.Cookie
@@ -395,7 +395,7 @@ func TestMetaDirectCheckoutDeduplicates(t *testing.T) {
 	event := <-events
 	checkPendingPixel(t, m, handoff, event)
 	key, _, _ := strings.Cut(form.Get("key"), ".")
-	if event.Name != "InitiateCheckout" || event.Data["value"] != float64(240000) || event.Data["num_items"] != float64(3) {
+	if event.Name != "InitiateCheckout" || event.Data["value"] != float64(360000) || event.Data["num_items"] != float64(3) {
 		t.Fatal("unexpected checkout event data")
 	}
 	attributed, err := store.HasMetaOrderAttribution(t.Context(), 1)
@@ -462,7 +462,7 @@ func TestMetaStandardCheckoutInitiateCheckout(t *testing.T) {
 	}
 	ev := <-events
 	checkPendingPixel(t, m, handoff, ev)
-	if ev.Name != "InitiateCheckout" || ev.URL != "https://shop.example.com/pesan/checkout" || ev.Data["value"] != float64(240000) {
+	if ev.Name != "InitiateCheckout" || ev.URL != "https://shop.example.com/pesan/checkout" || ev.Data["value"] != float64(360000) {
 		t.Fatalf("unexpected standard checkout event: %+v", ev)
 	}
 }
@@ -486,7 +486,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	form := quickOrderFixture()
 	form.Set("key", startQuickOrderFixture(t, guest))
 	form.Set("intent", "place")
-	form.Set("total", "240000")
+	form.Set("total", "360000")
 	req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
 	req.RemoteAddr = "203.0.113.88:4444"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -533,7 +533,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 		t.Fatalf("expected 1 Purchase event for paid pickup, got %d", len(events))
 	}
 	ev := <-events
-	if ev.Name != "Purchase" || ev.ID != metaPurchaseID(1) || ev.Data["value"] != float64(240000) ||
+	if ev.Name != "Purchase" || ev.ID != metaPurchaseID(1) || ev.Data["value"] != float64(360000) ||
 		ev.Data["order_id"] != "1" || ev.User["client_ip_address"] != "203.0.113.88" || ev.User["fbp"] != fbp.Value {
 		t.Fatalf("unexpected Purchase event: %+v", ev)
 	}
@@ -545,7 +545,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 		t.Fatalf("paid order purchase pixel returned %d", pxRes.Code)
 	}
 	pixel := metaPixelValues(t, pxRes.Body.String())["Purchase"]
-	if pixel.Get("eid") != ev.ID || pixel.Get("cd[order_id]") != "1" || pixel.Get("cd[value]") != "240000" {
+	if pixel.Get("eid") != ev.ID || pixel.Get("cd[order_id]") != "1" || pixel.Get("cd[value]") != "360000" {
 		t.Fatalf("Purchase Pixel mismatch: %v vs %+v", pixel, ev)
 	}
 	unauthReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?purchase=1", nil)
@@ -564,7 +564,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	form2.Set("payment_method", "online")
 	qKey2, _, _ := strings.Cut(form2.Get("key"), ".")
 	basket2 := readCart(form2, "intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method")
-	quote2, err := quoteWithContact(basket2, "pickup", "", payOnline, "Budi", "081234567890", false, true)
+	quote2, err := quoteWithContact(basket2, "pickup", "", "", "", "", payOnline, "Budi", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -589,7 +589,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	}
 	dokuEvent := doku.Event{}
 	dokuEvent.Order.Reference = attempt.Ref
-	dokuEvent.Order.Amount = 240000
+	dokuEvent.Order.Amount = 360000
 	dokuEvent.Order.Currency = "IDR"
 	dokuEvent.Service.ID = "VIRTUAL_ACCOUNT"
 	dokuEvent.Channel.ID = "VIRTUAL_ACCOUNT_DOKU"
@@ -617,7 +617,7 @@ func TestMetaPurchasePaidOnlyAndDeduplicates(t *testing.T) {
 	form3.Set("key", startQuickOrderFixture(t, guestNoConsent))
 	qKey3, _, _ := strings.Cut(form3.Get("key"), ".")
 	basket3 := readCart(form3, "intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method")
-	quote3, err := quoteWithContact(basket3, "pickup", "", payAtPickup, "Sari", "081234567890", false, true)
+	quote3, err := quoteWithContact(basket3, "pickup", "", "", "", "", payAtPickup, "Sari", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -861,12 +861,15 @@ func TestMetaSiteWidePublicPagesAndExternalID(t *testing.T) {
 
 	store, browser := authFixture(t, nil)
 	guest := browser()
-	// Every public storefront page renders the Meta consent control.
+	// Only Privasi exposes preferences. Other public pages have a hidden frame host.
 	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/privacy-policy", "/policies/contact-information"} {
 		res := guest.request(http.MethodGet, path, nil)
 		accessCode(t, res, http.StatusOK, "data-meta-statistics")
+		if strings.Contains(res.Body.String(), "Izinkan Meta") || strings.Contains(res.Body.String(), "data-meta-preference") != (path == "/policies/privacy-policy") {
+			t.Fatalf("unexpected Meta preference on %s", path)
+		}
 	}
-	// Private paths (and legacy empty /checkout) never render the public consent control.
+	// Private paths (and legacy empty /checkout) never render the public measurement host.
 	for _, path := range []string{"/masuk", "/pesan/keranjang", "/checkout"} {
 		res := guest.request(http.MethodGet, path, nil)
 		if strings.Contains(res.Body.String(), "data-meta-statistics") {
@@ -948,7 +951,7 @@ func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
 
 	quoteKey := "fedcba9876543210fedcba9876543210"
 	basket := readCart(url.Values{"bulat": {"2"}, "panjang": {"1"}})
-	quote, err := quoteWithContact(basket, "pickup", "", payOnline, "Siti", "081234567890", false, true)
+	quote, err := quoteWithContact(basket, "pickup", "", "", "", "", payOnline, "Siti", "081234567890", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1020,7 +1023,7 @@ func TestMetaAddPaymentInfoAndCheckoutSource(t *testing.T) {
 	}
 	ev := <-events
 	checkPendingPixel(t, m, payRes.Result().Cookies(), ev)
-	if ev.Name != "AddPaymentInfo" || ev.ID != metaPaymentInfoID(orderID) || ev.Data["order_id"] != strconv.FormatInt(orderID, 10) || ev.Data["value"] != float64(240000) {
+	if ev.Name != "AddPaymentInfo" || ev.ID != metaPaymentInfoID(orderID) || ev.Data["order_id"] != strconv.FormatInt(orderID, 10) || ev.Data["value"] != float64(360000) {
 		t.Fatalf("unexpected AddPaymentInfo event: %+v", ev)
 	}
 
@@ -1118,7 +1121,7 @@ func TestMetaPurchaseRetryAndDatasetQualityAdmin(t *testing.T) {
 		form := quickOrderFixture()
 		form.Set("key", startQuickOrderFixture(t, guest))
 		form.Set("intent", "place")
-		form.Set("total", "240000")
+		form.Set("total", "360000")
 		req := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.AddCookie(guest.cookies[guestCheckoutCookie])

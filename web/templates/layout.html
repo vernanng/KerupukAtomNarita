@@ -1,6 +1,7 @@
 {{define "common-head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ab291f">
+<meta name="theme-color" content="#c21520">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/svg+xml" sizes="any" href="{{staticAsset "static/narita-mark.svg"}}">
 <link rel="stylesheet" href="{{staticAsset "static/brand.css"}}">
 <link rel="stylesheet" href="{{staticAsset "static/navigation.css"}}">
@@ -8,7 +9,8 @@
 <script defer src="{{staticAsset "static/htmx.min.js"}}" integrity="sha384-6NzMyCdh08UZ4b4M17SJJKQLdDijx4z2IqqKLKD0Q/PzCFQLpFuk3konY0WgqbTy"></script>
 <script defer src="{{staticAsset "static/navigation.js"}}"></script>
 <script defer src="{{staticAsset "static/quantity.js"}}"></script>
-<script defer src="{{staticAsset "static/home.js"}}"></script>{{end}}
+<script defer src="{{staticAsset "static/home.js"}}"></script>
+<script defer src="{{staticAsset "static/webmcp.js"}}"></script>{{end}}
 
 {{define "seo-head"}}<meta name="description" content="{{.Description}}">
 {{if .PublicOrigin}}<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
@@ -47,12 +49,14 @@
 
 {{define "page-head"}}{{template "layout-head" "account"}}{{end}}
 {{define "layout-head"}}{{template "common-head"}}
-{{template "layout-style" (layoutStyle "site.css" "account" .)}}
-{{template "layout-style" (layoutStyle "dashboard.css" "account" .)}}
+{{template "layout-style" (layoutStyle "site.css" "account customer checkout" .)}}
+{{template "layout-style" (layoutStyle "dashboard.css" "account customer" .)}}
 {{template "layout-style" (layoutStyle "admin.css" "account" .)}}
 {{template "layout-style" (layoutStyle "home.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "warisan.css" "showcase" .)}}
 {{template "layout-style" (layoutStyle "blog.css" "blog" .)}}
+{{template "layout-style" (layoutStyle "daisyui.css" "showcase account customer checkout" .)}}
+<link rel="stylesheet" href="{{staticAsset "static/narita.css"}}">
 {{end}}
 
 {{define "layout-style"}}{{if .Active}}
@@ -63,7 +67,7 @@
 
 {{define "navigation-start"}}<p class="navigation-status" role="status"></p>
 <div id="narita-navigation" hx-boost:inherited="true" hx-target:inherited="#narita-navigation" hx-select:inherited="#narita-page" hx-swap:inherited="innerHTML settle:0 show:none" hx-sync:inherited="drop">{{end}}
-{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="id" data-private-navigation>{{end}}
+{{define "private-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="{{or . "account"}}" lang="id" data-private-navigation>{{end}}
 {{define "admin-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{end}}
 {{define "page-end"}}</div></div>{{end}}
 
@@ -73,7 +77,7 @@
 <header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
 <a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{else if and $en (eq .ActiveAdmin "overview")}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
-<button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu">Menu</button>
+<button class="site-menu-toggle" type="button" popovertarget="site-menu" aria-controls="site-menu" aria-label="Menu">Menu</button>
 <ul id="site-menu" class="site-menu" popover>
 {{if $en}}
 <li><a {{if eq .ActiveAdmin "orders"}}aria-current="page" {{end}}href="/admin/orders">Prepare orders</a></li>
@@ -85,10 +89,13 @@
 <li><a {{if eq .ActiveAdmin "access"}}aria-current="page" {{end}}href="/admin/akses">Owner access</a></li>
 <li class="menu-divider"><form method="post" action="/keluar"><button>Sign out</button></form></li>
 {{else}}
+<li><a href="/{{if eq .Section "home"}}#konten-utama{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Beranda</a></li>
 <li><a href="/#produk">Produk</a></li>
 <li><a href="/grosir"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a></li>
 <li><a href="/#cerita">Cerita</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
-<li><a href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
-<li class="bag"><a href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
+</ul>
+<ul class="shop-actions">
+<li class="profile"><a aria-label="{{if .SignedIn}}Akun{{else}}Masuk{{end}}" href="{{.AccountHref}}"{{if eq .Section "account"}} aria-current="page"{{else if eq .Section "account-area"}} aria-current="location"{{end}}>{{if .SignedIn}}Akun{{else}}Masuk{{end}}</a></li>
+<li class="bag"><a aria-label="Pesan" href="{{.ShopHref}}"{{if eq .Section "shop"}} aria-current="page"{{else if eq .Section "checkout"}} aria-current="location"{{end}}>Pesan</a></li>
 {{end}}</ul></nav></div></header>{{end}}

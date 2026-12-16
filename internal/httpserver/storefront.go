@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,11 +20,64 @@ import (
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const storefrontProductGroup = "kerupuk-atom-narita-1-kg"
+const (
+	storefrontProductGroup       = "kerupuk-atom-narita-1-kg"
+	pricePerKg             int64 = 120000
+	pricePer500g           int64 = 60000
+)
+
+var shopifyMerchantItemID = regexp.MustCompile(`^shopify_[A-Za-z]{2}_[0-9]+_([0-9]+)$`)
+
+func productByMerchantID(raw string) (product, int64, bool) {
+	id := strings.TrimSpace(raw)
+	packGrams := catalog.Pack1Kg
+	if trimmed, has500g := strings.CutSuffix(id, catalog.Pack500gSuffix); has500g {
+		packGrams = catalog.Pack500g
+		id = trimmed
+	}
+	if m := shopifyMerchantItemID.FindStringSubmatch(id); len(m) == 2 {
+		id = m[1]
+	}
+	slug := catalog.Slug(id)
+	for _, item := range products {
+		if item.ShopifyVariant == id || item.Key == slug {
+			return item, packGrams, true
+		}
+	}
+	return product{}, 0, false
+}
 
 type product struct {
 	Key, Name, Image, Alt, ShopifyVariant, Color string
-	Description, Shape, FeedImage                string
+	description, Shape, FeedImage                string
+}
+
+func (p product) Description() string {
+	return fmt.Sprintf("%s, tersedia dalam kemasan 500 g (%s) dan 1 kg (%s).", p.description,
+		rupiah(p.PackPrice(catalog.Pack500g)), rupiah(p.PackPrice(catalog.Pack1Kg)))
+}
+
+func (p product) Pack500gKey() string { return catalog.PackKey(p.Key, catalog.Pack500g) }
+func (p product) PackID(packGrams int64) string {
+	if packGrams == catalog.Pack500g {
+		return p.Pack500gKey()
+	}
+	return p.ShopifyVariant
+}
+func (p product) PackPrice(packGrams int64) int64 {
+	if packGrams == catalog.Pack500g {
+		return pricePer500g
+	}
+	return pricePerKg
+}
+func (p product) PackLabel(packGrams int64) string {
+	if packGrams == catalog.Pack500g {
+		return "500 g"
+	}
+	return "1 kg"
+}
+func (p product) PackTitle(packGrams int64) string {
+	return "Kerupuk Atom Narita " + p.Name + " " + p.PackLabel(packGrams)
 }
 
 // Update a variant's image URL version when replacing its WebP.
@@ -36,7 +91,7 @@ var products = []product{
 		Image:          "varian-bulat.webp?v=4",
 		FeedImage:      "varian-bulat.jpg",
 		Alt:            "Kerupuk Atom Narita Bulat dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna keemasan, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+		description:    "Kerupuk Atom Narita varian Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna keemasan, berlabel halal",
 	},
 	{
 		Key:            catalog.WarnaWarniBulat,
@@ -47,7 +102,7 @@ var products = []product{
 		Image:          "varian-warna-warni-bulat.webp?v=4",
 		FeedImage:      "varian-warna-warni-bulat.jpg",
 		Alt:            "Kerupuk Atom Narita Warna Warni Bulat dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Warna Warni Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna krem, merah muda, hijau, dan kuning, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+		description:    "Kerupuk Atom Narita varian Warna Warni Bulat dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, warna krem, merah muda, hijau, dan kuning, berlabel halal",
 	},
 	{
 		Key:            catalog.Panjang,
@@ -58,7 +113,7 @@ var products = []product{
 		Image:          "varian-panjang.webp?v=4",
 		FeedImage:      "varian-panjang.jpg",
 		Alt:            "Kerupuk Atom Narita Panjang dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna putih, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+		description:    "Kerupuk Atom Narita varian Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna putih, berlabel halal",
 	},
 	{
 		Key:            catalog.WarnaWarniPanjang,
@@ -69,7 +124,7 @@ var products = []product{
 		Image:          "varian-warna-warni-panjang.webp?v=4",
 		FeedImage:      "varian-warna-warni-panjang.jpg",
 		Alt:            "Kerupuk Atom Narita Warna Warni Panjang dalam kemasan 500 g",
-		Description:    "Kerupuk Atom Narita varian Warna Warni Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna-warni, berlabel halal, kemasan 500 g dijual per kg (Rp 80.000/kg).",
+		description:    "Kerupuk Atom Narita varian Warna Warni Panjang dari Pulau Moro, Kabupaten Karimun, Kepulauan Riau. Berbahan ikan tenggiri asli, bentuk memanjang warna-warni, berlabel halal",
 	},
 }
 
@@ -80,18 +135,18 @@ func (p product) LegacyKey() string {
 	return ""
 }
 
-func quantityValues(values url.Values, p product) []string {
-	entries := values[p.Key]
+func quantityValues(values url.Values, p product, packGrams int64) []string {
+	entries := values[catalog.PackKey(p.Key, packGrams)]
 	if key := p.LegacyKey(); key != "" {
 		// Supplying both spellings is the same as supplying a quantity twice.
-		return slices.Concat(entries, values[key])
+		return slices.Concat(entries, values[catalog.PackKey(key, packGrams)])
 	}
 	return entries
 }
 
 func validQuantityFields(values url.Values, controls ...string) bool {
 	for key := range values {
-		if !catalog.ValidStorageKey(catalog.StorageKey(key)) && !slices.Contains(controls, key) {
+		if !catalog.ValidCartKey(key) && !slices.Contains(controls, key) {
 			return false
 		}
 	}
@@ -125,10 +180,6 @@ type storefrontPage struct {
 	SEO                   seoMeta
 }
 
-func (p storefrontPage) Grosir() bool {
-	return p.Quick != nil && (p.Quick.Quote.Method == "batam" || portShippingRate(p.Quick.Quote.Method) > 0)
-}
-
 func (p storefrontPage) ReturnPath() string {
 	if p.Quick == nil {
 		return "/"
@@ -139,16 +190,14 @@ func (p storefrontPage) ReturnPath() string {
 	if p.Quick.Review {
 		return "/pesan/cepat/" + p.Quick.Quote.ID + "#quick-order"
 	}
-	if p.Grosir() {
-		return p.Quick.Cart.link("/grosir")
-	}
-	if p.Quick.Cart.Weight > 0 {
+	if p.Quick.Cart.WeightGrams > 0 {
 		return "/?lanjut=1&" + p.Quick.Cart.Query + "#quick-order"
 	}
 	return "/#produk"
 }
 
-func (storefrontPage) Price() int64 { return pricePerKg }
+func (storefrontPage) Price() int64     { return pricePerKg }
+func (storefrontPage) Price500g() int64 { return pricePer500g }
 
 // The identity representation remains available to clients that decline gzip.
 func acceptsStoreGzip(header string) bool {
@@ -194,17 +243,15 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 			values, err := url.ParseQuery(r.URL.RawQuery)
 			basket := readCart(values, "lanjut")
 			resume := len(values["lanjut"]) == 1 && values.Get("lanjut") == "1"
-			shortcut := basket.Weight == 1 && r.URL.RawQuery == basket.Query
-			if err == nil && basket.Error == "" && basket.Weight > 0 && (resume || shortcut) {
+			shortcut := len(values) == 1 && basket.SinglePackShortcut() && r.URL.RawQuery == basket.Query
+			if err == nil && basket.Error == "" && basket.WeightGrams > 0 && (resume || shortcut) {
 				checkout := shopperCheckout{store: store, views: views, ready: ready, publicOrigin: publicOrigin}
 				if err := checkout.readStock(r, &basket); err != nil {
 					http.Error(w, "Stok belum dapat dimuat.", http.StatusServiceUnavailable)
 					return
 				}
 				page := checkoutPage{Cart: basket, SignedIn: signedIn}
-				page.Quote.Total = basket.Total
-				page.Quote.Method = "pickup"
-				page.Quote.PaymentMethod = payAtPickup
+				page.Quote = checkout.initialQuickQuote(basket)
 				checkout.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
 				return
 			}
@@ -246,10 +293,61 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 		}
 		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
 	})
+	// Support Shopify-style /cart/{variant}:{qty} checkout links from Merchant Center.
+	mux.HandleFunc("GET /cart", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, "/pesan/keranjang", http.StatusFound)
+	})
+	mux.HandleFunc("GET /cart/{items}", func(w http.ResponseWriter, r *http.Request) {
+		rawItems := strings.Split(r.PathValue("items"), ",")
+		if len(rawItems) == 0 || len(rawItems) > 16 {
+			pageNotFound(w)
+			return
+		}
+		quantities := make(map[string]int64, len(products)*2)
+		for _, entry := range rawItems {
+			rawID, rawQty, ok := strings.Cut(entry, ":")
+			if !ok || rawID == "" || rawQty == "" {
+				pageNotFound(w)
+				return
+			}
+			item, packGrams, found := productByMerchantID(rawID)
+			if !found {
+				pageNotFound(w)
+				return
+			}
+			qty, err := strconv.ParseUint(rawQty, 10, 64)
+			if err != nil || qty < 1 || qty > 1000 {
+				pageNotFound(w)
+				return
+			}
+			cartKey := catalog.PackKey(item.Key, packGrams)
+			quantities[cartKey] = min(quantities[cartKey]+int64(qty), 1000)
+		}
+		values := url.Values{}
+		for _, item := range products {
+			for _, packGrams := range []int64{catalog.Pack500g, catalog.Pack1Kg} {
+				cartKey := catalog.PackKey(item.Key, packGrams)
+				if qty := quantities[cartKey]; qty > 0 {
+					values.Set(cartKey, strconv.FormatInt(qty, 10))
+				}
+			}
+		}
+		if len(values) == 0 {
+			pageNotFound(w)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, "/pesan/checkout?"+values.Encode(), http.StatusFound)
+	})
 	routes := routing.New()
 	registerShopInformation(routes, store, views, publicOrigin)
 	routes.Handle("GET /produk/"+catalog.StorageKey(catalog.WarnaWarniBulat), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		destination := url.URL{Path: "/produk/" + catalog.WarnaWarniBulat, RawQuery: r.URL.RawQuery}
+		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
+	}))
+	routes.Handle("GET /produk/"+catalog.PackKey(catalog.StorageKey(catalog.WarnaWarniBulat), catalog.Pack500g), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		destination := url.URL{Path: "/produk/" + catalog.PackKey(catalog.WarnaWarniBulat, catalog.Pack500g), RawQuery: r.URL.RawQuery}
 		http.Redirect(w, r, destination.String(), http.StatusMovedPermanently)
 	}))
 	for _, item := range products {
@@ -259,32 +357,60 @@ func registerStorefront(mux *http.ServeMux, store *sqlite.Store, views *template
 				otherProducts = append(otherProducts, other)
 			}
 		}
-		routes.Handle("GET /produk/"+item.Key, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			stock, err := store.OnlineStock(r.Context())
-			if err != nil {
-				http.Error(w, "Stok belum dapat dimuat.", 503)
-				return
+		for _, packGrams := range []int64{catalog.Pack1Kg, catalog.Pack500g} {
+			packKey := catalog.PackKey(item.Key, packGrams)
+			otherPackGrams := catalog.Pack500g
+			if packGrams == catalog.Pack500g {
+				otherPackGrams = catalog.Pack1Kg
 			}
-			kg := stock[catalog.StorageKey(item.Key)]
-			_, _, signedIn := currentAccount(store, r)
-			page := struct {
-				product
-				Price, Available int64
-				SignedIn         bool
-				OtherProducts    []product
-				SEO              seoMeta
-			}{
-				product:       item,
-				Price:         pricePerKg,
-				Available:     kg,
-				SignedIn:      signedIn,
-				OtherProducts: otherProducts,
-				SEO:           variantSEO(publicOrigin, item, kg),
-			}
-			w.Header().Set("Cache-Control", "private, no-store")
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			views.ExecuteTemplate(w, "variant-page", page)
-		})).Name("produk." + item.Key)
+			otherSizeURL := "/produk/" + catalog.PackKey(item.Key, otherPackGrams)
+			routeName := "produk." + packKey
+			routes.Handle("GET /produk/"+packKey, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				stock, err := store.OnlineStockGrams(r.Context())
+				if err != nil {
+					http.Error(w, "Stok belum dapat dimuat.", 503)
+					return
+				}
+				grams := stock[catalog.StorageKey(item.Key)]
+				_, _, signedIn := currentAccount(store, r)
+				page := struct {
+					product
+					PackGrams          int64
+					PackKey            string
+					PackLabel          string
+					PackID             string
+					Price              int64
+					OtherSizePrice     int64
+					OtherSizeLabel     string
+					OtherSizeURL       string
+					AvailableGrams     int64
+					Available          bool
+					OtherSizeAvailable bool
+					SignedIn           bool
+					OtherProducts      []product
+					SEO                seoMeta
+				}{
+					product:            item,
+					PackGrams:          packGrams,
+					PackKey:            packKey,
+					PackLabel:          item.PackLabel(packGrams),
+					PackID:             item.PackID(packGrams),
+					Price:              item.PackPrice(packGrams),
+					OtherSizePrice:     item.PackPrice(otherPackGrams),
+					OtherSizeLabel:     item.PackLabel(otherPackGrams),
+					OtherSizeURL:       otherSizeURL,
+					AvailableGrams:     grams,
+					Available:          grams >= packGrams,
+					OtherSizeAvailable: grams >= otherPackGrams,
+					SignedIn:           signedIn,
+					OtherProducts:      otherProducts,
+					SEO:                variantSEO(publicOrigin, item, packGrams, grams),
+				}
+				w.Header().Set("Cache-Control", "private, no-store")
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				views.ExecuteTemplate(w, "variant-page", page)
+			})).Name(routeName)
+		}
 	}
 	dispatch, err := routes.Handler()
 	if err != nil {

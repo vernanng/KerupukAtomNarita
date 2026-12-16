@@ -1,0 +1,53 @@
+name: iOS
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ios/**
+      - .github/workflows/ios.yml
+  push:
+    branches: [main]
+    paths:
+      - ios/**
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    # Narita.xcodeproj uses the Xcode 27 project format (project.xcproj).
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reuse module caches and intermediates; Logs and test results are left out of the cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/DerivedData
+            !${{ runner.temp }}/DerivedData/Logs
+          key: ios-dd-${{ runner.os }}-${{ runner.arch }}-xcode27.2-${{ hashFiles('ios/NaritaApp/**') }}
+          restore-keys: |
+            ios-dd-${{ runner.os }}-${{ runner.arch }}-xcode27.2-
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E 'iPhone Air|-- iOS'
+      # NaritaUITests needs a running Go server with seeded stock (ios/README.md), so CI runs unit tests only.
+      - name: Build and unit test
+        run: |
+          xcodebuild build test \
+            -project ios/NaritaApp/Narita.xcodeproj \
+            -scheme Narita \
+            -destination 'platform=iOS Simulator,name=iPhone Air,OS=27.2' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/Narita.xcresult" \
+            -skip-testing:NaritaUITests \
+            CODE_SIGNING_ALLOWED=NO

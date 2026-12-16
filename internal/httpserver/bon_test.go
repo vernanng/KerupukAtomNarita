@@ -5,8 +5,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"example.com/go-web-app/internal/bon"
 )
 
 func TestRetiredBonBlocksIssuanceAndPreservesExistingRecords(t *testing.T) {
@@ -24,11 +22,9 @@ func TestRetiredBonBlocksIssuanceAndPreservesExistingRecords(t *testing.T) {
 	for _, path := range []string{"/bon", "/admin/bon"} {
 		accessCode(t, owner.request("GET", path, nil), 404, "")
 	}
-	ledger := bon.Store{DB: store.DB}
-	id, err := ledger.Create(t.Context(), 1, 1, "online", "pre-retirement", []bon.Line{{Variant: "bulat", Kg: 2, UnitPrice: 80000}})
-	if err != nil || id != 1 {
-		t.Fatalf("historic pickup %d: %v", id, err)
-	}
+	accessExec(t, store, `INSERT INTO bon_pickups(id,account_id,request_key,source,state,kg,total)
+		VALUES(1,1,'pre-retirement','online','requested',2,160000);
+		INSERT INTO bon_lines(pickup_id,variant,kg,unit_price) VALUES(1,'bulat',2,80000)`)
 	for _, tc := range []struct {
 		visitor *authBrowser
 		path    string
@@ -93,9 +89,9 @@ func TestRetiredBonBlocksIssuanceAndPreservesExistingRecords(t *testing.T) {
 	}
 	check("requested", 10)
 	// Reconstruct a reservation made by the previous version.
-	if err := ledger.Approve(t.Context(), 3, id, nil); err != nil {
-		t.Fatal(err)
-	}
+	accessExec(t, store, `INSERT INTO bon_pickup_approvals(pickup_id,owner_id) VALUES(1,3);
+		UPDATE online_stock SET kg=8 WHERE variant='bulat';
+		UPDATE bon_pickups SET state='reserved',approved_by=3 WHERE id=1`)
 	check("reserved", 8)
 	expectRedirect(t, owner.request("POST", "/admin/bon/1/batal", nil), "/bon/1")
 	check("cancelled", 10)

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Feature"
-  short_description: "Deliver a feature via the 100x issue-first workflow"
-  default_prompt: "Use $feature to run ops/work-status, claim an issue with Live State, open a worktree branch and Draft PR, self-verify, run a fresh peer review, merge after checks pass, verify push CI on main, and clean up the worktree."

@@ -36,7 +36,7 @@ func TestRepeatGuestCart(t *testing.T) {
  VALUES(?,'Tamu','081234567890','pickup','',560000,0,560000,7,100,190,'repeat-test')`, hash(secret)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Exec("INSERT INTO order_lines VALUES(1,'panjang',7,80000)"); err != nil {
+	if _, err := store.Exec("INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(1,'panjang',7,80000)"); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"order": {"1"}}
@@ -53,12 +53,12 @@ func TestRepeatGuestCart(t *testing.T) {
 	}
 	t.Setenv("NARITA_PREORDER_WHATSAPP", "+6281234567890")
 	cart := guest.request("GET", "/pesan/keranjang", nil)
-	accessCode(t, cart, 200, "Pakai 4 kg · Rp 320.000")
+	accessCode(t, cart, 200, "Pakai 4 kg · Rp 480.000")
 	accessCode(t, cart, 200, "Tanya 7 kg via WhatsApp")
 	if _, err := store.Exec("UPDATE online_stock SET kg=6 WHERE variant='panjang'"); err != nil {
 		t.Fatal(err)
 	}
-	edit("panjang:available:4", nil)
+	edit("panjang:available:4000", nil)
 	accessCode(t, guest.request("GET", "/pesan", nil), 200, `name="panjang" value="4"`)
 	var orders, available int
 	if err := store.QueryRow("SELECT (SELECT count(*) FROM orders),kg FROM online_stock WHERE variant='panjang'").Scan(&orders, &available); err != nil || orders != 1 || available != 6 {
@@ -110,9 +110,9 @@ func TestCartOneKgAdjustmentsAndLowStockPicker(t *testing.T) {
 	}
 
 	picker := guest.request("GET", "/pesan", nil)
-	accessCode(t, picker, 200, `value="bulat:1" aria-label="+1 kg Bulat" >+1</button>`)
-	accessCode(t, picker, 200, `value="panjang:1" aria-label="+1 kg Panjang" >+1</button>`)
-	accessCode(t, picker, 200, `value="warna-warni-bulat:1" aria-label="+1 kg Warna Warni Bulat" disabled`)
+	accessCode(t, picker, 200, `value="bulat:1" aria-label="+1 × 1 kg Bulat" >+1</button>`)
+	accessCode(t, picker, 200, `value="panjang:1" aria-label="+1 × 1 kg Panjang" >+1</button>`)
+	accessCode(t, picker, 200, `value="warna-warni-bulat:1" aria-label="+1 × 1 kg Warna Warni Bulat" disabled`)
 	accessCode(t, picker, 200, `step="1" required name="panjang"`)
 
 	// Increment by 1 kg on /pesan, then verify -1 kg is available when 0 < Kg < 5.
@@ -126,7 +126,7 @@ func TestCartOneKgAdjustmentsAndLowStockPicker(t *testing.T) {
 	expectRedirect(t, edit("shop", "bulat:1", ""), "/pesan#product-bulat")
 	shopOne := guest.request("GET", "/pesan", nil)
 	accessCode(t, shopOne, 200, `name="bulat" value="1"`)
-	accessCode(t, shopOne, 200, `value="bulat:-1" aria-label="Kurangi 1 kg Bulat" >−1</button>`)
+	accessCode(t, shopOne, 200, `value="bulat:-1" aria-label="Kurangi 1 × 1 kg Bulat" >−1</button>`)
 
 	// On /pesan/keranjang, both ±1 kg and ±5 kg buttons are rendered for every item.
 	cartPage := guest.request("GET", "/pesan/keranjang?bulat=2&panjang=1", nil)
@@ -166,8 +166,8 @@ func TestManualCartQuantity(t *testing.T) {
 	accessCode(t, post(), 409, "Keranjang berubah")
 	form.Set("original", "bulat=7&panjang=2")
 	form.Set("bulat", "1.5")
-	accessCode(t, post(), 400, "kilogram bulat")
-	accessCode(t, b.request("GET", "/pesan/keranjang", nil), 200, "Rp 720.000")
+	accessCode(t, post(), 400, "kemasan bulat")
+	accessCode(t, b.request("GET", "/pesan/keranjang", nil), 200, "Rp 1.080.000")
 	form.Set("bulat", "8")
 	form.Set("action", "delivery")
 	expectRedirect(t, post(), "/pesan/checkout?bulat=8&panjang=2")

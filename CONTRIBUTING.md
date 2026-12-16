@@ -1,0 +1,140 @@
+# Contributing to Kerupuk Atom Narita
+
+Run commands from the repository root on the MacBook. Use the Go version in [go.mod](go.mod), a shell without production settings and synthetic customer data. The basic storefront and pay-at-pickup flow need no provider credentials.
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| [cmd/](cmd/) | Server, account recovery and SQLite snapshot commands |
+| [internal/](internal/) | HTTP handlers, catalog, storage, postal rates, payments and WhatsApp integrations |
+| [db/](db/) | SQLite schema and numbered migrations |
+| [web/](web/) | Go templates, static assets and blog posts |
+| [android/](android/README.md) | Android app, Android CLI setup and emulator tests |
+| [ios/](ios/README.md) | iPhone and iPad app, MobileBuildMCP CLI setup and simulator tests |
+| [tests/](tests/) | Storefront integration tests |
+| [ops/](ops/README.md) | Preview tools, checks, backups, recovery and deployment procedures |
+
+## Run a MacBook preview
+
+```sh
+mkdir -p .preview
+preview=$(mktemp -d .preview/dev.XXXXXX)
+go run ./cmd/server -addr 127.0.0.1:18479 -db "$preview/preview.db"
+```
+
+Open [the storefront](http://127.0.0.1:18479/). The server creates and migrates the database on startup. Stop it with Ctrl+C. Rerun just the last command in the same terminal to keep your data, or the whole block to start fresh.
+
+Go embeds [templates, static assets and posts](web/assets.go) and [SQL migrations](db/schema.go) in the binary. Restart with `go run` after editing them. Refreshing the browser alone won't pick up the changes.
+
+### Check desktop and phone layouts
+
+With the HTTP preview running, start the width control in a second terminal:
+
+```sh
+go run ./ops/preview-width -site-port 18479 -port 18498
+```
+
+Open [the preview toolbar](http://127.0.0.1:18498/) and adjust **Lebar pratinjau**. Try the same action at desktop and phone widths. Check direct links, keyboard controls and ordinary form submission without JavaScript where supported. Open sign-in and payment flows directly on the storefront, outside the frame.
+
+### Sign-in and payment previews
+
+The server reads exported environment variables. For Google sign-in, configure the [private test client](ops/README.md#google-in-the-disposable-preview) in the primary checkout's ignored `.env` (mode `0600`). The [launcher](ops/local-preview) also expects a trusted loopback certificate and key at `.preview/mac/cert.pem` and `.preview/mac/key.pem` in that checkout. See [.env.example](.env.example) for variable names.
+
+```sh
+sh ops/local-preview 18478
+```
+
+Open <https://127.0.0.1:18478/>. The launcher builds the current worktree but reuses `.preview/local-18478/preview.db` in the primary checkout. **Use a different port for each worktree** to avoid sharing data or overwriting another build.
+
+For online payments, use [DOKU Sandbox](ops/README.md#doku-sandbox-preview) with test credentials. `sh ops/local-preview --doku-sandbox 19982` uses a separate `doku-sandbox.db` by default. Repeat the payment status check and verify that the receipt, stock and balance change only once.
+
+## Verify a pickup order in SQLite
+
+Start with a fresh HTTP preview as above. After startup, press Ctrl+C and run this in the same terminal to give Bulat 1,500 g of stock. **Only seed a disposable database.**
+
+```sh
+sqlite3 "$preview/preview.db" "UPDATE online_stock SET kg=1, grams=1500 WHERE variant='bulat';"
+go run ./cmd/server -addr 127.0.0.1:18479 -db "$preview/preview.db"
+```
+
+Both [pack sizes](internal/catalog/variant.go) draw from the same stock. Try ordering one 1 kg pack and two 500 g packs. The store should prevent the 2,000 g order without reserving stock. Then [try one of each](http://127.0.0.1:18479/pesan/checkout?bulat=1&bulat-500g=1), choose pickup and **Bayar saat ambil**, and place the order.
+
+Stop the preview and inspect the result in the same terminal:
+
+```sh
+sqlite3 -header -column "$preview/preview.db" <<'SQL'
+SELECT id, status, total_grams, subtotal, shipping_fee, total FROM orders;
+SELECT order_id, variant, pack_grams, quantity FROM order_lines ORDER BY pack_grams;
+SELECT variant, grams FROM online_stock WHERE variant='bulat';
+SQL
+```
+
+Expect one `pickup_unpaid` order, two lines with quantity 1 each and zero grams left. The total should be **Rp 180.000**: Rp 120.000 + Rp 60.000, with no pickup fee. For the automated shortage, reservation and cancellation cases, see [pricing_500g_test.go](internal/httpserver/pricing_500g_test.go).
+
+## Choose checks for the change
+
+`--plan` lists checks for proposed paths without running them. `sh ops/check` selects checks from the branch diff, local edits and untracked files.
+
+```sh
+sh ops/check --plan web/templates/checkout.html internal/catalog/variant.go
+sh ops/check
+```
+
+For a focused run or a full Go pass:
+
+```sh
+go test ./internal/httpserver -run '^(TestGuestCheckout|TestMoroPayAtPickup|TestPricingAnd500gVariants)$'
+go test ./tests
+go vet ./...
+go test ./...
+```
+
+The [Go CI workflow](.github/workflows/go-ci.yml) also covers formatting, race detection, security checks and operations scripts.
+
+### Schema changes
+
+Add a new numbered file under [db/migrations](db/migrations/). Startup tracks applied filenames, so editing a previously applied migration won't upgrade existing databases. Test both a fresh database and a [consistent snapshot](ops/README.md#sqlite-backup-and-recovery) of the previous version. Start the candidate on the copy, compare existing orders, quotes, payment references and Bon balances, then run `PRAGMA foreign_key_check;` on the copy. Expect no rows.
+
+## Mobile test slot
+
+Android emulators and iOS simulators share one device slot per macOS user across clones and worktrees. Follow the [Android](android/README.md) or [iOS](ios/README.md) setup guide first. Run one suite at a time. The UI suites start disposable servers and need port 8080 for Android or 28638 for iOS.
+
+```sh
+python3 ops/mobile-slot --ios-unit
+python3 ops/mobile-slot --ios-ui
+python3 ops/mobile-slot --android-ui
+```
+
+For manual work, run `python3 ops/mobile-slot --hold` in a separate terminal and wait for **ACQUIRED**. Start the [HTTP preview](#run-a-macbook-preview) with the matching port:
+
+| Debug client | Server `-addr` on the Mac | URL in the app |
+| --- | --- | --- |
+| iOS simulator | `127.0.0.1:28638` | `http://127.0.0.1:28638` |
+| Android emulator | `127.0.0.1:8080` | `http://10.0.2.2:8080` |
+
+Stop your preview and device, then press Enter in the holding terminal to release the slot. Automated suites acquire the slot themselves.
+
+## From issue to merge
+
+1. Use the [issue template](.github/ISSUE_TEMPLATE/feature.md) to record the expected result, failure case, acceptance criteria and shared files. Run `sh ops/work-status` to check for overlapping work and port conflicts.
+2. When authorized, run `sh ops/claim <N> <slug>`. It creates or reuses the issue worktree, pushes the branch and opens a draft PR against `main`. Work in that worktree. Keep the issue's Live State current with `sh ops/live-state <N> key=value ...`.
+3. Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Record verification and peer review findings, resolve valid findings and rerun checks. Split or explain changes over roughly 600 non-generated lines. Use `Refs #<N>` in the draft and `Closes #<N>` once the full scope is ready.
+4. After merge, run `sh ops/finish <N>` to check push CI on `main`, update the issue and board, and clean up the branch, worktree and previews. See the [operations guide](ops/README.md#verify-a-merged-release) for release verification.
+
+### Turn a ready issue into a PR
+
+Write the expected behavior, a failure case, and observable acceptance criteria in
+an open issue. A collaborator with write access starts automation by adding
+`ready`. The repository needs the `OPENAI_API_KEY` Actions secret and the
+Actions setting that allows creating pull requests.
+
+The builder works on `issue-<number>-codex`. A separate job publishes a draft,
+dispatches Go CI and any affected Android/iOS workflows, then gives a fresh
+read-only Codex reviewer the candidate commit, issue and check results. Each
+round posts evidence on the draft. Passing CI plus a passing review marks the PR
+ready for a human to merge. GitHub configuration changes require manual delivery.
+
+A run allows two revisions. If it stops, read the PR findings and the run linked
+on the issue. Update the acceptance criteria or fix the blocker, then remove
+and reapply `ready` to resume an open draft. An already-ready PR is left alone.

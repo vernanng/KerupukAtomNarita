@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 -B - <<'PY'
+import os
+import json
+import sys
+import subprocess
+import runpy
+import tempfile
+from pathlib import Path
+
+script = Path("ops/bench-workflow.py").resolve()
+repo = Path.cwd()
+bench = runpy.run_path("ops/bench-workflow.py")
+stale = bench["stale_count"]
+assert stale("[old] clean +0/-1 [merged stale-candidate] /x") == 1
+assert stale("(3 merged stale-candidate(s) hidden; sh ops/worktree-prune)\nWARNING: 3 merged stale worktree candidate(s)") == 3
+assert stale("(none)") == 0
+assert bench["listener_count"]("123 narita(42), 124 preview(43)") == 2
+timed = bench["timed"]
+for cmd in [["sh", "-c", "exit 1"], ["echo", "(unavailable: gh issue list failed)"],
+            ["echo", "#1 [?] title"], ["echo", "(skipped: --offline)"]]:
+    result = timed(cmd, online=True)
+    assert not result["ok"] and "median_s" not in result
+assert timed(["echo", "hello"], 3)["median_output_bytes"] == 6
+with tempfile.TemporaryDirectory() as tmp:
+    os.chdir(tmp)
+    Path("ops").mkdir()
+    for name in ["test-a", "test-b.cjs"]:
+        Path("ops", name).touch()
+    workflows = Path(".github/workflows")
+    workflows.mkdir(parents=True)
+    ci = workflows / "go-ci.yml"
+    ci.write_text("  sh ops/test-a\n  # node ops/test-b.cjs\n")
+    assert bench["configured_ci"]()["ops_tests"] == ["test-a"]
+    ci.write_text('  for t in ops/test-*; do\n    "$runner" "$t"\n  done\n')
+    (workflows / "ios.yml").write_text("  xcodebuild build test \n")
+    (workflows / "android.yml").write_text("  run: ./gradlew :app:testDebugUnitTest\n")
+    config = bench["configured_ci"]()
+    assert config["ops_tests"] == ["test-a", "test-b.cjs"] and config["ios"] and config["android"]
+    Path("ops/check").write_text('echo "SKIP ios"\necho "check: PASS"\n')
+    assert timed(["sh", "ops/check", "--all"])["samples"][0]["steps"][0] == "SKIP ios"
+    (Path(".agents")).symlink_to(repo / ".agents")
+    Path("AGENTS.md").symlink_to(repo / "AGENTS.md")
+    for name, body in (("git", "echo fixture"), ("gh", "echo '[]'")):
+        Path(name).write_text("#!/bin/sh\n" + body + "\n")
+        Path(name).chmod(0o700)
+    env = dict(os.environ, PATH=tmp + ":" + os.environ["PATH"], BENCH_SKIP_CHECKS="1")
+    for rc in (0, 1):
+        Path("ops/work-status").write_text(f'[ "$1" != --offline ] || exit {rc}\n')
+        p = subprocess.run([sys.executable, script], env=env, capture_output=True)
+        assert p.returncode == rc and not p.stderr, p.stderr
+        report = json.loads(p.stdout)
+        scenarios = report["instructions"]["scenarios"]
+        assert set(scenarios) == {"always_loaded", "picker", "web", "android", "apple",
+                                  "picked_web", "picked_android", "picked_apple", "web_with_reference"}
+        overhead = Path(".agents/skills/pick/SKILL.md").stat().st_size
+        for skill in ("web", "android", "apple"):
+            direct = scenarios[skill]
+            assert set(direct["file_bytes"]) == {"AGENTS.md", f".agents/skills/{skill}/SKILL.md"}
+            assert scenarios[f"picked_{skill}"]["bytes"] == direct["bytes"] + overhead
+        assert scenarios["web_with_reference"]["bytes"] > scenarios["web"]["bytes"]
+        assert report["local_checks"]["all"]["skipped"] == "BENCH_SKIP_CHECKS"
+        assert report["preflight"]["offline"]["ok"] == (rc == 0)
+PY

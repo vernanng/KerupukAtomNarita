@@ -1,0 +1,236 @@
+import SwiftUI
+
+struct Bootstrap: Decodable {
+    let apple, google, facebook, email, dokuReady: Bool
+    let whatsapp: String
+    let delivery: String?
+    enum CodingKeys: String, CodingKey {
+        case apple, google, facebook, email, whatsapp, delivery
+        case dokuReady = "doku_ready"
+    }
+}
+
+struct Product: Identifiable, Decodable {
+    let slug, name, image, description: String
+    let pricePerKg, pricePerPack, packGrams: Int
+    let id, packLabel: String
+    let inStock: Bool
+    let color, shape: String?
+    enum CodingKeys: String, CodingKey {
+        case slug, name, image, description, color, shape
+        case pricePerKg = "price_per_kg"
+        case id = "cart_key"
+        case packGrams = "pack_grams"
+        case packLabel = "pack_label"
+        case pricePerPack = "price_per_pack"
+        case inStock = "in_stock"
+    }
+}
+
+struct ProductVariety: Identifiable {
+    let slug, name, image, description: String
+    let color, shape: String?
+    let packs: [Product]
+
+    var id: String { slug }
+    var inStock: Bool { packs.contains(where: \.inStock) }
+
+    func pack(grams: Int) -> Product? {
+        packs.first { $0.packGrams == grams } ?? packs.first
+    }
+
+    static func grouped(from products: [Product]) -> [ProductVariety] {
+        var order: [String] = []
+        var grouped: [String: [Product]] = [:]
+        for product in products {
+            if grouped[product.slug] == nil {
+                order.append(product.slug)
+            }
+            grouped[product.slug, default: []].append(product)
+        }
+        return order.compactMap { slug in
+            guard let items = grouped[slug], let first = items.first else { return nil }
+            let sorted = items.sorted { $0.packGrams > $1.packGrams }
+            return ProductVariety(
+                slug: slug,
+                name: first.name,
+                image: first.image,
+                description: first.description,
+                color: first.color,
+                shape: first.shape,
+                packs: sorted
+            )
+        }
+    }
+}
+
+struct EmptyResponse: Decodable {}
+struct APIError: LocalizedError {
+    let status: Int
+    let message: String
+    var errorDescription: String? { message }
+}
+
+enum API {
+    nonisolated static let publicSite = URL(string: "https://kerupukatomnarita.com")!
+    #if DEBUG && targetEnvironment(simulator)
+    nonisolated static let base = URL(string: "http://127.0.0.1:28638")!
+    #else
+    nonisolated static let base = publicSite
+    #endif
+
+    // Even custom guest and order headers must stay on the API origin.
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                    willPerformHTTPRedirection response: HTTPURLResponse,
+                                    newRequest request: URLRequest,
+                                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 25
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }()
+}
+
+@Observable final class Shop {
+    var config: Bootstrap?
+    var protectsSavedSignIn = false
+    var token: String? {
+        didSet {
+            guard oldValue != token else { return }
+            checkoutNavigationID = UUID()
+            if oldValue != nil {
+                if token == nil { protectsSavedSignIn = false }
+                cart = [:]
+                receiptID = nil
+                receiptToken = nil
+            }
+        }
+    }
+    var products = [Product]() {
+        didSet { varieties = ProductVariety.grouped(from: products) }
+    }
+    private(set) var varieties = [ProductVariety]()
+    var tab = 0
+    var featured = ""
+    var checkoutNavigationID = UUID()
+    var receiptReturnID = UUID()
+    var receiptID: Int?
+    var receiptToken: String?
+    var cart: [String: Int] {
+        didSet { UserDefaults.standard.set(cart, forKey: "cart") }
+    }
+    var loadError: String?
+    private var refreshing = false
+    #if DEBUG
+    private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
+    #endif
+
+    init() {
+        #if DEBUG
+        if CommandLine.arguments.contains("--uitest-reset-cart") {
+            UserDefaults.standard.removeObject(forKey: "cart")
+        }
+        #endif
+        self.cart = UserDefaults.standard.dictionary(forKey: "cart") as? [String: Int] ?? [:]
+    }
+
+    private static let decoder = JSONDecoder()
+
+    var totalCartPacks: Int {
+        cart.values.reduce(0, +)
+    }
+
+    var totalCartGrams: Int {
+        CheckoutLine.cart(cart).reduce(0) { $0 + $1.weight }
+    }
+
+    var estimatedCartSubtotal: Int {
+        products.reduce(0) { $0 + (cart[$1.id] ?? 0) * $1.pricePerPack }
+    }
+
+    func request<T: Decodable>(_ path: String, method: String = "GET",
+                               body: [String: Any]? = nil, headers: [String: String] = [:]) async throws -> T {
+        guard path.hasPrefix("/"), !path.hasPrefix("//"),
+              let url = URL(string: path, relativeTo: API.base)?.absoluteURL,
+              url.host == API.base.host, url.port == API.base.port, url.scheme == API.base.scheme else {
+            throw URLError(.badURL)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.allHTTPHeaderFields = headers
+        req.setValue("ios", forHTTPHeaderField: "X-Client-Platform")
+        req.setValue(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, forHTTPHeaderField: "X-App-Version")
+        let sent = headers["X-Order-Token"] == nil && headers["X-Guest-Token"] == nil ? token : nil
+        if let sent { req.setValue("Bearer \(sent)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await API.session.data(for: req) }
+        catch {
+            try Task.checkCancellation()
+            throw APIError(status: 0, message: "Tidak dapat terhubung. Periksa koneksi lalu coba lagi.")
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            if status == 401, sent != nil, token == sent, !path.hasPrefix("/api/v1/auth/") {
+                token = nil
+                try KeychainStore.clearCustomerSession()
+            }
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let detail = object?["error"] as? [String: Any]
+            throw APIError(status: status, message: detail?["message"] as? String ?? "Permintaan gagal. Coba lagi.")
+        }
+        do {
+            return try Self.decoder.decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
+        } catch {
+            throw APIError(status: status, message: "Jawaban toko tidak dapat dibaca. Coba lagi.")
+        }
+    }
+
+    func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        #if DEBUG
+        if failNextRefresh {
+            failNextRefresh = false
+            loadError = "Tidak dapat terhubung. Periksa koneksi lalu coba lagi."
+            return
+        }
+        #endif
+        do {
+            async let catalog: [Product] = request("/api/v1/products")
+            config = try await request("/api/v1/bootstrap")
+            products = try await catalog
+            if !products.contains(where: { $0.slug == featured }) { featured = products.first?.slug ?? "" }
+            loadError = nil
+        } catch {
+            if !Task.isCancelled { loadError = error.localizedDescription }
+        }
+    }
+
+    func open(_ url: URL) {
+        guard url.scheme == "https", url.host == API.publicSite.host, url.port == nil else { return }
+        let parts = url.pathComponents
+        guard parts.count >= 3 else { return }
+        if parts[1] == "produk", parts.count == 3 {
+            featured = parts[2]
+            tab = 0
+        } else if parts[1] == "orders", let id = Int(parts[2]), id > 0 {
+            guard parts.count == 3 || (parts.count == 5 && parts[3] == "terima-kasih" &&
+                parts[4].count == 32 && parts[4].allSatisfy(\.isHexDigit)) else { return }
+            receiptToken = nil
+            receiptID = id
+            receiptReturnID = UUID()
+            tab = 2
+        }
+    }
+}

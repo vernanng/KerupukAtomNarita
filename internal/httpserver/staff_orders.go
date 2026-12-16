@@ -12,21 +12,34 @@ import (
 	"slices"
 	"strconv"
 
+	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
 type prepLine struct {
-	Variant string
-	Kg      int64
+	Variant             string
+	Kg                  int64
+	Grams               int64
+	PackGrams, Quantity int64
 }
+
+func (l prepLine) QuantityLabel() string {
+	return catalog.FormatLineQty(l.PackGrams, l.Quantity)
+}
+
+func (l prepLine) StockLabel() string {
+	return catalog.FormatGramsEN(l.Grams)
+}
+
 type prepOrder struct {
-	ID, Total, AccountID                                              int64
-	GuestName, CustomerName                                           string
-	Method, Address, Phone, Alert, Status, Fulfillment, CustomerAlert string
-	PaymentMethod                                                     string
-	Lines                                                             []prepLine
-	Payment                                                           paymentDetails
-	Sandbox, PickupCollected                                          bool
+	ID, Total, AccountID                                    int64
+	GuestName, CustomerName                                 string
+	Method, ShippingProvince, Address, Phone, Alert, Status string
+	Fulfillment, CustomerAlert                              string
+	PaymentMethod                                           string
+	Lines                                                   []prepLine
+	Payment                                                 paymentDetails
+	Sandbox, PickupCollected                                bool
 }
 
 const staffOrderPageSize = 25
@@ -115,6 +128,11 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 			meta.recordPaidOrder(r.Context(), id)
 			analytics.sendPurchaseForOrder(r.Context(), id)
 		}
+		if r.Header.Get("Narita-Fragment") == "order-ticket" {
+			// The popup follows the redirect without changing the dashboard URL.
+			http.Redirect(w, r, staffOrderURL(id), http.StatusSeeOther)
+			return
+		}
 		redirectPage(w, r, staffOrderURL(id))
 	})
 	mux.HandleFunc("GET /admin/orders", func(w http.ResponseWriter, r *http.Request) {
@@ -158,13 +176,13 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
           OR (? AND (o.status='paid' OR (o.status='cancelled' AND o.payment_method='at_pickup')
               OR (? AND EXISTS(SELECT 1 FROM doku_attempts d WHERE d.order_id=o.id)))))
    ORDER BY o.id`+direction+` LIMIT ?
-   ) SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.kg
+   ) SELECT o.id,o.total,COALESCE(o.account_id,0),COALESCE(o.guest_name,''),CASE WHEN ? THEN COALESCE(a.customer_name,'') ELSE '' END,o.method,o.shipping_province,o.address,COALESCE(o.contact_phone,a.phone,''),COALESCE(q.state,''),o.status,o.payment_method,COALESCE(f.kind,''),COALESCE(f.state,''),p.order_id IS NOT NULL,l.variant,l.pack_grams,l.quantity
    FROM page_ids JOIN orders o ON o.id=page_ids.id
    LEFT JOIN accounts a ON a.id=o.account_id JOIN order_lines l ON l.order_id=o.id
    LEFT JOIN order_alerts q ON q.order_id=o.id AND q.kind='paid'
    LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
    LEFT JOIN order_pickup_collections p ON p.order_id=o.id
-   ORDER BY o.id`+direction+`,l.variant`, minID, maxID, sandbox, page.History || selected > 0, sandbox, staffOrderPageSize+1, role == "owner")
+   ORDER BY o.id`+direction+`,l.variant,l.pack_grams`, minID, maxID, sandbox, page.History || selected > 0, sandbox, staffOrderPageSize+1, role == "owner")
 		if err != nil {
 			http.Error(w, "The order list is unavailable.", 500)
 			return
@@ -174,9 +192,12 @@ func registerStaffOrders(mux *http.ServeMux, store *sqlite.Store, views *templat
 		for rows.Next() {
 			o := prepOrder{Sandbox: sandbox}
 			var l prepLine
-			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.Kg); err != nil {
+			if err := rows.Scan(&o.ID, &o.Total, &o.AccountID, &o.GuestName, &o.CustomerName, &o.Method, &o.ShippingProvince, &o.Address, &o.Phone, &o.Alert, &o.Status, &o.PaymentMethod, &o.Fulfillment, &o.CustomerAlert, &o.PickupCollected, &l.Variant, &l.PackGrams, &l.Quantity); err != nil {
 				http.Error(w, "Could not read orders.", 500)
 				return
+			}
+			if l.PackGrams == catalog.Pack1Kg {
+				l.Kg = l.Quantity
 			}
 			if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
 				orders = append(orders, o)
@@ -315,8 +336,10 @@ func finishPickup(ctx context.Context, store *sqlite.Store, id, actor int64, act
 	if next == "paid" {
 		_, err = tx.ExecContext(ctx, "INSERT INTO buku_order_events VALUES(?,'payment',unixepoch())", id)
 	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE online_stock AS s SET kg=s.kg+l.kg
-			FROM order_lines l WHERE l.order_id=? AND l.variant=s.variant`, id)
+		_, err = tx.ExecContext(ctx, `WITH returned AS (
+			SELECT variant, SUM(quantity * pack_grams) AS grams FROM order_lines WHERE order_id=? GROUP BY variant
+		) UPDATE online_stock AS s SET grams=s.grams+r.grams, kg=(s.grams+r.grams)/1000
+			FROM returned r WHERE r.variant=s.variant`, id)
 	}
 	if err != nil {
 		return err

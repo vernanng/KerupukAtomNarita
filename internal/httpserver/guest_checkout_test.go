@@ -34,12 +34,12 @@ func TestGuestCheckout(t *testing.T) {
 	      (2,31,'moro','Alamat Moro lama',480000,0,480000,6,1000,1900,'moro-history','paid');
 		INSERT INTO order_lines(order_id,variant,kg,unit_price) VALUES(2,'bulat',6,80000);
 		INSERT INTO delivery_quotes(id,account_id,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-		VALUES('prior-moro',31,'bulat=20','moro','Alamat Moro lama',1600000,0,20,unixepoch()),
+		VALUES('prior-moro',31,'bulat=20','moro','Alamat Moro lama',2400000,0,20,unixepoch()),
 		      ('moro-history',31,'bulat=6','moro','Alamat Moro lama',480000,0,6,unixepoch());`)
 
 	const merchant, secret = "fixture-merchant", "fixture-payment-key"
 	const origin, order = "https://shop.example", "/orders/3"
-	const expected = 6 * 80000
+	const expected = 6 * 120000
 	var starts int
 	var dokuOrder doku.Order
 	var dokuRequestID, dokuReturnPath string
@@ -106,8 +106,12 @@ func TestGuestCheckout(t *testing.T) {
 		noMoroChoice(page)
 		if kg == "20" {
 			accessCode(t, page, 200, "Batam · Rp 40.000")
-		} else if strings.Contains(page.Body.String(), `name="address"`) {
-			t.Fatal("a pickup-only cart requests a delivery address")
+			accessCode(t, page, 200, "Kirim via Kantor Pos (Pos Reguler")
+		} else {
+			accessCode(t, page, 200, "Kirim via Kantor Pos (Pos Reguler")
+			if strings.Contains(page.Body.String(), `value="batam"`) {
+				t.Fatalf("Batam offered at %s kg", kg)
+			}
 		}
 		key := keyPattern.FindStringSubmatch(page.Body.String())
 		if len(key) != 2 {
@@ -127,7 +131,7 @@ func TestGuestCheckout(t *testing.T) {
 	check(other, "GET", "/pesan/checkout?bulat=6", nil, 200, "Pesan sebagai tamu")
 
 	if _, err := store.Exec(`INSERT INTO delivery_quotes(id,guest_browser_hash,guest_name,contact_phone,cart,method,address,subtotal,shipping_fee,total_kg,created_at)
-		VALUES('guest-moro',?,'Tamu Contoh','6281234567890','bulat=20','moro','Alamat Moro lama',1600000,0,20,unixepoch())`,
+		VALUES('guest-moro',?,'Tamu Contoh','6281234567890','bulat=20','moro','Alamat Moro lama',2400000,0,20,unixepoch())`,
 		hash(guest.cookies[guestCheckoutCookie].Value)); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +175,7 @@ func TestGuestCheckout(t *testing.T) {
 	quote := "/checkout/quotes/" + form.Get("key")
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
 	expectRedirect(t, guest.request("POST", "/checkout/quotes", form), quote)
-	review := check(guest, "GET", quote, nil, 200, "Rp 480.000")
+	review := check(guest, "GET", quote, nil, 200, "Rp 720.000")
 	accessCode(t, review, 200, "<h2>Pembayaran</h2><p>Pilih Bayar online untuk melanjutkan ke DOKU. Stok disisihkan selama 15 menit.</p>")
 	check(other, "GET", quote, nil, 404, "")
 	check(other, "POST", quote+"/reserve", nil, 404, "")

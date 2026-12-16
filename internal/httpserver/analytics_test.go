@@ -40,7 +40,7 @@ func TestStoreEvents(t *testing.T) {
 		params := event["params"].(map[string]any)
 		items := params["items"].([]any)
 		consent := body["consent"].(map[string]any)
-		if body["client_id"] != "123.456" || event["name"] != "view_cart" || params["value"] != float64(240000) || len(items) != 2 || items[0].(map[string]any)["item_id"] != products[0].ShopifyVariant {
+		if body["client_id"] != "123.456" || event["name"] != "view_cart" || params["value"] != float64(360000) || len(items) != 2 || items[0].(map[string]any)["item_id"] != products[0].ShopifyVariant {
 			t.Fatalf("unexpected event %#v", body)
 		}
 		if params["session_id"] != float64(1734000000) || params["engagement_time_msec"] != float64(1) || consent["ad_user_data"] != "DENIED" || consent["ad_personalization"] != "DENIED" {
@@ -65,13 +65,26 @@ func TestShopifyLandingPages(t *testing.T) {
 		t.Fatalf("bad legacy link: %d %v", alias.Code, alias.Header())
 	}
 	page := guest.request("GET", "/produk/bulat", nil)
-	if !strings.Contains(page.Body.String(), `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(page.Body.String(), "data-store-statistics") || !strings.Contains(page.Body.String(), "Stok online 7 kg") || !strings.Contains(page.Body.String(), `"availability":"https://schema.org/InStock"`) {
+	pageBody := page.Body.String()
+	if !strings.Contains(pageBody, `data-store-variant="`+products[0].ShopifyVariant+`"`) || !strings.Contains(pageBody, "data-store-statistics") || !strings.Contains(pageBody, `data-availability="in-stock">Tersedia</p>`) || strings.Contains(pageBody, "Stok online") || strings.Contains(pageBody, "7 kg") || !strings.Contains(pageBody, `"availability":"https://schema.org/InStock"`) {
 		t.Fatalf("missing visible or structured inventory: %s", page.Body)
+	}
+	for _, path := range []string{"/grosir", "/pesan", "/blog", "/policies/shipping-policy"} {
+		res := guest.request("GET", path, nil)
+		if res.Code != 200 || !strings.Contains(res.Body.String(), "data-store-statistics") {
+			t.Errorf("%s missing data-store-statistics (status=%d)", path, res.Code)
+		}
 	}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 204 {
 		t.Fatalf("analytics without consent %d", w.Code)
 	}
-	guest.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "yes"}
+	for _, path := range []string{"/", "/produk/bulat", "/policies/privacy-policy"} {
+		body := guest.request("GET", path, nil).Body.String()
+		if strings.Contains(body, "Izinkan Google") || strings.Contains(body, "data-google-preference") != (path == "/policies/privacy-policy") {
+			t.Fatalf("unexpected Google preference on %s", path)
+		}
+	}
+	guest.cookies["narita_statistik"] = &http.Cookie{Name: "narita_statistik", Value: "auto"}
 	if w := guest.request("GET", "/statistik/toko", nil); w.Code != 200 || !strings.Contains(w.Body.String(), measurementID) || strings.Contains(w.Body.String(), "api_secret") {
 		t.Fatal("invalid browser tag configuration")
 	}

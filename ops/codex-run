@@ -5,14 +5,15 @@ unset CDPATH
 
 usage() {
 	cat <<'EOF'
-Usage: ops/codex-run sol|astra [--new] [--ephemeral] [--write] [--worktree]
+Usage: ops/codex-run luna|terra|sol|astra [--new] [--ephemeral] [--write] [--worktree]
                          [--json-schema FILE] [-o FILE] [--session KEY] [-C DIR] [--] PROMPT
-       ops/codex-run review [--base BRANCH | --uncommitted | --commit SHA]
+       ops/codex-run review [--cli-model] [--base BRANCH | --uncommitted | --commit SHA]
                          [--title TITLE] [--ephemeral] [-o FILE] [-C DIR]
-       ops/codex-run review [--title TITLE] [--ephemeral] [-o FILE] [-C DIR] [--] PROMPT
+       ops/codex-run review [--cli-model] [--title TITLE] [--ephemeral] [-o FILE] [-C DIR] [--] PROMPT
        ops/codex-run queue --thread ID --message TEXT [--no-resume] [-C DIR]
        ops/codex-run session [show|clear|list] [--session KEY] [-C DIR]
        ops/codex-run -h|--help
+Review --cli-model uses the configured Codex CLI model instead of the pinned reviewer.
 Fresh runs default to read-only. Changing sandbox starts a fresh session unless --session KEY separates them.
 EOF
 }
@@ -39,8 +40,11 @@ abs_path() {
 
 cmd=${1:-}
 action=show
+effort='model_reasoning_effort="medium"'
 case $cmd in
 -h|--help) usage; exit 0 ;;
+luna) model=gpt-6-luna; effort='model_reasoning_effort="low"' ;;
+terra) model=gpt-6.1-terra; effort='model_reasoning_effort="low"' ;;
 sol) model=gpt-6.2-sol ;;
 astra|review) model=gpt-6.3-astra ;;
 queue) ;;
@@ -64,13 +68,14 @@ while [ "$#" -gt 0 ]; do
 	esac
 	case "$cmd:$1" in
 	*:-C) dir=$2; shift ;;
-	sol:--new|astra:--new) fresh=1 ;;
-	sol:--write|astra:--write) sandbox=workspace-write ;;
-	sol:--worktree|astra:--worktree) worktree=1 ;;
-	sol:--json-schema|astra:--json-schema) schema=$2; shift ;;
-	sol:--session|astra:--session|session:--session) key=$2; shift ;;
-	sol:--ephemeral|astra:--ephemeral|review:--ephemeral) ephemeral=1 ;;
-	sol:-o|astra:-o|review:-o) output=$2; shift ;;
+	luna:--new|terra:--new|sol:--new|astra:--new) fresh=1 ;;
+	luna:--write|terra:--write|sol:--write|astra:--write) sandbox=workspace-write ;;
+	luna:--worktree|terra:--worktree|sol:--worktree|astra:--worktree) worktree=1 ;;
+	luna:--json-schema|terra:--json-schema|sol:--json-schema|astra:--json-schema) schema=$2; shift ;;
+	luna:--session|terra:--session|sol:--session|astra:--session|session:--session) key=$2; shift ;;
+	luna:--ephemeral|terra:--ephemeral|sol:--ephemeral|astra:--ephemeral|review:--ephemeral) ephemeral=1 ;;
+	luna:-o|terra:-o|sol:-o|astra:-o|review:-o) output=$2; shift ;;
+	review:--cli-model) model= ;;
 	review:--title) title=$2; shift ;;
 	review:--base|review:--commit|review:--uncommitted)
 		[ -z "$target" ] || fail 'choose one review target'
@@ -86,7 +91,7 @@ done
 
 prompt=${1:-}
 case $cmd in
-sol|astra) [ "$#" = 1 ] && [ -n "$prompt" ] || fail 'expected one prompt' ;;
+luna|terra|sol|astra) [ "$#" = 1 ] && [ -n "$prompt" ] || fail 'expected one prompt' ;;
 review)
 	[ "$#" -le 1 ] || fail 'expected at most one review prompt'
 	if [ -n "$target" ] && [ -n "$prompt" ]; then
@@ -124,7 +129,6 @@ if [ -z "$dir" ]; then
 	dir=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
 	dir=$(cd "$dir" && pwd -P)
 fi
-effort='model_reasoning_effort="medium"'
 if [ "$cmd" = review ]; then
 	cd "$dir"
 	if [ -z "$target" ] && [ -z "$prompt" ]; then
@@ -135,7 +139,9 @@ if [ "$cmd" = review ]; then
 			ref=main
 		fi
 	fi
-	set -- exec -s read-only review -m "$model" -c "$effort"
+	set -- exec -s read-only review
+	if [ -n "$model" ]; then set -- "$@" -m "$model"; fi
+	set -- "$@" -c "$effort"
 	if [ -n "$target" ]; then set -- "$@" "$target"; fi
 	if [ -n "$ref" ]; then set -- "$@" "$ref"; fi
 	if [ -n "$title" ]; then set -- "$@" --title "$title"; fi

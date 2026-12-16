@@ -103,7 +103,7 @@ func registerAnalyticsWithConfig(mux *http.ServeMux, store *sqlite.Store, cfg go
 
 func analyticsConsent(r *http.Request) bool {
 	c, err := r.Cookie("narita_statistik")
-	return err == nil && c.Value == "yes"
+	return err == nil && (c.Value == "auto" || c.Value == "yes")
 }
 
 var analyticsID = regexp.MustCompile(`^[0-9]{1,20}\.[0-9]{1,20}$`)
@@ -157,7 +157,7 @@ func (a *storeAnalytics) addToCart(r *http.Request, c cart) {
 }
 
 func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) {
-	if a == nil || a.endpoint == "" || c.Weight == 0 || c.Error != "" {
+	if a == nil || a.endpoint == "" || c.WeightGrams == 0 || c.Error != "" {
 		return
 	}
 	clientID, sessionID, ok := readAnalyticsIdentity(r)
@@ -166,8 +166,13 @@ func (a *storeAnalytics) sendBasketEvent(r *http.Request, c cart, event string) 
 	}
 	items := []map[string]any{}
 	for _, line := range c.Lines {
-		if line.Kg > 0 {
-			items = append(items, map[string]any{"item_id": line.ShopifyVariant, "item_name": line.Name, "price": pricePerKg, "quantity": line.Kg})
+		if line.Qty > 0 {
+			items = append(items, map[string]any{
+				"item_id":   line.PackID(line.PackGrams),
+				"item_name": line.Name + " " + line.PackLabel(),
+				"price":     line.UnitPrice,
+				"quantity":  line.Qty,
+			})
 		}
 	}
 	params := map[string]any{"currency": "IDR", "value": c.Total, "items": items, "engagement_time_msec": 1}
@@ -207,29 +212,69 @@ func productByStorageKey(variant string) (product, bool) {
 	return product{}, false
 }
 
-func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
-	items := make([]map[string]any, 0, len(order.Lines))
-	for _, line := range order.Lines {
+func buildGoogleOrderItems(lines []sqlite.GooglePurchaseLine) []map[string]any {
+	items := make([]map[string]any, 0, len(lines))
+	for _, line := range lines {
+		packGrams := line.PackGrams
+		if packGrams == 0 {
+			packGrams = catalog.Pack1Kg
+		}
+		qty := line.Quantity
+		if qty == 0 {
+			qty = line.Kg
+		}
 		itemID := line.Variant
 		itemName := productName(line.Variant)
 		if p, ok := productByStorageKey(line.Variant); ok {
-			itemID = p.ShopifyVariant
-			itemName = p.Name
+			itemID = p.PackID(packGrams)
+			itemName = p.Name + " " + p.PackLabel(packGrams)
 		}
 		items = append(items, map[string]any{
 			"item_id":   itemID,
 			"item_name": itemName,
 			"price":     line.UnitPrice,
-			"quantity":  line.Kg,
+			"quantity":  qty,
 		})
 	}
+	return items
+}
+
+func buildAddPaymentInfoPayload(order *sqlite.GooglePurchaseOrder, clientID string, sessionID int64) []byte {
+	params := map[string]any{
+		"currency":             "IDR",
+		"value":                order.Subtotal,
+		"payment_type":         "online",
+		"engagement_time_msec": 1,
+		"items":                buildGoogleOrderItems(order.Lines),
+	}
+	if order.Method != "" {
+		params["shipping_tier"] = order.Method
+	}
+	if sessionID > 0 {
+		params["session_id"] = sessionID
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"client_id": clientID,
+		"consent":   map[string]string{"ad_user_data": "DENIED", "ad_personalization": "DENIED"},
+		"events":    []any{map[string]any{"name": "add_payment_info", "params": params}},
+	})
+	return payload
+}
+
+func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
 	params := map[string]any{
 		"transaction_id":       fmt.Sprintf("NARITA-%d", order.OrderID),
 		"currency":             "IDR",
 		"value":                order.Subtotal,
 		"shipping":             order.ShippingFee,
 		"engagement_time_msec": 1,
-		"items":                items,
+		"items":                buildGoogleOrderItems(order.Lines),
+	}
+	if order.Method != "" {
+		params["shipping_tier"] = order.Method
+	}
+	if order.PaymentMethod != "" {
+		params["payment_type"] = order.PaymentMethod
 	}
 	if order.SessionID > 0 {
 		params["session_id"] = order.SessionID
@@ -242,32 +287,82 @@ func buildPurchasePayload(order *sqlite.GooglePurchaseOrder) []byte {
 	return payload
 }
 
-func (a *storeAnalytics) sendPurchaseForOrder(ctx context.Context, orderID int64) {
+func (a *storeAnalytics) sendAddPaymentInfo(ctx context.Context, r *http.Request, orderID int64) {
 	if a == nil || a.store == nil || a.endpoint == "" || orderID <= 0 {
 		return
 	}
-	order, err := a.store.ClaimOrderGooglePurchase(ctx, orderID)
+	clientID, sessionID, ok := readAnalyticsIdentity(r)
+	if !ok {
+		return
+	}
+	order, err := a.store.OrderForGooglePaymentInfo(ctx, orderID)
 	if err != nil {
-		log.Printf("claim Google Analytics purchase for order %d: %v", orderID, err)
+		log.Printf("load Google Analytics add_payment_info for order %d: %v", orderID, err)
 		return
 	}
 	if order == nil {
 		return
 	}
-	payload := buildPurchasePayload(order)
+	payload := buildAddPaymentInfoPayload(order, clientID, sessionID)
 	select {
 	case a.slots <- struct{}{}:
 	default:
-		_ = a.store.RecordOrderGooglePurchaseStatus(context.Background(), order.OrderID, "failed:queue_full")
 		return
 	}
 	go func() {
 		defer func() { <-a.slots }()
-		a.deliverPurchasePayload(order.OrderID, payload)
+		response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
+		if err != nil {
+			log.Printf("Google Analytics add_payment_info delivery failed for order %d", orderID)
+			return
+		}
+		response.Body.Close()
+		if response.StatusCode/100 != 2 {
+			log.Printf("Google Analytics add_payment_info rejected for order %d: %d", orderID, response.StatusCode)
+		}
 	}()
 }
 
-func (a *storeAnalytics) deliverPurchasePayload(orderID int64, payload []byte) {
+func (a *storeAnalytics) sendPurchaseForOrder(ctx context.Context, orderID int64) {
+	if a == nil || a.store == nil || a.endpoint == "" || orderID <= 0 {
+		return
+	}
+	select {
+	case a.slots <- struct{}{}:
+	default:
+		// The sweep will find this order as soon as capacity is available.
+		return
+	}
+	order, err := a.store.ClaimOrderGooglePurchase(ctx, orderID, time.Now().Unix())
+	if err != nil || order == nil {
+		<-a.slots
+		if err != nil {
+			log.Printf("claim Google Analytics purchase for order %d: %v", orderID, err)
+		}
+		return
+	}
+	go func() {
+		defer func() { <-a.slots }()
+		a.deliverPurchasePayload(order.OrderID, order.PurchaseAttempt, buildPurchasePayload(order))
+	}()
+}
+
+func (a *storeAnalytics) sweepPurchases(ctx context.Context) {
+	capacity := cap(a.slots) - len(a.slots)
+	if capacity == 0 {
+		return
+	}
+	ids, err := a.store.DueGooglePurchases(ctx, time.Now().Unix(), capacity)
+	if err != nil {
+		log.Printf("find due Google Analytics purchases: %v", err)
+		return
+	}
+	for _, id := range ids {
+		a.sendPurchaseForOrder(ctx, id)
+	}
+}
+
+func (a *storeAnalytics) deliverPurchasePayload(orderID int64, attempt int, payload []byte) {
 	response, err := a.client.Post(a.endpoint, "application/json", bytes.NewReader(payload))
 	status := "sent"
 	if err != nil {
@@ -280,7 +375,7 @@ func (a *storeAnalytics) deliverPurchasePayload(orderID int64, payload []byte) {
 			status = fmt.Sprintf("failed:http_%d", response.StatusCode)
 		}
 	}
-	if err := a.store.RecordOrderGooglePurchaseStatus(context.Background(), orderID, status); err != nil {
+	if err := a.store.RecordOrderGooglePurchaseStatus(context.Background(), orderID, attempt, status, time.Now().Unix()); err != nil {
 		log.Printf("record Google Analytics purchase status for order %d: %v", orderID, err)
 	}
 }
@@ -297,6 +392,8 @@ func (a *storeAnalytics) validateDebugPayload(ctx context.Context) (valid bool, 
 		Lines: []sqlite.GooglePurchaseLine{{
 			Variant:   products[0].Key,
 			Kg:        1,
+			PackGrams: catalog.Pack1Kg,
+			Quantity:  1,
 			UnitPrice: pricePerKg,
 		}},
 	}

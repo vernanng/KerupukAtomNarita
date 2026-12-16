@@ -1,7 +1,8 @@
-{{define "login"}}<!doctype html>
-<html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "page-head"}}
+{{- /* Keep native and enhanced navigation on the same layout. */ -}}
+{{define "login"}}{{$layout := "checkout"}}{{if .AccessAdmin}}{{$layout = "account"}}{{else if and .SignedIn (ne .Mode "complete-profile")}}{{$layout = "customer"}}{{end}}<!doctype html>
+<html lang="{{if .AccessAdmin}}en{{else}}id{{end}}"><head>{{template "layout-head" $layout}}
 <title>{{if .AccessAdmin}}Admin Console{{else if and .SignedIn (ne .Mode "complete-profile")}}Akun{{else if eq .Mode "complete-profile"}}Lengkapi profil{{else if or (eq .Mode "register") (eq .Mode "google-name") (eq .Mode "facebook-name")}}Daftar{{else if eq .Mode "recover"}}Pulihkan akun{{else}}Masuk{{end}} · Narita</title></head>
-<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console" "overview")}}{{else}}{{template "private-page-start"}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
+<body>{{if .AccessAdmin}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{template "site-header" (navigation true "console" "overview")}}{{else}}{{template "private-page-start" $layout}}{{template "site-header" (navigation .SignedIn "account" .Next)}}{{end}}
 {{if .AccessAdmin}}{{template "owner-dashboard" .}}{{else if and .SignedIn (ne .Mode "complete-profile")}}
 {{template "customer-dashboard" .}}
 {{else}}
@@ -17,11 +18,11 @@
 <div class="auth-body">
 <div class="auth-methods">
 {{if eq .Mode "google-name"}}
-<form class="auth-email" method="post" action="/masuk/google/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+<form class="auth-email" method="post" action="/masuk/google/nama">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
 {{else if eq .Mode "facebook-name"}}
-<form class="auth-email" method="post" action="/masuk/facebook/nama" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
+<form class="auth-email" method="post" action="/masuk/facebook/nama">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{template "registration-phone-field" .}}<button class="button" type="submit">Buat akun Narita</button></form>
 {{else if eq .Mode "complete-profile"}}
-<form class="auth-email" method="post" action="/masuk/profil" hx-boost="false">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{if .NeedsPhone}}{{template "registration-phone-field" .}}{{end}}<button class="button" type="submit">Simpan dan lanjutkan</button></form>
+<form class="auth-email" method="post" action="/masuk/profil">{{template "auth-fields" .}}{{template "customer-name-field" .}}{{if .NeedsPhone}}{{template "registration-phone-field" .}}{{end}}<button class="button" type="submit">Simpan dan lanjutkan</button></form>
 {{else}}
 {{if .Message}}<p id="auth-alert" class="auth-alert" role="alert" tabindex="-1">{{.Message}}</p>{{end}}
 {{if .OrderSignInNote}}<p class="auth-note" role="status">Masuk untuk melihat rincian pesanan Anda. Jika Anda memesan sebagai tamu, buka kembali tautan pesanan dari peramban yang Anda gunakan saat memesan.</p>{{end}}

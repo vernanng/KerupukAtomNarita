@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -146,11 +145,7 @@ func fbCallbackPath(q url.Values) string {
 
 func authFixtureWithFacebook(t *testing.T, google *googleProvider, fb *facebookProvider, ownerEmail string) (*sqlite.Store, func() *authBrowser) {
 	t.Helper()
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "auth.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
+	store := fixtureStore(t)
 	h, err := newServerWithAuth(store, google, fb, ownerEmail)
 	if err != nil {
 		t.Fatal(err)
@@ -248,8 +243,8 @@ func TestFacebookSignInCreatesAndResumesCustomer(t *testing.T) {
 	}
 	dash := b.loginPage(testNext)
 	accessCode(t, dash, http.StatusOK, "Facebook terhubung")
-	accessCode(t, dash, http.StatusOK, "Nama pelanggan: Toko Sari")
-	accessCode(t, dash, http.StatusOK, "Nomor HP / WhatsApp: &#43;628123456789")
+	accessCode(t, dash, http.StatusOK, `<dt>Nama pelanggan</dt><dd>Toko Sari</dd>`)
+	accessCode(t, dash, http.StatusOK, `<dt>Nomor HP / WhatsApp</dt><dd>&#43;628123456789</dd>`)
 	if strings.Contains(dash.Body.String(), "Hubungkan akun Facebook") {
 		t.Fatal("linked account still offers link Facebook button")
 	}

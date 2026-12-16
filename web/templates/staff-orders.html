@@ -8,7 +8,7 @@
     <p class="admin-subtitle">{{if .Selected}}Inspecting ticket #{{.Selected}} and its fulfillment actions.{{else if .History}}Completed pickups, dispatches, and canceled pickup orders.{{else}}Pack, mark ready for pickup, dispatch deliveries, and record store payments.{{end}}</p>
   </div>
   <div class="admin-header-actions">
-    {{if .Selected}}<a class="admin-btn-secondary" href="/admin/orders">Back to needs action</a>{{else if .IsOwner}}<a class="admin-btn-secondary" href="/admin">Back to Console</a>{{end}}
+    {{if .Selected}}<a class="admin-btn-secondary du-btn" href="/admin/orders">Back to needs action</a>{{else if .IsOwner}}<a class="admin-btn-secondary du-btn" href="/admin">Back to Console</a>{{end}}
   </div>
 </header>
 <nav class="order-list-links" aria-label="Order views"><a href="/admin/orders"{{if and (not .History) (not .Selected)}} aria-current="page"{{end}}>Needs action</a><a href="/admin/orders?riwayat=1"{{if .History}} aria-current="page"{{end}}>Order history</a></nav>
@@ -29,15 +29,16 @@
   <div class="ticket-meta">
     <div class="ticket-meta-block">
       <span class="ticket-meta-label">Customer</span>
-      <span class="ticket-meta-value">{{if .GuestName}}Guest · {{.GuestName}}{{else}}Narita account #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</span>
+      <span class="ticket-meta-value">{{if not .AccountID}}Guest · {{.GuestName}}{{else}}Narita account #{{.AccountID}}{{if .CustomerName}} · {{.CustomerName}}{{end}}{{end}}</span>
+      {{if and .AccountID .GuestName}}<span class="ticket-meta-sub">Recipient: {{.GuestName}}</span>{{end}}
       <span class="ticket-meta-sub">{{if .Phone}}WhatsApp: {{.Phone}}{{else}}No WhatsApp number{{end}}</span>
     </div>
     <div class="ticket-meta-block">
       <span class="ticket-meta-label">Fulfillment</span>
-      <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
+      <span class="ticket-meta-value">{{if eq .Method "moro"}}Moro delivery{{else}}{{adminDeliveryLabel .Method}}{{end}}{{with kantorPosProvinceName .ShippingProvince}} · {{.}}{{end}}{{if .Address}} · {{.Address}}{{end}}</span>
     </div>
   </div>
-  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.Kg}} kg</span></li>{{end}}</ul>
+  <ul class="ticket-items">{{range .Lines}}<li><img src="{{staticAsset (printf "static/etalase-%s.webp" (productSlug .Variant))}}" alt="" width="36" height="36"><span>{{productName .Variant}} · {{.QuantityLabel}}</span></li>{{end}}</ul>
   {{if .Payment.Provider}}{{template "admin-payment-details" .Payment}}{{end}}
   {{if eq .Alert "unknown"}}<p class="ticket-warn">The staff notification is unconfirmed. Check WhatsApp before contacting the customer again.</p>{{end}}
   {{if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}
@@ -46,12 +47,12 @@
     {{else if .PickupCollected}}<span class="admin-pill" data-status="paid">Picked up</span>
     {{else if eq .Fulfillment "pickup_ready"}}<span class="admin-pill" data-status="ready">Ready for pickup</span>
     {{if eq .Status "paid"}}<form action="/admin/orders/{{.ID}}/fulfill" method="post" aria-labelledby="pesanan-{{.ID}}">
-      <button type="submit" name="action" value="pickup_collected">Record pickup</button>
+      <button class="du-btn du-btn-primary" type="submit" name="action" value="pickup_collected">Record pickup</button>
     </form>{{end}}
     {{else if eq .Fulfillment "dispatched"}}<span class="admin-pill" data-status="dispatched">Dispatched</span>
     {{else}}
     <form action="/admin/orders/{{.ID}}/fulfill" method="post">
-      {{if eq .Method "pickup"}}<button name="action" value="pickup_ready">Ready for pickup</button>{{else}}<button name="action" value="dispatched">Dispatched</button>{{end}}
+      {{if eq .Method "pickup"}}<button class="du-btn du-btn-primary" name="action" value="pickup_ready">Ready for pickup</button>{{else}}<button class="du-btn du-btn-primary" name="action" value="dispatched">Dispatched</button>{{end}}
     </form>{{end}}
     </div>
     {{if and (not .PickupCollected) (eq .CustomerAlert "unknown")}}<p class="ticket-warn">The customer notification is unconfirmed. Check WhatsApp.</p>{{end}}
@@ -60,11 +61,11 @@
   <div class="ticket-actions">
     <form action="/admin/orders/{{.ID}}/fulfill" method="post">
       <p class="ticket-actions-note">Record payment after receiving the full amount and handing over the order.</p>
-      <button name="action" value="pickup_paid">Record payment and pickup</button>
-      <button class="admin-btn-danger" name="action" value="pickup_cancel">Cancel order</button>
+      <button class="du-btn du-btn-primary" name="action" value="pickup_paid">Record payment and pickup</button>
+      <button class="admin-btn-danger du-btn" name="action" value="pickup_cancel">Cancel order</button>
     </form>
   </div>
   {{end}}
 </section>{{else}}<div class="ticket-empty" role="status"><strong>{{if .History}}There are no orders on this page.{{else}}There are no orders to prepare.{{end}}</strong><span>{{if .History}}Completed or canceled orders will appear here.{{else}}New store pickups and delivery orders will appear here when ready.{{end}}</span></div>{{end}}</div>
-{{if or .Newer .Older}}<nav class="admin-pagination" aria-label="Order pages"><span>{{if .Newer}}<a class="admin-btn-secondary" href="{{.Newer}}">Newer orders</a>{{end}}</span><span>{{if .Older}}<a class="admin-btn-secondary" href="{{.Older}}">Older orders</a>{{end}}</span></nav>{{end}}
+{{if or .Newer .Older}}<nav class="admin-pagination" aria-label="Order pages"><span>{{if .Newer}}<a class="admin-btn-secondary du-btn" href="{{.Newer}}">Newer orders</a>{{end}}</span><span>{{if .Older}}<a class="admin-btn-secondary du-btn" href="{{.Older}}">Older orders</a>{{end}}</span></nav>{{end}}
 </main>{{template "page-end"}}</body></html>{{end}}

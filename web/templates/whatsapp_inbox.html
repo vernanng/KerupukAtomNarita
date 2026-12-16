@@ -1,0 +1,487 @@
+{{define "whatsapp-inbox"}}<!doctype html>
+<html lang="en"><head>{{template "page-head"}}<title>WhatsApp Inbox · Narita</title></head>
+<body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "whatsapp")}}
+<main id="konten-utama" class="dashboard wa-inbox-page" tabindex="-1">
+  <header class="desk-bar du-card">
+    <div>
+      <small>Narita &nbsp; / &nbsp; Messaging</small>
+      <h1>WhatsApp Inbox</h1>
+      <p class="desk-bar-lead">Two-way replies on your connected Cloud API number{{if .MaskedPhoneID}} (Phone ID {{.MaskedPhoneID}}){{end}}.</p>
+    </div>
+    <a class="desk-button du-btn" href="/admin">Admin Console {{template "desk-arrow"}}</a>
+  </header>
+
+  <nav id="wa-inbox-workspace-tabs" class="desk-tabs" aria-label="WhatsApp workspace">
+    <a href="/admin/whatsapp/inbox" aria-current="page">Inbox{{if gt .UnreadTotal 0}} <span class="desk-tab-count">{{.UnreadTotal}}</span>{{end}}</a>
+    <a href="/admin/whatsapp">API &amp; Campaigns</a>
+  </nav>
+
+  {{template "desk-notice" .}}
+
+  <section class="wa-inbox-shell" data-selected="{{if .ActiveConversation}}true{{else}}false{{end}}" data-wa-inbox-poll="{{.RefreshHref}}" aria-label="WhatsApp conversations and thread">
+    <aside class="desk-card du-card wa-inbox-list-pane" aria-label="Conversations and phonebook">
+      <div class="wa-filter-strip">
+        <nav id="wa-inbox-filter-tabs" class="desk-tabs wa-filter-tabs" aria-label="Conversation filter">
+          <a href="{{.FilterAllHref}}" {{if eq .Filter "all"}}aria-current="page"{{end}}>All</a>
+          <a href="{{.FilterUnreadHref}}" {{if eq .Filter "unread"}}aria-current="page"{{end}}>Unread{{if gt .UnreadTotal 0}} <span class="desk-tab-count">{{.UnreadTotal}}</span>{{end}}</a>
+          <a href="{{.FilterPhonebookHref}}" {{if eq .Filter "phonebook"}}aria-current="page"{{end}}>Phonebook</a>
+        </nav>
+        <form class="wa-search-form" method="get" action="/admin/whatsapp/inbox">
+          {{if ne .Filter "all"}}<input type="hidden" name="filter" value="{{.Filter}}">{{end}}
+          <label class="wa-sr-only" for="wa-search-input">{{if eq .Filter "phonebook"}}Search phonebook contacts{{else}}Search conversations{{end}}</label>
+          <input id="wa-search-input" type="search" name="q" maxlength="60" placeholder="{{if eq .Filter "phonebook"}}Search name, phone, tag, note…{{else}}Search name or phone…{{end}}" value="{{.SearchQuery}}">
+          <button type="submit" class="desk-btn-secondary du-btn">Find</button>
+          {{if .SearchQuery}}<a class="desk-btn-secondary du-btn" href="{{.ClearSearchHref}}">Clear</a>{{end}}
+        </form>
+      </div>
+
+      {{if eq .Filter "phonebook"}}
+      <details class="wa-disclosure wa-add-contact-drawer">
+        <summary>Add phonebook contact</summary>
+        <form class="desk-form wa-phonebook-form" method="post" action="/admin/whatsapp/inbox/contact">
+          <input type="hidden" name="form_token" value="{{$.FormToken}}">
+          <input type="hidden" name="filter" value="{{$.Filter}}">
+          <input type="hidden" name="q" value="{{$.SearchQuery}}">
+          <input type="hidden" name="open_thread" value="1">
+          <div class="wa-field-pair">
+            <label for="wa-new-contact-phone">WhatsApp number</label>
+            <input id="wa-new-contact-phone" type="tel" name="phone" required maxlength="30" placeholder="0812... or +62812...">
+          </div>
+          <div class="wa-field-pair">
+            <label for="wa-new-contact-name">Contact name</label>
+            <input id="wa-new-contact-name" type="text" name="display_name" required maxlength="100" placeholder="e.g. Ibu Sari (Grosir)">
+          </div>
+          <div class="wa-field-pair">
+            <label for="wa-new-contact-tags">Tags (comma-separated)</label>
+            <input id="wa-new-contact-tags" type="text" name="tags" maxlength="120" placeholder="grosir, moro, vip">
+          </div>
+          <div class="wa-field-pair">
+            <label for="wa-new-contact-notes">Notes</label>
+            <textarea id="wa-new-contact-notes" name="notes" rows="2" maxlength="500" placeholder="Preferences or delivery notes"></textarea>
+          </div>
+          <button type="submit" class="du-btn">Save &amp; open thread</button>
+        </form>
+      </details>
+      {{end}}
+
+      <div id="wa-inbox-list-live">
+        {{if eq .Filter "phonebook"}}
+        <header class="wa-pane-head">
+          <div>
+            <h2>Phonebook</h2>
+            <small>{{len .Contacts}} saved contacts</small>
+          </div>
+          <div class="wa-pane-actions">
+            <span class="wa-live-pill" data-wa-poll-status hidden>Auto-refresh · 5s</span>
+            <a class="desk-btn-secondary du-btn" href="{{.RefreshHref}}">Refresh</a>
+          </div>
+        </header>
+        {{if .Contacts}}
+        <ul class="wa-conv-list wa-phonebook-list">{{range .Contacts}}
+          <li class="wa-contact-card">
+            <div class="wa-contact-main">
+              <span class="wa-conv-avatar" aria-hidden="true">{{.Initials}}</span>
+              <div class="wa-conv-body">
+                <span class="wa-conv-top">
+                  <strong>{{.DisplayName}}</strong>
+                  {{if .OptedIn}}<span class="desk-pill du-badge" data-status="opted_in">Opted in</span>{{end}}
+                </span>
+                <span class="wa-conv-phone">{{.DisplayPhone}}</span>
+                {{if .TagsList}}
+                <div class="wa-tag-row">{{range .TagsList}}<span class="wa-tag-chip">{{.}}</span>{{end}}</div>
+                {{end}}
+                {{if .Notes}}<p class="wa-contact-note">{{.Notes}}</p>{{end}}
+              </div>
+            </div>
+            <div class="wa-contact-actions">
+              {{if .HasConversation}}
+              <a class="desk-btn-secondary du-btn" href="{{.ThreadHref}}">Open thread</a>
+              {{else}}
+              <form method="post" action="/admin/whatsapp/inbox/contact">
+                <input type="hidden" name="form_token" value="{{$.FormToken}}">
+                <input type="hidden" name="action" value="open">
+                <input type="hidden" name="phone" value="{{.Phone}}">
+                <input type="hidden" name="filter" value="{{$.Filter}}">
+                <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                <button type="submit" class="desk-btn-secondary du-btn">Open thread</button>
+              </form>
+              {{end}}
+              <a class="desk-btn-secondary du-btn" href="{{.VCardHref}}" hx-boost="false">Save .vcf</a>
+            </div>
+          </li>
+        {{end}}</ul>
+        {{else}}
+        <div class="desk-empty">
+          <strong>{{if .SearchQuery}}No matching phonebook contacts.{{else}}Phonebook is empty.{{end}}</strong>
+          <span>{{if .SearchQuery}}Try another name, phone, tag, or note.{{else}}Add a customer above or save any conversation from its thread header.{{end}}</span>
+        </div>
+        {{end}}
+        {{else}}
+        <header class="wa-pane-head">
+          <div>
+            <h2>Conversations</h2>
+            <small>{{.TotalConversations}} total · {{.UnreadTotal}} unread</small>
+          </div>
+          <div class="wa-pane-actions">
+            <span class="wa-live-pill" data-wa-poll-status hidden>Auto-refresh · 5s</span>
+            <a class="desk-btn-secondary du-btn" href="{{.RefreshHref}}">Refresh</a>
+          </div>
+        </header>
+        {{if .Conversations}}
+        <ul class="wa-conv-list">{{range .Conversations}}
+          <li>
+            <a class="wa-conv-row{{if .Selected}} is-selected{{end}}" href="{{.ThreadHref}}"{{if .Selected}} aria-current="page"{{end}}>
+              <span class="wa-conv-avatar" aria-hidden="true">{{.Initials}}</span>
+              <span class="wa-conv-body">
+                <span class="wa-conv-top">
+                  <strong>{{.DisplayName}}</strong>
+                  {{if .LastTime}}<time>{{.LastTime}}</time>{{end}}
+                </span>
+                <span class="wa-conv-phone">{{.DisplayPhone}}{{if .WindowOpen}} · 24h open{{end}}{{if .SavedInPhonebook}} · Saved{{end}}</span>
+                <span class="wa-conv-preview">{{if eq .LastMessageDirection "outbound"}}You: {{end}}{{.LastMessagePreview}}</span>
+              </span>
+              {{if gt .UnreadCount 0}}<span class="desk-pill du-badge wa-unread-pill" aria-label="{{.UnreadCount}} unread">{{.UnreadCount}}</span>{{end}}
+            </a>
+          </li>
+        {{end}}</ul>
+        {{if .HasMore}}
+        <div class="wa-load-more">
+          <a class="desk-btn-secondary du-btn" href="{{.LoadMoreHref}}">Load older conversations</a>
+        </div>
+        {{end}}
+        {{else}}
+        <div class="desk-empty">
+          <strong>{{if .SearchQuery}}No matching conversations.{{else if eq .Filter "unread"}}No unread messages.{{else}}No WhatsApp conversations yet.{{end}}</strong>
+          <span>{{if .SearchQuery}}Try another phone number, customer name, or tag.{{else if eq .Filter "unread"}}Switch to All to review recent customer threads.{{else}}Inbound customer replies sent to /webhooks/whatsapp (subscribed to messages) will appear here.{{end}}</span>
+          {{if .SearchQuery}}<a href="{{.ClearSearchHref}}">Clear search</a>{{else if eq .Filter "unread"}}<a href="{{.FilterAllHref}}">View all conversations</a>{{end}}
+        </div>
+        {{end}}
+        {{end}}
+      </div>
+    </aside>
+
+    <section class="desk-card du-card wa-inbox-thread-pane" aria-label="Active conversation">
+      {{with .ActiveConversation}}
+      <div id="wa-inbox-thread-live" data-wa-phone="{{.Phone}}" data-wa-unread="{{.UnreadCount}}" data-wa-latest-msg-id="{{$.LatestMessageID}}" data-wa-form-token="{{$.FormToken}}">
+        <header class="wa-thread-head">
+          <div class="wa-thread-identity">
+            <a class="wa-back-link" href="{{$.BackHref}}">← All conversations</a>
+            <div class="wa-thread-title-row">
+              <h2>{{.DisplayName}}</h2>
+              {{if .SavedInPhonebook}}<span class="desk-pill du-badge" data-status="opted_in">Phonebook</span>{{end}}
+              {{if .OptedIn}}<span class="desk-pill du-badge" data-status="opted_in">Promo opted in</span>{{end}}
+              {{if $.WindowOpen}}
+                <span class="desk-pill du-badge" data-status="delivered">24h window open{{if $.WindowExpiresAt}} · until {{$.WindowExpiresAt}}{{end}}</span>
+              {{else}}
+                <span class="desk-pill du-badge" data-status="pending">24h window closed</span>
+              {{end}}
+            </div>
+            <small>{{.DisplayPhone}}{{if and .ProfileName (ne .ProfileName .DisplayName)}} · WhatsApp profile: {{.ProfileName}}{{end}}</small>
+            {{if .ContactTagsList}}
+            <div class="wa-tag-row">{{range .ContactTagsList}}<span class="wa-tag-chip">{{.}}</span>{{end}}</div>
+            {{end}}
+            {{if .ContactNotes}}<p class="wa-thread-notes">{{.ContactNotes}}</p>{{end}}
+          </div>
+          <div class="wa-thread-head-actions">
+            <a class="desk-btn-secondary du-btn" href="{{$.VCardHref}}" hx-boost="false">Save to phone (.vcf)</a>
+            {{if and $.SenderReady .LastInboundProviderID}}
+            <form method="post" action="/admin/whatsapp/inbox/read">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="phone" value="{{.Phone}}">
+              <input type="hidden" name="filter" value="{{$.Filter}}">
+              <input type="hidden" name="q" value="{{$.SearchQuery}}">
+              <input type="hidden" name="limit" value="{{$.Limit}}">
+              <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+              <input type="hidden" name="seen_msg_id" value="{{$.LatestMessageID}}">
+              <button type="submit" class="desk-btn-secondary du-btn">Send read receipt</button>
+            </form>
+            {{end}}
+          </div>
+        </header>
+
+        {{if $.CustomerOrders}}
+        <section class="wa-customer-orders" aria-label="Linked Narita orders">
+          <strong class="wa-orders-heading">Recent Narita orders</strong>
+          <ul class="wa-orders-strip">{{range $.CustomerOrders}}
+            <li>
+              {{if .StaffURL}}
+              <a class="wa-order-chip" href="{{.StaffURL}}">
+                <span><strong>Order #{{.ID}}</strong> · {{.TotalKg}} kg · {{rupiah .Total}}</span>
+                <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
+              </a>
+              {{else}}
+              <div class="wa-order-chip is-static">
+                <span><strong>Order #{{.ID}}</strong> · {{.TotalKg}} kg · {{rupiah .Total}}</span>
+                <span class="desk-pill du-badge" data-status="{{.Status}}">{{template "admin-payment-status" .Status}}</span>
+              </div>
+              {{end}}
+            </li>
+          {{end}}</ul>
+        </section>
+        {{end}}
+
+        <ol class="wa-thread-log" aria-label="Message history">
+          {{if $.HasOlderMessages}}
+          <li class="wa-load-older">
+            <a class="desk-btn-secondary du-btn" href="{{$.LoadOlderMessagesHref}}">Load older messages</a>
+          </li>
+          {{end}}
+          {{range $.Messages}}
+          <li class="wa-msg wa-msg-{{.Direction}}{{if .Latest}} wa-msg-latest{{end}}"{{if .Latest}} tabindex="-1"{{end}}>
+            <div class="wa-msg-bubble">
+              {{if .ReplyToProviderID}}
+              <blockquote class="wa-msg-quote">
+                <strong>{{.ReplyToSender}}</strong>
+                <span>{{.ReplyToPreview}}</span>
+              </blockquote>
+              {{end}}
+              {{if and (ne .MessageType "text") (ne .MessageType "")}}<span class="wa-msg-kind">{{.MessageType}}</span>{{end}}
+              {{if .MediaID}}
+                {{if $.SenderReady}}
+                  {{if or (eq .MessageType "image") (eq .MessageType "sticker")}}
+                  <a class="wa-media-thumb" href="/admin/whatsapp/inbox/media/{{.MediaID}}" target="_blank" rel="noopener noreferrer" hx-boost="false">
+                    <img class="wa-msg-img" src="/admin/whatsapp/inbox/media/{{.MediaID}}" alt="{{.Body}}" loading="lazy">
+                  </a>
+                  {{else if eq .MessageType "audio"}}
+                  <audio class="wa-msg-audio" controls preload="none" src="/admin/whatsapp/inbox/media/{{.MediaID}}"></audio>
+                  {{else if eq .MessageType "video"}}
+                  <video class="wa-msg-video" controls preload="none" src="/admin/whatsapp/inbox/media/{{.MediaID}}"></video>
+                  {{else}}
+                  <a class="desk-btn-secondary du-btn wa-media-link" href="/admin/whatsapp/inbox/media/{{.MediaID}}?download=1" hx-boost="false">{{if .MediaFilename}}Download {{.MediaFilename}}{{else}}Download attachment{{end}}</a>
+                  {{end}}
+                {{else}}
+                <small class="wa-msg-media">Media ID: {{.MediaID}}</small>
+                {{end}}
+              {{end}}
+              <p class="wa-msg-text">{{.Body}}</p>
+              {{if .ErrorDetail}}<p class="wa-msg-error" role="alert">{{.ErrorDetail}}</p>{{end}}
+            </div>
+            <div class="wa-msg-meta">
+              {{if .Time}}<time>{{.Time}}</time>{{end}}
+              <span class="desk-pill du-badge" data-status="{{.Status}}">{{.Status}}</span>
+              {{if .ProviderMessageID}}
+              <a class="wa-quote-btn" href="{{.ReplyHref}}" hx-boost="false" data-wa-reply-to="{{.ProviderMessageID}}" data-wa-reply-sender="{{.SenderLabel}}" data-wa-reply-preview="{{.ReplyPreview}}">Quote</a>
+              {{end}}
+            </div>
+          </li>
+          {{else}}
+          <li class="wa-thread-empty"><p>No messages recorded in this thread yet.</p></li>
+          {{end}}
+        </ol>
+      </div>
+
+      <div class="wa-composer-wrap">
+        <div id="wa-inbox-window-live">
+          {{if not $.SenderReady}}
+          <p class="wa-window-note" role="alert">WhatsApp Cloud API sender credentials (<code>WHATSAPP_ACCESS_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code>) are not configured.</p>
+          {{else if not $.WindowOpen}}
+          <p class="wa-window-note" role="status">Meta's 24-hour customer service window is closed because no inbound message was received in the last 24 hours. Send an approved template below to reach out, or wait for the customer's next reply.</p>
+          {{end}}
+        </div>
+
+        <details class="wa-disclosure wa-contact-drawer">
+          <summary>{{if .SavedInPhonebook}}Edit phonebook contact &amp; notes{{else}}Save to Narita phonebook{{end}}</summary>
+          <div class="wa-disclosure-body">
+            <form class="desk-form wa-phonebook-form" method="post" action="/admin/whatsapp/inbox/contact">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="phone" value="{{.Phone}}">
+              <input type="hidden" name="filter" value="{{$.Filter}}">
+              <input type="hidden" name="q" value="{{$.SearchQuery}}">
+              <input type="hidden" name="limit" value="{{$.Limit}}">
+              <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+              <div class="wa-field-grid">
+                <div class="wa-field-pair">
+                  <label for="wa-contact-name">Display name</label>
+                  <input id="wa-contact-name" type="text" name="display_name" required maxlength="100" value="{{if .ContactName}}{{.ContactName}}{{else}}{{.DisplayName}}{{end}}">
+                </div>
+                <div class="wa-field-pair">
+                  <label for="wa-contact-tags">Tags (comma-separated)</label>
+                  <input id="wa-contact-tags" type="text" name="tags" maxlength="120" value="{{.ContactTags}}" placeholder="grosir, moro, vip">
+                </div>
+              </div>
+              <div class="wa-field-pair">
+                <label for="wa-contact-notes">Phonebook notes</label>
+                <textarea id="wa-contact-notes" name="notes" rows="2" maxlength="500" placeholder="Preferred pack size, delivery notes, payment habits">{{.ContactNotes}}</textarea>
+              </div>
+              <div class="wa-drawer-actions">
+                <button type="submit" class="du-btn">Save to phonebook</button>
+                <a class="desk-btn-secondary du-btn" href="{{$.VCardHref}}" hx-boost="false">Download .vcf</a>
+              </div>
+            </form>
+            {{if .SavedInPhonebook}}
+            <form class="wa-inline-delete" method="post" action="/admin/whatsapp/inbox/contact">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="phone" value="{{.Phone}}">
+              <input type="hidden" name="filter" value="{{$.Filter}}">
+              <input type="hidden" name="q" value="{{$.SearchQuery}}">
+              <input type="hidden" name="limit" value="{{$.Limit}}">
+              <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+              <button type="submit" class="desk-btn-secondary du-btn">Remove from phonebook</button>
+            </form>
+            {{end}}
+          </div>
+        </details>
+
+        <section class="wa-quick-bar" aria-label="Quick reply snippets">
+          <div class="wa-quick-row">
+            <span class="wa-quick-label">Quick replies:</span>
+            <div class="wa-quick-chips">{{range $.QuickReplies}}
+              <button type="button" class="desk-btn-secondary du-btn wa-quick-chip" data-wa-insert-body="{{.Body}}" title="{{.Body}}">{{.Title}}{{if .Shortcut}} <span>{{.Shortcut}}</span>{{end}}</button>
+            {{end}}</div>
+          </div>
+          <details class="wa-disclosure wa-quick-manage">
+            <summary>Manage quick replies</summary>
+            <div class="wa-disclosure-body">
+              <form class="desk-form wa-quick-add-form" method="post" action="/admin/whatsapp/inbox/quick-replies">
+                <input type="hidden" name="form_token" value="{{$.FormToken}}">
+                <input type="hidden" name="phone" value="{{.Phone}}">
+                <input type="hidden" name="filter" value="{{$.Filter}}">
+                <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                <input type="hidden" name="limit" value="{{$.Limit}}">
+                <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+                <div class="wa-field-grid">
+                  <div class="wa-field-pair">
+                    <label for="wa-qr-title">Snippet title</label>
+                    <input id="wa-qr-title" type="text" name="title" required maxlength="60" value="{{$.QuickTitleDraft}}" placeholder="e.g. Ongkir Batam">
+                  </div>
+                  <div class="wa-field-pair">
+                    <label for="wa-qr-shortcut">Shortcut (optional)</label>
+                    <input id="wa-qr-shortcut" type="text" name="shortcut" maxlength="24" value="{{$.QuickShortcutDraft}}" placeholder="/ongkir">
+                  </div>
+                </div>
+                <div class="wa-field-pair">
+                  <label for="wa-qr-body">Reply text</label>
+                  <textarea id="wa-qr-body" name="body" required rows="2" maxlength="2000" placeholder="Enter reusable Indonesian or English response…">{{$.QuickBodyDraft}}</textarea>
+                </div>
+                <button type="submit" class="du-btn">Save quick reply</button>
+              </form>
+              {{if $.QuickReplies}}
+              <ul class="wa-quick-manage-list">{{range $.QuickReplies}}
+                <li>
+                  <div>
+                    <strong>{{.Title}}</strong>{{if .Shortcut}} <code>{{.Shortcut}}</code>{{end}}
+                    <p>{{.Body}}</p>
+                  </div>
+                  <form method="post" action="/admin/whatsapp/inbox/quick-replies">
+                    <input type="hidden" name="form_token" value="{{$.FormToken}}">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="{{.ID}}">
+                    <input type="hidden" name="phone" value="{{$.ActiveConversation.Phone}}">
+                    <input type="hidden" name="filter" value="{{$.Filter}}">
+                    <input type="hidden" name="q" value="{{$.SearchQuery}}">
+                    <input type="hidden" name="limit" value="{{$.Limit}}">
+                    <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+                    <button type="submit" class="desk-btn-secondary du-btn">Delete</button>
+                  </form>
+                </li>
+              {{end}}</ul>
+              {{end}}
+            </div>
+          </details>
+        </section>
+
+        <div class="wa-quote-banner" data-wa-quote-banner{{if not $.ReplyToMessageID}} hidden{{end}}>
+          <div>
+            <strong>Replying to <span data-wa-quote-sender>{{$.ReplyToSender}}</span></strong>
+            <span data-wa-quote-preview>{{$.ReplyToPreview}}</span>
+          </div>
+          <div class="wa-quote-banner-actions">
+            <button type="button" class="desk-btn-secondary du-btn" data-wa-quote-clear>Cancel quote</button>
+            {{if and $.ReplyToMessageID $.ClearReplyHref}}
+            <noscript><a class="desk-btn-secondary du-btn" href="{{$.ClearReplyHref}}">Cancel quote</a></noscript>
+            {{end}}
+          </div>
+        </div>
+
+        <form class="desk-form wa-reply-form" method="post" action="/admin/whatsapp/inbox/reply" enctype="multipart/form-data">
+          <input type="hidden" name="form_token" value="{{$.FormToken}}">
+          <input type="hidden" name="phone" value="{{.Phone}}">
+          <input type="hidden" name="filter" value="{{$.Filter}}">
+          <input type="hidden" name="q" value="{{$.SearchQuery}}">
+          <input type="hidden" name="limit" value="{{$.Limit}}">
+          <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+          <input type="hidden" name="seen_msg_id" value="{{$.LatestMessageID}}">
+          <input type="hidden" name="reply_to" value="{{$.ReplyToMessageID}}">
+          <label for="inbox-reply-body">Reply via WhatsApp Cloud API</label>
+          <textarea id="inbox-reply-body" class="wa-reply-textarea" name="body" maxlength="4096" rows="3" placeholder="Type a complete reply or attachment caption to {{.DisplayName}}…">{{$.ReplyDraft}}</textarea>
+          <div class="wa-file-row">
+            <label for="inbox-reply-file">Attach image or PDF (optional)</label>
+            <input id="inbox-reply-file" class="wa-file-input" type="file" name="attachment" accept="image/jpeg,image/png,application/pdf">
+            <small class="wa-file-hint">JPEG or PNG images (max 5 MB) or PDF documents (max 10 MB). Combine lines into one reply to use 1 message credit.</small>
+            <div class="wa-file-chip" data-wa-file-chip hidden>
+              <span data-wa-file-name></span>
+              <button type="button" class="desk-btn-secondary du-btn" data-wa-file-clear>Remove file</button>
+            </div>
+          </div>
+          <div class="wa-composer-actions">
+            <small>Free-form replies &amp; media are allowed within 24h of the customer's last message.</small>
+            <button type="submit" class="du-btn">Send reply</button>
+          </div>
+        </form>
+
+        <form class="wa-location-form" method="post" action="/admin/whatsapp/inbox/location">
+          <input type="hidden" name="form_token" value="{{$.FormToken}}">
+          <input type="hidden" name="phone" value="{{.Phone}}">
+          <input type="hidden" name="filter" value="{{$.Filter}}">
+          <input type="hidden" name="q" value="{{$.SearchQuery}}">
+          <input type="hidden" name="limit" value="{{$.Limit}}">
+          <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+          <input type="hidden" name="seen_msg_id" value="{{$.LatestMessageID}}">
+          <input type="hidden" name="reply_to" value="{{$.ReplyToMessageID}}">
+          <button type="submit" class="desk-btn-secondary du-btn">Send store location pin</button>
+          <small>Sends Narita's Moro pickup pin (0.752988, 103.709734) inside the open 24h window.</small>
+        </form>
+
+        <details class="wa-disclosure wa-template-drawer"{{if not $.WindowOpen}} open{{end}}>
+          <summary>Send approved template{{if not $.WindowOpen}} (24h window closed — use a template to reopen){{end}}</summary>
+          <div class="wa-disclosure-body">
+            <form class="desk-form wa-template-form" method="post" action="/admin/whatsapp/inbox/template">
+              <input type="hidden" name="form_token" value="{{$.FormToken}}">
+              <input type="hidden" name="phone" value="{{.Phone}}">
+              <input type="hidden" name="filter" value="{{$.Filter}}">
+              <input type="hidden" name="q" value="{{$.SearchQuery}}">
+              <input type="hidden" name="limit" value="{{$.Limit}}">
+              <input type="hidden" name="msg_limit" value="{{$.MessageLimit}}">
+              <div class="wa-field-grid">
+                <div class="wa-field-pair">
+                  <label for="wa-template-name">Approved template</label>
+                  {{if $.TemplateOptions}}
+                  <select id="wa-template-name" name="template_name" data-wa-template-select required>
+                    {{range $.TemplateOptions}}
+                    <option value="{{.Name}}" data-lang="{{.Language}}"{{if eq $.TemplateDraftName .Name}} selected{{end}}>{{.Label}}</option>
+                    {{end}}
+                  </select>
+                  {{else}}
+                  <input id="wa-template-name" type="text" name="template_name" required maxlength="128" value="{{$.TemplateDraftName}}" placeholder="e.g. narita_pickup_ready">
+                  {{end}}
+                </div>
+                <div class="wa-field-pair">
+                  <label for="wa-template-lang">Language</label>
+                  <input id="wa-template-lang" type="text" name="template_language" maxlength="20" value="{{$.TemplateDraftLanguage}}" placeholder="id">
+                </div>
+              </div>
+              <div class="wa-field-pair">
+                <label for="wa-template-param">Body parameter ({{`{{1}}`}}, optional)</label>
+                <input id="wa-template-param" type="text" name="body_param" maxlength="500" value="{{$.TemplateDraftParam}}" placeholder="e.g. Pesanan #101 atau promo minggu ini">
+              </div>
+              <div class="wa-composer-actions">
+                <small>Utility templates send via <code>/messages</code>; Marketing templates require customer opt-in and route via <code>/marketing_messages</code>.</small>
+                <button type="submit" class="du-btn">Send approved template</button>
+              </div>
+            </form>
+          </div>
+        </details>
+      </div>
+      {{else}}
+      <div id="wa-inbox-thread-live">
+        <div class="desk-empty wa-thread-placeholder">
+          <strong>{{if eq .Filter "phonebook"}}Select a saved contact or add one{{else}}Select a conversation{{end}}</strong>
+          <span>{{if eq .Filter "phonebook"}}Open a phonebook thread to view chat history, send a template, or download a .vcf contact card.{{else}}Choose a customer thread from the list to read messages, inspect linked Narita orders, upload attachments, and reply.{{end}}</span>
+          <a href="/admin/whatsapp">Open API &amp; Campaigns</a>
+        </div>
+      </div>
+      {{end}}
+    </section>
+  </section>
+</main>{{template "page-end"}}</body></html>{{end}}

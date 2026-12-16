@@ -7,19 +7,22 @@ import (
 )
 
 type GooglePurchaseLine struct {
-	Variant   string
-	Kg        int64
-	UnitPrice int64
+	Variant             string
+	Kg, UnitPrice       int64
+	PackGrams, Quantity int64
 }
 
 type GooglePurchaseOrder struct {
-	OrderID     int64
-	Subtotal    int64
-	ShippingFee int64
-	Total       int64
-	ClientID    string
-	SessionID   int64
-	Lines       []GooglePurchaseLine
+	OrderID         int64
+	Subtotal        int64
+	ShippingFee     int64
+	Total           int64
+	Method          string
+	PaymentMethod   string
+	ClientID        string
+	SessionID       int64
+	PurchaseAttempt int
+	Lines           []GooglePurchaseLine
 }
 
 type GoogleAnalyticsStats struct {
@@ -58,8 +61,40 @@ func (s *Store) AttachOrderGoogleAnalytics(ctx context.Context, orderID int64, q
 	return err
 }
 
-// ClaimOrderGooglePurchase atomically claims a consented, paid order for a single GA4 purchase delivery.
-func (s *Store) ClaimOrderGooglePurchase(ctx context.Context, orderID int64) (*GooglePurchaseOrder, error) {
+const maxGooglePurchaseAttempts = 4
+
+const dueGooglePurchase = `purchase_due_at<=? AND purchase_attempts<?
+	AND ((last_status='' AND purchase_sent_at=0) OR last_status='failed:queue_full'
+		OR (purchase_attempts>0 AND last_status IN ('sending','retry:network')))`
+
+// DueGooglePurchases finds paid purchases left waiting by a restart or a full delivery pool.
+func (s *Store) DueGooglePurchases(ctx context.Context, now int64, limit int) ([]int64, error) {
+	if _, err := s.ExecContext(ctx, `UPDATE order_google_analytics SET last_status='failed:unconfirmed'
+		WHERE last_status='sending' AND ((purchase_due_at<=? AND purchase_attempts>=?)
+			OR (purchase_attempts=0 AND purchase_sent_at<=?-60))`, now, maxGooglePurchaseAttempts, now); err != nil {
+		return nil, err
+	}
+	rows, err := s.QueryContext(ctx, `SELECT order_id FROM order_google_analytics
+		JOIN orders ON orders.id=order_id AND orders.status='paid'
+		WHERE `+dueGooglePurchase+` ORDER BY purchase_due_at,order_id LIMIT ?`, now, maxGooglePurchaseAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ClaimOrderGooglePurchase leases a paid purchase to one sender. An interrupted
+// send can be retried after the lease using the same saved client and order IDs.
+func (s *Store) ClaimOrderGooglePurchase(ctx context.Context, orderID, now int64) (*GooglePurchaseOrder, error) {
 	if orderID <= 0 {
 		return nil, nil
 	}
@@ -69,65 +104,91 @@ func (s *Store) ClaimOrderGooglePurchase(ctx context.Context, orderID int64) (*G
 	}
 	defer tx.Rollback()
 
-	var status string
-	var order GooglePurchaseOrder
-	order.OrderID = orderID
-	err = tx.QueryRowContext(ctx, `SELECT status, subtotal, shipping_fee, total FROM orders WHERE id=?`, orderID).
-		Scan(&status, &order.Subtotal, &order.ShippingFee, &order.Total)
-	if errors.Is(err, sql.ErrNoRows) || status != "paid" {
+	order := GooglePurchaseOrder{OrderID: orderID}
+	// Keep the claim marker nonzero for older binaries. The lease exceeds the HTTP timeout.
+	err = tx.QueryRowContext(ctx, `UPDATE order_google_analytics
+		SET purchase_attempts=purchase_attempts+1, purchase_sent_at=?, purchase_due_at=?+60, last_status='sending'
+		WHERE order_id=? AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='paid') AND `+dueGooglePurchase+`
+		RETURNING ga_client_id, ga_session_id, purchase_attempts`, now, now, orderID, orderID, now, maxGooglePurchaseAttempts).
+		Scan(&order.ClientID, &order.SessionID, &order.PurchaseAttempt)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-
-	res, err := tx.ExecContext(ctx, `UPDATE order_google_analytics
-		SET purchase_sent_at=unixepoch(), last_status='sending'
-		WHERE order_id=? AND purchase_sent_at=0`, orderID)
+	if err := tx.QueryRowContext(ctx, `SELECT subtotal, shipping_fee, total, method, payment_method FROM orders WHERE id=?`, orderID).
+		Scan(&order.Subtotal, &order.ShippingFee, &order.Total, &order.Method, &order.PaymentMethod); err != nil {
+		return nil, err
+	}
+	order.Lines, err = loadGoogleOrderLines(ctx, tx, orderID)
 	if err != nil {
 		return nil, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		return nil, nil
-	}
-
-	if err := tx.QueryRowContext(ctx, `SELECT ga_client_id, ga_session_id FROM order_google_analytics WHERE order_id=?`, orderID).
-		Scan(&order.ClientID, &order.SessionID); err != nil {
-		return nil, err
-	}
-
-	rows, err := tx.QueryContext(ctx, `SELECT variant, kg, unit_price FROM order_lines WHERE order_id=? ORDER BY variant`, orderID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var line GooglePurchaseLine
-		if err := rows.Scan(&line.Variant, &line.Kg, &line.UnitPrice); err != nil {
-			return nil, err
-		}
-		order.Lines = append(order.Lines, line)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
-
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return &order, nil
 }
 
-func (s *Store) RecordOrderGooglePurchaseStatus(ctx context.Context, orderID int64, status string) error {
-	if orderID <= 0 {
-		return nil
+type googleOrderLineQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func loadGoogleOrderLines(ctx context.Context, q googleOrderLineQueryer, orderID int64) ([]GooglePurchaseLine, error) {
+	rows, err := q.QueryContext(ctx, `SELECT variant, kg, pack_grams, quantity, unit_price FROM order_lines WHERE order_id=? ORDER BY variant, pack_grams`, orderID)
+	if err != nil {
+		return nil, err
 	}
-	_, err := s.ExecContext(ctx, `UPDATE order_google_analytics SET last_status=? WHERE order_id=?`, status, orderID)
+	defer rows.Close()
+	var lines []GooglePurchaseLine
+	for rows.Next() {
+		var line GooglePurchaseLine
+		if err := rows.Scan(&line.Variant, &line.Kg, &line.PackGrams, &line.Quantity, &line.UnitPrice); err != nil {
+			return nil, err
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
+// OrderForGooglePaymentInfo returns non-PII order totals, shipping/payment method, and lines for GA4 add_payment_info.
+func (s *Store) OrderForGooglePaymentInfo(ctx context.Context, orderID int64) (*GooglePurchaseOrder, error) {
+	if orderID <= 0 {
+		return nil, nil
+	}
+	order := GooglePurchaseOrder{OrderID: orderID}
+	err := s.QueryRowContext(ctx, `SELECT subtotal, shipping_fee, total, method, payment_method FROM orders WHERE id=?`, orderID).
+		Scan(&order.Subtotal, &order.ShippingFee, &order.Total, &order.Method, &order.PaymentMethod)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	lines, err := loadGoogleOrderLines(ctx, s, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	order.Lines = lines
+	return &order, nil
+}
+
+func (s *Store) RecordOrderGooglePurchaseStatus(ctx context.Context, orderID int64, attempt int, status string, now int64) error {
+	var due int64
+	if status == "failed:network" && attempt < maxGooglePurchaseAttempts {
+		status = "retry:network"
+		due = now + (15 << (attempt - 1))
+	}
+	_, err := s.ExecContext(ctx, `UPDATE order_google_analytics SET last_status=?,purchase_due_at=?,
+		purchase_sent_at=CASE WHEN ?='sent' THEN ? ELSE purchase_sent_at END
+		WHERE order_id=? AND purchase_attempts=? AND last_status='sending'`, status, due, status, now, orderID, attempt)
 	return err
 }
 
@@ -166,14 +227,14 @@ func (s *Store) GoogleAnalyticsOverview(ctx context.Context) (GoogleAnalyticsSta
 	if err := s.QueryRowContext(ctx, `SELECT
 		COUNT(*),
 		COALESCE(SUM(CASE WHEN last_status = 'sent' THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN purchase_sent_at = 0 OR last_status = 'sending' THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN last_status LIKE 'failed%' THEN 1 ELSE 0 END), 0)
+		COALESCE(SUM(CASE WHEN last_status IN ('', 'sending', 'retry:network', 'failed:queue_full') THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN last_status LIKE 'failed%' AND last_status<>'failed:queue_full' THEN 1 ELSE 0 END), 0)
 		FROM order_google_analytics`).
 		Scan(&stats.TrackedOrders, &stats.PurchasesSent, &stats.PurchasesPending, &stats.PurchasesFailed); err != nil {
 		return stats, nil, err
 	}
 
-	rows, err := s.QueryContext(ctx, `SELECT order_id, last_status, purchase_sent_at, ads_conversion_sent_at, created_at
+	rows, err := s.QueryContext(ctx, `SELECT order_id, last_status, CASE WHEN last_status='sent' THEN purchase_sent_at ELSE 0 END, ads_conversion_sent_at, created_at
 		FROM order_google_analytics
 		ORDER BY created_at DESC, order_id DESC
 		LIMIT 10`)

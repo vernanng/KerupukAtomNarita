@@ -2,30 +2,29 @@
 <html lang="en"><head>{{template "page-head"}}<title>Google Products · Narita</title></head>
 <body>{{template "admin-page-start"}}{{template "site-header" (navigation true "console" "google")}}
 <main id="konten-utama" class="dashboard" tabindex="-1">
-  <header class="desk-bar">
+  <header class="desk-bar du-card">
     <div><small>Narita &nbsp; / &nbsp; Ecosystem</small><h1>Google Products</h1></div>
-    {{template "desk-coast"}}
-    <a class="desk-button" href="/admin">Overview {{template "desk-arrow"}}</a>
+    <a class="desk-button du-btn" href="/admin">Admin Console {{template "desk-arrow"}}</a>
   </header>
   {{template "desk-notice" .}}
 
   <section class="desk-stats" aria-label="Google integration summary">
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Search Console &amp; SEO</small>
       <strong>{{if .IndexingEnabled}}Public indexing on{{else}}Private preview{{end}}</strong>
       <span>{{if .IndexingEnabled}}{{.PublicOrigin}}{{else}}Set NARITA_SEARCH_INDEXING=true on public HTTPS{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Merchant Center</small>
       <strong>{{.InStockCount}}/{{.TotalVariants}} in stock</strong>
       <span>Tag {{.MerchantTagID}}{{if .StoreCode}} · Store {{.StoreCode}}{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>GA4 &amp; Google Ads</small>
       <strong>{{if .GoogleEventsEnabled}}{{.MeasurementID}}{{else}}Events off{{end}}</strong>
       <span>Ads {{.AdsID}} · API secret {{if .APISecretSet}}configured{{else}}unset{{end}}</span>
     </div>
-    <div class="desk-card desk-stat">
+    <div class="desk-card desk-stat du-card">
       <small>Google Sign-In</small>
       <strong>{{if .OAuthEnabled}}Enabled{{else}}Disabled{{end}}</strong>
       <span>{{if .AdminEmail}}Owner {{.AdminEmail}}{{else}}Set NARITA_ADMIN_EMAIL{{end}}</span>
@@ -33,7 +32,7 @@
   </section>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>1. Google Search Console</h2><span class="desk-pill" data-status="{{if and .IndexingEnabled (or .SiteMetaSet .SiteFileName)}}paid{{else if .IndexingEnabled}}pending{{else}}inactive{{end}}">{{if and .IndexingEnabled (or .SiteMetaSet .SiteFileName)}}Verified ready{{else if .IndexingEnabled}}Verification unset{{else}}Disabled in preview{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
@@ -53,20 +52,20 @@
         <li class="desk-meta-row">
           <div>
             <strong>Sitemaps &amp; robots</strong>
-            <small>/sitemap.xml · /sitemap.txt · /robots.txt · JSON-LD schemas</small>
+            <small>/sitemap.xml · /sitemap.txt · /robots.txt · /grosir + JSON-LD schemas</small>
           </div>
           <span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Public{{else}}Noindex{{end}}</span>
         </li>
       </ul>
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>2. Google Merchant Center</h2><span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Feeds active{{else}}Private preview{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
           <div>
-            <strong>Scheduled feeds</strong>
-            <small>/feeds/products.xml · /feeds/products.csv · /feeds/products.json</small>
+            <strong>Scheduled feeds &amp; shipping</strong>
+            <small>/feeds/products.xml · /feeds/products.csv · /feeds/products.json · Moro + Kantor Pos</small>
           </div>
           <span class="desk-pill" data-status="{{if .IndexingEnabled}}paid{{else}}inactive{{end}}">{{if .IndexingEnabled}}Live{{else}}Off{{end}}</span>
         </li>
@@ -91,20 +90,20 @@
   </div>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>3. GA4 &amp; Measurement Protocol</h2><span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .APISecretSet}}paid{{else if .GoogleEventsEnabled}}pending{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .APISecretSet}}Full funnel ready{{else if .GoogleEventsEnabled}}Browser tags only{{else}}Off{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
           <div>
             <strong>Web stream ID</strong>
-            <small>{{.MeasurementID}} · /statistik/toko consent iframe</small>
+            <small>{{.MeasurementID}} · /statistik/toko measurement iframe</small>
           </div>
           <span class="desk-pill" data-status="{{if .GoogleEventsEnabled}}paid{{else}}inactive{{end}}">{{if .GoogleEventsEnabled}}Enabled{{else}}Off{{end}}</span>
         </li>
         <li class="desk-meta-row">
           <div>
             <strong>Server Measurement Protocol</strong>
-            <small>add_to_cart · view_cart · begin_checkout · deduplicated purchase</small>
+            <small>add_to_cart · view_cart · begin_checkout · add_payment_info · deduplicated purchase</small>
           </div>
           <span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .APISecretSet}}paid{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .APISecretSet}}Secret set{{else}}Secret unset{{end}}</span>
         </li>
@@ -122,7 +121,7 @@
       </form>
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>4. Google Ads Conversions</h2><span class="desk-pill" data-status="{{if and .GoogleEventsEnabled .AdsPurchaseTarget}}paid{{else if .GoogleEventsEnabled}}pending{{else}}inactive{{end}}">{{if and .GoogleEventsEnabled .AdsPurchaseTarget}}Purchase action set{{else if .GoogleEventsEnabled}}Landing + item active{{else}}Off{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
@@ -151,7 +150,7 @@
   </div>
 
   <div class="desk-grid desk-whatsapp-grid">
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>5. Google Sign-In &amp; OAuth</h2><span class="desk-pill" data-status="{{if .OAuthEnabled}}paid{{else}}inactive{{end}}">{{if .OAuthEnabled}}Active{{else}}Disabled{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
@@ -182,7 +181,7 @@
       </ul>
     </section>
 
-    <section class="desk-card">
+    <section class="desk-card du-card">
       <header><h2>6. Business Profile &amp; Maps</h2><span class="desk-pill" data-status="{{if .BusinessPlaceID}}paid{{else}}pending{{end}}">{{if .BusinessPlaceID}}Place ID linked{{else}}Geo + Maps ready{{end}}</span></header>
       <ul class="desk-list-meta">
         <li class="desk-meta-row">
@@ -215,7 +214,7 @@
     </section>
   </div>
 
-  <section class="desk-card">
+  <section class="desk-card du-card">
     <header><h2>Recent GA4 purchase deliveries</h2><span>Zero-PII order attribution log</span></header>
     {{if .PurchaseLogs}}
     <ul class="desk-list-meta">{{range .PurchaseLogs}}
@@ -227,6 +226,6 @@
         <span class="desk-pill" data-status="{{if eq .Status "sent"}}paid{{else if eq .Status "pending"}}pending{{else if eq .Status "sending"}}pending{{else}}failed{{end}}">{{.Status}}</span>
       </li>
     {{end}}</ul>
-    {{else}}<p>No consented GA4-attributed orders have been recorded in this database yet.</p>{{end}}
+    {{else}}<p>No GA4-attributed orders have been recorded in this database yet.</p>{{end}}
   </section>
 </main>{{template "page-end"}}</body></html>{{end}}

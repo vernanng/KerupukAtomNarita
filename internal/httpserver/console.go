@@ -23,8 +23,13 @@ type consoleView struct {
 	ShippingCount   int
 	FilteredTotal   int
 	TotalStockKg    int64
+	TotalStockGrams int64
 	LowStockCount   int
 	SoldOutCount    int
+}
+
+func (c consoleView) TotalStockLabel() string {
+	return catalog.FormatGramsEN(c.TotalStockGrams)
 }
 
 func readConsole(ctx context.Context, s *sqlite.Store, includePending bool) consoleView {
@@ -32,35 +37,41 @@ func readConsole(ctx context.Context, s *sqlite.Store, includePending bool) cons
 }
 
 func formatConsoleCustomerLabel(guestName string, accountID int64, customerName string) string {
+	if accountID > 0 {
+		label := fmt.Sprintf("Account #%d", accountID)
+		if customerName != "" {
+			label += " · " + customerName
+		}
+		if guestName != "" && guestName != customerName {
+			label += " · Recipient: " + guestName
+		}
+		return label
+	}
 	if guestName != "" {
 		return "Guest · " + guestName
-	}
-	if accountID > 0 {
-		if customerName != "" {
-			return fmt.Sprintf("Account #%d · %s", accountID, customerName)
-		}
-		return fmt.Sprintf("Account #%d", accountID)
 	}
 	return "Guest"
 }
 
 func readConsoleFor(ctx context.Context, s *sqlite.Store, includePending bool, filter string) (c consoleView) {
 	// Stock and orders can each remain useful when the other read fails.
-	if available, err := s.OnlineStock(ctx); err == nil {
+	if available, err := s.OnlineStockGrams(ctx); err == nil {
 		for _, variant := range products {
-			kg, ok := available[catalog.StorageKey(variant.Key)]
+			grams, ok := available[catalog.StorageKey(variant.Key)]
 			if !ok {
 				c.Stock = nil
 				c.TotalStockKg = 0
+				c.TotalStockGrams = 0
 				c.LowStockCount = 0
 				c.SoldOutCount = 0
 				break
 			}
-			c.Stock = append(c.Stock, prepLine{Variant: variant.Key, Kg: kg})
-			c.TotalStockKg += kg
-			if kg == 0 {
+			c.Stock = append(c.Stock, prepLine{Variant: variant.Key, Kg: grams / 1000, Grams: grams})
+			c.TotalStockGrams += grams
+			c.TotalStockKg = c.TotalStockGrams / 1000
+			if grams == 0 {
 				c.SoldOutCount++
-			} else if kg <= 5 {
+			} else if grams <= 5000 {
 				c.LowStockCount++
 			}
 		}
@@ -94,12 +105,12 @@ func readConsoleFor(ctx context.Context, s *sqlite.Store, includePending bool, f
  AND CASE ? WHEN 'pickup' THEN o.method='pickup' WHEN 'shipping' THEN o.method<>'pickup' ELSE 1 END
  ORDER BY o.id LIMIT 5
  )
- SELECT q.id,q.total,q.method,q.status,q.guest_name,q.account_id,COALESCE(a.customer_name,''),COALESCE(f.kind,''),l.variant,l.kg
+ SELECT q.id,q.total,q.method,q.status,q.guest_name,q.account_id,COALESCE(a.customer_name,''),COALESCE(f.kind,''),l.variant,l.pack_grams,l.quantity
  FROM queue q
  LEFT JOIN accounts a ON a.id=q.account_id
  LEFT JOIN order_alerts f ON f.order_id=q.id AND f.kind='pickup_ready'
  JOIN order_lines l ON l.order_id=q.id
- ORDER BY q.id,l.variant`, includePending, filter)
+ ORDER BY q.id,l.variant,l.pack_grams`, includePending, filter)
 	if err != nil {
 		return
 	}
@@ -111,10 +122,10 @@ func readConsoleFor(ctx context.Context, s *sqlite.Store, includePending bool, f
 		var line prepLine
 		var guestName, customerName string
 		var accountID int64
-		if err := rows.Scan(&order.ID, &order.Total, &order.Method, &order.Status, &guestName, &accountID, &customerName, &order.Fulfillment, &line.Variant, &line.Kg); err != nil {
+		if err := rows.Scan(&order.ID, &order.Total, &order.Method, &order.Status, &guestName, &accountID, &customerName, &order.Fulfillment, &line.Variant, &line.PackGrams, &line.Quantity); err != nil {
 			return
 		}
-		item := fmt.Sprintf("%s %d kg", productName(line.Variant), line.Kg)
+		item := fmt.Sprintf("%s %s", productName(line.Variant), catalog.FormatLineQty(line.PackGrams, line.Quantity))
 		if len(orders) > 0 && orders[len(orders)-1].ID == order.ID {
 			orders[len(orders)-1].Items += " · " + item
 			continue

@@ -10,37 +10,59 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"example.com/go-web-app/internal/catalog"
 	"example.com/go-web-app/internal/sqlite"
 )
 
-const inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
+const (
+	inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
+	grosirWhatsAppURL   = storeWhatsAppURL + "?text=Halo+Narita%2C+saya+ingin+informasi+lebih+lanjut+tentang+pesanan+grosir+Kerupuk+Atom+Narita."
+)
 
 type quickOrderPage struct {
 	checkoutPage
-	Review bool
+	Review    bool
+	Locality  string
+	HasLookup bool
+}
+
+func (c shopperCheckout) initialQuickQuote(basket cart) deliveryQuote {
+	// Empty forms can start on Pos before the shopper chooses a quantity.
+	if c.ready && basket.WeightGrams <= kantorPosMaxGrams {
+		return deliveryQuote{Method: "kantor_pos", PaymentMethod: payOnline, Total: basket.Total}
+	}
+	return deliveryQuote{Method: "pickup", PaymentMethod: payAtPickup, Total: basket.Total}
 }
 
 func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
 	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
 		_, _, signedIn := currentAccount(c.store, r)
-		basket := readCart(r.URL.Query())
-		if basket.Error != "" {
-			http.Error(w, basket.Error, http.StatusBadRequest)
-			return
-		}
-		if err := c.readStock(r, &basket); err != nil {
+		shop, err := c.store.Shop(r.Context())
+		if err != nil {
 			authUnavailable(w)
 			return
 		}
-		page := checkoutPage{Cart: basket, SignedIn: signedIn}
-		fee := batamShippingFee(basket.Weight)
-		page.Quote = deliveryQuote{Method: "batam", PaymentMethod: payOnline, ShippingFee: fee, Total: basket.Total + fee}
-		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: page})
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		page := struct {
+			SignedIn    bool
+			WhatsAppURL string
+			SEO         seoMeta
+		}{
+			SignedIn:    signedIn,
+			WhatsAppURL: grosirWhatsAppURL,
+			SEO:         grosirSEO(c.publicOrigin, shop),
+		}
+		if err := c.views.ExecuteTemplate(w, "grosir-page", page); err != nil {
+			log.Printf("grosir page template: %v", err)
+		}
 	})
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
@@ -126,21 +148,26 @@ func (c shopperCheckout) startQuickOrder(w http.ResponseWriter, r *http.Request)
 		authUnavailable(w)
 		return
 	}
-	stock, err := c.store.OnlineStock(r.Context())
+	stockGrams, err := c.store.OnlineStockGrams(r.Context())
 	if err != nil {
 		authUnavailable(w)
 		return
 	}
 	availability := make(map[string]int64, len(products))
+	availabilityGrams := make(map[string]int64, len(products))
 	for _, item := range products {
-		availability[item.Key] = stock[catalog.StorageKey(item.Key)]
+		grams := stockGrams[catalog.StorageKey(item.Key)]
+		availability[item.Key] = grams / 1000
+		availabilityGrams[item.Key] = grams
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Key   string           `json:"key"`
-		Phone string           `json:"contact_phone"`
-		Stock map[string]int64 `json:"stock"`
-	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, availability})
+		Key        string           `json:"key"`
+		Phone      string           `json:"contact_phone"`
+		GuestName  string           `json:"guest_name"`
+		Stock      map[string]int64 `json:"stock"`
+		StockGrams map[string]int64 `json:"stock_grams"`
+	}{key + "." + quickOrderSignature(secret, key), options.AccountPhone, options.AccountName, availability, availabilityGrams})
 }
 
 func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request, payments *dokuPayments) {
@@ -150,7 +177,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "address", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	if r.PostForm.Has("from") {
+		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
+		return
+	}
+	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "locality", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
 	basket := readCart(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
@@ -163,24 +194,59 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		redirectPage(w, r, basket.link("/pesan/keranjang"))
 		return
 	}
+	if intent == "grosir" && basket.Error == "" {
+		redirectPage(w, r, "/grosir")
+		return
+	}
 	b, _ := requestBuyer(c.store, r)
 	signedIn := b.account > 0
 	if signedIn {
 		b.guest = nil
 	}
-	method, address := r.PostForm.Get("method"), r.PostForm.Get("address")
+	method, province, address := r.PostForm.Get("method"), strings.TrimSpace(r.PostForm.Get("province")), r.PostForm.Get("address")
+	city, postalCode := strings.TrimSpace(r.PostForm.Get("city")), strings.TrimSpace(r.PostForm.Get("postal_code"))
 	phone, guest := r.PostForm.Get("contact_phone"), r.PostForm.Get("guest_name")
-	q, err := quoteWithContact(basket, method, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
-	optIn, optErr := parseMarketingOptIn(r.PostForm)
-	if err == nil && optErr != nil {
-		err = optErr
+	var q deliveryQuote
+	var err error
+	if method == "batam" || portShippingRate(method) > 0 {
+		q = c.initialQuickQuote(basket)
+		err = &deliveryError{"delivery-method", "Pemesanan grosir langsung dinonaktifkan. Buka halaman Grosir untuk menghubungi tim Narita melalui WhatsApp."}
+	} else {
+		q, err = quoteWithContact(basket, method, province, city, postalCode, address, r.PostForm.Get("payment_method"), guest, phone, signedIn, c.ready)
 	}
-	q.MarketingOptIn = optIn
-	p := quickOrderPage{checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn}}
+	// Keep the street validation and its 350-character allowance independent of lookup text.
+	locality := ""
+	if method == "kantor_pos" {
+		locality = strings.TrimSpace(r.PostForm.Get("locality"))
+		if !utf8.ValidString(locality) || utf8.RuneCountInString(locality) > 150 || strings.ContainsAny(locality, "\r\n\x00") {
+			locality = ""
+			err = &deliveryError{"delivery-address", "Pilih kembali daerah tujuan atau isi alamat secara manual."}
+		}
+		if err == nil && locality != "" {
+			q.ShippingStreet += "\n" + locality
+			q.Address = q.ShippingStreet + ", " + q.ShippingCity + " " + q.ShippingPostalCode
+		}
+	}
+	if err == nil {
+		err = validateLegacyPromoField(r.PostForm)
+	}
+	p := quickOrderPage{
+		Locality:     locality,
+		checkoutPage: checkoutPage{Cart: basket, Quote: q, SignedIn: signedIn},
+	}
 	renderError := func(status int, message, field string) {
 		p.Error, p.ErrorField = message, field
 		if !p.Review {
 			p.Quote.ContactPhone, p.Quote.Address = phone, address
+			if !signedIn || method == "kantor_pos" {
+				p.Quote.GuestName = strings.TrimSpace(guest)
+			}
+			if method == "kantor_pos" {
+				p.Quote.ShippingProvince = province
+				p.Quote.ShippingCity = city
+				p.Quote.ShippingPostalCode = postalCode
+				p.Quote.ShippingStreet = address
+			}
 		}
 		if err := c.readStock(r, &p.Cart); err != nil {
 			authUnavailable(w)
@@ -188,10 +254,10 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		}
 		c.renderQuickOrder(w, r, status, p)
 	}
-	if basket.Error != "" || basket.Weight == 0 {
+	if basket.Error != "" || basket.WeightGrams == 0 {
 		message := basket.Error
 		if message == "" {
-			message = "Pilih minimal 1 kg untuk melanjutkan."
+			message = "Pilih minimal 500 g untuk melanjutkan."
 		}
 		renderError(http.StatusBadRequest, message, "products")
 		return
@@ -222,8 +288,8 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			return
 		}
 		for _, line := range p.Cart.Lines {
-			if line.Kg > line.Available {
-				renderError(http.StatusConflict, fmt.Sprintf("Stok %s tersedia %d kg. Ubah jumlah dan coba lagi.", line.Name, line.Available), "products")
+			if line.IsShort() {
+				renderError(http.StatusConflict, fmt.Sprintf("Stok %s tersedia %s. Ubah jumlah dan coba lagi.", line.Name, catalog.FormatGramsID(line.AvailableGrams)), "products")
 				return
 			}
 		}
@@ -251,13 +317,6 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		renderError(http.StatusConflict, "Formulir ini sudah digunakan. Periksa pesanan atau perbarui pilihan sebelum mencoba lagi.", "")
 		return
 	}
-	if q.MarketingOptIn {
-		if err := c.store.SetQuoteWhatsAppOptIn(r.Context(), q.ID, true); err != nil {
-			log.Printf("quick order whatsapp opt-in: %v", err)
-			authUnavailable(w)
-			return
-		}
-	}
 	if created {
 		c.analytics.saveQuoteAttribution(r.Context(), r, q.ID)
 		c.analytics.sendBasketEvent(r, basket, "begin_checkout")
@@ -266,7 +325,15 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		if created {
 			c.meta.beginCheckout(w, r, q.ID, basket, "/")
 		}
-		redirectPage(w, r, "/pesan/cepat/"+q.ID+"#quick-order")
+		reviewPath := "/pesan/cepat/" + q.ID
+		params := url.Values{}
+		if locality != "" {
+			params.Set("lookup", "1")
+		}
+		if len(params) > 0 {
+			reviewPath += "?" + params.Encode()
+		}
+		redirectPage(w, r, reviewPath+"#quick-order")
 		return
 	}
 
@@ -278,9 +345,11 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 			return
 		}
 		var parts []string
+		seen := make(map[string]bool)
 		for _, line := range p.Cart.Lines {
-			if slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) {
-				parts = append(parts, fmt.Sprintf("%s tersedia %d kg", line.Name, line.Available))
+			if line.Qty > 0 && slices.Contains(shortage.Variants, catalog.StorageKey(line.Key)) && !seen[line.Key] {
+				seen[line.Key] = true
+				parts = append(parts, fmt.Sprintf("%s tersedia %s", line.Name, catalog.FormatGramsID(line.AvailableGrams)))
 			}
 		}
 		message := "Stok berubah. Sesuaikan jumlah yang dipesan dan coba lagi."
@@ -296,7 +365,7 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// ReserveQuote skips basket validation on an idempotent replay.
-	if reserved.Weight > 0 {
+	if reserved.WeightGrams > 0 {
 		c.meta.beginCheckout(w, r, q.ID, reserved, "/")
 		c.meta.recordOrderAttribution(w, r, id)
 	}
@@ -315,11 +384,13 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 
 func (c shopperCheckout) renderQuickPickupReceipt(w http.ResponseWriter, r *http.Request, b checkoutBuyer, id int64) {
 	receipt := struct {
-		ID, Kg, Total int64
+		ID, Kg, Grams, Total int64
+		WeightLabel          string
 	}{ID: id}
-	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,total FROM orders
+	err := c.store.QueryRowContext(r.Context(), `SELECT total_kg,CASE WHEN total_grams>0 THEN total_grams ELSE total_kg*1000 END,total FROM orders
 		WHERE id=? AND payment_method=? AND (account_id=? OR guest_browser_hash=?)`,
-		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Total)
+		id, payAtPickup, b.accountValue(), b.guest).Scan(&receipt.Kg, &receipt.Grams, &receipt.Total)
+	receipt.WeightLabel = catalog.FormatGramsID(receipt.Grams)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return

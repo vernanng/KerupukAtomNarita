@@ -8,8 +8,11 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"example.com/go-web-app/internal/catalog"
 )
 
 var ldJSONScriptPattern = regexp.MustCompile(`<script type="application/ld\+json">(.*?)</script>`)
@@ -22,6 +25,55 @@ func extractJSONLDScripts(t *testing.T, body string) []string {
 		out = append(out, m[1])
 	}
 	return out
+}
+
+func assertStoreSameAsWhatsApp(t *testing.T, body, wantURL, oldDigits string) {
+	t.Helper()
+	var storeNodes []map[string]any
+	var collect func(any)
+	collect = func(v any) {
+		switch node := v.(type) {
+		case map[string]any:
+			if typ, _ := node["@type"].(string); typ == "Store" {
+				storeNodes = append(storeNodes, node)
+			}
+			for _, child := range node {
+				collect(child)
+			}
+		case []any:
+			for _, child := range node {
+				collect(child)
+			}
+		}
+	}
+	for i, raw := range extractJSONLDScripts(t, body) {
+		var decoded any
+		if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+			t.Fatalf("JSON-LD #%d invalid JSON: %v", i, err)
+		}
+		collect(decoded)
+	}
+	if len(storeNodes) == 0 {
+		t.Fatal("expected Store node in JSON-LD")
+	}
+	for _, store := range storeNodes {
+		sameAsRaw, ok := store["sameAs"].([]any)
+		if !ok {
+			t.Fatalf("Store JSON-LD missing sameAs slice: %+v", store)
+		}
+		var sameAs []string
+		for _, item := range sameAsRaw {
+			if s, ok := item.(string); ok {
+				if strings.Contains(s, oldDigits) {
+					t.Errorf("Store JSON-LD sameAs contains old WhatsApp digits %q: %q", oldDigits, s)
+				}
+				sameAs = append(sameAs, s)
+			}
+		}
+		if !slices.Contains(sameAs, wantURL) {
+			t.Errorf("Store JSON-LD sameAs=%v missing %q", sameAs, wantURL)
+		}
+	}
 }
 
 func TestSEODisabledInPrivatePreview(t *testing.T) {
@@ -44,7 +96,7 @@ func TestSEODisabledInPrivatePreview(t *testing.T) {
 			t.Errorf("%s available in private preview: %d", path, w.Code)
 		}
 	}
-	for _, path := range []string{"/", "/produk/bulat", "/pesan", "/blog", "/policies/contact-information"} {
+	for _, path := range []string{"/", "/grosir", "/produk/bulat", "/pesan", "/blog", "/policies/contact-information"} {
 		w := get(path)
 		body := w.Body.String()
 		if w.Code != http.StatusOK || w.Header().Get("X-Robots-Tag") != "noindex" {
@@ -96,6 +148,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		"Allow: /",
 		"Allow: /feeds/",
 		"Disallow: /admin",
+		"Disallow: /cart",
 		"Disallow: /pesan/checkout",
 		"Sitemap: " + origin + "/sitemap.xml",
 		"Sitemap: " + origin + "/sitemap.txt",
@@ -121,8 +174,8 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	if err := xml.Unmarshal(sitemapRes.Body.Bytes(), &parsedSitemap); err != nil {
 		t.Fatalf("invalid sitemap.xml: %v", err)
 	}
-	if len(parsedSitemap.URLs) != 3+len(products)+len(shopInformationPages) {
-		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 3+len(products)+len(shopInformationPages))
+	if len(parsedSitemap.URLs) != 4+len(products)*2+len(shopInformationPages) {
+		t.Fatalf("sitemap.xml URL count=%d, want %d", len(parsedSitemap.URLs), 4+len(products)*2+len(shopInformationPages))
 	}
 	imageChecks := map[string]bool{}
 	for _, u := range parsedSitemap.URLs {
@@ -145,7 +198,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 
 	// 3. Public pages SEO head, Open Graph, Twitter, RSS discovery, and JSON-LD
-	publicPages := []string{"/", "/pesan", "/blog"}
+	publicPages := []string{"/", "/grosir", "/pesan", "/blog"}
 	for _, info := range shopInformationPages {
 		publicPages = append(publicPages, info.Path)
 	}
@@ -190,12 +243,44 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 
 	// Homepage JSON-LD: Store, WebSite, ItemList, FAQPage, no BlogPosting
 	homeBody := get("/").Body.String()
+	price500g := rupiah(products[0].PackPrice(catalog.Pack500g))
+	price1kg := rupiah(products[0].PackPrice(catalog.Pack1Kg))
+	packPrices := "500 g (" + price500g + ") dan 1 kg (" + price1kg + ")"
+	if !strings.Contains(homeBody, "<meta name=\"description\" content=\"Kenali varian Kerupuk Atom Narita dari Moro, Karimun, Kepulauan Riau. Kerupuk ikan tenggiri asli "+price500g+" (500 g) dan "+price1kg+" (1 kg)") {
+		t.Error("homepage description does not show the catalog pack prices")
+	}
 	if strings.Contains(homeBody, "BlogPosting") {
 		t.Fatal("homepage unexpectedly contains BlogPosting")
 	}
-	for _, want := range []string{`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`, "Bisa pesan beberapa varian sekaligus?"} {
+	for _, want := range []string{
+		`"@type":"Store"`, `"@type":"WebSite"`, `"@type":"ItemList"`, `"@type":"FAQPage"`,
+		`"email":"store@kerupuknarita.com"`,
+		`"priceRange":"` + price500g + " - " + price1kg + `"`,
+		"Tersedia empat varian dalam kemasan " + packPrices,
+		`"text":"Bisa. Pilih kemasan 500 g (` + price500g + ") atau 1 kg (" + price1kg + ")",
+		`"text":"Foto menunjukkan kemasan 500 g. Tersedia ukuran ` + packPrices,
+		"Bisa pesan beberapa varian sekaligus?",
+		"Buka halaman Grosir lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.",
+		"https://wa.me/6281268415522",
+		storeFacebookURL, storeInstagramURL,
+	} {
 		if !strings.Contains(homeBody, want) {
 			t.Errorf("homepage JSON-LD missing %q", want)
+		}
+	}
+	if strings.Contains(homeBody, "628983703325") {
+		t.Error("homepage unexpectedly contains old WhatsApp number")
+	}
+	assertStoreSameAsWhatsApp(t, homeBody, "https://wa.me/6281268415522", "628983703325")
+	if strings.Contains(homeBody, "kerupukatomnarita@gmail.com") {
+		t.Error("homepage JSON-LD still contains old email")
+	}
+
+	// Grosir JSON-LD: WebPage and BreadcrumbList
+	grosirBody := get("/grosir").Body.String()
+	for _, want := range []string{`"@type":"WebPage"`, `"@type":"BreadcrumbList"`, `"url":"` + origin + `/grosir"`} {
+		if !strings.Contains(grosirBody, want) {
+			t.Errorf("/grosir JSON-LD missing %q", want)
 		}
 	}
 
@@ -209,8 +294,15 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 
 	// Contact policy JSON-LD
 	contactBody := get(contactPagePath).Body.String()
-	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) {
-		t.Error("contact page missing ContactPage or Store JSON-LD")
+	if !strings.Contains(contactBody, `"@type":"ContactPage"`) || !strings.Contains(contactBody, `"@type":"Store"`) || !strings.Contains(contactBody, "https://wa.me/6281268415522") {
+		t.Error("contact page missing ContactPage, Store JSON-LD, or WhatsApp URL")
+	}
+	if strings.Contains(contactBody, "628983703325") {
+		t.Error("contact page unexpectedly contains old WhatsApp number")
+	}
+	assertStoreSameAsWhatsApp(t, contactBody, "https://wa.me/6281268415522", "628983703325")
+	if !strings.Contains(contactBody, `"email":"store@kerupuknarita.com"`) || strings.Contains(contactBody, "kerupukatomnarita@gmail.com") {
+		t.Error("contact page JSON-LD has wrong email")
 	}
 
 	// Private routes must stay noindex
@@ -225,6 +317,16 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	if res := get("/pesan/cepat/fixture"); res.Header().Get("X-Robots-Tag") != "noindex" || strings.Contains(res.Body.String(), `<link rel="canonical"`) {
 		t.Errorf("private quote route leaked indexing metadata: %d %v", res.Code, res.Header())
+	}
+	postQuickReq := httptest.NewRequest(http.MethodPost, "/pesan/cepat", strings.NewReader("bulat=1&method=batam&payment_method=online"))
+	postQuickReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	postQuickRes := httptest.NewRecorder()
+	handler.ServeHTTP(postQuickRes, postQuickReq)
+	if postQuickRes.Header().Get("X-Robots-Tag") != "noindex" ||
+		!strings.Contains(postQuickRes.Body.String(), `<meta name="robots" content="noindex, nofollow">`) ||
+		strings.Contains(postQuickRes.Body.String(), "data-store-statistics") ||
+		strings.Contains(postQuickRes.Body.String(), "data-meta-statistics") {
+		t.Errorf("POST /pesan/cepat error leaked indexing or analytics controls: status=%d", postQuickRes.Code)
 	}
 	if res := get("/feeds/missing"); res.Code != http.StatusNotFound || res.Header().Get("X-Robots-Tag") != "noindex" {
 		t.Errorf("missing feed route returned %d X-Robots-Tag=%q, want 404 noindex", res.Code, res.Header().Get("X-Robots-Tag"))
@@ -249,7 +351,7 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 			`<meta property="product:brand" content="Narita">`,
 			`<meta property="product:availability" content="` + wantAvail + `">`,
 			`<meta property="product:condition" content="new">`,
-			`<meta property="product:price:amount" content="80000">`,
+			`<meta property="product:price:amount" content="120000">`,
 			`<meta property="product:price:currency" content="IDR">`,
 			`<meta property="product:retailer_item_id" content="` + item.ShopifyVariant + `">`,
 			`<meta property="product:item_group_id" content="` + storefrontProductGroup + `">`,
@@ -286,27 +388,42 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 				Availability     string `xml:"availability"`
 				Price            string `xml:"price"`
 				IdentifierExists string `xml:"identifier_exists"`
-				Shipping         struct {
+				MinHandlingTime  int    `xml:"min_handling_time"`
+				MaxHandlingTime  int    `xml:"max_handling_time"`
+				MinTransitTime   int    `xml:"min_transit_time"`
+				MaxTransitTime   int    `xml:"max_transit_time"`
+				Shipping         []struct {
 					Country string `xml:"country"`
+					Service string `xml:"service"`
 					Price   string `xml:"price"`
 				} `xml:"shipping"`
 			} `xml:"item"`
 		} `xml:"channel"`
 	}
-	if err := xml.Unmarshal(xmlFeedRes.Body.Bytes(), &parsedXML); err != nil || len(parsedXML.Channel.Items) != len(products) {
+	if err := xml.Unmarshal(xmlFeedRes.Body.Bytes(), &parsedXML); err != nil || len(parsedXML.Channel.Items) != len(products)*2 {
 		t.Fatalf("invalid XML feed (%d items): %v", len(parsedXML.Channel.Items), err)
 	}
 	for i, got := range parsedXML.Channel.Items {
-		want := products[i]
+		want := products[i/2]
+		packGrams := int64(500)
+		wantPrice := "60000 IDR"
+		wantLink := origin + "/produk/" + want.Key + "-500g"
+		if i%2 == 1 {
+			packGrams = 1000
+			wantPrice = "120000 IDR"
+			wantLink = origin + "/produk/" + want.Key
+		}
 		wantAvail := "in_stock"
 		if want.Key == "panjang" {
 			wantAvail = "out_of_stock"
 		}
-		if got.ID != want.ShopifyVariant || got.ItemGroupID != storefrontProductGroup ||
-			got.Link != origin+"/produk/"+want.Key || got.ImageLink != origin+"/static/"+want.FeedImage ||
-			got.Availability != wantAvail || got.Price != "80000 IDR" ||
-			got.IdentifierExists != "no" || got.Shipping.Country != "ID" || got.Shipping.Price != "0 IDR" {
-			t.Errorf("XML item %s mismatch: %+v", want.Key, got)
+		if got.ID != want.PackID(packGrams) || got.ItemGroupID != storefrontProductGroup ||
+			got.Link != wantLink || got.ImageLink != origin+"/static/"+want.FeedImage ||
+			got.Availability != wantAvail || got.Price != wantPrice ||
+			got.IdentifierExists != "no" || got.MaxHandlingTime != 1 || got.MinTransitTime != 4 || got.MaxTransitTime != 14 ||
+			len(got.Shipping) != 2 || got.Shipping[0].Country != "ID" || got.Shipping[0].Price != "0 IDR" ||
+			got.Shipping[1].Country != "ID" || got.Shipping[1].Price != "192600 IDR" {
+			t.Errorf("XML item %s (%dg) mismatch: %+v", want.Key, packGrams, got)
 		}
 	}
 
@@ -315,18 +432,22 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 		t.Fatalf("/feeds/products.csv returned %d", csvRes.Code)
 	}
 	rows, err := csv.NewReader(strings.NewReader(csvRes.Body.String())).ReadAll()
-	if err != nil || len(rows) != 1+len(products) {
+	if err != nil || len(rows) != 1+len(products)*2 {
 		t.Fatalf("invalid CSV feed (%d rows): %v", len(rows), err)
 	}
-	wantStockByID := map[string][2]string{
-		products[0].ShopifyVariant: {"in stock", "12"},
-		products[1].ShopifyVariant: {"in stock", "5"},
-		products[2].ShopifyVariant: {"out of stock", "0"},
-		products[3].ShopifyVariant: {"in stock", "3"},
+	wantStockByID := map[string][3]string{
+		products[0].PackID(500):  {"in stock", "24", "60000 IDR"},
+		products[0].PackID(1000): {"in stock", "12", "120000 IDR"},
+		products[1].PackID(500):  {"in stock", "10", "60000 IDR"},
+		products[1].PackID(1000): {"in stock", "5", "120000 IDR"},
+		products[2].PackID(500):  {"out of stock", "0", "60000 IDR"},
+		products[2].PackID(1000): {"out of stock", "0", "120000 IDR"},
+		products[3].PackID(500):  {"in stock", "6", "60000 IDR"},
+		products[3].PackID(1000): {"in stock", "3", "120000 IDR"},
 	}
 	for _, row := range rows[1:] {
 		expected, ok := wantStockByID[row[0]]
-		if !ok || row[4] != expected[0] || row[16] != expected[1] || row[6] != "80000 IDR" || !strings.HasSuffix(row[8], ".jpg") {
+		if !ok || row[4] != expected[0] || row[16] != expected[1] || row[6] != expected[2] || !strings.HasSuffix(row[8], ".jpg") {
 			t.Errorf("unexpected CSV row %v", row)
 		}
 	}
@@ -337,21 +458,36 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	var parsedJSON struct {
 		ProductGroupID string `json:"productGroupID"`
-		HasVariant     []struct {
-			ProductID    string `json:"productID"`
-			SKU          string `json:"sku"`
-			Image        string `json:"image"`
-			ImageWebp    string `json:"imageWebp"`
-			Price        int64  `json:"price"`
-			Availability string `json:"availability"`
-			InventoryKg  int64  `json:"inventoryKg"`
+		Store          struct {
+			Phone    string   `json:"phone"`
+			WhatsApp string   `json:"whatsapp"`
+			SameAs   []string `json:"sameAs"`
+		} `json:"store"`
+		HasVariant []struct {
+			ProductID      string `json:"productID"`
+			SKU            string `json:"sku"`
+			Image          string `json:"image"`
+			ImageWebp      string `json:"imageWebp"`
+			Price          int64  `json:"price"`
+			Availability   string `json:"availability"`
+			InventoryPacks int64  `json:"inventoryPacks"`
+			InventoryKg    int64  `json:"inventoryKg"`
 		} `json:"hasVariant"`
 	}
-	if err := json.Unmarshal(jsonRes.Body.Bytes(), &parsedJSON); err != nil || parsedJSON.ProductGroupID != storefrontProductGroup || len(parsedJSON.HasVariant) != len(products) {
+	if err := json.Unmarshal(jsonRes.Body.Bytes(), &parsedJSON); err != nil || parsedJSON.ProductGroupID != storefrontProductGroup || len(parsedJSON.HasVariant) != len(products)*2 {
 		t.Fatalf("invalid JSON catalog: %v", err)
 	}
-	if parsedJSON.HasVariant[0].InventoryKg != 12 || parsedJSON.HasVariant[2].InventoryKg != 0 || parsedJSON.HasVariant[2].Availability != "https://schema.org/OutOfStock" {
+	if parsedJSON.HasVariant[0].Price != 60000 || parsedJSON.HasVariant[0].InventoryPacks != 24 ||
+		parsedJSON.HasVariant[1].Price != 120000 || parsedJSON.HasVariant[1].InventoryKg != 12 ||
+		parsedJSON.HasVariant[4].InventoryPacks != 0 || parsedJSON.HasVariant[5].InventoryKg != 0 ||
+		parsedJSON.HasVariant[5].Availability != "https://schema.org/OutOfStock" {
 		t.Fatalf("JSON catalog stock mismatch: %+v", parsedJSON.HasVariant)
+	}
+	if parsedJSON.Store.Phone != "+6281268415522" || parsedJSON.Store.WhatsApp != "https://wa.me/6281268415522" || !slices.Contains(parsedJSON.Store.SameAs, "https://wa.me/6281268415522") {
+		t.Fatalf("JSON catalog store contact mismatch: %+v", parsedJSON.Store)
+	}
+	if strings.Contains(jsonRes.Body.String(), "628983703325") {
+		t.Error("/feeds/products.json unexpectedly contains old WhatsApp number")
 	}
 
 	llmsRes := get("/llms.txt")
@@ -360,7 +496,10 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# Kerupuk Atom Narita",
+		"Tersedia kemasan " + packPrices + ".",
+		"WhatsApp: https://wa.me/6281268415522",
 		origin + "/produk/bulat",
+		origin + "/grosir",
 		"Tersedia (12 kg)",
 		"Habis",
 		origin + "/feeds/products.xml",
@@ -372,9 +511,13 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 			t.Errorf("/llms.txt missing %q", want)
 		}
 	}
+	if strings.Contains(llmsRes.Body.String(), "628983703325") {
+		t.Error("/llms.txt unexpectedly contains old WhatsApp number")
+	}
 
 	// 7. Meta ViewContent enriches catalog content_name and content_category
 	m, metaEventsCh := metaFixture(t)
+	m.slots = make(chan struct{}, 2)
 	metaMux := http.NewServeMux()
 	m.register(metaMux, store)
 	metaReq := httptest.NewRequest(http.MethodGet, "/statistik/meta?"+url.Values{"page": {"/produk/bulat"}}.Encode(), nil)
@@ -384,16 +527,24 @@ func TestPublicSEOAndUniversalCatalog(t *testing.T) {
 	metaRes := httptest.NewRecorder()
 	metaMux.ServeHTTP(metaRes, metaReq)
 	pixel := metaPixelValues(t, metaRes.Body.String())
-	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
+	if pixel["ViewContent"].Get("cd[content_name]") != "Bulat 1 kg" || pixel["ViewContent"].Get("cd[content_category]") != "Kerupuk Atom" {
 		t.Fatalf("Meta ViewContent missing content_name/category: %v", pixel["ViewContent"])
 	}
-	m.slots <- struct{}{}
-	<-m.slots
+	flushMetaSlots(m)
+	var viewContentFound bool
 	for len(metaEventsCh) > 0 {
 		ev := <-metaEventsCh
-		if ev.Name == "ViewContent" && (ev.Data["content_name"] != "Bulat" || ev.Data["content_category"] != "Kerupuk Atom") {
-			t.Fatalf("Meta CAPI ViewContent missing content_name/category: %#v", ev.Data)
+		if ev.Name != "ViewContent" {
+			continue
 		}
+		viewContentFound = true
+		if ev.Data["content_name"] != pixel["ViewContent"].Get("cd[content_name]") ||
+			ev.Data["content_category"] != pixel["ViewContent"].Get("cd[content_category]") {
+			t.Fatalf("Meta CAPI ViewContent differs from the browser event: %#v", ev.Data)
+		}
+	}
+	if !viewContentFound {
+		t.Fatal("Meta CAPI ViewContent was not sent")
 	}
 
 	// 8. Failure case: closed SQLite returns 503 for live feeds instead of stale or out-of-stock data
