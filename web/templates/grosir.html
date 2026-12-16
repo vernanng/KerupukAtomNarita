@@ -6,8 +6,10 @@
 {{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}
 </head>
 <body class="showcase">{{template "navigation-start"}}
-<div id="narita-page" data-layout="showcase" lang="id">
-{{template "site-header" (navigation .SignedIn "grosir" "/grosir")}}
+<div id="narita-page" data-layout="showcase" lang="id"{{if .ExplicitBasket}} data-wholesale-basket="{{.Basket.Query}}"{{end}}>
+{{$nav := navigation .SignedIn "grosir" "/grosir"}}
+{{if .ExplicitBasket}}{{$nav = $nav.WithWholesaleBasket "" .Basket.Query}}{{end}}
+{{template "site-header" $nav}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
 <div class="warisan warisan-home">

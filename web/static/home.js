@@ -565,9 +565,12 @@ function setupStorePicker() {
   });
 
   form.addEventListener('submit', async event => {
-    if (event.submitter?.value === 'grosir_whatsapp') return;
     if (submitting || form.dataset.orderReceived) {
       event.preventDefault();
+      return;
+    }
+    if (event.submitter?.value === 'grosir_whatsapp') {
+      if (pickupBody) event.preventDefault();
       return;
     }
     if (event.defaultPrevented || event.submitter?.formTarget || !window.htmx) return;
@@ -582,8 +585,11 @@ function setupStorePicker() {
     if (previousError) previousError.hidden = true;
     if (!pickupBody) {
       pickupBody = new URLSearchParams(new FormData(form, action));
-      lockedControls = Array.from(form.querySelectorAll('input:enabled, button:enabled, select:enabled, textarea:enabled'))
-        .filter(control => control !== action && control !== unlockButton);
+      // Include the associated inquiry controls outside the form. Disabled
+      // pack inputs would otherwise disappear from a concurrent draft.
+      lockedControls = Array.from(form.elements)
+        .filter(control => control !== action && control !== unlockButton &&
+          control.matches('input:enabled, button:enabled, select:enabled, textarea:enabled'));
       for (const control of lockedControls) control.disabled = true;
     }
     submitting = true;

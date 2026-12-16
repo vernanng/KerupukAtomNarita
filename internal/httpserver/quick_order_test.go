@@ -229,6 +229,10 @@ func TestGrosirUsesCurrentBasket(t *testing.T) {
 		expectRedirect(t, b.request("GET", path, nil), storeWhatsAppURL+"?text="+url.QueryEscape(want))
 	}
 	page := guest.request("GET", "/grosir?basket=1&panjang=2&bulat-500g=3&delivery_city=Batam", nil)
+	accessCode(t, page, 200, `href="/grosir?basket=1&amp;bulat-500g=3&amp;panjang=2" aria-current="page"`)
+	empty := guest.request("GET", "/grosir?basket=1", nil)
+	accessCode(t, empty, 200, `href="/grosir?basket=1" aria-current="page"`)
+	accessCode(t, empty, 200, `data-wholesale-basket=""`)
 	for _, field := range []string{`name="basket" value="1"`, `name="panjang" value="2"`, `name="bulat-500g" value="3"`} {
 		accessCode(t, page, http.StatusOK, field)
 	}
