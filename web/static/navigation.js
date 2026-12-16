@@ -1545,6 +1545,28 @@
     status.textContent = '';
   });
 
+  // Re-fetch shopper history from Go without caching private HTML or
+  // replacing this tab's JS context. Leave account and admin history alone.
+  function shopperPath(path) {
+    return /^\/(?:produk\/[^/]+|blog(?:\/[^/]+)?|pesan(?:\/keranjang)?|grosir)?$/.test(path);
+  }
+
+  document.addEventListener('htmx:before:history:restore', event => {
+    const dest = new URL(event.detail.path, location.href);
+    if (dest.origin !== location.origin || !shopperPath(dest.pathname) ||
+        !shell.querySelector('.masthead:not(.owner-masthead)')) return;
+    // Rapid Back/Forward can overtake an earlier history fetch.
+    if (request && request.ctx.request.method !== 'GET') return;
+    if (request) {
+      request.ctx.request.abort();
+      request = null;
+    }
+    event.preventDefault();
+    window.htmx.ajax('GET', dest.href, {
+      target: shell, select: '#narita-page', swap: 'innerHTML settle:0', push: false
+    });
+  });
+
   document.addEventListener('htmx:before:swap', event => {
     const { ctx, tasks } = event.detail;
     if (ctx.target !== shell && request?.ctx !== ctx) return;
@@ -1554,6 +1576,15 @@
     const target = ctx.fragmentTarget;
     const hasFragment = target?.isConnected && ctx.hx?.retarget === '#' + target.id &&
       tasks.some(task => task.target === target && task.fragment.firstElementChild?.id === target.id);
+    if (hasPage && ctx.response.status < 400) {
+      const current = shell.querySelector('header.masthead:not(.owner-masthead)');
+      const incoming = tasks.find(task => task.target === shell)?.fragment
+        .querySelector('header.masthead:not(.owner-masthead)');
+      if (current && incoming) {
+        current.replaceChildren(...incoming.childNodes);
+        incoming.replaceWith(current);
+      }
+    }
     if (hasPage || hasFragment) {
       if (ctx.response.status < 400 && ctx.sourceElement?.closest('.desk-tabs, .customer-filter, .order-list-links')) {
         preservedScrollY = window.scrollY;
