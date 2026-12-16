@@ -604,7 +604,7 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 
 	homePage := guest.request(http.MethodGet, "/", nil)
 	expectCheckoutPage(t, homePage, http.StatusOK,
-		`href="/grosir">Grosir</a>`, `id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`,
+		`href="/grosir?basket=1">Grosir</a>`, `id="delivery-method"`, `value="pickup"`, `value="kantor_pos"`,
 		`id="postal-query"`, `name="province"`, `name="city"`, `name="postal_code"`, `id="delivery-address"`, `id="payment-method"`,
 		`name="intent" value="cart"`)
 	homeBody := homePage.Body.String()
@@ -613,13 +613,13 @@ func TestKantorPosQuickOrderDokuAndReturnPrivacy(t *testing.T) {
 	if orderBtnIdx <= 0 || cartBtnIdx <= orderBtnIdx {
 		t.Fatalf("primary order submit must precede cart submit button (order=%d cart=%d)", orderBtnIdx, cartBtnIdx)
 	}
-	for _, forbidden := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `name="intent" value="grosir"`, `<a href="/pesan">keranjang</a>`} {
+	for _, forbidden := range []string{`value="batam"`, `value="karimun"`, `value="tanjung_batu"`, `<a href="/pesan">keranjang</a>`} {
 		if strings.Contains(homeBody, forbidden) {
 			t.Fatalf("homepage quick-order leaked wholesale route or quantity-dropping cart link %s", forbidden)
 		}
 	}
-	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir")
-	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"0"}, "intent": {"grosir"}}), "/grosir")
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"3"}, "intent": {"grosir"}}), "/grosir?basket=1&bulat=3")
+	expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", url.Values{"bulat": {"0"}, "intent": {"grosir"}}), "/grosir?basket=1")
 
 	// Homepage validation errors stay on the homepage and preserve entered Kantor Pos fields.
 	badQuick := url.Values{

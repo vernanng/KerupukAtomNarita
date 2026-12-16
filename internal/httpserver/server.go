@@ -37,11 +37,19 @@ func rupiah(amount int64) string {
 }
 
 type navigationView struct {
-	SignedIn    bool
-	Section     string
-	ActiveAdmin string
-	AccountHref string
-	ShopHref    string
+	SignedIn      bool
+	Section       string
+	ActiveAdmin   string
+	AccountHref   string
+	ShopHref      string
+	WholesaleForm string
+	WholesaleHref string
+}
+
+func (n navigationView) WithWholesaleBasket(form, query string) navigationView {
+	n.WholesaleForm = form
+	n.WholesaleHref = wholesaleBasketPath(query)
+	return n
 }
 
 func redirectPage(w http.ResponseWriter, r *http.Request, destination string) {
