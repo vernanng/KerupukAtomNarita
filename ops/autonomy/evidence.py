@@ -138,6 +138,8 @@ class Evidence:
         # Invalidate even on an aborted rerun, before starting any subprocess.
         current = Path(directory) / f"approved-{event.task_id}"
         current.unlink(missing_ok=True)
+        if baseline is None and ("regression" in self.proofs or "benchmark" in self.proofs):
+            raise ValueError("baseline required for comparison")
         if not self.trusted(root, baseline):
             raise ValueError("untrusted runner or changed adapter")
         if event.revision != self.head:

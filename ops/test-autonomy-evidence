@@ -250,6 +250,16 @@ sys.exit(db.execute("SELECT money FROM totals").fetchone() != (24,))
             finally:
                 path.write_bytes(data)
 
+    def test_missing_baseline(self):
+        for scope, proof in [("fix", "regression"), ("performance", "benchmark")]:
+            with self.subTest(scope=scope):
+                self.scopes = [scope]
+                self.names = [proof]
+                gate = self.make()
+                with patch.object(subprocess, "run", side_effect=AssertionError("unexpected call")):
+                    with self.assertRaisesRegex(ValueError, "baseline"):
+                        gate.collect(self.root, None, self.directory, self.ledger, SimpleNamespace(task_id=589))
+
     def test_aborted_rerun(self):
         self.scopes.append("fix")
         self.names.append("regression")
