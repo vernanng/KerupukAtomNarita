@@ -565,6 +565,7 @@ function setupStorePicker() {
   });
 
   form.addEventListener('submit', async event => {
+    if (event.submitter?.value === 'grosir_whatsapp') return;
     if (submitting || form.dataset.orderReceived) {
       event.preventDefault();
       return;

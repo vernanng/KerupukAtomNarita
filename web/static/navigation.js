@@ -1678,6 +1678,8 @@
         }
       } catch {}
     }
+    // A wholesale draft opens another tab, so this page must accept the next inquiry.
+    if (event.submitter?.value === 'grosir_whatsapp' || event.target.getAttribute('action') === '/grosir/whatsapp') return;
     // Leave the native submitter enabled so its name and value reach Go.
     if (nativeSubmissions.has(event.target)) event.preventDefault();
     else nativeSubmissions.add(event.target);

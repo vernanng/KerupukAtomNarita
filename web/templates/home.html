@@ -8,7 +8,9 @@
 </head>
 <body class="showcase">{{template "navigation-start"}}
 <div id="narita-page" data-layout="showcase" lang="id"{{if .Quick}} data-private-navigation{{end}}>
-{{template "site-header" (navigation .SignedIn "home" .ReturnPath)}}
+{{$nav := (navigation .SignedIn "home" .ReturnPath).WithWholesaleBasket "quick-basket" ""}}
+{{if and .Quick .Quick.Review}}{{$nav = $nav.WithWholesaleBasket "" .Quick.Cart.Query}}{{end}}
+{{template "site-header" $nav}}
 <div class="wrap">
 <main id="konten-utama" tabindex="-1">
 <div class="warisan warisan-home">
@@ -49,7 +51,7 @@
 {{if and .Quick .Quick.Review}}
 {{template "quick-order-review" .}}
 {{else}}
-<form class="warisan-order" data-price="{{.Price}}" data-price-500g="{{.Price500g}}" action="/pesan/cepat" method="post" hx-boost="false">
+<form class="warisan-order" id="quick-basket" rel="noopener" data-price="{{.Price}}" data-price-500g="{{.Price500g}}" action="/pesan/cepat" method="post" hx-boost="false">
 <input type="hidden" name="key" value="">
 <input type="hidden" name="total" value="" disabled>
 <div class="quick-order-layout">
@@ -130,13 +132,27 @@
 <section class="answers" aria-label="Informasi pemesanan">
 <div>
 <p class="eyeline">Sebelum memesan</p><h2>Sering ditanya</h2>
-<a class="more" href="https://wa.me/6281268415522?text=Halo+Narita%2C+saya+ingin+bertanya+tentang+pesanan+grosir+Kerupuk+Atom+Narita." target="_blank" rel="noopener noreferrer" hx-boost="false">Chat WhatsApp <span aria-hidden="true">↗</span></a>
+{{if and .Quick .Quick.Review}}
+<form id="quote-basket" action="/grosir/whatsapp" method="get" rel="noopener noreferrer" hx-boost="false">
+<input type="hidden" name="basket" value="1">
+{{range .Quick.Cart.Lines}}{{if .Qty}}<input type="hidden" name="{{.CartKey}}" value="{{.Qty}}">{{end}}{{end}}
+</form>
+{{end}}
+<label class="grosir-city">Kota tujuan pengiriman grosir (opsional)
+<input type="text" name="delivery_city" form="{{if and .Quick .Quick.Review}}quote-basket{{else}}quick-basket{{end}}" maxlength="100" autocomplete="off">
+</label>
+<label class="grosir-city">Catatan pesanan (opsional)
+<input type="text" name="inquiry_note" form="{{if and .Quick .Quick.Review}}quote-basket{{else}}quick-basket{{end}}" autocomplete="off">
+</label>
+{{if and .Quick .Quick.Review}}<button class="more" form="quote-basket" type="submit">Chat WhatsApp <span aria-hidden="true">↗</span></button>
+{{else}}<button class="more" form="quick-basket" type="submit" name="intent" value="grosir_whatsapp" formnovalidate>Chat WhatsApp <span aria-hidden="true">↗</span></button>
+<noscript><button class="more wholesale-correct-quantity" form="quick-basket" type="submit">Perbaiki jumlah kemasan untuk chat WhatsApp</button></noscript>{{end}}
 </div>
 <div>
 <details name="faq"><summary>Bisa pesan beberapa varian dan ukuran sekaligus?</summary><p>Bisa. Pilih kemasan 500 g ({{rupiah .Price500g}}) atau 1 kg ({{rupiah .Price}}) untuk setiap varian. Semua pilihan masuk ke satu pesanan.</p></details>
 <details name="faq"><summary>Bagaimana pengemasannya?</summary><p>Tersedia dalam kemasan 500 g ({{rupiah .Price500g}}) dan 1 kg ({{rupiah .Price}}). Kerupuk disegel rapat dan dilindungi kardus tebal untuk pengiriman.</p></details>
 <details name="faq"><summary>Bagaimana cara menyimpan kerupuk?</summary><p>Setelah kemasan dibuka, simpan kerupuk dalam stoples kedap udara di tempat kering agar tetap renyah.</p></details>
-<details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Buka halaman <a href="/grosir">Grosir</a> lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.</p></details>
+<details name="faq"><summary>Bagaimana cara memesan grosir?</summary><p>Buka halaman {{template "wholesale-link" $nav}} lalu hubungi tim Narita melalui tombol WhatsApp untuk informasi stok, harga, dan pengiriman dari Moro.</p></details>
 </div></section></div>
 </main>
 <footer class="warisan-footer">
@@ -279,7 +295,7 @@
 {{end}}
 
 {{define "quick-order-review"}}
-<section id="quick-order" class="quick-order-panel quick-review" aria-labelledby="quick-review-title">
+<section id="quick-order" class="quick-order-panel quick-review" data-wholesale-basket="{{.Quick.Cart.Query}}" aria-labelledby="quick-review-title">
 <h3 id="quick-review-title">Tinjau pesanan</h3>
 {{with .Quick}}
 <dl class="quick-totals">

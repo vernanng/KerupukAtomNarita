@@ -71,9 +71,14 @@
 {{define "admin-page-start"}}{{template "navigation-start"}}<div id="narita-page" data-layout="account" lang="en" data-private-navigation>{{end}}
 {{define "page-end"}}</div></div>{{end}}
 
+{{define "wholesale-link"}}<a data-wholesale-link{{if .WholesaleForm}} data-native-fallback{{end}} hx-boost="false" href="{{or .WholesaleHref "/grosir"}}"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a>{{if .WholesaleForm}}<noscript><button class="wholesale-navigation" form="{{.WholesaleForm}}" formaction="/pesan/cepat" type="submit" name="intent" value="grosir" formnovalidate>Grosir</button><button class="wholesale-navigation wholesale-correct-quantity" form="{{.WholesaleForm}}" type="submit">Grosir · periksa jumlah kemasan</button></noscript>{{end}}{{end}}
+
 {{define "masthead"}}{{template "site-header" (navigation . "account-area")}}{{end}}
 
 {{define "site-header"}}{{$en := eq .Section "console"}}<a class="skip-link" href="#konten-utama">{{if $en}}Skip to main content{{else}}Lewati ke konten utama{{end}}</a>
+{{/* Implicit Enter opens retail review. Only an explicit checkout action may place an order. */}}
+{{if eq .WholesaleForm "quick-basket"}}<button hidden form="quick-basket" type="submit" name="intent" value="order">Tinjau pesanan</button>
+{{else if eq .WholesaleForm "edit-cart"}}<noscript><button hidden form="edit-cart" type="submit" name="action" value="update">Perbarui jumlah</button></noscript>{{end}}
 <header class="masthead{{if $en}} is-compact owner-masthead{{end}}"><div class="masthead-inner">
 <a class="wordmark" href="{{if $en}}/admin{{else}}/{{end}}" aria-label="{{if $en}}Narita, Admin Console{{else}}Narita, beranda{{end}}"{{if eq .Section "home"}} aria-current="page"{{else if and $en (eq .ActiveAdmin "overview")}} aria-current="page"{{end}}>Narita.</a>
 <nav id="brand-navigation" aria-label="{{if $en}}Main navigation{{else}}Navigasi utama{{end}}">
@@ -91,7 +96,7 @@
 {{else}}
 <li><a href="/{{if eq .Section "home"}}#konten-utama{{end}}"{{if eq .Section "home"}} aria-current="page"{{end}}>Beranda</a></li>
 <li><a href="/#produk">Produk</a></li>
-<li><a href="/grosir"{{if eq .Section "grosir"}} aria-current="page"{{end}}>Grosir</a></li>
+<li>{{template "wholesale-link" .}}</li>
 <li><a href="/#cerita">Cerita</a></li>
 <li><a href="/blog"{{if eq .Section "blog"}} aria-current="page"{{end}}>Blog</a></li>
 </ul>

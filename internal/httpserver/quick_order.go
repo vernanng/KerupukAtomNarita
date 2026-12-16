@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"example.com/go-web-app/internal/catalog"
@@ -22,7 +23,7 @@ import (
 
 const (
 	inlinePickupReceipt = `text/html; profile="narita-pickup-receipt"`
-	grosirWhatsAppURL   = storeWhatsAppURL + "?text=Halo+Narita%2C+saya+ingin+informasi+lebih+lanjut+tentang+pesanan+grosir+Kerupuk+Atom+Narita."
+	genericInquiry      = "Halo Narita, saya ingin informasi lebih lanjut tentang pesanan grosir Kerupuk Atom Narita."
 )
 
 type quickOrderPage struct {
@@ -40,30 +41,146 @@ func (c shopperCheckout) initialQuickQuote(basket cart) deliveryQuote {
 	return deliveryQuote{Method: "pickup", PaymentMethod: payAtPickup, Total: basket.Total}
 }
 
-func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
-	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
-	mux.HandleFunc("GET /grosir", func(w http.ResponseWriter, r *http.Request) {
-		_, _, signedIn := currentAccount(c.store, r)
-		shop, err := c.store.Shop(r.Context())
+func inquiryCity(values url.Values) (string, bool) {
+	raw := values.Get("delivery_city")
+	city := strings.TrimSpace(raw)
+	valid := len(values["delivery_city"]) <= 1 && utf8.ValidString(raw) &&
+		utf8.RuneCountInString(city) <= 100 && strings.IndexFunc(raw, unicode.IsControl) == -1 && !strings.ContainsAny(raw, "\u2028\u2029")
+	return city, valid
+}
+
+func inquiryNote(values url.Values) (string, bool) {
+	field := "inquiry_note"
+	if !values.Has(field) {
+		field = "order_note"
+	}
+	note := strings.TrimSpace(values.Get(field))
+	valid := len(values["order_note"])+len(values["inquiry_note"]) <= 1 && utf8.ValidString(note) &&
+		strings.IndexFunc(note, unicode.IsControl) < 0 && !strings.ContainsAny(note, "\u2028\u2029")
+	return note, valid
+}
+
+func redirectWholesaleInquiry(w http.ResponseWriter, r *http.Request, basket cart, values url.Values) {
+	city, ok := inquiryCity(values)
+	if !ok {
+		http.Error(w, "Kota tujuan tidak valid.", http.StatusBadRequest)
+		return
+	}
+	note, ok := inquiryNote(values)
+	if !ok {
+		http.Error(w, "Catatan tidak valid.", http.StatusBadRequest)
+		return
+	}
+
+	var message strings.Builder
+	noteLabel := "Catatan pertanyaan:"
+	if basket.HasWeight() {
+		noteLabel = "Catatan pesanan:"
+		message.WriteString("Halo Narita, saya ingin meminta penawaran grosir untuk Kerupuk Atom Narita berikut:")
+		for _, line := range basket.Lines {
+			if line.Qty > 0 {
+				fmt.Fprintf(&message, "\n- %s, %s: %d kemasan", line.Name, line.PackLabel(), line.Qty)
+			}
+		}
+	} else {
+		message.WriteString(genericInquiry)
+	}
+	if note != "" {
+		fmt.Fprintf(&message, "\n%s %s", noteLabel, note)
+	}
+	if city != "" {
+		fmt.Fprintf(&message, "\nKota tujuan: %s\nMohon informasi ongkir ke %s.", city, city)
+	}
+	redirectPage(w, r, storeWhatsAppURL+"?text="+url.QueryEscape(message.String()))
+}
+
+func wholesaleBasketPath(query string) string {
+	if query == "" {
+		return "/grosir?basket=1"
+	}
+	return "/grosir?basket=1&" + query
+}
+
+type wholesaleRecovery struct{ City, Note string }
+
+type wholesalePage struct {
+	SignedIn       bool
+	Basket         cart
+	ExplicitBasket bool
+	SEO            seoMeta
+	Recovery       *wholesaleRecovery
+}
+
+func (c shopperCheckout) showWholesaleInquiry(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	buyer, _ := requestBuyer(c.store, r)
+	var basket cart
+	query := r.URL.Query()
+	if query.Has("basket") {
+		basket = readWholesaleCart(query, "basket", "delivery_city", "inquiry_note", "order_note")
+		if len(query["basket"]) != 1 || query.Get("basket") != "1" || basket.Error != "" {
+			http.Error(w, "Keranjang tidak valid.", http.StatusBadRequest)
+			return
+		}
+	} else if r.URL.Path == "/grosir/whatsapp" && buyer.valid() {
+		var err error
+		basket, _, err = savedCart(r.Context(), c.store, buyer.cartOwner())
 		if err != nil {
 			authUnavailable(w)
 			return
 		}
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		page := struct {
-			SignedIn    bool
-			WhatsAppURL string
-			SEO         seoMeta
-		}{
-			SignedIn:    signedIn,
-			WhatsAppURL: grosirWhatsAppURL,
-			SEO:         grosirSEO(c.publicOrigin, shop),
+	}
+	if r.URL.Path == "/grosir/whatsapp" {
+		redirectWholesaleInquiry(w, r, basket, query)
+		return
+	}
+	shop, err := c.store.Shop(r.Context())
+	if err != nil {
+		authUnavailable(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	page := wholesalePage{
+		SignedIn:       buyer.account > 0,
+		Basket:         basket,
+		ExplicitBasket: query.Has("basket"),
+		SEO:            grosirSEO(c.publicOrigin, shop),
+	}
+	if err := c.views.ExecuteTemplate(w, "grosir-page", page); err != nil {
+		log.Printf("grosir page template: %v", err)
+	}
+}
+
+// Only show form values for a recognizable basket with an invalid number.
+func (c shopperCheckout) renderWholesaleRecovery(w http.ResponseWriter, r *http.Request, basket cart) bool {
+	if basket.Error == invalidVariant {
+		return false
+	}
+	for _, line := range basket.Lines {
+		if len(quantityValues(r.PostForm, line.product, line.PackGrams)) > 1 ||
+			(line.Entered && !wholesaleNumber.MatchString(line.Quantity)) {
+			return false
 		}
-		if err := c.views.ExecuteTemplate(w, "grosir-page", page); err != nil {
-			log.Printf("grosir page template: %v", err)
-		}
-	})
+	}
+	city, validCity := inquiryCity(r.PostForm)
+	note, validNote := inquiryNote(r.PostForm)
+	if !validCity || !validNote {
+		return false
+	}
+	buyer, _ := requestBuyer(c.store, r)
+	page := wholesalePage{SignedIn: buyer.account > 0, Basket: basket, Recovery: &wholesaleRecovery{City: city, Note: note}}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	if err := c.views.ExecuteTemplate(w, "grosir-page", page); err != nil {
+		log.Printf("grosir recovery template: %v", err)
+	}
+	return true
+}
+
+func (c shopperCheckout) registerQuickOrder(mux *http.ServeMux, payments *dokuPayments) {
+	mux.HandleFunc("GET /pesan/kode-pos", searchPostalDestinations)
+	mux.HandleFunc("GET /grosir", c.showWholesaleInquiry)
+	mux.HandleFunc("GET /grosir/whatsapp", c.showWholesaleInquiry)
 	mux.HandleFunc("GET /pesan/cepat/start", c.startQuickOrder)
 	mux.HandleFunc("GET /pesan/cepat", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -181,21 +298,44 @@ func (c shopperCheckout) submitQuickOrder(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 		return
 	}
-	fields := []string{"intent", "key", "total", "method", "province", "city", "postal_code", "address", "locality", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
-	basket := readCart(r.PostForm, fields...)
+	fields := []string{"delivery_city", "inquiry_note", "order_note", "intent", "key", "total", "method", "province", "city", "postal_code", "address", "locality", "contact_phone", "guest_name", "payment_method", "whatsapp_marketing_opt_in"}
+	intent := r.PostForm.Get("intent")
+	if intent == "grosir" {
+		// The native navigation button may belong to either the picker or the quick-order form.
+		fields = append(fields, "account", "step", "base", "original")
+	}
+	readBasket := readCart
+	if intent == "grosir" || intent == "grosir_whatsapp" {
+		readBasket = readWholesaleCart
+	}
+	basket := readBasket(r.PostForm, fields...)
 	for _, field := range fields {
 		if len(r.PostForm[field]) > 1 {
 			http.Error(w, "Formulir tidak valid.", http.StatusBadRequest)
 			return
 		}
 	}
-	intent := r.PostForm.Get("intent")
 	if intent == "cart" && basket.Error == "" {
 		redirectPage(w, r, basket.link("/pesan/keranjang"))
 		return
 	}
-	if intent == "grosir" && basket.Error == "" {
-		redirectPage(w, r, "/grosir")
+	if intent == "grosir_whatsapp" {
+		if basket.Error != "" {
+			if acceptsHTML(r) && c.renderWholesaleRecovery(w, r, basket) {
+				return
+			}
+			http.Error(w, basket.Error, http.StatusBadRequest)
+			return
+		}
+		redirectWholesaleInquiry(w, r, basket, r.PostForm)
+		return
+	}
+	if intent == "grosir" {
+		if basket.Error != "" {
+			http.Error(w, basket.Error, http.StatusBadRequest)
+			return
+		}
+		redirectPage(w, r, wholesaleBasketPath(basket.Query))
 		return
 	}
 	b, _ := requestBuyer(c.store, r)

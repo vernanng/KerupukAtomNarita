@@ -48,7 +48,7 @@ a {color:inherit;text-decoration:none}
   transition:transform .16s,box-shadow .16s,background .16s;
 }
 .buy-now span+span {border-left:1px solid #ffffff85;padding-left:12px;color:#fff0b8}
-.more,.quick-receipt-links>a:last-child {display:inline-flex;align-items:center;min-height:44px;gap:.45em;font:750 .97rem/1.3 system-ui;text-decoration:underline;text-underline-offset:.3em}
+.more,.answers button.more,.quick-receipt-links>a:last-child {display:inline-flex;align-items:center;min-height:44px;gap:.45em;font:750 .97rem/1.3 system-ui;text-decoration:underline;text-underline-offset:.3em}
 .more span {font-size:1.25em}
 .snack {position:relative;aspect-ratio:600/560;isolation:isolate}
 .packet {
@@ -68,8 +68,11 @@ a {color:inherit;text-decoration:none}
 .grosir-inquiry__card h1 {font:750 clamp(2rem,4.2vw,3.6rem)/1.05 var(--display);color:var(--ink,var(--red));letter-spacing:-.03em;text-wrap:balance;margin-bottom:.4em}
 .grosir-inquiry__lead {font:500 clamp(1rem,1.35vw,1.15rem)/1.55 var(--body-font,system-ui);max-width:56ch}
 .grosir-inquiry__tips {margin:1.25rem 0 1.75rem;padding-inline-start:1.25rem;display:grid;gap:.45rem;font:500 .95rem/1.5 var(--body-font,system-ui);color:var(--muted,#53555b)}
-.grosir-inquiry__actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
-.grosir-whatsapp {display:inline-flex;align-items:center;justify-content:center;gap:.6em;min-height:54px;padding:12px 26px;border:0;border-radius:99px;background:#087548;color:#fff;font:750 clamp(.95rem,1.2vw,1.08rem)/1.25 var(--body-font,system-ui);box-shadow:0 4px 0 #054d30;text-decoration:none;transition:transform .16s,box-shadow .16s,background .16s}
+.grosir-city,.wholesale-quantity {display:grid;gap:.35rem;max-width:24rem;font-weight:650}
+.grosir-city input,.wholesale-quantity input {min-height:44px;width:100%;padding:.6rem .8rem;border:1px solid var(--line,#f0cf87);border-radius:.5rem;background:white;color:var(--ink);font:inherit;font-weight:400}
+.answers .grosir-city {margin-top:1rem}
+.grosir-inquiry__actions {margin-top:1rem;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.grosir-whatsapp {cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.6em;min-height:54px;padding:12px 26px;border:0;border-radius:99px;background:#087548;color:#fff;font:750 clamp(.95rem,1.2vw,1.08rem)/1.25 var(--body-font,system-ui);box-shadow:0 4px 0 #054d30;text-decoration:none;transition:transform .16s,box-shadow .16s,background .16s}
 .grosir-whatsapp:focus-visible {outline:3px solid var(--focus,#1a1a1a);outline-offset:3px}
 .grosir-inquiry__actions .more {color:var(--red)}
 .et-order__head {text-align:center;margin-bottom:2rem}
@@ -134,6 +137,7 @@ a {color:inherit;text-decoration:none}
 .story h2+p {margin:1.25em 0;max-width:44ch}
 .answers {border-top:1px solid var(--line);align-items:start}
 .answers .more {margin-top:1rem}
+.answers button.more {background:none;border:0;padding:0;cursor:pointer}
 .answers details {border-bottom:1px solid #c9aa84;padding:1rem 0}
 .answers summary {display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:750;cursor:pointer;list-style:none;min-height:44px}
 .answers summary::-webkit-details-marker {display:none}
@@ -162,7 +166,7 @@ a {color:inherit;text-decoration:none}
   .et-trust li {justify-content:start}
   .sun-actions {gap:6px 16px}
   .buy-now {font-size:.9rem;min-height:48px}
-  .more {font-size:.87rem}
+  .more,.answers button.more {font-size:.87rem}
 }
 @media(max-width:750px) {
   .warisan-home {--edge:4vw}

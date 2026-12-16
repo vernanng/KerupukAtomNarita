@@ -1,8 +1,10 @@
 {{define "checkout-page"}}<!doctype html>
 <html lang="id"><head>{{template "layout-head" "checkout"}}<title>{{if .Error}}Periksa isian · {{end}}{{.Title}} · Narita</title>{{if .SEO.Title}}{{template "seo-head" .SEO}}{{else}}<meta name="robots" content="noindex, nofollow">{{end}}</head>
 <body>{{template "private-page-start" "checkout"}}
-{{if eq .Step "shop"}}{{template "site-header" (navigation .SignedIn "shop" .ReturnPath .PickerURL)}}{{else}}{{template "site-header" (navigation .SignedIn "checkout" .ReturnPath .PickerURL)}}{{end}}
-{{block "cart-panel" .}}<main id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1"{{if or (eq .Step "cart") (eq .Step "shop")}}{{with navigation .SignedIn "shop" .ReturnPath .PickerURL}} data-shop-href="{{.ShopHref}}" data-account-href="{{.AccountHref}}"{{end}}{{end}}>
+{{$section := "checkout"}}{{if eq .Step "shop"}}{{$section = "shop"}}{{end}}
+{{$form := ""}}{{if and (or (eq .Step "shop") (eq .Step "cart")) (not .Choice.ID)}}{{$form = "edit-cart"}}{{end}}
+{{template "site-header" ((navigation .SignedIn $section .ReturnPath .PickerURL).WithWholesaleBasket $form .Cart.Query)}}
+{{block "cart-panel" .}}<main data-wholesale-basket="{{.Cart.Query}}" id="konten-utama" class="design checkout shopping{{if eq .Step "shop"}} product-picker{{end}}" tabindex="-1"{{if or (eq .Step "cart") (eq .Step "shop")}}{{with navigation .SignedIn "shop" .ReturnPath .PickerURL}} data-shop-href="{{.ShopHref}}" data-account-href="{{.AccountHref}}"{{end}}{{end}}>
 <header class="checkout-heading">
 <div class="checkout-heading__copy">
 <a class="checkout-home-link" href="/">‹ Kembali ke toko</a>
@@ -241,6 +243,6 @@
 <div class="quantity-stepper quantity-edit" data-variety="{{.Key}}" data-pack-grams="{{.PackGrams}}" data-unit-price="{{.UnitPrice}}" data-stock-grams="{{.AvailableGrams}}">
 {{if eq .PackGrams 1000}}<button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-5" aria-label="Kurangi 5 × 1 kg {{.Name}}" {{if not .Qty}}disabled{{end}}>−5</button>{{end}}
 <button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:-1" aria-label="Kurangi 1 × {{.PackLabel}} {{.Name}}" {{if not .Qty}}disabled{{end}}>−1</button>
-<input id="qty-{{.CartKey}}" form="edit-cart" aria-label="Jumlah {{.Name}} {{.PackLabel}}" type="number" inputmode="numeric" min="0" max="4294967295" step="1" required name="{{.CartKey}}" value="{{.Qty}}">
+<input id="qty-{{.CartKey}}" form="edit-cart" aria-label="Jumlah {{.Name}} {{.PackLabel}}" type="number" inputmode="numeric" min="0" max="4294967295" placeholder=" " step="1" required name="{{.CartKey}}" value="{{.Qty}}">
 <button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:1" aria-label="+1 × {{.PackLabel}} {{.Name}}" {{if not .CanAddOne}}disabled{{end}}>+1</button>
 {{if eq .PackGrams 1000}}<button class="quantity-step" form="edit-cart" name="action" value="{{.CartKey}}:5" aria-label="+5 × 1 kg {{.Name}}" {{if not .CanAddFive}}disabled{{end}}>+5</button>{{end}}</div>{{end}}
