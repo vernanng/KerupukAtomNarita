@@ -74,6 +74,7 @@ func TestCompetingReservations(t *testing.T) {
 				}
 			}
 			requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM orders")
+			requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM order_lines")
 			requireReservationValue(t, s, 1, `SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.id=l.order_id
                 WHERE o.total=60000 AND o.subtotal=60000 AND o.shipping_fee=0 AND o.total_grams=500 AND o.total_kg=1
                 AND l.variant='bulat' AND l.pack_grams=500 AND l.quantity=1 AND l.unit_price=60000`)
@@ -126,16 +127,23 @@ func TestCompetingPaymentAndExpiry(t *testing.T) {
 	if err := errors.Join(notify, status, expire); err != nil {
 		t.Fatal(err)
 	}
+	checkPaid := func() {
+		t.Helper()
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM orders WHERE status='paid'")
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_attempts WHERE state='paid'")
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_activity")
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_activity WHERE kind='payment' AND amount=180000 AND provider_reference='mixed-request'")
+		requireReservationValue(t, s, 2, "SELECT COUNT(*) FROM doku_events")
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_events WHERE outcome='verified'")
+		requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_events WHERE outcome='duplicate'")
+		requireReservationValue(t, s, 500, "SELECT grams FROM online_stock WHERE variant='bulat'")
+	}
+	checkPaid()
 	if err := record("notification"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ExpireOrders(t.Context(), now+1801); err != nil {
 		t.Fatal(err)
 	}
-	requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM orders WHERE status='paid'")
-	requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_attempts WHERE state='paid'")
-	requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_activity WHERE kind='payment' AND amount=180000")
-	requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_events WHERE outcome='verified'")
-	requireReservationValue(t, s, 1, "SELECT COUNT(*) FROM doku_events WHERE outcome='duplicate'")
-	requireReservationValue(t, s, 500, "SELECT grams FROM online_stock WHERE variant='bulat'")
+	checkPaid()
 }
