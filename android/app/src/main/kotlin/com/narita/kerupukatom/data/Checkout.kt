@@ -63,6 +63,8 @@ internal data class Receipt(
         val label = when (status) {
             "pickup_unpaid" -> "Bayar saat ambil"
             "paid" -> "Lunas"
+            "late_paid" -> "Pembayaran diterima"
+            "refunded" -> "Dana dikembalikan"
             "pending" -> "Menunggu pembayaran"
             "expired" -> "Kedaluwarsa"
             "cancelled" -> "Dibatalkan"
