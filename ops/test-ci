@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+python3 -IB - <<'PY'
+import contextlib
+import io
+import itertools
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+
+ci = runpy.run_path("ops/ci.py")
+select, verify = ci["select"], ci["verify"]
+both = {"android", "ios"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    os.chdir(tmp)
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.org")
+    git("commit", "-qm", "base", "--allow-empty")
+    assert select("") == select("0" * 40) == both
+    for path, expected in [
+        ("docs/readme.md", set()), ("web/static/site.css", set()),
+        ("android/a\nb", {"android"}), ("ios/app", {"ios"}),
+        (".github/workflows/ios.yml", {"ios"}),
+        ("internal/httpserver/api.go", both), ("db/schema.go", both),
+        ("ops/check", both), ("unknown", both),
+    ]:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).touch()
+        git("add", ".")
+        git("commit", "-qm", "change")
+        assert select("HEAD^") == expected, path
+    git("mv", "ios/app", "android/moved")
+    git("commit", "-qm", "move")
+    assert select("HEAD^") == both
+
+
+def passes(jobs):
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            verify(jobs)
+    except (SystemExit, KeyError):
+        return False
+    return True
+
+
+states = ["success", "skipped", "failure", "cancelled", "pending", ""]
+for android, ios in itertools.product(["true", "false"], repeat=2):
+    selection = {"android": android, "ios": ios}
+    jobs = {"select": {"result": "success", "outputs": selection},
+            "go-ci": {"result": "success"}}
+    for platform, flag in selection.items():
+        jobs[platform] = ({"result": "success", "outputs": {"verified": "true"}}
+                          if flag == "true" else {"result": "skipped"})
+    assert passes(jobs)
+    for name, job in jobs.items():
+        assert not passes({k: v for k, v in jobs.items() if k != name})
+        for state in states:
+            altered = dict(jobs, **{name: dict(job, result=state)})
+            assert passes(altered) == (state == job["result"])
+    for platform in both:
+        flag = selection.pop(platform)
+        assert not passes(jobs)
+        selection[platform] = ""
+        assert not passes(jobs)
+        selection[platform] = flag
+        if flag == "true":
+            marker = jobs[platform].pop("outputs")
+            assert not passes(jobs)
+            jobs[platform]["outputs"] = marker
+PY

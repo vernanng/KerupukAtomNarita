@@ -1,9 +1,9 @@
 name: iOS
 on:
-  pull_request: &changes
-    branches: [main]
-    paths: ['ios/**', '.github/workflows/ios.yml']
-  push: *changes
+  workflow_call:
+    outputs:
+      verified:
+        value: ${{ jobs.ios.outputs.verified }}
   workflow_dispatch:
 permissions: {contents: read}
 concurrency:
@@ -19,6 +19,8 @@ jobs:
           vars.IOS_MAC_SHA == github.event.pull_request.head.sha &&
           format('narita-ios-{0}', github.event.pull_request.head.sha) || 'xcode-27' }}
     timeout-minutes: 30
+    outputs:
+      verified: ${{ steps.complete.outputs.verified }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -35,3 +37,5 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/Narita.xcresult" \
             -skip-testing:NaritaUITests \
             CODE_SIGNING_ALLOWED=NO
+      - id: complete
+        run: echo "verified=true" >> "$GITHUB_OUTPUT"
