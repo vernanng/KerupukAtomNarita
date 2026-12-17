@@ -31,8 +31,8 @@ guides=1 links=0 workflows=0
 classify() {
 	path=${1#./}
 	case "$path" in
-	CONTRIBUTING.md|.agents/README.md|.agents/skills/*/SKILL.md|ops/docs/*.md) links=1 ;;
-	AGENTS.md|README.md|ops/README.md|ios/README.md|android/README.md|docs/*.md) ;;
+	AGENTS.md|CONTRIBUTING.md|ops/README.md|.agents/README.md|.agents/skills/*/SKILL.md|ops/docs/*.md) links=1 ;;
+	README.md|ios/README.md|android/README.md|docs/*.md) ;;
 	*) guides=0 ;;
 	esac
 	case "$path" in
@@ -304,7 +304,11 @@ if [ "$go_changed" = 1 ]; then
 fi
 
 if [ "$workflows" = 1 ]; then
-	step workflows ruby -ryaml -e 'Dir[".github/workflows/*.{yaml,yml}"].each { |file| YAML.parse_file(file) }'
+	if command -v ruby >/dev/null 2>&1; then
+		step workflows ruby -ryaml -e 'Dir[".github/workflows/*.{yaml,yml}"].each { |file| YAML.parse_file(file) }'
+	else
+		skip workflows 'ruby not found'
+	fi
 fi
 if [ "$links" = 1 ] && [ "$ops_changed" = 0 ]; then
 	step guides sh ops/test-guides

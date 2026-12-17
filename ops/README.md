@@ -138,7 +138,7 @@ To roll back Facebook sign-in without affecting orders, email login, or Google s
 
 ### Customer names and historical credit
 
-New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before [settling a historical pickup](../docs/store-operations.md#settle-existing-records).
+New Bon credit is retired. Remove the obsolete `NARITA_BON_REQUESTS_ENABLED` setting from deployment configuration. Existing records and payment reconciliation remain intact. Verify identity before settling a historical pickup.
 
 ### Managed owner and staff access
 

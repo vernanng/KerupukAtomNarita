@@ -6,7 +6,7 @@ python3 -IB - <<'PY'
 import re
 from pathlib import Path
 
-files = [Path(name) for name in ("AGENTS.md", "CONTRIBUTING.md", ".agents/README.md")]
+files = [Path(name) for name in ("AGENTS.md", "CONTRIBUTING.md", "ops/README.md", ".agents/README.md")]
 files.extend(Path(".agents/skills", name, "SKILL.md") for name in ("web", "android", "apple", "pick"))
 files.extend(Path("ops/docs").glob("*.md"))
 missing = []
