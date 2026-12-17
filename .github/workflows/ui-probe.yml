@@ -1,0 +1,202 @@
+name: Checkout recovery UI verification
+on:
+  push:
+    branches: [codex/ui-662-9a01b48]
+permissions: {contents: read}
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: 9a01b483ef45d7c858675314038ed830ea6b3113}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with: {go-version-file: go.mod}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Disposable Android
+        run: |
+          set -eu
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libglu1-mesa
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "emulator"
+          for i in 1 2 3; do
+            sdkmanager "system-images;android-34;google_apis;x86_64" && break
+            sleep 5
+          done
+          test -f "$ANDROID_HOME/system-images/android-34/google_apis/x86_64/system.img"
+          (cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest)
+          echo "Testing $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = 9a01b483ef45d7c858675314038ed830ea6b3113
+          cat > "$RUNNER_TEMP/probe.py" <<'PYTHON'
+          from mobile_tests import backend
+          from pathlib import Path
+          import sys, os, tempfile, subprocess as sp, time, re
+          def run(*cmd,**kw):
+           return sp.run(cmd,check=True,text=True,**kw)
+          def output(*cmd):
+           return sp.check_output(cmd,text=True).strip()
+          def android():
+           avd=Path(os.environ['RUNNER_TEMP'])/'narita-avd'
+           avd.mkdir()
+           os.environ['ANDROID_AVD_HOME']=str(avd)
+           folder=avd/'narita662.avd'
+           run('avdmanager','create','avd','-p',str(folder),'-n','narita662','-k','system-images;android-34;google_apis;x86_64',input='no\n')
+           assert (folder/'config.ini').is_file()
+           (avd/'narita662.ini').write_text(f'avd.ini.encoding=UTF-8\npath={folder}\ntarget=android-34\n')
+           run('df','-h','/home/runner')
+           run('adb','start-server')
+           run('emulator','-accel-check')
+           run('emulator','-list-avds')
+           em=sp.Popen(['emulator','-avd','narita662','-port','5554','-no-snapshot','-no-window','-no-audio','-no-boot-anim','-gpu','swiftshader','-memory','2048','-cores','2','-partition-size','2048','-no-metrics','-camera-back','none','-camera-front','none'])
+           adb=['adb','-s','emulator-5554']
+           try:
+            for _ in range(90):
+             if em.poll() is not None: raise RuntimeError(f'emulator died: {em.returncode}')
+             if 'emulator-5554\tdevice' in output('adb','devices'): break
+             time.sleep(2)
+            else: raise RuntimeError('no device')
+            for i in range(100):
+             if output(*adb,'shell','getprop','sys.boot_completed')=='1':break
+             time.sleep(2)
+            else:raise RuntimeError('boot timeout')
+            assert output(*adb,'emu','avd','name').splitlines()[0]=='narita662'
+            for key in ('window_animation_scale','transition_animation_scale','animator_duration_scale'):
+             run(*adb,'shell','settings','put','global',key,'0')
+            for apk in ['debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk']:
+             run(*adb,'install','android/app/build/outputs/apk/'+apk)
+            res=output(*adb,'shell','am','instrument','-w','-e','disposable','yes','com.narita.kerupukatom.test/androidx.test.runner.AndroidJUnitRunner')
+            print(res,flush=True)
+            assert re.search(r'^OK \([1-9]\d* tests?\)',res,re.M)
+           finally:
+            em.terminate()
+            em.wait(timeout=60)
+          def ios():
+           udid=output('xcrun','simctl','create','Narita662','iPhone Air','com.apple.CoreSimulator.SimRuntime.iOS-27-2')
+           try:
+            os.environ['TEST_RUNNER_NARITA_TEST_POSTAL_CHECKOUT']='1'
+            run('xcodebuild','test','-parallel-testing-enabled','NO','-project','ios/NaritaApp/Narita.xcodeproj','-scheme','Narita','-configuration','Debug','-destination','platform=iOS Simulator,id='+udid,'-skip-testing:NaritaUITests/AppleMockTests')
+           finally:
+            run('xcrun','simctl','delete',udid)
+          with tempfile.TemporaryDirectory() as d:
+           apple=sys.argv[1]=='ios'
+           with backend(28638 if apple else 8080,Path(d)):
+            (ios if apple else android)()
+
+          if apple:
+           import socket,signal
+           os.environ['NARITA_TEST_APPLE_SIMULATOR']='1'
+           os.environ['TEST_RUNNER_NARITA_TEST_APPLE_SIMULATOR']='1'
+           with tempfile.TemporaryDirectory() as tmp:
+            srv=sp.Popen(['go','test','./internal/httpserver','-run','^TestIOSAppleSimulator$','-count=1','-timeout=40m'],env=dict(os.environ,TMPDIR=tmp),start_new_session=True)
+            try:
+             for i in range(240):
+              if srv.poll()!=None:raise RuntimeError('fixture died')
+              try:
+               with socket.create_connection(('127.0.0.1',28638),timeout=1):break
+              except OSError:time.sleep(1)
+             else:raise RuntimeError('fixture timeout')
+             udid=output('xcrun','simctl','create','NaritaApple662','iPhone Air','com.apple.CoreSimulator.SimRuntime.iOS-27-2')
+             try:
+              run('xcodebuild','test','-parallel-testing-enabled','NO','-project','ios/NaritaApp/Narita.xcodeproj','-scheme','Narita','-configuration','Debug','-destination','platform=iOS Simulator,id='+udid,'-only-testing:NaritaUITests/AppleMockTests')
+             finally:
+              run('xcrun','simctl','delete',udid)
+            finally:
+             if srv.poll()==None:os.killpg(srv.pid,signal.SIGTERM)
+             srv.wait(timeout=15)
+          PYTHON
+          PYTHONPATH="$PWD/ops" python3 ops/mobile-slot python3 "$RUNNER_TEMP/probe.py" android
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false, ref: 9a01b483ef45d7c858675314038ed830ea6b3113}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with: {go-version-file: go.mod}
+      - name: Disposable iOS
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          echo "Testing $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = 9a01b483ef45d7c858675314038ed830ea6b3113
+          cat > "$RUNNER_TEMP/probe.py" <<'PYTHON'
+          from mobile_tests import backend
+          from pathlib import Path
+          import sys, os, tempfile, subprocess as sp, time, re
+          def run(*cmd,**kw):
+           return sp.run(cmd,check=True,text=True,**kw)
+          def output(*cmd):
+           return sp.check_output(cmd,text=True).strip()
+          def android():
+           avd=Path(os.environ['RUNNER_TEMP'])/'narita-avd'
+           avd.mkdir()
+           os.environ['ANDROID_AVD_HOME']=str(avd)
+           folder=avd/'narita662.avd'
+           run('avdmanager','create','avd','-p',str(folder),'-n','narita662','-k','system-images;android-34;google_apis;x86_64',input='no\n')
+           assert (folder/'config.ini').is_file()
+           (avd/'narita662.ini').write_text(f'avd.ini.encoding=UTF-8\npath={folder}\ntarget=android-34\n')
+           run('df','-h','/home/runner')
+           run('adb','start-server')
+           run('emulator','-accel-check')
+           run('emulator','-list-avds')
+           em=sp.Popen(['emulator','-avd','narita662','-port','5554','-no-snapshot','-no-window','-no-audio','-no-boot-anim','-gpu','swiftshader','-memory','2048','-cores','2','-partition-size','2048','-no-metrics','-camera-back','none','-camera-front','none'])
+           adb=['adb','-s','emulator-5554']
+           try:
+            for _ in range(90):
+             if em.poll() is not None: raise RuntimeError(f'emulator died: {em.returncode}')
+             if 'emulator-5554\tdevice' in output('adb','devices'): break
+             time.sleep(2)
+            else: raise RuntimeError('no device')
+            for i in range(100):
+             if output(*adb,'shell','getprop','sys.boot_completed')=='1':break
+             time.sleep(2)
+            else:raise RuntimeError('boot timeout')
+            assert output(*adb,'emu','avd','name').splitlines()[0]=='narita662'
+            for key in ('window_animation_scale','transition_animation_scale','animator_duration_scale'):
+             run(*adb,'shell','settings','put','global',key,'0')
+            for apk in ['debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk']:
+             run(*adb,'install','android/app/build/outputs/apk/'+apk)
+            res=output(*adb,'shell','am','instrument','-w','-e','disposable','yes','com.narita.kerupukatom.test/androidx.test.runner.AndroidJUnitRunner')
+            print(res,flush=True)
+            assert re.search(r'^OK \([1-9]\d* tests?\)',res,re.M)
+           finally:
+            em.terminate()
+            em.wait(timeout=60)
+          def ios():
+           udid=output('xcrun','simctl','create','Narita662','iPhone Air','com.apple.CoreSimulator.SimRuntime.iOS-27-2')
+           try:
+            os.environ['TEST_RUNNER_NARITA_TEST_POSTAL_CHECKOUT']='1'
+            run('xcodebuild','test','-parallel-testing-enabled','NO','-project','ios/NaritaApp/Narita.xcodeproj','-scheme','Narita','-configuration','Debug','-destination','platform=iOS Simulator,id='+udid,'-skip-testing:NaritaUITests/AppleMockTests')
+           finally:
+            run('xcrun','simctl','delete',udid)
+          with tempfile.TemporaryDirectory() as d:
+           apple=sys.argv[1]=='ios'
+           with backend(28638 if apple else 8080,Path(d)):
+            (ios if apple else android)()
+
+          if apple:
+           import socket,signal
+           os.environ['NARITA_TEST_APPLE_SIMULATOR']='1'
+           os.environ['TEST_RUNNER_NARITA_TEST_APPLE_SIMULATOR']='1'
+           with tempfile.TemporaryDirectory() as tmp:
+            srv=sp.Popen(['go','test','./internal/httpserver','-run','^TestIOSAppleSimulator$','-count=1','-timeout=40m'],env=dict(os.environ,TMPDIR=tmp),start_new_session=True)
+            try:
+             for i in range(240):
+              if srv.poll()!=None:raise RuntimeError('fixture died')
+              try:
+               with socket.create_connection(('127.0.0.1',28638),timeout=1):break
+              except OSError:time.sleep(1)
+             else:raise RuntimeError('fixture timeout')
+             udid=output('xcrun','simctl','create','NaritaApple662','iPhone Air','com.apple.CoreSimulator.SimRuntime.iOS-27-2')
+             try:
+              run('xcodebuild','test','-parallel-testing-enabled','NO','-project','ios/NaritaApp/Narita.xcodeproj','-scheme','Narita','-configuration','Debug','-destination','platform=iOS Simulator,id='+udid,'-only-testing:NaritaUITests/AppleMockTests')
+             finally:
+              run('xcrun','simctl','delete',udid)
+            finally:
+             if srv.poll()==None:os.killpg(srv.pid,signal.SIGTERM)
+             srv.wait(timeout=15)
+          PYTHON
+          PYTHONPATH="$PWD/ops" python3 ops/mobile-slot python3 "$RUNNER_TEMP/probe.py" ios
