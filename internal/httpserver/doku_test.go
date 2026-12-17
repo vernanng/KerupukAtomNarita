@@ -930,6 +930,54 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 	if orderState != "paid" || attemptState != "paid" || activityCount != 1 {
 		t.Fatalf("unexpected persisted state after verified status check: order=%s attempt=%s activity=%d", orderState, attemptState, activityCount)
 	}
+	// Stock expiry must not enable another payment or hide a still-open inquiry.
+	if _, err := s.Exec("UPDATE orders SET expires_at=unixepoch()-1 WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		browser *authBrowser
+		path    string
+	}{{guest, "/orders/2"}, {anon, return2}} {
+		res := tc.browser.request(http.MethodGet, tc.path, nil)
+		accessCode(t, res, http.StatusOK, `action="`+tc.path+`/periksa"`)
+		if strings.Contains(res.Body.String(), `action="/orders/2/pay"`) || strings.Contains(res.Body.String(), "Stok disisihkan sampai") {
+			t.Fatal("expired order still offers payment or promises a stock hold")
+		}
+		if tc.browser == anon && (strings.Contains(res.Body.String(), secretPhone) || strings.Contains(res.Body.String(), "Tamu Rahasia")) {
+			t.Fatal("expired return exposed guest details")
+		}
+	}
+	statusMode = "pending"
+	expectRedirect(t, guest.request(http.MethodPost, "/orders/2/periksa", nil), "/orders/2?periksa=menunggu")
+	accessCode(t, guest.request(http.MethodGet, "/orders/2?periksa=menunggu", nil), http.StatusOK, "Pembayaran masih menunggu konfirmasi dari DOKU.")
+	beforeCalls = statusCalls
+	expectRedirect(t, anon.request(http.MethodPost, return2+"/periksa", nil), return2+"?periksa=tunggu")
+	if statusCalls != beforeCalls {
+		t.Fatal("expired check bypassed cooldown")
+	}
+	accessCode(t, anon.request(http.MethodGet, return2+"?periksa=tunggu", nil), http.StatusOK, "Tunggu sebentar sebelum memeriksa status pembayaran lagi.")
+	if _, err := s.Exec("UPDATE doku_attempts SET checked_at=NULL WHERE order_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	statusMode = "error"
+	expectRedirect(t, anon.request(http.MethodPost, return2+"/periksa", nil), return2+"?periksa=gagal")
+	accessCode(t, anon.request(http.MethodGet, return2+"?periksa=gagal", nil), http.StatusOK, "Status pembayaran belum dapat diperiksa dari DOKU.")
+	p.ready = false
+	unavailable := anon.request(http.MethodGet, return2, nil)
+	accessCode(t, unavailable, http.StatusOK, "Waktu pembayaran habis")
+	if strings.Contains(unavailable.Body.String(), `action="`+return2+`/periksa"`) {
+		t.Fatal("unavailable provider still offers a status check")
+	}
+	p.ready = true
+	if _, err := s.Exec("UPDATE doku_attempts SET state='expired' WHERE order_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, res := range []*httptest.ResponseRecorder{guest.request(http.MethodGet, "/orders/2", nil), anon.request(http.MethodGet, return2, nil)} {
+		accessCode(t, res, http.StatusOK, "Waktu pembayaran habis")
+		if strings.Contains(res.Body.String(), "/periksa") || strings.Contains(res.Body.String(), `action="/orders/2/pay"`) {
+			t.Fatal("terminal attempt still has payment controls")
+		}
+	}
 }
 
 func TestDokuCheckoutCustomerAndLineItems(t *testing.T) {

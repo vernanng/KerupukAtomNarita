@@ -74,7 +74,6 @@ func registerOrderHistory(mux *http.ServeMux, store *sqlite.Store, views *templa
 			return
 		}
 		o.ThankYou = r.URL.Query().Get("terima_kasih") == "1"
-		o.CanCheckPayment = paymentReady && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
 		o.CheckAction = fmt.Sprintf("/orders/%d/periksa", o.ID)
 		applyOrderNotices(&o, r.URL.Query())
 		if o.Status == "paid" && meta != nil && metaConsent(r) {
@@ -217,18 +216,20 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 	if err != nil {
 		return o, errors.New("Rincian pembayaran belum tersedia.")
 	}
+	o.CanCheckPayment = paymentReady && !o.PaymentHeld && canCheckDokuOrder(o.Status, o.Payment.Reference, o.Payment.Status)
 	return o, nil
 }
 
 func applyOrderNotices(o *orderSummary, query url.Values) {
-	if o.Status != "pending" {
+	if o.Status == "pending" {
+		switch query.Get("pembayaran") {
+		case "gagal":
+			o.Notice = dokuLinkFailure
+		case "menunggu":
+			o.Notice = dokuPaymentPending
+		}
+	} else if !o.CanCheckPayment {
 		return
-	}
-	switch query.Get("pembayaran") {
-	case "gagal":
-		o.Notice = dokuLinkFailure
-	case "menunggu":
-		o.Notice = dokuPaymentPending
 	}
 	switch query.Get("periksa") {
 	case "gagal":
