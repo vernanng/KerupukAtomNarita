@@ -155,6 +155,17 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			checkReport(t, path, "bon 7: lines or totals")
 			execFixture(t, s, "UPDATE bon_pickups SET total=240000 WHERE id=7")
 
+			execFixture(t, s, `INSERT INTO doku_attempts(reference,request_id,pickup_id,amount,currency)
+                VALUES('pending','reserve',7,160001,'IDR')`)
+			checkReport(t, path, "bon 7: DOKU installment")
+			execFixture(t, s, "UPDATE doku_attempts SET amount=160000 WHERE reference='pending'")
+			checkReport(t, path)
+			execFixture(t, s, `DELETE FROM doku_attempts WHERE reference='pending';
+                INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)
+                VALUES('bon','refund','invalid-refund',80000,'VA',1400,'notification')`)
+			checkReport(t, path, "bon 7: DOKU installment")
+			execFixture(t, s, "DELETE FROM doku_activity WHERE reference='bon' AND kind='refund'")
+
 			// A refund needs both provider activity and the matching resolution.
 			execFixture(t, s, `UPDATE orders SET status='refunded' WHERE id=1;
                 UPDATE doku_attempts SET state='refunded' WHERE reference='sale';
@@ -165,6 +176,13 @@ func TestReconcileRestoredDatabase(t *testing.T) {
                 VALUES(1,'refund','SUCCEEDED','wrong-request')`)
 			checkReport(t, path, "order 1: DOKU payment or refund")
 			execFixture(t, s, "UPDATE payment_resolutions SET provider_reference='refund-request' WHERE order_id=1")
+			checkReport(t, path)
+
+			execFixture(t, s, "UPDATE doku_activity SET happened_at=1199 WHERE kind='refund'")
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, "UPDATE doku_activity SET happened_at=1400, channel='CARD' WHERE kind='refund'")
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, "UPDATE doku_activity SET channel='VA' WHERE kind='refund'")
 			checkReport(t, path)
 
 			// Structurally valid data can still disagree across business records.

@@ -27,6 +27,7 @@ WITH lines AS (
        OR (a.state = 'refunded') <> (r.id IS NOT NULL)
        OR (a.state = 'refunded') <> (o.status = 'refunded') OR r.amount <> a.amount
        OR (a.state = 'refunded') <> (x.refund_state IS 'SUCCEEDED')
+       OR r.channel <> p.channel OR r.happened_at < p.happened_at
        OR (r.id IS NOT NULL AND (x.choice IS NOT 'refund' OR x.provider_reference IS NOT r.provider_reference))
     UNION ALL
     SELECT 'bon', b.id, 'lines or totals'
@@ -37,12 +38,15 @@ WITH lines AS (
     FROM bon_balances WHERE due < 0 OR (state <> 'collected' AND paid > 0)
     UNION ALL
     SELECT 'bon', a.pickup_id, 'DOKU installment'
-    FROM doku_attempts a LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
+    FROM doku_attempts a JOIN bon_balances balance ON balance.id = a.pickup_id
+    LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
+    LEFT JOIN doku_activity r ON r.reference = a.reference AND r.kind = 'refund'
     LEFT JOIN bon_receipts b ON b.channel = 'doku' AND b.reference = a.reference
-    WHERE a.pickup_id IS NOT NULL AND (
-           (a.state = 'paid') <> (p.id IS NOT NULL) OR (a.state = 'paid') <> (b.id IS NOT NULL)
-        OR p.provider_reference <> a.request_id OR p.amount <> a.amount
-        OR b.amount <> a.amount OR b.pickup_id <> a.pickup_id)
+    WHERE r.id IS NOT NULL OR a.state = 'refunded'
+       OR (a.state = 'pending' AND a.amount > balance.due)
+       OR (a.state = 'paid') <> (p.id IS NOT NULL) OR (a.state = 'paid') <> (b.id IS NOT NULL)
+       OR p.provider_reference <> a.request_id OR p.amount <> a.amount
+       OR b.amount <> a.amount OR b.pickup_id <> a.pickup_id
     UNION ALL
     SELECT 'bon', b.pickup_id, 'missing DOKU attempt'
     FROM bon_receipts b WHERE b.channel = 'doku' AND NOT EXISTS (
