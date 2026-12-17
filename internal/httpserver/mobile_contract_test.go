@@ -3,7 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"strings"
@@ -48,8 +48,14 @@ func checkMobileContract(t *testing.T, name string, got any) {
 }
 
 func TestMobileContracts(t *testing.T) {
-	store, mux, _ := iosAccountFixture(t)
-	registerIOSCatalog(mux, store, false, func(*http.Request) []string { return []string{"email", "google", "facebook"} })
+	store, mux, accounts := iosAccountFixture(t)
+	// Exercise platform-specific discovery without contacting OAuth providers.
+	t.Setenv("NARITA_ANDROID_OAUTH_ENABLED", "true")
+	t.Setenv("NARITA_IOS_OAUTH_ENABLED", "")
+	origin := &url.URL{Scheme: "https", Host: "narita.example.test"}
+	accounts.google = &googleProvider{origin: origin}
+	accounts.facebook = &facebookProvider{origin: origin}
+	registerIOSCatalog(mux, store, false, accounts.providers)
 	registerMobileAPI(mux, store, false, false)
 	registerIOSOrders(mux, store, nil, nil)
 	accessExec(t, store, `UPDATE shop SET name='Test Shop',street='Test Street',area='Moro',
@@ -65,12 +71,14 @@ func TestMobileContracts(t *testing.T) {
 	}
 	get := func(path string) any { return request("GET", path, "", nil, 200) }
 
-	bootstrap := mobileObject(t, "bootstrap", get("bootstrap"))
-	if phone, ok := bootstrap["whatsapp"].(string); !ok || phone == "" {
-		t.Fatal("missing support number")
+	for name, path := range map[string]string{"bootstrap": "bootstrap", "bootstrap-android": "bootstrap?platform=android"} {
+		bootstrap := mobileObject(t, name, get(path))
+		if phone, ok := bootstrap["whatsapp"].(string); !ok || phone == "" {
+			t.Fatal("missing support number")
+		}
+		bootstrap["whatsapp"] = "628123456789"
+		checkMobileContract(t, name, bootstrap)
 	}
-	bootstrap["whatsapp"] = "628123456789"
-	checkMobileContract(t, "bootstrap", bootstrap)
 	checkMobileContract(t, "shipping", get("shipping/quote?province=dki_jakarta&grams=1500"))
 
 	// Sample the same variant in both catalog formats. Ignore marketing copy

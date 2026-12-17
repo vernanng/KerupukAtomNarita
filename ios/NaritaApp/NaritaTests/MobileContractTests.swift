@@ -29,7 +29,7 @@ struct MobileContractTests {
 
     @Test func storefrontAndPickupQuote() throws {
         let config = try JSONDecoder().decode(Bootstrap.self, from: fixture("bootstrap"))
-        #expect(config.email && config.google && config.facebook)
+        #expect(config.email && !config.google && !config.facebook)
         #expect(!config.apple && !config.dokuReady)
         let packs = try JSONDecoder().decode([Product].self, from: fixture("products"))
         #expect(packs.map(\.id) == ["bulat", "bulat-500g"])

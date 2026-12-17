@@ -1,8 +1,8 @@
 {
   "apple": false,
   "email": true,
-  "google": true,
-  "facebook": true,
+  "google": false,
+  "facebook": false,
   "doku_ready": false,
   "whatsapp": "628123456789",
   "minimum_ios": "26.0",

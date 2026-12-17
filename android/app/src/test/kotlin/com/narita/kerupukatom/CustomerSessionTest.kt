@@ -74,7 +74,7 @@ class CustomerSessionTest {
                 fun session() = CustomerSession(scope, store, http, vault, server.url("/").toString().dropLast(1))
                 var customer = session()
                 customer.idle()
-                server.enqueue(MockResponse().setBody(mobileContract("bootstrap")))
+                server.enqueue(MockResponse().setBody(mobileContract("bootstrap-android")))
                 val providers = customer.providers()
                 assertTrue(providers.google && providers.facebook)
                 assertEquals("/api/v1/bootstrap?platform=android", server.takeRequest().path)
