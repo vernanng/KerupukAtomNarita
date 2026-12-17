@@ -98,6 +98,7 @@ fun CustomerCartScreen(
     onRecipientChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onSubmitOrder: () -> Unit,
+    onRefreshStock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showPostalSheet by remember { mutableStateOf(false) }
@@ -207,13 +208,22 @@ fun CustomerCartScreen(
             }
         }
 
-        if (missingPack) {
-            item(key = "missing_pack") {
-                Text("Ada kemasan yang tidak ditemukan. Muat ulang katalog atau kosongkan keranjang.",
+        item(key = "refresh_stock") {
+            OutlinedButton(onClick = onRefreshStock, enabled = !cartState.refreshingStock) {
+                Text(if (cartState.refreshingStock) "Memeriksa stok…" else "Perbarui stok")
+            }
+            if (cartState.stockRefreshFailed) {
+                Text("Stok belum dapat diperbarui. Periksa koneksi dan coba lagi.",
                     color = MaterialTheme.colorScheme.error)
             }
         }
-        if (selectedLines.isEmpty()) {
+        if (missingPack) {
+            item(key = "missing_pack") {
+                Text("Ada kemasan yang tidak ditemukan. Perbarui stok atau kosongkan keranjang.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (selectedLines.isEmpty() && !missingPack) {
             item(key = "empty_cart") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -252,7 +262,7 @@ fun CustomerCartScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedLines.isNotEmpty()) {
             items(selectedLines, key = { it.packKey }) { line ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -649,7 +659,7 @@ fun CustomerCartScreen(
                         val needsAddress = cartState.deliveryMethod == DeliveryOption.KANTOR_POS ||
                             cartState.deliveryMethod == DeliveryOption.BATAM ||
                             cartState.deliveryMethod == DeliveryOption.KARIMUN
-                        val ctaEnabled = available && grandTotal != null &&
+                        val ctaEnabled = available && !cartState.refreshingStock && grandTotal != null &&
                             cartState.recipientName.isNotBlank() &&
                             cartState.whatsappPhone.isNotBlank() &&
                             phoneError == null &&

@@ -407,7 +407,11 @@ private fun VariantProductCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     StatusPill(
-                        text = if (selectedInStock) "Tersedia" else "Stok habis",
+                        text = when {
+                            !selectedInStock -> "Stok habis"
+                            !variant.inStock1Kg -> "Maksimal 1 kemasan"
+                            else -> "Tersedia"
+                        },
                         tone = if (selectedInStock) PillTone.SUCCESS else PillTone.ERROR,
                     )
                 }

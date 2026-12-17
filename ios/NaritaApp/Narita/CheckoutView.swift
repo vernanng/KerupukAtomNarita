@@ -200,6 +200,11 @@ struct CheckoutView: View {
                             price(product)
                         }
                     }
+                    if (shop.cart[product.id] ?? 0) > shop.packLimit(product.id) {
+                        Text("Kurangi jumlah \(variety.name) \(product.packLabel) untuk melanjutkan.")
+                            .font(.footnote)
+                            .foregroundStyle(Brand.red)
+                    }
                     quantityControls(for: product)
                 }
             }

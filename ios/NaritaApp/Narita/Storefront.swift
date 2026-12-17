@@ -514,6 +514,12 @@ private struct ProductDetailSheet: View {
             .background(Brand.cream)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
+                    if shop.packLimit(activeProduct.id) == 1 {
+                        Text((shop.cart[activeProduct.id] ?? 0) > 0
+                             ? "Batas 1 kemasan 500 g sudah tercapai."
+                             : "Maksimal 1 kemasan 500 g.")
+                            .font(.footnote)
+                    }
                     Button {
                         shop.cart[activeProduct.id] = min((shop.cart[activeProduct.id] ?? 0) + quantity, Int(UInt32.max))
                         dismiss()

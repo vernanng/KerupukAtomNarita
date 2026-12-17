@@ -98,6 +98,7 @@ class NaritaViewModel(
     internal var retryReservation by mutableStateOf(false)
         private set
 
+    private var storefrontJob: Job? = null
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
     private var draftSaveJob: Job? = null
@@ -137,8 +138,12 @@ class NaritaViewModel(
     }
 
     fun refreshStorefront(forceNetwork: Boolean = false) {
-        viewModelScope.launch {
-            apiClient.fetchStorefrontWithMetrics(forceNetwork).onSuccess { fetched ->
+        storefrontJob?.cancel()
+        storefrontJob = viewModelScope.launch {
+            _cartState.update { it.copy(refreshingStock = true, stockRefreshFailed = false) }
+            apiClient.fetchStorefrontWithMetrics(forceNetwork).onFailure {
+                _cartState.update { it.copy(refreshingStock = false, stockRefreshFailed = true) }
+            }.onSuccess { fetched ->
                 _storefrontState.update { state ->
                     state.copy(
                         storefront = fetched.storefront,
@@ -149,6 +154,7 @@ class NaritaViewModel(
                 }
                 _cartState.update { state ->
                     state.copy(
+                        refreshingStock = false,
                         postalResults = if (state.postalQuery.trim().length < 3) {
                             emptyList<PostalDestination>().toImmutableList()
                         } else {
@@ -580,6 +586,7 @@ fun NaritaApp(
         onPhoneChange = viewModel::updateWhatsappPhone,
         onSubmitOrder = viewModel::submitCustomerOrder,
         onRecheckOrder = viewModel::recheckCustomerOrder,
+        onRefreshStock = { viewModel.refreshStorefront(forceNetwork = true) },
         onRefreshHistory = { viewModel.refreshHistory() },
         signedIn = buyer != null,
         onRepeatOrder = viewModel::repeatCustomerOrder,
@@ -614,6 +621,7 @@ fun NaritaAppShell(
     checkoutDialog: @Composable () -> Unit = {},
     onPay: (Long) -> Unit = {},
     onRecheckOrder: (Long) -> Unit = {},
+    onRefreshStock: () -> Unit = {},
     onRefreshHistory: () -> Unit = {},
     signedIn: Boolean = false,
     onRepeatOrder: (CustomerOrderCard) -> Unit = {},
@@ -721,6 +729,7 @@ fun NaritaAppShell(
                         onRecipientChange = onRecipientChange,
                         onPhoneChange = onPhoneChange,
                         onSubmitOrder = onSubmitOrder,
+                        onRefreshStock = onRefreshStock,
                     )
                     CustomerTab.ORDERS -> CustomerOrdersScreen(
                         onRefreshHistory = if (signedIn) onRefreshHistory else null,

@@ -364,6 +364,7 @@ private struct CheckoutReviewView: View {
                     LabeledContent("Berat pesanan", value: checkoutWeight(grams))
                     if review.delivery == .kantorPos && !grams.isMultiple(of: 1000) {
                         LabeledContent("Berat tagih Kantor Pos", value: "\((grams + 999) / 1000) kg")
+                            .accessibilityIdentifier("postal-billable-weight")
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
@@ -452,6 +453,7 @@ struct CheckoutTotals: View {
             LabeledContent("Subtotal", value: rupiah(subtotal))
             LabeledContent("Ongkir", value: shipping == 0 ? "Gratis" : rupiah(shipping))
             LabeledContent("Total", value: rupiah(total))
+                .accessibilityIdentifier("checkout-review-total")
                 .font(.headline)
                 .foregroundStyle(Brand.ink)
         }
