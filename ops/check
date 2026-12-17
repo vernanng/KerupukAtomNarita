@@ -9,9 +9,9 @@ case ${1:-} in
     native=
     for platform in ios android; do
       # Missing history, new files and dirty worktrees all require verification.
-      if ! git diff --quiet origin/main...HEAD -- "$platform" ||
-         ! git diff --quiet HEAD -- "$platform" ||
-         ! untracked=$(git ls-files --others --exclude-standard -- "$platform") ||
+      if ! git diff --quiet origin/main...HEAD -- "$platform" testdata/mobile ||
+         ! git diff --quiet HEAD -- "$platform" testdata/mobile ||
+         ! untracked=$(git ls-files --others --exclude-standard -- "$platform" testdata/mobile) ||
          [ -n "$untracked" ]; then
         native="$native $platform"
       fi

@@ -2,14 +2,14 @@ import AuthenticationServices
 import LocalAuthentication
 import SwiftUI
 
-private struct CustomerProfile: Decodable {
+struct CustomerProfile: Decodable {
     let customer_name: String
     let whatsapp: String
     let whatsapp_opt_in: Bool
     let providers: [String]
 }
 
-private struct AccountAuthResponse: Decodable {
+struct AccountAuthResponse: Decodable {
     let session_token: String?
     let account: CustomerProfile?
     let needs_registration: Bool?

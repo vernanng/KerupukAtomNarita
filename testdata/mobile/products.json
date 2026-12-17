@@ -1,0 +1,16 @@
+[
+  {
+    "slug": "bulat", "cart_key": "bulat", "name": "Bulat",
+    "description": "Bulat", "image": "/static/varian-bulat.webp",
+    "color": "Keemasan", "shape": "Bulat",
+    "pack_grams": 1000, "pack_label": "1 kg", "price_per_kg": 120000,
+    "price_per_pack": 120000, "in_stock": false
+  },
+  {
+    "slug": "bulat", "cart_key": "bulat-500g", "name": "Bulat",
+    "description": "Bulat", "image": "/static/varian-bulat.webp",
+    "color": "Keemasan", "shape": "Bulat",
+    "pack_grams": 500, "pack_label": "500 g", "price_per_kg": 120000,
+    "price_per_pack": 60000, "in_stock": true
+  }
+]

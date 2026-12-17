@@ -12,6 +12,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+internal fun mobileContract(name: String): String =
+    requireNotNull(CustomerSessionTest::class.java.getResource("/$name.json")).readText()
+
 class CustomerSessionTest {
     @get:Rule val folder = TemporaryFolder()
 
@@ -71,7 +74,7 @@ class CustomerSessionTest {
                 fun session() = CustomerSession(scope, store, http, vault, server.url("/").toString().dropLast(1))
                 var customer = session()
                 customer.idle()
-                server.enqueue(MockResponse().setBody("""{"google":true,"facebook":true}"""))
+                server.enqueue(MockResponse().setBody(mobileContract("bootstrap-android")))
                 val providers = customer.providers()
                 assertTrue(providers.google && providers.facebook)
                 assertEquals("/api/v1/bootstrap?platform=android", server.takeRequest().path)
@@ -167,9 +170,10 @@ class CustomerSessionTest {
                 assertNull(store.customerToken())
                 assertEquals("/api/v1/auth/email/login", server.takeRequest().path)
 
-                server.enqueue(MockResponse().setBody("""{"session_token":"$token","account":$profile}"""))
+                server.enqueue(MockResponse().setBody(mobileContract("session")))
                 first.authenticate("a@example.test", "password", "Rika", "08123456789")
-                assertEquals("Rika", first.idle().profile?.name)
+                val expected = CustomerProfile("Rika", "+628123456789", 1L)
+                assertEquals(expected, first.idle().profile)
                 assertEquals("/api/v1/auth/email/register", server.takeRequest().path)
                 assertEquals("sealed", store.customerToken())
 
@@ -178,9 +182,9 @@ class CustomerSessionTest {
                 assertTrue(reopened.idle().retryRestore)
                 assertEquals("Bearer $token", server.takeRequest().getHeader("Authorization"))
                 assertEquals("sealed", store.customerToken())
-                server.enqueue(MockResponse().setBody(profile))
+                server.enqueue(MockResponse().setBody(mobileContract("account")))
                 reopened.restore()
-                assertEquals("Rika", reopened.idle().profile?.name)
+                assertEquals(expected, reopened.idle().profile)
                 assertEquals("/api/v1/account", server.takeRequest().path)
 
                 server.enqueue(MockResponse().setResponseCode(401))
