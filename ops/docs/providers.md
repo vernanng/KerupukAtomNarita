@@ -16,7 +16,7 @@ After changing settings, restart the intended preview and verify **Lanjutkan den
 
 ### Google in the disposable preview
 
-Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../CONTRIBUTING.md#run-a-macbook-preview)
+Keep the private test web-client values in the primary checkout's Git-ignored `.env` with permissions `0600`. The launcher builds the checkout and starts it with a disposable database. HTTPS loopback previews share the test callback URL `https://127.0.0.1:3000//masuk/google/callback` and complete the session against their own database. Register that string exactly, including the double slash. [MacBook preview setup](../../CONTRIBUTING.md#run-a-macbook-preview)
 
 ### Facebook sign-in activation
 
