@@ -1,0 +1,19 @@
+#!/bin/sh
+# Check project-owned routing links without loading vendor documentation.
+set -eu
+cd "$(dirname "$0")/.."
+python3 -IB - <<'PY'
+import re
+from pathlib import Path
+
+files = [Path(name) for name in ("AGENTS.md", "CONTRIBUTING.md", "ops/README.md", ".agents/README.md")]
+files.extend(Path(".agents/skills", name, "SKILL.md") for name in ("web", "android", "apple", "pick"))
+files.extend(Path("ops/docs").glob("*.md"))
+missing = []
+for source in files:
+    for link in re.findall(r"\]\(([^)#]+)", source.read_text()):
+        if "://" not in link and not (source.parent / link).exists():
+            missing.append(f"{source}: missing {link}")
+if missing:
+    raise SystemExit("\n".join(missing))
+PY
