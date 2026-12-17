@@ -121,20 +121,3 @@ Stop your preview and device, then press Enter in the holding terminal to releas
 2. When authorized, run `sh ops/claim <N> <slug>`. It creates or reuses the issue worktree, pushes the branch and opens a draft PR against `main`. Work in that worktree. Keep the issue's Live State current with `sh ops/live-state <N> key=value ...`.
 3. Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Record verification and peer review findings, resolve valid findings and rerun checks. Split or explain changes over roughly 600 non-generated lines. Use `Refs #<N>` in the draft and `Closes #<N>` once the full scope is ready.
 4. After merge, run `sh ops/finish <N>` to check push CI on `main`, update the issue and board, and clean up the branch, worktree and previews. See the [operations guide](ops/README.md#verify-a-merged-release) for release verification.
-
-### Turn a ready issue into a PR
-
-Write the expected behavior, a failure case, and observable acceptance criteria in
-an open issue. A collaborator with write access starts automation by adding
-`ready`. The repository needs the `OPENAI_API_KEY` Actions secret and the
-Actions setting that allows creating pull requests.
-
-The builder works on `issue-<number>-codex`. A separate job publishes a draft,
-dispatches Go CI and any affected Android/iOS workflows, then gives a fresh
-read-only Codex reviewer the candidate commit, issue and check results. Each
-round posts evidence on the draft. Passing CI plus a passing review marks the PR
-ready for a human to merge. GitHub configuration changes require manual delivery.
-
-A run allows two revisions. If it stops, read the PR findings and the run linked
-on the issue. Update the acceptance criteria or fix the blocker, then remove
-and reapply `ready` to resume an open draft. An already-ready PR is left alone.
