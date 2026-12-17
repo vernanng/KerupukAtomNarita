@@ -1,0 +1,44 @@
+-- Run on a restored copy with sqlite3 -readonly. One statement = one read snapshot.
+-- IDs are local to the indicated table; no contact details or payment tokens.
+WITH lines AS (
+    SELECT order_id, SUM(quantity * unit_price) AS subtotal,
+           SUM(quantity * pack_grams) AS grams,
+           MIN(quantity > 0 AND kg = CASE pack_grams WHEN 1000 THEN quantity ELSE 0 END) AS valid
+    FROM order_lines GROUP BY order_id
+), findings AS (
+    SELECT 'order' AS entity, o.id AS record_id, 'lines or totals' AS discrepancy
+    FROM orders o LEFT JOIN lines l ON l.order_id = o.id
+    WHERE l.order_id IS NULL OR NOT l.valid OR o.subtotal <> l.subtotal
+       OR o.total <> l.subtotal + o.shipping_fee OR o.total_grams <> l.grams
+       OR o.total_kg <> (l.grams + 999) / 1000
+    UNION ALL
+    SELECT 'stock', variant, 'grams or legacy kg' FROM online_stock
+    WHERE grams < 0 OR kg <> grams / 1000
+    UNION ALL
+    SELECT 'order', o.id, 'DOKU payment or refund'
+    FROM doku_attempts a JOIN orders o ON o.id = a.order_id
+    LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
+    LEFT JOIN doku_activity r ON r.reference = a.reference AND r.kind = 'refund'
+    WHERE a.amount <> o.total
+       OR (a.state IN ('paid','refunded')) <> (p.id IS NOT NULL)
+       OR (a.state = 'paid') <> (o.status IN ('paid','late_paid'))
+       OR p.amount <> a.amount OR p.provider_reference <> a.request_id
+       OR (a.state = 'refunded') <> (r.id IS NOT NULL)
+       OR (a.state = 'refunded') <> (o.status = 'refunded') OR r.amount <> a.amount
+    UNION ALL
+    SELECT 'bon', id, 'receipts exceed balance or precede collection'
+    FROM bon_balances WHERE due < 0 OR (state <> 'collected' AND paid > 0)
+    UNION ALL
+    SELECT 'bon', a.pickup_id, 'DOKU installment'
+    FROM doku_attempts a LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
+    LEFT JOIN bon_receipts b ON b.channel = 'doku' AND b.reference = a.reference
+    WHERE a.pickup_id IS NOT NULL AND (
+           (a.state = 'paid') <> (p.id IS NOT NULL) OR (a.state = 'paid') <> (b.id IS NOT NULL)
+        OR p.provider_reference <> a.request_id OR p.amount <> a.amount
+        OR b.amount <> a.amount OR b.pickup_id <> a.pickup_id)
+    UNION ALL
+    SELECT 'bon', b.pickup_id, 'missing DOKU attempt'
+    FROM bon_receipts b WHERE b.channel = 'doku' AND NOT EXISTS (
+        SELECT 1 FROM doku_attempts a WHERE a.reference = b.reference AND a.pickup_id IS NOT NULL)
+)
+SELECT entity, record_id, discrepancy FROM findings ORDER BY entity, record_id, discrepancy;
