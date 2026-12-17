@@ -2,6 +2,7 @@ package com.narita.kerupukatom.data
 
 import com.narita.kerupukatom.model.*
 import com.narita.kerupukatom.ui.state.CartUiState
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -41,6 +42,12 @@ internal fun CartUiState.basket(): Basket {
 private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
     it.code == if (code == "moro_pickup") "pickup" else code
 }.title
+
+private fun NaritaDraftSnapshot.basket() = CartUiState(
+    packQuantities = cartQuantities.toImmutableMap(), deliveryMethod = deliveryMethod,
+    selectedDestination = destination, streetAddress = streetAddress,
+    recipientName = recipientName, whatsappPhone = whatsappPhone,
+).basket()
 
 @Serializable
 internal class OrderQuote(
@@ -98,7 +105,7 @@ internal class Checkout(
         naritaJson.decodeFromString<CheckoutRecord>(checkNotNull(cipher.decrypt(saved)))
     }
 
-    private suspend fun save(owner: Long, record: CheckoutRecord, clear: Boolean = false) = withContext(Dispatchers.IO) {
+    private suspend fun save(owner: Long, record: CheckoutRecord, clear: ((NaritaDraftSnapshot) -> Boolean)? = null) = withContext(Dispatchers.IO) {
         store.saveCheckout(owner, cipher.encrypt(naritaJson.encodeToString(record)), clear)
     }
 
@@ -113,8 +120,9 @@ internal class Checkout(
         return Review(owner, basket, quote, payment)
     }
 
-    suspend fun reserve(review: Review, previous: CheckoutRecord, clear: Boolean): CheckoutRecord {
+    suspend fun reserve(review: Review, previous: CheckoutRecord, currentBasket: () -> Basket): Pair<CheckoutRecord, Boolean> {
         val owner = review.owner
+        check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
         val raw = try {
@@ -132,8 +140,11 @@ internal class Checkout(
         require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
-        save(owner, record, clear)
-        return record
+        // A delayed response may arrive after a cart edit or a change of buyer.
+        val cleared = save(owner, record) { draft ->
+            session.isBuyer(owner) && currentBasket() == review.basket && draft.basket() == review.basket
+        }
+        return record to cleared
     }
 
     suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {

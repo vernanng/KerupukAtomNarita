@@ -43,8 +43,11 @@ struct CheckoutView: View {
     @State private var pendingCart: (owner: String, items: [CheckoutLine])?
     @State private var saving = false
     @State private var cartError: String?
-    @State private var recovery: PendingCheckout?
-    @State private var recoveryUnavailable = false
+    private enum Recovery {
+        case loading, unavailable, damaged(String), pending(PendingCheckout), empty
+    }
+    @State private var recovery = Recovery.loading
+    @State private var confirmDiscard = false
     @State private var confirmClear = false
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
@@ -132,7 +135,7 @@ struct CheckoutView: View {
             checkoutSummaryBar
         }
         .navigationTitle("Pesan")
-        .onAppear { loadRecovery() }
+        .task(id: shop.token) { await loadRecovery() }
         .toolbar {
             if !lines.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -222,13 +225,29 @@ struct CheckoutView: View {
             .foregroundStyle(Brand.muted)
     }
 
-    private func loadRecovery() {
+    private func loadRecovery() async {
+        recovery = .loading
+        let session = shop.token
         do {
-            recovery = try PendingCheckout.load(owner: CheckoutReview.scope(shop.token))
-            recoveryUnavailable = false
+            if session != nil && shop.checkoutAccountID == nil {
+                let contact: CheckoutContact = try await shop.request("/api/v1/account")
+                guard !Task.isCancelled, shop.token == session else { return }
+                guard contact.id > 0 else { throw AccountError.invalidResponse }
+                shop.checkoutAccountID = contact.id
+            }
+            guard let owner = shop.checkoutOwner else { throw AccountError.invalidResponse }
+            do {
+                if let pending = try PendingCheckout.load(owner: owner) {
+                    recovery = .pending(pending)
+                } else {
+                    recovery = .empty
+                }
+            } catch is PendingCheckout.DamagedRecord {
+                recovery = .damaged(owner)
+            }
         } catch {
-            recovery = nil
-            recoveryUnavailable = true
+            guard !Task.isCancelled, shop.token == session else { return }
+            recovery = .unavailable
         }
     }
 
@@ -258,23 +277,43 @@ struct CheckoutView: View {
             }
             .monospacedDigit()
 
-            if recovery == nil && !unavailable.isEmpty {
+            if case .empty = recovery, !unavailable.isEmpty {
                 Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
                     .font(.footnote)
                     .foregroundStyle(Brand.red)
             }
 
             Group {
-                if recoveryUnavailable {
-                    Button("Coba baca ulang pesanan terakhir") { loadRecovery() }
-                } else if let recovery {
+                switch recovery {
+                case .loading:
+                    ProgressView("Memeriksa pesanan terakhir")
+                case .unavailable:
+                    Button("Coba baca ulang pesanan terakhir") { Task { await loadRecovery() } }
+                case .damaged(let owner):
+                    Button("Data pesanan rusak. Lihat pilihan") { confirmDiscard = true }
+                        .confirmationDialog("Hapus data pesanan yang rusak di perangkat ini?",
+                                            isPresented: $confirmDiscard, titleVisibility: .visible) {
+                            Button("Sudah saya periksa, hapus data", role: .destructive) {
+                                guard shop.checkoutOwner == owner else { return }
+                                do {
+                                    try PendingCheckout.discardDamaged(owner: owner)
+                                    Task { await loadRecovery() }
+                                } catch {
+                                    recovery = .unavailable
+                                }
+                            }
+                            Button("Batal", role: .cancel) {}
+                        } message: {
+                            Text("Periksa Pesanan atau hubungi toko dahulu agar tidak memesan dua kali. Menghapus data tidak membatalkan pesanan.")
+                        }
+                case .pending(let recovery):
                     NavigationLink {
                         CheckoutReviewView(review: recovery.review, pendingMethod: recovery.method)
                     } label: {
                         Text("Lanjutkan pesanan yang belum dikonfirmasi")
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
-                } else {
+                case .empty:
                     NavigationLink {
                         CheckoutDeliveryView()
                     } label: {

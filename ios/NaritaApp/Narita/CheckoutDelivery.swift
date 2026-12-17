@@ -1,4 +1,3 @@
-import CryptoKit
 import SwiftUI
 
 struct CheckoutReview: Codable, Hashable {
@@ -14,10 +13,13 @@ struct CheckoutReview: Codable, Hashable {
         return value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    static func scope(_ token: String?) -> String {
-        guard let token else { return "pending-checkout-guest" }
-        // Do not duplicate the bearer token outside the protected sign-in item.
-        return "pending-checkout-" + Data(SHA256.hash(data: Data(token.utf8))).base64EncodedString()
+    static func scope(_ accountID: Int64?) -> String {
+        guard let accountID else { return "pending-checkout-guest" }
+        return "pending-checkout-account-\(accountID)"
+    }
+
+    func matchesCart(_ cart: [String: Int]) -> Bool {
+        CheckoutLine.cart(cart) == lines
     }
 }
 
@@ -45,23 +47,44 @@ struct PendingCheckout: Codable, Equatable {
     struct Storage {
         let read: (String) throws -> String?
         let write: (String, String) throws -> Void
+        let remove: (String) throws -> Void
 
         static let keychain = Storage(
             read: { try KeychainStore.readSession(account: $0)?.token },
-            write: { try KeychainStore.save($1, account: $0) }
+            write: { try KeychainStore.save($1, account: $0) },
+            remove: { try KeychainStore.remove(account: $0) }
         )
     }
 
+    struct DamagedRecord: Error {}
+
     static func load(owner: String, storage: Storage = .keychain) throws -> Self? {
-        guard let value = try storage.read(owner) else { return nil }
-        let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
-        guard pending.review.owner == owner else { throw AccountError.keychain }
-        return pending
+        do {
+            guard let value = try storage.read(owner) else { return nil }
+            let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
+            let quote = pending.review.quote
+            guard pending.review.owner == owner, CheckoutReview.validKey(quote.key, length: 32),
+                  quote.paymentMethods.contains(pending.method.rawValue),
+                  owner == CheckoutReview.scope(nil) ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil
+            else { throw DamagedRecord() }
+            return pending
+        } catch is DecodingError {
+            throw DamagedRecord()
+        }
+    }
+
+    // Recheck after confirmation so a repaired or temporarily locked record survives.
+    static func discardDamaged(owner: String, storage: Storage = .keychain) throws {
+        do {
+            _ = try load(owner: owner, storage: storage)
+        } catch is DamagedRecord {
+            try storage.remove(owner)
+        }
     }
 
     // A callback from a dismissed review must not consume a later checkout.
-    func isCurrent(for token: String?, storage: Storage = .keychain) throws -> Bool {
-        guard review.owner == CheckoutReview.scope(token) else { return false }
+    func isCurrent(for owner: String?, storage: Storage = .keychain) throws -> Bool {
+        guard review.owner == owner else { return false }
         return try Self.load(owner: review.owner, storage: storage) == self
     }
 
@@ -323,9 +346,9 @@ struct CheckoutDeliveryView: View {
     }
 
     private func loadQuote() async {
-        guard !loading else { return }
+        guard !loading, let scope = shop.checkoutOwner else { return }
         do {
-            if let pending = try PendingCheckout.load(owner: CheckoutReview.scope(shop.token)) {
+            if let pending = try PendingCheckout.load(owner: scope) {
                 retryMethod = pending.method
                 review = pending.review
                 return
@@ -382,7 +405,7 @@ struct CheckoutDeliveryView: View {
                 .filter { !$0.isEmpty }.joined(separator: ", ")
             review = CheckoutReview(
                 quote: quote, lines: items, delivery: method, recipient: currentName,
-                address: description, owner: CheckoutReview.scope(owner)
+                address: description, owner: scope
             )
         } catch {
             self.error = error.localizedDescription
@@ -408,7 +431,7 @@ struct CheckoutReviewView: View {
 
     // An uncertain reservation must still be retried with its original key.
     private var cartChanged: Bool {
-        pendingMethod == nil && CheckoutLine.cart(shop.cart) != review.lines
+        pendingMethod == nil && !review.matchesCart(shop.cart)
     }
 
     var body: some View {
@@ -477,7 +500,8 @@ struct CheckoutReviewView: View {
 
     private func reserve(_ method: CheckoutPaymentMethod) async {
         guard !cartChanged, !saving, pendingMethod == nil || pendingMethod == method else { return }
-        guard review.owner == CheckoutReview.scope(shop.token) else {
+        let session = shop.token
+        guard review.owner == shop.checkoutOwner else {
             error = "Akun berubah. Kembali dan tinjau ulang pesanan."
             return
         }
@@ -497,7 +521,7 @@ struct CheckoutReviewView: View {
                 "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
                 method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
             )
-            guard try pending.isCurrent(for: shop.token) else { return }
+            guard session == shop.token, try pending.isCurrent(for: shop.checkoutOwner) else { return }
             guard pending.matches(newOrder) else { throw URLError(.badServerResponse) }
             if let token = newOrder.accessToken {
                 do {
@@ -509,7 +533,7 @@ struct CheckoutReviewView: View {
                 }
             }
             try KeychainStore.remove(account: review.owner)
-            if CheckoutLine.cart(shop.cart) == review.lines {
+            if review.matchesCart(shop.cart) {
                 shop.cart = [:]
             } else {
                 receiptNotice = "Keranjang yang berubah tetap disimpan."
@@ -519,7 +543,7 @@ struct CheckoutReviewView: View {
             autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
             order = newOrder
         } catch let issue as APIError {
-            guard (try? pending.isCurrent(for: shop.token)) == true else { return }
+            guard session == shop.token, (try? pending.isCurrent(for: shop.checkoutOwner)) == true else { return }
             if [400, 404, 409].contains(issue.status),
                (try? KeychainStore.remove(account: review.owner)) != nil {
                 pendingMethod = nil

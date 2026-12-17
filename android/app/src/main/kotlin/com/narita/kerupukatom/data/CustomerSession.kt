@@ -226,12 +226,20 @@ internal class CustomerSession(
         return account.profile?.id?.also { require(it > 0) } ?: 0
     }
 
+    fun isBuyer(owner: Long): Boolean {
+        val account = current.value
+        return !account.busy && !account.retryRestore && (account.profile?.id ?: 0L) == owner
+    }
+
     suspend fun orderRequest(owner: Long, path: String, body: String?, guest: String? = null): String {
         check(owner == buyer())
         val bearer = if (owner == 0L) null else checkNotNull(token)
         return try {
-            withContext(Dispatchers.IO) { request(path, body, bearer, guest) }
+            val response = withContext(Dispatchers.IO) { request(path, body, bearer, guest) }
+            check(isBuyer(owner) && (bearer == null || token == bearer))
+            response
         } catch (e: Rejected) {
+            check(isBuyer(owner) && (bearer == null || token == bearer))
             if (e.status == 401 && bearer != null && token == bearer) restore()
             throw e
         }

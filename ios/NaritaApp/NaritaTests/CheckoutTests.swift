@@ -82,8 +82,9 @@ import Testing
         #expect(retry == original)
         #expect(retry.headers == ["Idempotency-Key": key, "X-Guest-Token": guest])
         #expect(retry.method.rawValue == "pay_at_store")
-        #expect(retry.review.owner != CheckoutReview.scope("customer"))
-        #expect(CheckoutReview.scope("customer") != CheckoutReview.scope("other"))
+        #expect(retry.review.owner != CheckoutReview.scope(41))
+        #expect(retry.review.matchesCart(["bulat-500g": 1, "bulat": 1]))
+        #expect(!retry.review.matchesCart(["bulat-500g": 3]))
 
         let payload = """
         {"id":73,"status":"pickup_unpaid","payment_method":"pay_at_store","delivery_method":"moro_pickup",
@@ -104,13 +105,16 @@ import Testing
         }
     }
 
-    @Test func delayedResponseCannotReplaceAnotherCheckout() throws {
-        let session = UUID().uuidString
-        let owner = CheckoutReview.scope(session)
+    @Test func reauthenticationRestoresOnlyTheSameBuyersPendingCheckout() throws {
+        let shop = Shop()
+        shop.token = UUID().uuidString
+        #expect(shop.checkoutOwner == nil)
+        shop.checkoutAccountID = 41
+        let owner = try #require(shop.checkoutOwner)
         // The unsigned simulator has no Keychain entitlement. Exercise the same
         // serialization and replacement guards against isolated storage.
         var values: [String: String] = [:]
-        let storage = PendingCheckout.Storage(read: { values[$0] }, write: { values[$0] = $1 })
+        let storage = PendingCheckout.Storage(read: { values[$0] }, write: { values[$0] = $1 }, remove: { values[$0] = nil })
         func attempt(_ key: String) -> PendingCheckout {
             let quote = CheckoutQuote(key: key, subtotal: 120000, shippingFee: 0, total: 120000,
                                       paymentMethods: ["pay_at_store"], guestToken: nil)
@@ -120,17 +124,45 @@ import Testing
         }
         let first = attempt(String(repeating: "a", count: 32))
         let next = attempt(String(repeating: "b", count: 32))
-        let unavailable = PendingCheckout.Storage(read: { _ in nil }, write: { _, _ in throw AccountError.keychain })
+        let unavailable = PendingCheckout.Storage(read: { _ in nil }, write: { _, _ in throw AccountError.keychain },
+                                                  remove: { _ in Issue.record("Unexpected removal") })
         #expect(throws: AccountError.self) { try first.save(storage: unavailable) }
         try first.save(storage: storage)
         try first.save(storage: storage)
-        #expect(try first.isCurrent(for: session, storage: storage))
-        #expect(try !first.isCurrent(for: nil, storage: storage))
-        #expect(try !first.isCurrent(for: "different-session", storage: storage))
+        shop.token = nil
+        #expect(try !first.isCurrent(for: shop.checkoutOwner, storage: storage))
+        shop.token = UUID().uuidString
+        shop.checkoutAccountID = 42
+        #expect(try !first.isCurrent(for: shop.checkoutOwner, storage: storage))
+        shop.token = UUID().uuidString
+        #expect(shop.checkoutOwner == nil)
+        shop.checkoutAccountID = 41
+        #expect(try first.isCurrent(for: shop.checkoutOwner, storage: storage))
+        try PendingCheckout.discardDamaged(owner: owner, storage: storage)
+        #expect(try PendingCheckout.load(owner: owner, storage: storage)?.headers == first.headers)
         #expect(throws: AccountError.self) { try next.save(storage: storage) }
         values.removeValue(forKey: owner)
         try next.save(storage: storage)
-        #expect(try !first.isCurrent(for: session, storage: storage))
+        #expect(try !first.isCurrent(for: shop.checkoutOwner, storage: storage))
         #expect(try PendingCheckout.load(owner: owner, storage: storage) == next)
+        let other = CheckoutReview.scope(42)
+        values[other] = values[owner]
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try PendingCheckout.load(owner: other, storage: storage) }
+    }
+
+    @Test func damagedCheckoutRequiresExplicitDiscardAndLockedStorageCannotBeCleared() throws {
+        let owner = CheckoutReview.scope(nil)
+        var value: String? = "{"
+        var locked = true
+        let storage = PendingCheckout.Storage(read: { _ in
+            guard !locked else { throw AccountError.keychain }
+            return value
+        }, write: { _, _ in Issue.record("Unexpected write") }, remove: { _ in value = nil })
+        #expect(throws: AccountError.self) { try PendingCheckout.discardDamaged(owner: owner, storage: storage) }
+        locked = false
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try PendingCheckout.load(owner: owner, storage: storage) }
+        #expect(value == "{")
+        try PendingCheckout.discardDamaged(owner: owner, storage: storage)
+        #expect(value == nil)
     }
 }

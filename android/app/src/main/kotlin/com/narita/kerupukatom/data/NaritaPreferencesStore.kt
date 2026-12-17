@@ -39,6 +39,10 @@ class NaritaPreferencesStore(
         val storefront = prefs[KEY_CACHED_STOREFRONT]?.takeIf { prefs[KEY_BASE_URL] == null }?.let { raw ->
             runCatching { parseStorefrontJson(raw) }.getOrNull()
         }
+        draft(prefs).copy(cachedStorefront = storefront)
+    }
+
+    private fun draft(prefs: Preferences): NaritaDraftSnapshot {
         val cart = prefs[KEY_CART_QUANTITIES]?.let { raw ->
             runCatching { naritaJson.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
         }.orEmpty().filterValues { it > 0L }
@@ -46,8 +50,7 @@ class NaritaPreferencesStore(
             DeliveryOption.entries.firstOrNull { it.code == code }
         } ?: DeliveryOption.PICKUP
 
-        NaritaDraftSnapshot(
-            cachedStorefront = storefront,
+        return NaritaDraftSnapshot(
             cartQuantities = cart,
             deliveryMethod = delivery,
             destination = prefs[DESTINATION]?.let { runCatching { naritaJson.decodeFromString<PostalDestination>(it) }.getOrNull() },
@@ -64,15 +67,20 @@ class NaritaPreferencesStore(
 
     internal suspend fun checkout(owner: Long) = dataStore.data.first()[stringPreferencesKey("checkout_$owner")]
 
-    internal suspend fun saveCheckout(owner: Long, encrypted: String, clearCart: Boolean = false) {
+    internal suspend fun saveCheckout(
+        owner: Long, encrypted: String, clearCart: ((NaritaDraftSnapshot) -> Boolean)? = null,
+    ): Boolean {
+        var cleared = false
         dataStore.edit { prefs ->
             prefs[stringPreferencesKey("checkout_$owner")] = encrypted
-            if (clearCart) {
+            if (clearCart != null && clearCart(draft(prefs))) {
                 prefs.remove(KEY_CART_QUANTITIES)
                 prefs.remove(KEY_DELIVERY_METHOD)
                 prefs.remove(DESTINATION)
+                cleared = true
             }
         }
+        return cleared
     }
 
     internal suspend fun oauthFlow() = dataStore.data.first()[OAUTH_FLOW]

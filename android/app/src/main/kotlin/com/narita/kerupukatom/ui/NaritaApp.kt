@@ -347,10 +347,12 @@ class NaritaViewModel(
             _ordersState.value = OrdersUiState()
             review = null
             retryReservation = false
+            checkoutError = null
             if (account.busy || account.retryRestore) return@collectLatest
             try {
                 val owner = session.buyer()
                 val record = checkout!!.load(owner)
+                if (!session.isBuyer(owner)) return@collectLatest
                 showReceipts(owner, record)
                 review = record.pending
                 retryReservation = record.pending != null
@@ -363,8 +365,7 @@ class NaritaViewModel(
     }
 
     private fun showReceipts(owner: Long, record: CheckoutRecord, message: String? = null) {
-        val account = customerSession?.state?.value ?: return
-        if (account.busy || account.retryRestore || (account.profile?.id ?: 0L) != owner) return
+        if (customerSession?.isBuyer(owner) != true) return
         _ordersState.value = OrdersUiState(record.receipts.map { it.card() }.toImmutableList(), message, record.pending != null)
     }
 
@@ -397,14 +398,17 @@ class NaritaViewModel(
         }
         checkoutBusy = true
         checkoutError = null
+        val owner = account.profile?.id ?: 0L
         viewModelScope.launch {
             try {
-                val owner = customerSession.buyer()
-                checkout.action(owner, checkout.load(owner))
+                check(owner == customerSession.buyer())
+                val record = checkout.load(owner)
+                if (customerSession.isBuyer(owner)) checkout.action(owner, record)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CustomerSession.Rejected) {
-                if (e.status in listOf(400, 401, 404, 409)) {
+                if (!customerSession.isBuyer(owner)) return@launch
+                if (e.status in listOf(400, 404, 409)) {
                     if (review != null) _ordersState.update { it.copy(pending = false) }
                     review = null
                     retryReservation = false
@@ -412,6 +416,7 @@ class NaritaViewModel(
                 }
                 checkoutError = e.message
             } catch (_: Exception) {
+                if (!customerSession.isBuyer(owner)) return@launch
                 checkoutError = if (retryReservation && review != null)
                     "Konfirmasi belum diterima. Coba lagi untuk memeriksa pesanan yang sama."
                 else "Permintaan belum berhasil. Periksa koneksi dan coba lagi."
@@ -422,16 +427,16 @@ class NaritaViewModel(
     }
 
     fun submitCustomerOrder() = orderAction { owner, record ->
+        val selected = record.pending ?: quote(owner, cartState.value.basket())
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = record.pending != null
-        review = record.pending ?: quote(owner, cartState.value.basket())
+        review = selected
     }
 
     fun confirmCustomerOrder() = orderAction { owner, record ->
         val selected = review ?: return@orderAction
         check(selected.owner == owner)
-        val cart = cartState.value
-        val clear = selected.basket == cart.basket()
-        if (record.pending == null && !clear) {
+        if (record.pending == null && selected.basket != cartState.value.basket()) {
             review = null
             checkoutError = "Keranjang berubah. Tinjau kembali pesanan."
             return@orderAction
@@ -439,9 +444,11 @@ class NaritaViewModel(
         check(record.pending == null || record.pending.quote.quote_key == selected.quote.quote_key)
         retryReservation = true
         _ordersState.update { it.copy(pending = true) }
-        val result = reserve(selected, record, clear)
+        val (result, cleared) = reserve(selected, record) { cartState.value.basket() }
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = false
         review = null
+        val clear = cleared && selected.basket == cartState.value.basket()
         if (clear) {
             quoteJob?.cancel()
             _cartState.update { it.copy(packQuantities = emptyMap<String, Long>().toImmutableMap(),
