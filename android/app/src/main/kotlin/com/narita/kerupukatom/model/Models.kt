@@ -35,6 +35,11 @@ data class VariantItem(
     val inStock500g: Boolean = inStock,
     val inStock1Kg: Boolean = inStock,
 ) {
+    // If a kilogram is unavailable, at most one half-kilo pack can fit.
+    // Larger shared-stock limits are checked by the server at quote time.
+    fun canOrder(packSize: PackSize, count: Long): Boolean =
+        count in 1L..4294967295L && isPackInStock(packSize) && (inStock1Kg || count == 1L)
+
     fun isPackInStock(packSize: PackSize): Boolean = when (packSize) {
         PackSize.PACK_500G -> inStock500g
         PackSize.PACK_1KG -> inStock1Kg

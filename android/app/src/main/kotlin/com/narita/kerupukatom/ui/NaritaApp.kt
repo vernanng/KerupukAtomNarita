@@ -171,11 +171,9 @@ class NaritaViewModel(
         val canonicalKey = CartCalculator.canonicalSlug(variantKey)
         val packKey = CartCalculator.packKey(canonicalKey, packSize)
         val variant = _storefrontState.value.storefront.variants.firstOrNull { it.key == canonicalKey }
-        val inStock = variant?.isPackInStock(packSize) == true
-        if (delta > 0L && !inStock) return
-
         _cartState.update { state ->
             val current = state.packQuantities[packKey] ?: 0L
+            if (delta > 0L && variant?.canOrder(packSize, current + delta) != true) return@update state
             val updated = CartCalculator.withQuantity(
                 quantities = state.packQuantities,
                 packKey = packKey,

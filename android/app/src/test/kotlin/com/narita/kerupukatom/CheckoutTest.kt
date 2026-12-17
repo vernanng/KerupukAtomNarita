@@ -15,6 +15,20 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 class CheckoutTest {
+    @Test fun mixedPackQuoteMustMatchBasketAndTotal() {
+        val basket = cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket()
+        val half = PricedPack("bulat", 1, 500, 60000)
+        val full = PricedPack("bulat", 1, 1000, 120000)
+        fun quote(vararg packs: PricedPack, total: Long = 267300) =
+            OrderQuote("key", 180000, 87300, total, listOf("doku"), items = packs.toList())
+        quote(half, full).validate(basket)
+        for (invalid in listOf(quote(half), quote(full, full), quote(half, full, total = 180000),
+                quote(half.copy(quantity = 2), full), quote(half.copy(unit_price = Long.MAX_VALUE), full))) {
+            assertThrows(IllegalArgumentException::class.java) { invalid.validate(basket) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { quote(half, full).validate(cart.basket()) }
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {

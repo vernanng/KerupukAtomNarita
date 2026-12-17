@@ -67,3 +67,24 @@ import Testing
         #expect(order.effectiveStatusCode == "pending")
     }
 }
+
+extension CheckoutTests {
+    @Test func validateMixedPackQuote() throws {
+        let payload = #"""
+        {"quote_key":"key","payment_methods":["doku"],"subtotal":180000,"shipping_fee":87300,"total":267300,
+         "items":[{"variant":"bulat","quantity":1,"pack_grams":500,"unit_price":60000},
+                  {"variant":"bulat","quantity":1,"pack_grams":1000,"unit_price":120000}]}
+        """#
+        let lines = CheckoutLine.cart(["bulat": 1, "bulat-500g": 1])
+        let quote = try JSONDecoder().decode(CheckoutQuote.self, from: Data(payload.utf8))
+        #expect(quote.matches(lines, delivery: .kantorPos))
+        #expect(!quote.matches(lines, delivery: .pickup))
+        #expect(!quote.matches(CheckoutLine.cart(["bulat": 1]), delivery: .kantorPos))
+        for (old, new) in [("267300", "180000"), ("60000", "59000"), ("60000", String(Int.max)),
+                           ("500", "1000"), ("unit_price", "missing")] {
+            let data = Data(payload.replacingOccurrences(of: old, with: new).utf8)
+            let invalid = try JSONDecoder().decode(CheckoutQuote.self, from: data)
+            #expect(!invalid.matches(lines, delivery: .kantorPos))
+        }
+    }
+}

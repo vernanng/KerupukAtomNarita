@@ -3,7 +3,7 @@ import SwiftUI
 private struct CheckoutReview: Hashable {
     let quote: CheckoutQuote
     let lines: [CheckoutLine]
-    let delivery: String
+    let delivery: CheckoutDelivery
     let recipient: String
     let address: String
     let owner: String?
@@ -294,14 +294,18 @@ struct CheckoutDeliveryView: View {
         do {
             let headers = owner == nil ? guestToken.map { ["X-Guest-Token": $0] } ?? [:] : [:]
             let quote: CheckoutQuote = try await shop.request(
-                "/api/v1/checkout/quotes", method: "POST", body: request, headers: headers
+                "/api/v1/checkout/quotes?include=items", method: "POST", body: request, headers: headers
             )
             guard shop.token == owner else { return }
+            guard quote.matches(items, delivery: method) else {
+                error = "Rincian harga tidak sesuai. Periksa keranjang dan coba lagi."
+                return
+            }
             if let token = quote.guestToken { guestToken = token }
             let description = [address, chosenDestination?.label ?? "", chosenDestination?.postalCode ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: ", ")
             review = CheckoutReview(
-                quote: quote, lines: items, delivery: method.title, recipient: currentName,
+                quote: quote, lines: items, delivery: method, recipient: currentName,
                 address: description, owner: owner, guestToken: owner == nil ? guestToken : nil
             )
         } catch {
@@ -336,20 +340,30 @@ private struct CheckoutReviewView: View {
                 CheckoutProgress(step: 3)
                 Section("Penerima & pengiriman") {
                     LabeledContent("Penerima", value: review.recipient)
-                    LabeledContent("Pengiriman", value: review.delivery)
+                    LabeledContent("Pengiriman", value: review.delivery.title)
                     if !review.address.isEmpty {
                         Text(review.address)
                             .foregroundStyle(Brand.muted)
                     }
                 }
                 Section("Rincian pesanan") {
-                    ForEach(review.lines) { item in
+                    ForEach(review.quote.items ?? review.lines) { item in
                         LabeledContent {
-                            Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
-                                .monospacedDigit()
+                            VStack(alignment: .trailing) {
+                                Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
+                                if let price = item.unitPrice {
+                                    Text(rupiah(price * item.quantity))
+                                }
+                            }
+                            .monospacedDigit()
                         } label: {
                             OrderProductLabel(product: shop.products.first { $0.id == item.id }, fallback: item.variant)
                         }
+                    }
+                    let grams = review.lines.reduce(0) { $0 + $1.weight }
+                    LabeledContent("Berat pesanan", value: checkoutWeight(grams))
+                    if review.delivery == .kantorPos && !grams.isMultiple(of: 1000) {
+                        LabeledContent("Berat tagih Kantor Pos", value: "\((grams + 999) / 1000) kg")
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }

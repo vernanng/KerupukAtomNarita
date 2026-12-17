@@ -436,7 +436,8 @@ private fun VariantProductCard(
                 centerDisplay = selectedCount.toString(),
                 variantName = variant.name,
                 onDelta = { delta -> onDeltaPack(selectedPack, delta) },
-                canIncrement = selectedInStock,
+                canIncrement = variant.canOrder(selectedPack, selectedCount + 1),
+                canIncrementFive = variant.canOrder(selectedPack, selectedCount + 5),
                 canDecrement = true,
             )
         }

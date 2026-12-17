@@ -41,10 +41,31 @@ private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
 }.title
 
 @Serializable
+internal data class PricedPack(val variant: String, val quantity: Long, val pack_grams: Long, val unit_price: Long) {
+    val line get() = OrderLine(variant, quantity, pack_grams)
+    val amount get() = Math.multiplyExact(quantity, unit_price)
+}
+
+@Serializable
 internal class OrderQuote(
     val quote_key: String, val subtotal: Long, val shipping_fee: Long, val total: Long,
     val payment_methods: List<String>, val guest_token: String? = null,
-)
+    val items: List<PricedPack>? = null,
+) {
+    fun validate(basket: Basket) {
+        require(subtotal > 0 && shipping_fee >= 0 && total > 0 && total - shipping_fee == subtotal)
+        require(basket.delivery_method != "moro_pickup" || shipping_fee == 0L)
+        // Older servers and saved reviews have no price breakdown.
+        val priced = items ?: return
+        require(priced.size == basket.items.size && priced.map { it.line }.toSet() == basket.items.toSet())
+        var remaining = subtotal
+        for (item in priced) {
+            require(item.quantity > 0 && item.unit_price > 0 && item.unit_price <= remaining / item.quantity)
+            remaining -= item.amount
+        }
+        require(remaining == 0L)
+    }
+}
 
 @Serializable
 internal class Review(val owner: Long, val basket: Basket, val quote: OrderQuote, val payment: String)
@@ -99,11 +120,11 @@ internal class Checkout(
     }
 
     suspend fun quote(owner: Long, basket: Basket): Review {
-        val raw = session.orderRequest(owner, "checkout/quotes", naritaJson.encodeToString(basket))
+        val raw = session.orderRequest(owner, "checkout/quotes?include=items", naritaJson.encodeToString(basket))
         val quote = naritaJson.decodeFromString<OrderQuote>(raw)
         require(quote.quote_key.matches(Regex("[0-9a-f]{32}")))
         require(if (owner == 0L) quote.guest_token?.length == 64 else quote.guest_token == null)
-        require(quote.subtotal > 0 && quote.shipping_fee >= 0 && quote.total > 0 && quote.total == quote.subtotal + quote.shipping_fee)
+        quote.validate(basket)
         val payment = if (basket.delivery_method == "moro_pickup") "pay_at_store" else "doku"
         require(payment in quote.payment_methods)
         return Review(owner, basket, quote, payment)

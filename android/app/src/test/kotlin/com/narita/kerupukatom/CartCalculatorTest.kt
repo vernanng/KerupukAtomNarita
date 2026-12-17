@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CartCalculatorTest {
+    @Test fun onlyOneHalfPackFitsBelowOneKilogram() {
+        val item = VariantItem("bulat", "Bulat", "", "", "", "", true, inStock1Kg = false)
+        assertTrue(item.canOrder(PackSize.PACK_500G, 1))
+        assertFalse(item.canOrder(PackSize.PACK_500G, 2))
+        assertFalse(item.canOrder(PackSize.PACK_1KG, 1))
+        assertFalse(item.copy(inStock500g = false).canOrder(PackSize.PACK_500G, 1))
+        assertTrue(item.copy(inStock1Kg = true).canOrder(PackSize.PACK_500G, 2))
+    }
+
     @Test
     fun stepCountClampsAtZero() {
         assertEquals(0L, CartCalculator.stepCount(1L, -5L))

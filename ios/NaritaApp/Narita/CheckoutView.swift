@@ -50,7 +50,7 @@ struct CheckoutView: View {
     private var estimate: Int { shop.estimatedCartSubtotal }
     private var unavailable: [CheckoutLine] {
         lines.filter { line in
-            !shop.products.contains { $0.id == line.id && $0.inStock }
+            line.quantity > shop.packLimit(line.id)
         }
     }
 
@@ -246,7 +246,7 @@ struct CheckoutView: View {
             .monospacedDigit()
 
             if !unavailable.isEmpty {
-                Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
+                Text("Stok tidak cukup. Kurangi jumlah atau hapus kemasan yang tidak tersedia.")
                     .font(.footnote)
                     .foregroundStyle(Brand.red)
             }
@@ -272,11 +272,11 @@ struct CheckoutView: View {
 
     private func quantityControls(for product: Product) -> some View {
         let count = shop.cart[product.id] ?? 0
-        let limit = Int(UInt32.max)
+        let limit = max(count, shop.packLimit(product.id))
         let quantity = Binding(
             get: { shop.cart[product.id] ?? 0 },
             set: { amount in
-                if product.inStock || amount <= (shop.cart[product.id] ?? 0) {
+                if amount <= limit {
                     setQuantity(amount, for: product.id)
                 }
             }
@@ -302,7 +302,7 @@ struct CheckoutView: View {
                 quantityButton(1, product: product, count: count)
                     .disabled(count >= limit)
                 quantityButton(5, product: product, count: count)
-                    .disabled(count >= limit)
+                    .disabled(count + 5 > limit)
             }
             Stepper(value: quantity, in: 0...limit) {
                 Text("\(count) kemasan").monospacedDigit()
@@ -328,7 +328,7 @@ struct CheckoutView: View {
                 )
         }
         .accessibilityLabel("\(delta > 0 ? "Tambah" : "Kurangi") \(abs(delta)) kemasan \(product.name), \(product.packLabel)")
-        .disabled(delta < 0 ? count == 0 : !product.inStock)
+        .disabled(delta < 0 ? count == 0 : !shop.canAdd(product, quantity: delta))
     }
 
     private func setQuantity(_ amount: Int, for key: String) {

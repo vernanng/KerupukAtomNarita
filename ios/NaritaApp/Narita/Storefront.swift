@@ -206,7 +206,7 @@ struct Storefront: View {
             .buttonStyle(.borderedProminent)
             .foregroundStyle(.white)
             .controlSize(.large)
-            .disabled(!product.inStock)
+            .disabled(!shop.canAdd(product))
             .accessibilityLabel(product.inStock ? "Tambah pilihan \(product.name), \(product.packLabel)" : "Stok habis")
         }
     }
@@ -314,7 +314,7 @@ struct Storefront: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .disabled(!product.inStock)
+                .disabled(!shop.canAdd(product))
                 .accessibilityLabel("Tambah 1 \(product.packLabel) \(product.name)")
             }
             .foregroundStyle(.white)
@@ -333,7 +333,7 @@ struct Storefront: View {
             .buttonStyle(.plain)
             .foregroundStyle(Brand.red)
             .background(Brand.red.opacity(0.10), in: Capsule())
-            .disabled(!product.inStock)
+            .disabled(!shop.canAdd(product))
             .accessibilityLabel("Tambah \(product.packLabel) \(product.name)")
         }
     }
@@ -402,6 +402,11 @@ private struct ProductDetailSheet: View {
     init(initialProduct: Product) {
         self.initialProduct = initialProduct
         _selectedGrams = State(initialValue: initialProduct.packGrams)
+    }
+
+    private var quantityLimit: Int {
+        let remaining = shop.packLimit(activeProduct.id) - (shop.cart[activeProduct.id] ?? 0)
+        return max(1, min(50, remaining))
     }
 
     private var activeProduct: Product {
@@ -492,7 +497,7 @@ private struct ProductDetailSheet: View {
                         Text("Jumlah kemasan")
                             .font(.headline)
                         if type < .xxLarge { Spacer() }
-                        Stepper(value: $quantity, in: 1...50) {
+                        Stepper(value: $quantity, in: 1...quantityLimit) {
                             Text("\(quantity)")
                                 .font(.headline)
                                 .monospacedDigit()
@@ -522,13 +527,14 @@ private struct ProductDetailSheet: View {
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
-                    .disabled(!activeProduct.inStock)
+                    .disabled(activeProduct.packGrams != selectedGrams || !shop.canAdd(activeProduct, quantity: quantity))
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 12)
                 .background(.ultraThinMaterial)
                 .overlay(alignment: .top) { Divider() }
             }
+            .onChange(of: quantityLimit) { _, limit in quantity = min(quantity, limit) }
             .navigationTitle(activeProduct.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

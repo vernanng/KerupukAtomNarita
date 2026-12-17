@@ -806,6 +806,14 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	p.Error = deliveryIssue
+	// A saved quote does not hold stock. Recheck both pack sizes together
+	// before offering confirmation. Reservation still checks atomically.
+	for _, line := range p.Cart.Lines {
+		if p.Error == "" && line.IsShort() {
+			p.Error = fmt.Sprintf("Stok tidak cukup untuk %s. Ubah jumlah kemasan sebelum melanjutkan.", line.Name)
+			break
+		}
+	}
 	if quick {
 		c.renderQuickOrder(w, r, http.StatusOK, quickOrderPage{checkoutPage: p, Review: true, HasLookup: lookup})
 		return

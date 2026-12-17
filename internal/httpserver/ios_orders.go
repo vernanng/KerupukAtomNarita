@@ -194,12 +194,13 @@ type iosQuoteInput struct {
 }
 
 type iosQuoteResponse struct {
-	Key            string   `json:"quote_key"`
-	Subtotal       int64    `json:"subtotal"`
-	ShippingFee    int64    `json:"shipping_fee"`
-	Total          int64    `json:"total"`
-	PaymentMethods []string `json:"payment_methods"`
-	GuestToken     string   `json:"guest_token,omitempty"`
+	Items          []iosOrderItem `json:"items,omitempty"`
+	Key            string         `json:"quote_key"`
+	Subtotal       int64          `json:"subtotal"`
+	ShippingFee    int64          `json:"shipping_fee"`
+	Total          int64          `json:"total"`
+	PaymentMethods []string       `json:"payment_methods"`
+	GuestToken     string         `json:"guest_token,omitempty"`
 }
 
 func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
@@ -287,7 +288,20 @@ func (a iosOrderAPI) quote(w http.ResponseWriter, r *http.Request) {
 		iosOrderError(w, http.StatusConflict, "quote_conflict", "Tinjau ulang pesanan sebelum melanjutkan.", nil)
 		return
 	}
-	iosOrderJSON(w, http.StatusCreated, iosQuoteResponse{q.ID, basket.Total, q.ShippingFee, q.Total, payments, guest})
+	response := iosQuoteResponse{
+		Key: q.ID, Subtotal: basket.Total, ShippingFee: q.ShippingFee, Total: q.Total,
+		PaymentMethods: payments, GuestToken: guest,
+	}
+	if r.URL.Query().Get("include") == "items" {
+		for _, line := range basket.Lines {
+			if line.Qty > 0 {
+				response.Items = append(response.Items, iosOrderItem{
+					iosCartItem: iosCartItem{line.Key, line.Qty, line.PackGrams}, UnitPrice: line.UnitPrice,
+				})
+			}
+		}
+	}
+	iosOrderJSON(w, http.StatusCreated, response)
 }
 
 func (a iosOrderAPI) reserve(w http.ResponseWriter, r *http.Request) {

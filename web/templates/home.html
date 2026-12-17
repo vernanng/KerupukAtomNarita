@@ -302,6 +302,8 @@
 {{with .Quick}}
 <dl class="quick-totals">
 {{range .Cart.Lines}}{{if .Qty}}<div><dt>{{.Name}} · {{.QuantityLabel}}</dt><dd>{{rupiah .Amount}}</dd></div>{{end}}{{end}}
+<div><dt>Berat pesanan</dt><dd>{{.Cart.WeightLabel}}</dd></div>
+{{template "postal-billable-weight" .}}
 <div><dt>Subtotal produk</dt><dd>{{rupiah .Cart.Total}}</dd></div>
 <div><dt>Ongkir</dt><dd>{{rupiah .Quote.ShippingFee}}</dd></div>
 <div class="quick-total"><dt>Total</dt><dd>{{rupiah .Quote.Total}}</dd></div>
