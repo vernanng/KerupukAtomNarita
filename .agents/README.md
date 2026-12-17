@@ -1,6 +1,6 @@
 # Project skills in Codex
 
-Start a prompt with `$web`, `$android` or `$apple` and describe the task. You don't need to know a topic name. The routers point routine edits to existing code, builds and tests to the project guides, and specialist questions to the relevant reference.
+Routing follows the task. To select a platform explicitly, start a prompt with `$web`, `$android` or `$apple` and describe the task. You don't need to know a topic name. The routers point routine edits to existing code, builds and tests to the project guides, and specialist questions to the relevant reference.
 
 | Router | Example prompt |
 | --- | --- |
@@ -26,4 +26,4 @@ For terminal commands, see the [Android](../android/README.md) and [iOS](../ios/
 
 The web router uses an unmodified snapshot of [Google Chrome’s Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance/tree/583b65a74d801452949eee62242c1e432b804b1e/skills/modern-web-guidance), installed with the [official CLI](https://developer.chrome.com/docs/modern-web-guidance/get-started#modern-web-guidance_cli_recommended) v1.0.4. The [guides](modern-web-guidance/guides/) are available offline under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Upstream software is licensed under [Apache 2.0](modern-web-guidance/LICENSE).
 
-To refresh, run the installer in a temporary directory and replace the snapshot under `modern-web-guidance/` here, keeping its license. Update the source revision and CLI version here and in the web router. Keep the Chrome snapshot outside `skills/` so only `$web` handles web work.
+To refresh, run the installer in a temporary directory and replace the snapshot under `modern-web-guidance/` here, keeping its license. Update the source revision and CLI version here. Keep the Chrome snapshot outside `skills/` so only `$web` handles web work.

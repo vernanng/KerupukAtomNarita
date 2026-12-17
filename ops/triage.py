@@ -67,12 +67,8 @@ def report_advice(decision):
 
 
 def advice_title(item, add):
-    action = os.getenv("ACTION")
-    if action == "edited" and os.getenv("TITLE_CHANGED") != "true":
-        report_advice("skipped — title unchanged")
-        return
-    if action not in ("opened", "reopened", "edited") and os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch":
-        report_advice("skipped — event is not a trigger")
+    if os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.getenv("REQUEST_ADVICE") != "true":
+        report_advice("skipped — advice not requested")
         return
     if item.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR") or item["user"]["type"] != "User":
         report_advice("skipped — author not eligible")

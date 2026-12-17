@@ -7,6 +7,10 @@ on:
     types: [opened, edited, reopened, synchronize]
   workflow_dispatch:
     inputs:
+      advice:
+        description: Send up to 256 title characters to OpenRouter if labels are incomplete
+        type: boolean
+        default: false
       number:
         description: Open issue or PR number
         required: true
@@ -42,8 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number || inputs.number }}
-          ACTION: ${{ github.event.action }}
-          TITLE_CHANGED: ${{ github.event.changes.title != null }}
+          REQUEST_ADVICE: ${{ github.event_name == 'workflow_dispatch' && inputs.advice }}
 
   advice:
     needs: labels

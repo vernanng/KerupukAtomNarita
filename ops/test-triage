@@ -28,18 +28,19 @@ for body in ("", "Blocked by #2\n", "Depends on: #2\n", "**Blocked by:** #2\n", 
     assert not dest(dict(issue, body=body + issue["body"] if body else ""), [])
 advice = t["advice_title"]
 trusted = dict(issue, author_association="COLLABORATOR", user=dict(type="User"), title="why?\n::warning::")
-with patch.dict("os.environ", {"ACTION":"opened"}, clear=True):
+manual = dict(GITHUB_EVENT_NAME="workflow_dispatch", REQUEST_ADVICE="true")
+with patch.dict("os.environ", manual, clear=True):
     assert not advice(issue, [])
     assert not advice(dict(trusted, author_association="CONTRIBUTOR"), [])
     assert not advice(dict(trusted, user=dict(type="Bot")), [])
     assert not advice(trusted, ["area:ios"])
     assert not advice(dict(trusted, labels=[dict(name="question")]), ["area:ios"])
     assert t["base64"].b64decode(advice(trusted, [])).decode() == trusted["title"]
-    for action in ("synchronize","edited"):
-        with patch.dict("os.environ", {"ACTION":action}):
+    for name in ("issues", "pull_request_target"):
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME": name}):
             assert not advice(trusted, [])
-    with patch.dict("os.environ", {"ACTION":"edited", "TITLE_CHANGED":"true"}):
-        assert advice(trusted, [])
+    with patch.dict("os.environ", {"REQUEST_ADVICE": "false"}):
+        assert not advice(trusted, [])
 event = t["event"]
 api = Mock(side_effect=[dict(issue, pull_request={}), ["ios/a.swift"], {},
                         dict(issue, labels=issue["labels"]+[dict(name="area:android"),dict(name="area:orders")])])
@@ -60,20 +61,19 @@ import tempfile
 from pathlib import Path
 with tempfile.TemporaryDirectory() as tmp:
     summary, output = Path(tmp)/"summary", Path(tmp)/"output"
-    for action, item, reason in [
-        ("opened", trusted, "requested"),
-        ("opened", dict(trusted, title=""), "empty title"),
-        ("opened", dict(trusted, state="closed"), "closed"),
-        ("opened", dict(trusted, labels=[dict(name="triage:manual")]), "manual triage"),
-        ("synchronize", trusted, "not a trigger"),
-        ("edited", trusted, "title unchanged"),
-        ("opened", dict(trusted, author_association="CONTRIBUTOR"), "author"),
-        ("opened", dict(trusted, user=dict(type="Bot")), "author"),
-        ("opened", dict(trusted, title="Fix Android checkout"), "type and area"),
+    for requested, item, reason in [
+        (True, trusted, "requested"),
+        (True, dict(trusted, title=""), "empty title"),
+        (True, dict(trusted, state="closed"), "closed"),
+        (True, dict(trusted, labels=[dict(name="triage:manual")]), "manual triage"),
+        (False, trusted, "advice not requested"),
+        (True, dict(trusted, author_association="CONTRIBUTOR"), "author"),
+        (True, dict(trusted, user=dict(type="Bot")), "author"),
+        (True, dict(trusted, title="Fix Android checkout"), "type and area"),
     ]:
         summary.write_text("")
         output.write_text("")
-        env = dict(ACTION=action, GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output))
+        env = dict(manual if requested else {}, GITHUB_STEP_SUMMARY=str(summary), GITHUB_OUTPUT=str(output))
         with patch.dict("os.environ", env, clear=True), patch.dict(event.__globals__, gh=Mock(side_effect=[item, {}])):
             event("7")
         text = summary.read_text()
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert output.read_text() == "title64=" + t["base64"].b64encode(item["title"].encode()).decode() + "\n"
 
     # A missing summary path must not break the output contract for the advice job.
-    env = dict(ACTION="opened", GITHUB_STEP_SUMMARY=tmp, GITHUB_OUTPUT=str(output))
+    env = dict(manual, GITHUB_STEP_SUMMARY=tmp, GITHUB_OUTPUT=str(output))
     output.write_text("")
     with patch.dict("os.environ", env, clear=True), patch.dict(event.__globals__, gh=Mock(return_value=trusted)):
         event("7")

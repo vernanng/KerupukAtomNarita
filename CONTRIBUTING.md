@@ -39,7 +39,7 @@ Open [the preview toolbar](http://127.0.0.1:18498/) and adjust **Lebar pratinjau
 
 ### Sign-in and payment previews
 
-The server reads exported environment variables. For Google sign-in, configure the [private test client](ops/README.md#google-in-the-disposable-preview) in the primary checkout's ignored `.env` (mode `0600`). The [launcher](ops/local-preview) also expects a trusted loopback certificate and key at `.preview/mac/cert.pem` and `.preview/mac/key.pem` in that checkout.
+The server reads exported environment variables. For Google sign-in, configure the [private test client](ops/docs/providers.md#google-in-the-disposable-preview) in the primary checkout's ignored `.env` (mode `0600`). The [launcher](ops/local-preview) also expects a trusted loopback certificate and key at `.preview/mac/cert.pem` and `.preview/mac/key.pem` in that checkout.
 
 ```sh
 sh ops/local-preview 18478
@@ -47,7 +47,7 @@ sh ops/local-preview 18478
 
 Open <https://127.0.0.1:18478/>. The launcher builds the current worktree but reuses `.preview/local-18478/preview.db` in the primary checkout. **Use a different port for each worktree** to avoid sharing data or overwriting another build.
 
-For online payments, use [DOKU Sandbox](ops/README.md#doku-sandbox-preview) with test credentials. `sh ops/local-preview --doku-sandbox 19982` uses a separate `doku-sandbox.db` by default. Repeat the payment status check and verify that the receipt, stock and balance change only once.
+For online payments, use [DOKU Sandbox](ops/docs/providers.md#doku-sandbox-preview) with test credentials. `sh ops/local-preview --doku-sandbox 19982` uses a separate `doku-sandbox.db` by default. Repeat the payment status check and verify that the receipt, stock and balance change only once.
 
 ## Verify a pickup order in SQLite
 
@@ -94,7 +94,7 @@ The [Go CI workflow](.github/workflows/go-ci.yml) also covers formatting, race d
 
 ### Schema changes
 
-Add a new numbered file under [db/migrations](db/migrations/). Startup tracks applied filenames, so editing a previously applied migration won't upgrade existing databases. Test both a fresh database and a [consistent snapshot](ops/README.md#sqlite-backup-and-recovery) of the previous version. Start the candidate on the copy, compare existing orders, quotes, payment references and Bon balances, then run `PRAGMA foreign_key_check;` on the copy. Expect no rows.
+Add a new numbered file under [db/migrations](db/migrations/). Startup tracks applied filenames, so editing a previously applied migration won't upgrade existing databases. Test both a fresh database and a [consistent snapshot](ops/docs/recovery.md#sqlite-backup-and-recovery) of the previous version. Start the candidate on the copy, compare existing orders, quotes, payment references and Bon balances, then run `PRAGMA foreign_key_check;` on the copy. Expect no rows.
 
 ## Mobile test slot
 
@@ -119,5 +119,7 @@ Stop your preview and device, then press Enter in the holding terminal to releas
 
 1. Use the [issue template](.github/ISSUE_TEMPLATE/feature.md) to record the expected result, failure case, acceptance criteria and shared files. Run `sh ops/work-status` to check for overlapping work and port conflicts.
 2. When authorized, run `sh ops/claim <N> <slug>`. It creates or reuses the issue worktree, pushes the branch and opens a draft PR against `main`. Work in that worktree. Keep the issue's Live State current with `sh ops/live-state <N> key=value ...`.
-3. Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Record verification and peer review findings, resolve valid findings and rerun checks. Split or explain changes over roughly 600 non-generated lines. Use `Refs #<N>` in the draft and `Closes #<N>` once the full scope is ready.
-4. After merge, run `sh ops/finish <N>` to check push CI on `main`, update the issue and board, and clean up the branch, worktree and previews. See the [operations guide](ops/README.md#verify-a-merged-release) for release verification.
+3. Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Split or explain changes over roughly 600 non-generated lines. Use `Refs #<N>` in drafts and `Closes #<N>` once the full scope is ready.
+4. Self-review routine work. Get independent review for complex or cross-platform behavior, authentication, payments, inventory, migrations, release automation or destructive tooling. A human or a fresh-context reviewer can check the diff against acceptance criteria. Record findings and resolve valid issues.
+5. Use focused checks during development. For an authorized `sh ops/finish <N> --merge`, run `sh ops/check --record` on the clean final commit with current `origin/main` in place of a duplicate affected run. Repeat if the head or base changes or affected checks fail. Record results in the PR.
+6. After an authorized external merge, `sh ops/finish <N>` verifies push CI and updates the issue and board before cleanup. The `--merge` path already does this. See [release verification](ops/docs/release.md#verify-a-merged-release).
