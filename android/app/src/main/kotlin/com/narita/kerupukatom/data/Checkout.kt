@@ -54,6 +54,8 @@ internal data class Receipt(
     val id: Long, val status: String, val total: Long, val delivery_method: String,
     val items: List<OrderLine>, val fulfillment_status: String, val created_at: String,
     val order_access_token: String? = null, val can_pay: Boolean = false, val can_check_payment: Boolean = false,
+    // Older cached receipts predate these fields. Require them on new reservations.
+    val payment_method: String? = null, val subtotal: Long? = null, val shipping_fee: Long? = null,
 ) {
     fun card(): CustomerOrderCard {
         val label = when (status) {
@@ -121,8 +123,11 @@ internal class Checkout(
             throw e
         }
         val receipt = naritaJson.decodeFromString<Receipt>(raw)
-        require(receipt.id > 0 && receipt.total == review.quote.total && receipt.items.toSet() == review.basket.items.toSet())
-        require(owner != 0L || receipt.order_access_token?.length == 64)
+        require(receipt.id > 0 && receipt.total == review.quote.total)
+        require(receipt.subtotal == review.quote.subtotal && receipt.shipping_fee == review.quote.shipping_fee)
+        require(receipt.payment_method == review.payment && receipt.delivery_method == review.basket.delivery_method)
+        require(receipt.items.sortedBy { it.key } == review.basket.items.sortedBy { it.key })
+        require(if (owner == 0L) receipt.order_access_token?.length == 64 else receipt.order_access_token == null)
         receipt.card()
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
         save(owner, record, clear)
