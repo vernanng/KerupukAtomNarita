@@ -2,7 +2,6 @@
 # Exercise the real dispatcher without recursively running the repository suite.
 set -eu
 unset CHECK_BASE
-[ "$(sh ops/check --ci missing)" = mode=full ]
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 mkdir "$root/ops" "$root/android" "$root/bin"

@@ -3,7 +3,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 case ${1:-} in
-  --ci) echo mode=full; exit 0 ;;
   --portable) native= ;;
   --all) native='ios android' ;;
   '')
