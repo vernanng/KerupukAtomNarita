@@ -2,7 +2,7 @@
 # Exercise ops/finish against a temp origin, the stateful fake gh and a stubbed lsof.
 set -eu
 umask 077
-unset CDPATH NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after native_missing native_failed
+unset CDPATH fake_issue_edit_fail fake_board_fail NARITA_WORKTREE_ROOT NARITA_WORK_STATUS_OWNER NARITA_WORK_STATUS_PROJECT gh_offline checks_rc run_rc run_after native_missing native_failed
 
 ops=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -164,7 +164,7 @@ head_sha=$(git -C "$wt" rev-parse HEAD)
 (run_after=2 checks_after=2 run_finish 0 42 --merge "$(git -C "$wt" rev-parse HEAD)")
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
-grep_line "finish: #42 PR #500 merged $short, push CI green, Done; removed $wt, deleted branch issue-42-demo" "$tmp/out"
+grep_line "finish: #42 PR #500 merged $short, push CI green; Live State: Done; board: Done; cleanup: removed $wt, deleted branch issue-42-demo" "$tmp/out"
 grep -q "^run list --workflow go-ci.yml --branch issue-42-demo --event pull_request --commit $head_sha" "$state/gh.log"
 grep -q "^pr merge 500 --merge --match-head-commit $head_sha\$" "$state/gh.log"
 grep -qx 'pr checks 500 --watch' "$state/gh.log"
@@ -191,8 +191,16 @@ grep -q 'merged parents differ' "$tmp/err"
 grep -q 'no go-ci.yml pull_request run' "$tmp/err"
 (pr_rc=1 run_finish 1 42)
 grep -q 'pull_request CI failed' "$tmp/err"
+# Report issue and board failures separately and retry without merging again.
+printf '## Live State\n- **Status:** In Progress\n' >"$state/body-42"
+(fake_issue_edit_fail=1 run_finish 1 42)
+grep_line "finish: #42 PR #500 merged $short, push CI green; Live State: failed; board: Done; cleanup: nothing to clean (incomplete; fix the message above and re-run)" "$tmp/out"
+grep_line '- **Status:** In Progress' "$state/body-42"
+(fake_board_fail=1 run_finish 1 42)
+grep_line "finish: #42 PR #500 merged $short, push CI green; Live State: Done; board: failed; cleanup: nothing to clean (incomplete; fix the message above and re-run)" "$tmp/out"
+grep_line '- **Status:** Done' "$state/body-42"
 run_finish 0 42
-grep_line "finish: #42 PR #500 merged $short, push CI green, Done; nothing to clean" "$tmp/out"
+grep_line "finish: #42 PR #500 merged $short, push CI green; Live State: Done; board: Done; cleanup: nothing to clean" "$tmp/out"
 (run_rc=1 run_finish 1 42)
 grep -q "finish: push CI failed for $short" "$tmp/err"
 

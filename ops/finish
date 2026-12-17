@@ -219,8 +219,10 @@ fi
 watch_applicable push main "$sha"
 
 rc=0
-sh "$ops_dir/live-state" "$issue" status=Done >/dev/null || rc=1
-sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
+issue_status=Done
+board_status=Done
+sh "$ops_dir/live-state" "$issue" status=Done >/dev/null || { issue_status=failed; rc=1; }
+sh "$ops_dir/board-status" "$issue" Done >/dev/null || { board_status=failed; rc=1; }
 
 # Local cleanup only touches work already contained in a freshly fetched origin/main.
 real_dir() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
@@ -287,7 +289,8 @@ if [ "$keep" = 0 ] && git -C "$root" show-ref --verify --quiet "refs/heads/$bran
 	fi
 fi
 
-printf 'finish: #%s PR #%s merged %s, push CI green, Done; %s' "$issue" "$number" "$short" "${cleanup:-nothing to clean}"
+printf 'finish: #%s PR #%s merged %s, push CI green; Live State: %s; board: %s; cleanup: %s' \
+	"$issue" "$number" "$short" "$issue_status" "$board_status" "${cleanup:-nothing to clean}"
 [ "$rc" = 0 ] || printf ' (incomplete; fix the message above and re-run)'
 printf '\n'
 exit "$rc"
