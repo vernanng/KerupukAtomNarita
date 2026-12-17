@@ -285,6 +285,7 @@ if [ "$keep" = 0 ] && git -C "$root" show-ref --verify --quiet "refs/heads/$bran
 		cleanup="${cleanup:+$cleanup, }deleted branch $branch"
 	else
 		printf 'finish: cannot delete branch %s\n' "$branch" >&2
+		cleanup="${cleanup:+$cleanup, }cannot delete branch $branch"
 		rc=1
 	fi
 fi

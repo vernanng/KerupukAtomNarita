@@ -204,6 +204,16 @@ grep_line "finish: #42 PR #500 merged $short, push CI green; Live State: Done; b
 (run_rc=1 run_finish 1 42)
 grep -q "finish: push CI failed for $short" "$tmp/err"
 
+# A branch deletion failure must not be reported as "nothing to clean".
+git branch issue-42-demo origin/main
+lock=$(git rev-parse --git-path refs/heads/issue-42-demo.lock)
+: >"$lock"
+run_finish 1 42
+grep -q 'cleanup: cannot delete branch issue-42-demo' "$tmp/out"
+rm "$lock"
+run_finish 0 42
+grep -q 'cleanup: deleted branch issue-42-demo' "$tmp/out"
+
 # No push run ever appears.
 (run_after=99 run_finish 1 42)
 grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
