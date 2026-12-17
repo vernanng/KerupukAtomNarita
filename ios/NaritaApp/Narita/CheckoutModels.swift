@@ -105,15 +105,25 @@ enum CheckoutDelivery: String, Codable, CaseIterable, Identifiable {
 }
 
 struct CheckoutQuote: Codable, Hashable {
+    private(set) var items: [CheckoutLine]? = nil
     let key: String
     let subtotal, shippingFee, total: Int
     let paymentMethods: [String]
     let guestToken: String?
-    private(set) var items: [CheckoutLine]? = nil
 
-    func matches(_ lines: [CheckoutLine], delivery: CheckoutDelivery) -> Bool {
-        guard subtotal > 0, shippingFee >= 0, total > 0, total - shippingFee == subtotal,
-              delivery != .pickup || shippingFee == 0 else { return false }
+    var hasValidAmounts: Bool {
+        subtotal > 0 && shippingFee >= 0 && total >= subtotal && total - subtotal == shippingFee
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case key = "quote_key"
+        case subtotal, shippingFee = "shipping_fee", total
+        case paymentMethods = "payment_methods", guestToken = "guest_token"
+    }
+
+    func matchesPacks(_ lines: [CheckoutLine], delivery: CheckoutDelivery) -> Bool {
+        guard delivery != .pickup || shippingFee == 0 else { return false }
         // Older servers only return totals. Never substitute cached product prices.
         guard let items else { return true }
         var expected = lines
@@ -127,13 +137,6 @@ struct CheckoutQuote: Codable, Hashable {
             remaining -= price * item.quantity
         }
         return expected.isEmpty && remaining == 0
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case items
-        case key = "quote_key"
-        case subtotal, shippingFee = "shipping_fee", total
-        case paymentMethods = "payment_methods", guestToken = "guest_token"
     }
 }
 

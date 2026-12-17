@@ -186,14 +186,15 @@ extension CheckoutTests {
         """#
         let lines = CheckoutLine.cart(["bulat": 1, "bulat-500g": 1])
         let quote = try JSONDecoder().decode(CheckoutQuote.self, from: Data(payload.utf8))
-        #expect(quote.matches(lines, delivery: .kantorPos))
-        #expect(!quote.matches(lines, delivery: .pickup))
-        #expect(!quote.matches(CheckoutLine.cart(["bulat": 1]), delivery: .kantorPos))
+        #expect(quote.hasValidAmounts)
+        #expect(quote.matchesPacks(lines, delivery: .kantorPos))
+        #expect(!quote.matchesPacks(lines, delivery: .pickup))
+        #expect(!quote.matchesPacks(CheckoutLine.cart(["bulat": 1]), delivery: .kantorPos))
         for (old, new) in [("267300", "180000"), ("60000", "59000"), ("60000", String(Int.max)),
                            ("500", "1000"), ("unit_price", "missing")] {
             let data = Data(payload.replacingOccurrences(of: old, with: new).utf8)
             let invalid = try JSONDecoder().decode(CheckoutQuote.self, from: data)
-            #expect(!invalid.matches(lines, delivery: .kantorPos))
+            #expect(!(invalid.hasValidAmounts && invalid.matchesPacks(lines, delivery: .kantorPos)))
         }
     }
 }

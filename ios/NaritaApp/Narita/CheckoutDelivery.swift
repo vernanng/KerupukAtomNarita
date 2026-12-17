@@ -372,9 +372,10 @@ struct CheckoutDeliveryView: View {
                 "/api/v1/checkout/quotes?include=items", method: "POST", body: request
             )
             guard shop.token == owner else { return }
-            guard CheckoutReview.validKey(quote.key, length: 32),
+            guard quote.matchesPacks(items, delivery: method),
+                  CheckoutReview.validKey(quote.key, length: 32),
                   owner == nil ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil,
-                  quote.matches(items, delivery: method) else {
+                  quote.hasValidAmounts else {
                 throw APIError(status: 0, message: "Tinjauan pesanan tidak lengkap. Coba lagi.")
             }
             let description = [address, chosenDestination?.label ?? "", chosenDestination?.postalCode ?? ""]
