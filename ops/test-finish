@@ -218,6 +218,8 @@ grep -q 'cleanup: deleted branch issue-42-demo' "$tmp/out"
 (run_after=99 run_finish 1 42)
 grep_line "finish: no go-ci.yml push run found on main for $short" "$tmp/err"
 
+[ "$(grep -c '^pr merge 500 ' "$state/gh.log")" = 1 ] || fail 'retry attempted a second merge'
+
 # Dirty worktree is refused after the GitHub side is done.
 claim_with_change 45 dirty
 evidence "$w"
