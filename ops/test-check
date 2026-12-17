@@ -144,7 +144,7 @@ has 'confirm scope manually'
 	expect_rc 0 --evidence "$head"
 	expect_rc 0 --affected
 	expect_rc 0 --evidence "$head"
-	go_test_rc=1 expect_rc 1 --affected
+	(go_test_rc=1 expect_rc 1 --affected)
 	expect_rc 1 --evidence "$head"
 	mkdir -p .github/workflows
 	echo 'bad: [' >.github/workflows/example.yaml
