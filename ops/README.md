@@ -7,7 +7,7 @@ Run commands from the repository root. Use focused tests while editing and `sh o
 | Task | Guide |
 | --- | --- |
 | Preview, mobile slot and local tests | [Development](../CONTRIBUTING.md#run-a-macbook-preview) |
-| Claim an issue, review, merge or triage | [GitHub workflow](docs/github.md) |
+| Claim an issue, review or merge | [GitHub workflow](docs/github.md) |
 | Verify a release, sync or deploy | [Release and deployment](docs/release.md) |
 | Back up, restore or check schema compatibility | [Database recovery](docs/recovery.md) |
 | Sign-in, WhatsApp and DOKU | [Accounts, messaging and payments](docs/providers.md) |

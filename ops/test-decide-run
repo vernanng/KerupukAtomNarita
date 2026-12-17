@@ -17,29 +17,11 @@ from unittest.mock import Mock, patch
 main = runpy.run_path("ops/decide.py")["main"]
 decide = main.__globals__["decide"]
 
-def fake(key, model, payload, timeout):
-    assert key == "example" and model == "local"
-    captured.append(payload)
-    answers = {}
-    for name, question in payload["questions"].items():
-        kind = question["type"]
-        value = next(iter(question["criteria"])) if kind == "choice" else 0.7
-        answers[name] = {"type": kind, kind: value}
-    return 200, json.dumps({"answers": answers, "usage": {"cost": 0}})
-
 with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NARITA_PREVIEW_HOME": tmp}, clear=True):
     home = Path(tmp)
     (home / ".env").write_text('export OPENROUTER_API_KEY="example"\nOPENROUTER_DECISION=local\n')
-    captured = []
-    with patch.dict(main.__globals__, {"request": fake}):
-        for preset in [*json.loads(Path("ops/decisions.json").read_text()), "route"]:
-            sys.argv = ["decide-run", "--preset", preset, "sample"]
-            with patch("sys.stdin", io.StringIO("unrelated")), contextlib.redirect_stdout(io.StringIO()) as out:
-                main()
-            assert captured[-1]["state"] == "sample"
-            assert json.loads(out.getvalue()).keys() == captured[-1]["questions"].keys()
+    with patch.dict(main.__globals__, {"request": Mock(side_effect=AssertionError("unexpected network"))}):
         routers = {"web", "android", "apple"}
-        assert {"ready_for_claim", *routers} <= captured[-1]["questions"].keys()
         for skill in routers:
             assert Path(f".agents/skills/{skill}/SKILL.md").is_file()
 
@@ -109,26 +91,14 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NARITA_PREVI
                 raise AssertionError("unavailable picker should fail")
             main.__globals__["request"].assert_called_once()
         del os.environ["OPENROUTER_DECISION_FALLBACK"]
-        (home / "test.png").write_bytes(b"abc")
-        sys.argv = ["decide-run", "--raw", "--stdin", "--image", str(home / "test.png"), "-o", str(home / "result")]
-        with patch("sys.stdin", io.StringIO("sample")):
-            main()
-        assert json.loads((home / "result").read_text())["usage"]["cost"] == 0
-        assert captured[-1]["state"][0] == "sample"
-        assert captured[-1]["state"][1]["image_url"]["url"] == "data:image/png;base64,YWJj"
 
-payload = {"questions": {"risk": {"type": "noul"}}}
-good = (200, '{"answers":{"risk":{"type":"noul","noul":0.4}}}')
-for first in [TimeoutError(), (429, ""), (503, "")]:
-    with patch.dict(decide.__globals__, {"request": Mock(side_effect=[first, good])}):
-        send = decide.__globals__["request"]
-        assert decide("key", "one", "two", payload, 60, 5)["answers"]["risk"]["noul"] == 0.4
-        assert [(call.args[1], call.args[3]) for call in send.call_args_list] == [("one", 5), ("two", 60)]
-for response in [(200, '{"answers":{"risk":{"type":"noul","noul":0.3},"extra":1}}'), (401, ""), (200, "not json"), (200, '{"answers":{}}'),
-                 (200, '{"answers":{"risk":{"type":"noul","noul":2}}}')]:
+payload = {"questions": {"guide": {"type": "choice", "criteria": {"none": "No guide"}}}}
+for response in [(401, ""), (200, "not json"), (200, '{"answers":{}}'),
+                 (200, '{"answers":{"guide":{"type":"choice","choice":"none"},"extra":1}}'),
+                 (200, '{"answers":{"guide":{"type":"other","choice":"none"}}}')]:
     with patch.dict(decide.__globals__, {"request": lambda *args: response}):
         try:
-            decide("key", "one", None, payload, 60, 5)
+            decide("key", payload, 5)
         except ValueError:
             pass
         else:
