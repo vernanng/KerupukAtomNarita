@@ -182,12 +182,15 @@ fun CustomerOrdersScreen(
                                 text = order.statusLabel,
                                 tone = when (order.status) {
                                     "paid" -> PillTone.SUCCESS
-                                    "pending", "pickup_unpaid" -> PillTone.WARNING
+                                    "pending", "pickup_unpaid", "late_paid" -> PillTone.WARNING
                                     else -> PillTone.NEUTRAL
                                 },
                             )
                         }
 
+                        order.paymentNotice?.let { notice ->
+                            Text(text = notice, style = MaterialTheme.typography.bodyMedium)
+                        }
                         Text(
                             text = order.itemsSummary,
                             style = MaterialTheme.typography.bodyMedium,
@@ -241,23 +244,25 @@ fun CustomerOrdersScreen(
                                     Text("Periksa status", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
-                            OutlinedButton(
-                                onClick = { onRepeatOrder(order) },
-                                interactionSource = repeatInteraction,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .higPressScale(repeatInteraction),
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(8.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_replay),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Pesan lagi", style = MaterialTheme.typography.labelMedium)
+                            if (order.canRepeatOrder) {
+                                OutlinedButton(
+                                    onClick = { onRepeatOrder(order) },
+                                    interactionSource = repeatInteraction,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .higPressScale(repeatInteraction),
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(8.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_replay),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text("Pesan lagi", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }

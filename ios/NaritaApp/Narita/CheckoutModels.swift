@@ -167,10 +167,20 @@ struct CheckoutOrder: Decodable, Identifiable {
         case "shipped": "Dikirim"
         case "collected", "fulfilled": "Selesai"
         case "expired": "Kedaluwarsa"
-        case "late_paid": "Pembayaran terlambat, sedang ditinjau"
+        case "late_paid": "Pembayaran diterima"
         case "refunded": "Dana dikembalikan"
         case "cancelled": "Dibatalkan"
         default: "Status belum tersedia"
+        }
+    }
+
+    var canRepeatOrder: Bool { status != "late_paid" }
+
+    var paymentNotice: String? {
+        switch status {
+        case "late_paid": "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+        case "refunded": "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
+        default: nil
         }
     }
 

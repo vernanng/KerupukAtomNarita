@@ -5,12 +5,33 @@ import Testing
 @MainActor struct CheckoutTests {
     private final class ReceiptBundle {}
 
-    @Test func paidMixedPackReceipt() throws {
+    private func receipt(_ name: String) throws -> CheckoutOrder {
         let bundle = Bundle(for: ReceiptBundle.self)
-        let resource = bundle.url(forResource: "paid-order", withExtension: "json", subdirectory: "mobile")
-            ?? bundle.url(forResource: "paid-order", withExtension: "json")
+        let resource = bundle.url(forResource: name, withExtension: "json", subdirectory: "mobile")
+            ?? bundle.url(forResource: name, withExtension: "json")
         let url = try #require(resource)
-        let order = try JSONDecoder().decode(CheckoutOrder.self, from: Data(contentsOf: url))
+        return try JSONDecoder().decode(CheckoutOrder.self, from: Data(contentsOf: url))
+    }
+
+    @Test func paymentRecovery() throws {
+        let late = try receipt("late_paid-order")
+        let refunded = try receipt("refunded-order")
+        for order in [late, refunded] {
+            #expect(!order.canPay)
+            #expect(!order.canCheckPayment)
+        }
+        #expect(late.statusLabel == "Pembayaran diterima")
+        #expect(!late.canRepeatOrder)
+        #expect(late.paymentNotice?.contains("Jangan bayar lagi") == true)
+        #expect(refunded.statusLabel == "Dana dikembalikan")
+        #expect(refunded.canRepeatOrder)
+        #expect(refunded.paymentNotice?.contains("riwayat transaksi") == true)
+    }
+
+    @Test func paidMixedPackReceipt() throws {
+        let order = try receipt("paid-order")
+        #expect(order.canRepeatOrder)
+        #expect(order.paymentNotice == nil)
         #expect(order.status == "paid")
         #expect(order.deliveryMethod == "batam")
         #expect(order.items.map(\.id) == ["bulat-500g", "bulat"])

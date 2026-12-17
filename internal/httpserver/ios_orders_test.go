@@ -181,6 +181,12 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 }
 
 func TestIOSOrderDokuAndDelivery(t *testing.T) {
+	t.Run("exact stock", func(t *testing.T) { testExpiredMobileOrder(t, 2, "paid") })
+	t.Run("short by one half pack", func(t *testing.T) { testExpiredMobileOrder(t, 3, "late_paid") })
+}
+
+func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
+	t.Helper()
 	s, browser := authFixture(t, nil)
 	if _, err := s.Exec("UPDATE online_stock SET kg=21,grams=21000 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
@@ -285,19 +291,23 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 		t.Fatal("releasing inventory must not prevent provider inquiry")
 	}
 	checkStock(21000)
-	// A web buyer reserves two half packs while the mobile order is expired.
+	// A web buyer reserves half packs while the mobile order is expired.
 	guest := browser()
 	form := quickOrderFixture()
 	form.Del("bulat")
 	form.Del("panjang")
-	form.Set("bulat-500g", "2")
+	form.Set("bulat-500g", fmt.Sprint(webPacks))
 	form.Set("intent", "place")
 	form.Set("key", startQuickOrderFixture(t, guest))
-	form.Set("total", "120000")
+	form.Set("total", fmt.Sprint(webPacks*60000))
 	for range 2 {
 		expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), "/orders/2")
 	}
-	checkStock(20000)
+	remaining := 21000 - webPacks*500
+	checkStock(remaining)
+	if status == "paid" {
+		remaining = 0
+	}
 	// Compare both the first response and the retry with the native fixture.
 	// Keep numeric literals intact so a decimal cannot stand in for an integer.
 	receiptJSON := func(raw []byte) map[string]any {
@@ -310,38 +320,69 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 		}
 		return receipt
 	}
-	data, err := os.ReadFile("../../testdata/mobile/paid-order.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := receiptJSON(data)
-	for _, body := range []string{"", "{}"} {
-		var raw json.RawMessage
-		iosOrderRequest(t, mux, "POST", path+"/check-payment", body, headers, 200, &raw)
-		if got := receiptJSON(raw); !reflect.DeepEqual(got, want) || got["status"] != "paid" || got["can_pay"] != false || got["can_check_payment"] != false {
-			t.Fatalf("paid receipt differs from shared fixture: %s", raw)
+	checkReceipt := func(wantStatus, method, suffix, body string) {
+		t.Helper()
+		data, err := os.ReadFile("../../testdata/mobile/" + wantStatus + "-order.json")
+		if err != nil {
+			t.Fatal(err)
 		}
-		checkStock(0)
+		var raw json.RawMessage
+		iosOrderRequest(t, mux, method, path+suffix, body, headers, 200, &raw)
+		got := receiptJSON(raw)
+		if !reflect.DeepEqual(got, receiptJSON(data)) || got["status"] != wantStatus || got["can_pay"] != false || got["can_check_payment"] != false {
+			t.Fatalf("expected %s receipt matching shared fixture: %s", wantStatus, raw)
+		}
+		checkStock(remaining)
+	}
+	for _, body := range []string{"", "{}"} {
+		checkReceipt(status, "POST", "/check-payment", body)
 	}
 	if inquiries != 1 {
 		t.Fatalf("expected one provider inquiry, got %d", inquiries)
 	}
 	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
-	checkStock(0)
-	for query, want := range map[string]int{
-		"SELECT COUNT(*) FROM orders":                                                                    2,
-		"SELECT SUM(quantity * pack_grams) FROM order_lines":                                             21000,
-		"SELECT SUM(quantity * unit_price) FROM order_lines":                                             2520000,
-		"SELECT COUNT(*) FROM orders WHERE status='paid' AND total_grams=20000 AND total=2440000":        1,
-		"SELECT COUNT(*) FROM orders WHERE status='pickup_unpaid' AND total_grams=1000 AND total=120000": 1,
-		"SELECT COUNT(*) FROM doku_activity WHERE kind='payment'":                                        1,
-		"SELECT SUM(amount) FROM doku_activity WHERE kind='payment'":                                     2440000,
-	} {
+	checkStock(remaining)
+	check := func(query string, want int, args ...any) {
+		t.Helper()
 		var got int
-		if err := s.QueryRow(query).Scan(&got); err != nil || got != want {
+		if err := s.QueryRow(query, args...).Scan(&got); err != nil || got != want {
 			t.Fatalf("%s = %d, want %d: %v", query, got, want, err)
 		}
 	}
+	check("SELECT COUNT(*) FROM orders", 2)
+	check("SELECT SUM(quantity * pack_grams) FROM order_lines", 20000+webPacks*500)
+	check("SELECT SUM(quantity * unit_price) FROM order_lines", 2400000+webPacks*60000)
+	check("SELECT COUNT(*) FROM orders WHERE status=? AND total_grams=20000 AND total=2440000", 1, status)
+	check("SELECT COUNT(*) FROM orders WHERE status='pickup_unpaid' AND total_grams=? AND total=?", 1, webPacks*500, webPacks*60000)
+	check("SELECT COUNT(*) FROM doku_activity WHERE kind='payment'", 1)
+	check("SELECT SUM(amount) FROM doku_activity WHERE kind='payment'", 2440000)
+	if status != "late_paid" {
+		return
+	}
+
+	// Requesting a refund alone must not show a completed refund.
+	if _, err := s.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(?,'refund','REQUESTED')", o.ID); err != nil {
+		t.Fatal(err)
+	}
+	checkReceipt("late_paid", "GET", "", "")
+	now := time.Now().UTC()
+	stamp := now.Format(time.RFC3339)
+	raw := dokuTestEvent(paymentOrder.Reference, "fixture-refund", "REFUNDED", "FULL_REFUND", 2440000, "IDR", "VIRTUAL_ACCOUNT_DOKU", now)
+	for range 2 {
+		req := httptest.NewRequest("POST", testOrigin+doku.NotificationPath, bytes.NewReader(raw))
+		req.Header.Set("Client-Id", merchant)
+		req.Header.Set("Request-Id", "refund-notice")
+		req.Header.Set("Request-Timestamp", stamp)
+		req.Header.Set("Signature", fixtureDokuSign(secret, merchant, "refund-notice", stamp, doku.NotificationPath, raw, false))
+		rec := httptest.NewRecorder()
+		processor.webhook(rec, req)
+		accessCode(t, rec, 200, "")
+		checkReceipt("refunded", "GET", "", "")
+	}
+	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+	check("SELECT COUNT(*) FROM doku_activity WHERE kind='refund' AND amount=2440000", 1)
+	check("SELECT COUNT(*) FROM doku_activity", 2)
+	checkStock(remaining)
 }
 
 func TestIOSOrderPackInventoryAndFreight(t *testing.T) {
