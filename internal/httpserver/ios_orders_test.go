@@ -143,6 +143,30 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	iosOrderRequest(t, mux, "GET", orderPath, "", map[string]string{"X-Order-Token": guest.AccessToken}, 404, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 409, nil)
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+overStock.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": overStock.GuestToken}, 409, nil)
+	// Losing the original session cannot orphan the receipt or consume a later cart.
+	if _, err := s.Exec("DELETE FROM sessions WHERE account_id=41"); err != nil {
+		t.Fatal(err)
+	}
+	iosOrderRequest(t, mux, "POST", path, reserve, account, 401, nil)
+	if _, err := s.Exec("UPDATE delivery_quotes SET created_at=0 WHERE id=?", quote.Key); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Exec("INSERT INTO sessions VALUES(?,?,?)", hash(replacement), 41, time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	signedIn := map[string]string{"Authorization": "Bearer " + replacement}
+	iosOrderRequest(t, mux, "PUT", "/cart", `{"items":[{"variant":"panjang","quantity":1,"pack_grams":500}]}`, signedIn, 200, nil)
+	iosOrderRequest(t, mux, "POST", path, reserve, wrongAccount, 404, nil)
+	var replay iosOrder
+	iosOrderRequest(t, mux, "POST", path, reserve, signedIn, 200, &replay)
+	iosOrderRequest(t, mux, "GET", "/cart", "", signedIn, 200, &saved)
+	if replay.ID != order.ID || replay.AccessToken != "" || len(saved.Items) != 1 || saved.Items[0].Variant != "panjang" {
+		t.Fatal("same-account retry lost the receipt or changed the new cart")
+	}
 	for query, want := range map[string]int{
 		"SELECT COUNT(*) FROM orders":                          2,
 		"SELECT COUNT(*) FROM order_lines":                     2,

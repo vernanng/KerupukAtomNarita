@@ -14,10 +14,34 @@ struct CheckoutReview: Codable, Hashable {
         return value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    static func scope(_ token: String?) -> String {
-        guard let token else { return "pending-checkout-guest" }
-        // Do not duplicate the bearer token outside the protected sign-in item.
-        return "pending-checkout-" + Data(SHA256.hash(data: Data(token.utf8))).base64EncodedString()
+    static func scope(_ accountID: Int64?) -> String {
+        guard let accountID else { return "pending-checkout-guest" }
+        return "pending-checkout-account-\(accountID)"
+    }
+
+    static func legacyScope(_ session: String) -> String {
+        "pending-checkout-" + Data(SHA256.hash(data: Data(session.utf8))).base64EncodedString()
+    }
+
+    var hasValidLines: Bool {
+        !lines.isEmpty && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
+            !$0.variant.isEmpty && $0.quantity > 0 && ($0.packGrams == 500 || $0.packGrams == 1000)
+        }
+    }
+
+    // Receipt prices and server ordering are not part of the selected packs.
+    static func packs(_ lines: [CheckoutLine]) -> [CheckoutLine] {
+        lines.map {
+            CheckoutLine(variant: $0.variant, quantity: $0.quantity, packGrams: $0.packGrams)
+        }.sorted { $0.id < $1.id }
+    }
+
+    func matchesCart(_ cart: [String: Int]) -> Bool {
+        CheckoutLine.cart(cart) == Self.packs(lines)
+    }
+
+    func cartNotice(_ cart: [String: Int]) -> String? {
+        cart.isEmpty || matchesCart(cart) ? nil : "Keranjang yang berubah tetap disimpan."
     }
 }
 
@@ -33,11 +57,9 @@ struct PendingCheckout: Codable, Equatable {
 
     func matches(_ order: CheckoutOrder) -> Bool {
         let quote = review.quote
-        let lines = order.items.map {
-            CheckoutLine(variant: $0.variant, quantity: $0.quantity, packGrams: $0.packGrams)
-        }.sorted { $0.id < $1.id }
+        let lines = CheckoutReview.packs(order.items)
         return order.id > 0 && order.paymentMethod == method.rawValue &&
-            order.deliveryMethod == review.delivery.rawValue && lines == review.lines &&
+            order.deliveryMethod == review.delivery.rawValue && lines == CheckoutReview.packs(review.lines) &&
             order.total == quote.total && order.subtotal == quote.subtotal && order.shippingFee == quote.shippingFee &&
             (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
     }
@@ -45,23 +67,73 @@ struct PendingCheckout: Codable, Equatable {
     struct Storage {
         let read: (String) throws -> String?
         let write: (String, String) throws -> Void
+        let remove: (String) throws -> Void
 
         static let keychain = Storage(
             read: { try KeychainStore.readSession(account: $0)?.token },
-            write: { try KeychainStore.save($1, account: $0) }
+            write: { try KeychainStore.save($1, account: $0) },
+            remove: { try KeychainStore.remove(account: $0) }
         )
     }
 
+    struct DamagedRecord: Error {
+        let key: String
+    }
+
     static func load(owner: String, storage: Storage = .keychain) throws -> Self? {
-        guard let value = try storage.read(owner) else { return nil }
-        let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
-        guard pending.review.owner == owner else { throw AccountError.keychain }
-        return pending
+        do {
+            guard let value = try storage.read(owner) else { return nil }
+            let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
+            let quote = pending.review.quote
+            guard pending.review.owner == owner, pending.review.hasValidLines, quote.hasValidAmounts,
+                  CheckoutReview.validKey(quote.key, length: 32),
+                  quote.paymentMethods.contains(pending.method.rawValue),
+                  owner == CheckoutReview.scope(nil) ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil
+            else { throw DamagedRecord(key: owner) }
+            return pending
+        } catch is DecodingError {
+            throw DamagedRecord(key: owner)
+        }
+    }
+
+    // An upgrade can interrupt either write. Never drop the session-scoped
+    // original until the verified account has an identical, readable copy.
+    static func recover(owner: String, session: String?, storage: Storage = .keychain) throws -> Self? {
+        let current = try load(owner: owner, storage: storage)
+        guard let session, owner != CheckoutReview.scope(nil) else { return current }
+        let legacy = CheckoutReview.legacyScope(session)
+        let prior: Self
+        do {
+            guard let stored = try load(owner: legacy, storage: storage) else { return current }
+            prior = stored
+        } catch let issue as DamagedRecord {
+            // A bad legacy item must not hide a verified account checkout.
+            guard let current else { throw issue }
+            return current
+        }
+        let r = prior.review
+        let moved = Self(review: CheckoutReview(quote: r.quote, lines: r.lines, delivery: r.delivery,
+                                                recipient: r.recipient, address: r.address, owner: owner),
+                         method: prior.method)
+        if let current, current != moved { return current }
+        try moved.save(storage: storage)
+        guard try load(owner: owner, storage: storage) == moved else { throw AccountError.keychain }
+        try storage.remove(legacy)
+        return moved
+    }
+
+    // Recheck after confirmation so a repaired or temporarily locked record survives.
+    static func discardDamaged(owner: String, storage: Storage = .keychain) throws {
+        do {
+            _ = try load(owner: owner, storage: storage)
+        } catch is DamagedRecord {
+            try storage.remove(owner)
+        }
     }
 
     // A callback from a dismissed review must not consume a later checkout.
-    func isCurrent(for token: String?, storage: Storage = .keychain) throws -> Bool {
-        guard review.owner == CheckoutReview.scope(token) else { return false }
+    func isCurrent(for owner: String?, storage: Storage = .keychain) throws -> Bool {
+        guard review.owner == owner else { return false }
         return try Self.load(owner: review.owner, storage: storage) == self
     }
 
@@ -323,9 +395,9 @@ struct CheckoutDeliveryView: View {
     }
 
     private func loadQuote() async {
-        guard !loading else { return }
+        guard !loading, let scope = shop.checkoutOwner else { return }
         do {
-            if let pending = try PendingCheckout.load(owner: CheckoutReview.scope(shop.token)) {
+            if let pending = try PendingCheckout.recover(owner: scope, session: shop.token) {
                 retryMethod = pending.method
                 review = pending.review
                 return
@@ -382,7 +454,7 @@ struct CheckoutDeliveryView: View {
                 .filter { !$0.isEmpty }.joined(separator: ", ")
             review = CheckoutReview(
                 quote: quote, lines: items, delivery: method, recipient: currentName,
-                address: description, owner: CheckoutReview.scope(owner)
+                address: description, owner: scope
             )
         } catch {
             self.error = error.localizedDescription
@@ -408,7 +480,7 @@ struct CheckoutReviewView: View {
 
     // An uncertain reservation must still be retried with its original key.
     private var cartChanged: Bool {
-        pendingMethod == nil && CheckoutLine.cart(shop.cart) != review.lines
+        pendingMethod == nil && !review.matchesCart(shop.cart)
     }
 
     var body: some View {
@@ -451,6 +523,13 @@ struct CheckoutReviewView: View {
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
                 Section("Pembayaran") {
+                    // A pre-upgrade checkout keyed to a previous session cannot
+                    // be attributed to this account after the token changes.
+                    if pendingMethod == nil, shop.token != nil, !saving {
+                        Text("Pernah memesan sebelum masuk kembali? Pesanan itu mungkin sudah tercatat. Periksa riwayat agar tidak memesan dua kali.")
+                            .font(.subheadline)
+                        NavigationLink("Periksa riwayat pesanan") { OrdersView() }
+                    }
                     if pendingMethod != nil && !saving {
                         Text("Coba lagi dengan cara pembayaran yang sama untuk memeriksa pesanan ini.")
                     }
@@ -488,7 +567,8 @@ struct CheckoutReviewView: View {
 
     private func reserve(_ method: CheckoutPaymentMethod) async {
         guard !cartChanged, !saving, pendingMethod == nil || pendingMethod == method else { return }
-        guard review.owner == CheckoutReview.scope(shop.token) else {
+        let session = shop.token
+        guard review.owner == shop.checkoutOwner else {
             error = "Akun berubah. Kembali dan tinjau ulang pesanan."
             return
         }
@@ -508,7 +588,7 @@ struct CheckoutReviewView: View {
                 "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
                 method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
             )
-            guard try pending.isCurrent(for: shop.token) else { return }
+            guard session == shop.token, try pending.isCurrent(for: shop.checkoutOwner) else { return }
             guard pending.matches(newOrder) else { throw URLError(.badServerResponse) }
             if let token = newOrder.accessToken {
                 do {
@@ -520,17 +600,14 @@ struct CheckoutReviewView: View {
                 }
             }
             try KeychainStore.remove(account: review.owner)
-            if CheckoutLine.cart(shop.cart) == review.lines {
-                shop.cart = [:]
-            } else {
-                receiptNotice = "Keranjang yang berubah tetap disimpan."
-            }
+            receiptNotice = review.cartNotice(shop.cart)
+            if review.matchesCart(shop.cart) { shop.cart = [:] }
             shop.receiptToken = newOrder.accessToken
             shop.receiptID = newOrder.id
             autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
             order = newOrder
         } catch let issue as APIError {
-            guard (try? pending.isCurrent(for: shop.token)) == true else { return }
+            guard session == shop.token, (try? pending.isCurrent(for: shop.checkoutOwner)) == true else { return }
             if [400, 404, 409].contains(issue.status),
                (try? KeychainStore.remove(account: review.owner)) != nil {
                 pendingMethod = nil

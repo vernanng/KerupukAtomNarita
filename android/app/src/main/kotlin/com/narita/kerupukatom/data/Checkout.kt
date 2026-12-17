@@ -2,7 +2,10 @@ package com.narita.kerupukatom.data
 
 import com.narita.kerupukatom.model.*
 import com.narita.kerupukatom.ui.state.CartUiState
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -38,9 +41,24 @@ internal fun CartUiState.basket(): Basket {
     )
 }
 
+internal fun CartUiState.receiptMessage(orderID: Long): String {
+    val message = "Pesanan #$orderID tercatat."
+    return if (packQuantities.isEmpty()) message else "$message Keranjang yang berubah tetap disimpan."
+}
+
 private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
     it.code == if (code == "moro_pickup") "pickup" else code
 }.title
+
+internal fun CartUiState.withDraft(draft: NaritaDraftSnapshot) = copy(
+    packQuantities = draft.cartQuantities.toImmutableMap(), deliveryMethod = draft.deliveryMethod,
+    selectedDestination = draft.destination, streetAddress = draft.streetAddress,
+    recipientName = draft.recipientName, whatsappPhone = draft.whatsappPhone,
+    liveShippingQuote = null, checkoutBanner = null,
+)
+
+internal fun CartUiState.afterReservation(submitted: Basket, committed: NaritaDraftSnapshot): CartUiState =
+    if (basket() == submitted) withDraft(committed) else this
 
 @Serializable
 internal data class PricedPack(val variant: String, val quantity: Long, val pack_grams: Long, val unit_price: Long) {
@@ -116,12 +134,50 @@ internal class Checkout(
     private val store: NaritaPreferencesStore,
     private val cipher: TokenCipher = AndroidKeystoreTokenCipher("narita_checkout_v1"),
 ) {
-    suspend fun load(owner: Long): CheckoutRecord = withContext(Dispatchers.IO) {
-        val saved = store.checkout(owner) ?: return@withContext CheckoutRecord()
-        naritaJson.decodeFromString<CheckoutRecord>(checkNotNull(cipher.decrypt(saved)))
+    class Damaged(val owner: Long, val encrypted: String) : Exception()
+
+    private fun decode(owner: Long, saved: String): CheckoutRecord {
+        val raw = cipher.decryptChecked(saved) ?: throw Damaged(owner, saved)
+        return try {
+            val record = naritaJson.decodeFromString<CheckoutRecord>(raw)
+            record.pending?.let { review ->
+                require(review.owner == owner)
+                require(review.quote.quote_key.matches(Regex("[0-9a-f]{32}")))
+                require(if (owner == 0L) guestTokenPattern.matches(review.quote.guest_token.orEmpty())
+                        else review.quote.guest_token == null)
+                require(review.payment in review.quote.payment_methods)
+                require(review.quote.subtotal > 0 && review.quote.shipping_fee >= 0 &&
+                    review.quote.total > 0 && review.quote.total == review.quote.subtotal + review.quote.shipping_fee)
+                require(review.basket.items.isNotEmpty() && review.basket.items.all {
+                    it.quantity > 0 && it.pack_grams in listOf(500L, 1000L) && it.variant.isNotBlank()
+                })
+                require(review.basket.items.distinctBy { it.key }.size == review.basket.items.size)
+                review.basket.method
+            }
+            record.receipts.forEach { it.card() }
+            record
+        } catch (_: IllegalArgumentException) {
+            throw Damaged(owner, saved)
+        } catch (_: NoSuchElementException) {
+            throw Damaged(owner, saved)
+        }
     }
 
-    private suspend fun save(owner: Long, record: CheckoutRecord, clear: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun discardDamaged(issue: Damaged) = withContext(Dispatchers.IO) {
+        if (!session.isBuyer(issue.owner)) return@withContext
+        try {
+            decode(issue.owner, issue.encrypted)
+        } catch (_: Damaged) {
+            store.removeCheckoutIfUnchanged(issue.owner, issue.encrypted) { session.isBuyer(issue.owner) }
+        }
+    }
+
+    suspend fun load(owner: Long): CheckoutRecord = withContext(Dispatchers.IO) {
+        val saved = store.checkout(owner) ?: return@withContext CheckoutRecord()
+        decode(owner, saved)
+    }
+
+    private suspend fun save(owner: Long, record: CheckoutRecord, clear: ((NaritaDraftSnapshot) -> Boolean)? = null) = withContext(Dispatchers.IO) {
         store.saveCheckout(owner, cipher.encrypt(naritaJson.encodeToString(record)), clear)
     }
 
@@ -136,8 +192,13 @@ internal class Checkout(
         return Review(owner, basket, quote, payment)
     }
 
-    suspend fun reserve(review: Review, previous: CheckoutRecord, clear: Boolean): CheckoutRecord {
+    suspend fun reserve(
+        review: Review, previous: CheckoutRecord, draftWrites: List<Job> = emptyList(), currentBasket: () -> Basket,
+    ): Pair<CheckoutRecord, NaritaDraftSnapshot> {
         val owner = review.owner
+        // A fast receipt must not race cart persistence or the debounced contact save.
+        draftWrites.joinAll()
+        check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
         val raw = try {
@@ -155,8 +216,12 @@ internal class Checkout(
         require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
-        save(owner, record, clear)
-        return record
+        // A delayed response may arrive after a cart edit or a change of buyer.
+        val committed = save(owner, record) { draft ->
+            session.isBuyer(owner) && currentBasket() == review.basket &&
+                CartUiState().withDraft(draft).basket() == review.basket
+        }
+        return record to committed
     }
 
     suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {

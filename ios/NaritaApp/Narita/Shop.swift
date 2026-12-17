@@ -102,6 +102,7 @@ enum API {
     var token: String? {
         didSet {
             guard oldValue != token else { return }
+            checkoutAccountID = nil
             checkoutNavigationID = UUID()
             if oldValue != nil {
                 if token == nil { protectsSavedSignIn = false }
@@ -118,6 +119,12 @@ enum API {
     var tab = 0
     var featured = ""
     var checkoutNavigationID = UUID()
+    var checkoutAccountID: Int64?
+    var checkoutOwner: String? {
+        // A restored session must identify itself before reading any pending order.
+        guard token == nil || checkoutAccountID != nil else { return nil }
+        return CheckoutReview.scope(checkoutAccountID)
+    }
     var receiptReturnID = UUID()
     var receiptID: Int?
     var receiptToken: String?

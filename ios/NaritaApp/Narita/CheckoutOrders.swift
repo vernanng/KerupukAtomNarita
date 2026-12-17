@@ -8,6 +8,7 @@ private struct CheckoutOrderFilter: Equatable {
 }
 
 struct OrdersView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @Environment(Shop.self) private var shop
     @State private var orders: [CheckoutOrder] = []
@@ -93,7 +94,9 @@ struct OrdersView: View {
                              : "Pesanan yang Anda buat akan tampil di sini.")
                     } actions: {
                         if !unpaid {
-                            Button("Mulai Pesan") { shop.tab = 1 }
+                            Button(shop.tab == 1 ? "Kembali ke pesanan" : "Mulai Pesan") {
+                                if shop.tab == 1 { dismiss() } else { shop.tab = 1 }
+                            }
                                 .buttonStyle(.borderedProminent)
                         }
                     }

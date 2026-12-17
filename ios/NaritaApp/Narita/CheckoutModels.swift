@@ -38,11 +38,12 @@ struct CheckoutSavedCart: Decodable {
 }
 
 struct CheckoutContact: Decodable {
+    let id: Int64
     let customerName: String
     let whatsapp: String
 
     enum CodingKeys: String, CodingKey {
-        case customerName = "customer_name"
+        case id, customerName = "customer_name"
         case whatsapp
     }
 }
