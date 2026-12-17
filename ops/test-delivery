@@ -23,6 +23,8 @@ def reject(fn, *args):
     raise AssertionError("Unexpected acceptance")
 
 assert review(pr)["reviewed_head"] == sha
+assert review(dict(pr, body=body.replace("Sam", "@Sam")))["reviewer"] == "@Sam"
+reject(review, dict(pr, body=body.replace("Sam", "@WrItEr")))
 for invalid in (template, body.replace(sha, sha[:7]), body.replace("pass", "pending"),
                 body.replace("Sam", "writer"), body.replace("Sam", ""), body + "\n- Decision: pass"):
     reject(review, dict(pr, body=invalid))

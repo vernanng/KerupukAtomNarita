@@ -30,11 +30,13 @@ def review(pr, routine=False):
     if risk not in ("routine", "sensitive", "cross-platform"):
         raise ValueError("Specify routine, sensitive or cross-platform risk")
     allowed = ("independent", "self") if routine and risk == "routine" else ("independent",)
-    if field("Review type") not in allowed or field("Decision") != "pass":
+    review_type = field("Review type")
+    if review_type not in allowed or field("Decision") != "pass":
         raise ValueError("Review incomplete or independent review required")
     reviewer = field("Reviewer")
-    if reviewer.lower() in ("pending", "unknown", "tbd", "none", "n/a", "-") or (
-        field("Review type") == "independent" and reviewer.lower() in ("self", "author", pr["user"]["login"].lower())
+    identity = reviewer.lstrip("@").strip().lower()
+    if identity in ("", "pending", "unknown", "tbd", "none", "n/a", "-") or (
+        review_type == "independent" and identity in ("self", "author", pr["user"]["login"].lower())
     ):
         raise ValueError("Identify the reviewer")
     sha = pr["head"]["sha"]
