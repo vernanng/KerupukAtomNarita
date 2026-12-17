@@ -48,18 +48,18 @@ else:
             paths = state / f"pr-files-{number}"
             changed = len(paths.read_text().splitlines()) if paths.exists() else 0
             rows.append(dict(number=int(number), title=f"Fake PR {number}", headRefName=branch,
-                             changedFiles=changed))
+                             changedFiles=changed, body=""))
     print(json.dumps(rows))
 PYJSON
 		exit 0
 		;;
 	esac
 	;;
-"api --paginate")
+"api repos/{owner}/{repo}/pulls/"*)
 	case "$*" in
 	*'/pulls/'*'/files?'*)
 		n=$(printf '%s\n' "$*" | sed -n 's@.*/pulls/\([0-9]*\)/files?.*@\1@p')
-		python3 - "$state/pr-files-$n" <<'PYJSON'
+		python3 - "$state/pr-files-$n" "${2##*=}" <<'PYJSON'
 import json
 import sys
 from pathlib import Path
@@ -71,7 +71,8 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     if separator:
         row["previous_filename"] = previous
     files.append(row)
-print(json.dumps([files]))
+start = (int(sys.argv[2]) - 1) * 100
+print(json.dumps(files[start:start + 100]))
 PYJSON
 		exit 0
 		;;

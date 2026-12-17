@@ -115,6 +115,11 @@ grep -qxF -- '- **Claimed files / areas:** ops/a, ops/b' "$state/body-42"
 grep -qxF -- '- **Preview port:** 18555' "$state/body-42"
 grep -qxF -- '- **Last checkpoint:** Intake' "$state/body-42"
 
+# A different tool cannot reuse the branch and replace the owner.
+(NARITA_AGENT=Pi expect_rc 1 42 demo)
+grep -q 'already claimed by Codex' "$tmp/err"
+grep -qxF -- '- **Owner / Tool:** Codex' "$state/body-42"
+
 # Re-running is idempotent: no new commit or PR.
 expect_rc 0 42 demo
 grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/out"
