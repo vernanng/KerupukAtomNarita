@@ -1,6 +1,9 @@
 -- Run on a restored copy with sqlite3 -readonly. One statement = one read snapshot.
 -- IDs are local to the indicated table; no contact details or payment tokens.
-WITH lines AS (
+-- Match internal/catalog.ValidStorageKey, including the historical Bulat spelling.
+WITH catalog(variant) AS (
+    VALUES ('bulat'), ('panjang'), ('warna-warni-panjang'), ('warna-warna-bulat')
+), lines AS (
     SELECT order_id, SUM(quantity * unit_price) AS subtotal,
            SUM(quantity * pack_grams) AS grams,
            MIN(quantity > 0 AND kg = CASE pack_grams WHEN 1000 THEN quantity ELSE 0 END) AS valid
@@ -12,6 +15,9 @@ WITH lines AS (
        OR o.total <> l.subtotal + o.shipping_fee OR o.total_grams <> l.grams
        OR o.total_kg <> (l.grams + 999) / 1000
     UNION ALL
+    SELECT 'stock', variant, 'missing stock row' FROM catalog
+    WHERE NOT EXISTS (SELECT 1 FROM online_stock s WHERE s.variant = catalog.variant)
+    UNION ALL
     SELECT 'stock', variant, 'grams or legacy kg' FROM online_stock
     WHERE grams < 0 OR kg <> grams / 1000
     UNION ALL
@@ -20,7 +26,7 @@ WITH lines AS (
     LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
     LEFT JOIN doku_activity r ON r.reference = a.reference AND r.kind = 'refund'
     LEFT JOIN payment_resolutions x ON x.order_id = o.id
-    WHERE a.amount <> o.total
+    WHERE o.payment_method <> 'online' OR a.amount <> o.total
        OR (a.state IN ('paid','refunded')) <> (p.id IS NOT NULL)
        OR (a.state = 'paid') <> (o.status IN ('paid','late_paid'))
        OR p.amount <> a.amount OR p.provider_reference <> a.request_id

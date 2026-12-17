@@ -149,6 +149,14 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			execFixture(t, s, "UPDATE orders SET total_grams=1500 WHERE id=1")
 			checkReport(t, path, "order 1: lines or totals")
 			execFixture(t, s, "UPDATE orders SET total_grams=2000 WHERE id=1")
+			execFixture(t, s, "DELETE FROM online_stock WHERE variant='warna-warna-bulat'")
+			checkReport(t, path, "stock warna-warna-bulat: missing stock row")
+			execFixture(t, s, "INSERT INTO online_stock(variant) VALUES('warna-warna-bulat')")
+			execFixture(t, s, "UPDATE orders SET payment_method='at_pickup' WHERE id=1")
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, "UPDATE orders SET payment_method='online' WHERE id=1")
+			checkReport(t, path)
+
 			// Compare balances to original lines, not just the derived Bon view.
 			execFixture(t, s, "UPDATE bon_pickups SET total=320000 WHERE id=7")
 			check("SELECT due FROM bon_balances WHERE id=7", 240000)
