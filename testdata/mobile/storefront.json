@@ -1,0 +1,17 @@
+{
+  "shop": {
+    "name": "Test Shop", "street": "Test Street", "area": "Moro",
+    "plusCode": "Q5X3+2F", "mapsUrl": "https://maps.example.test/"
+  },
+  "pricePerKg": 120000,
+  "pricePer500g": 60000,
+  "onlinePaymentReady": false,
+  "kantorPosMinRatePerKg": 19800,
+  "variants": [
+    {
+      "key": "bulat", "name": "Bulat", "color": "Keemasan", "shape": "Bulat",
+      "description": "Bulat", "imagePath": "/static/varian-bulat.webp",
+      "inStock": true, "inStock500g": true, "inStock1Kg": false
+    }
+  ]
+}
