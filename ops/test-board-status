@@ -18,11 +18,13 @@ printf '%s\n' "$*" >>"$state/gh.log"
 case "$1 $2" in
 "project field-list")
 	[ -z "${fail_project:-}" ] || exit 1
-	printf 'In Progress\nDone\n'
+	printf 'In Progress\nBlocked\nIn Review\nDone\n'
 	;;
 "issue view") echo "https://github.com/o/r/issues/$3" ;;
 "project item-add") echo ITEM_42 ;;
-"project item-edit") ;;
+"project item-edit") [ ! -f "$state/fail-edit" ] ;;
+"pr list") cat "$state/prs" ;;
+"project item-list") cat "$state/cards" ;;
 *) exit 1 ;;
 esac
 STUB
@@ -70,5 +72,33 @@ if [ -s "$tmp/gh.log" ]; then
 	printf 'bad arguments should not call gh\n' >&2
 	exit 1
 fi
+expect_rc 0 42 Blocked
+expect_rc 0 42 'In Review'
+expect_rc 2 --sync-reviews extra
+
+# Ready, draft, blocked, ambiguous, fork, already synced, missing, other repo.
+base=https://github.com/o/r
+for i in 1 2 3 4 5 6 7 8; do
+	draft=false fork=false
+	case "$i" in 2|6) draft=true ;; 5) fork=true ;; esac
+	printf '%s/pull/1%s\tissue-%s-test\t%s\t%s\n' "$base" "$i" "$i" "$draft" "$fork"
+done >"$tmp/prs"
+printf '%s/pull/24\tissue-4-other\ttrue\tfalse\n' "$base" >>"$tmp/prs"
+{
+	for i in 1 4 5 6; do printf '%s/issues/%s\tIn Progress\n' "$base" "$i"; done
+	printf '%s/issues/2\tIn Review\n%s/issues/3\tBlocked\n' "$base" "$base"
+	printf 'https://github.com/o/other/issues/8\tIn Progress\n'
+} >"$tmp/cards"
+: >"$tmp/gh.log"
+expect_rc 0 --sync-reviews
+printf 'board-status: #1 -> In Review\nboard-status: #2 -> In Progress\n' >"$tmp/expected"
+diff -u "$tmp/expected" "$tmp/out"
+[ "$(grep -c 'project item-' "$tmp/gh.log")" = 3 ]
+touch "$tmp/fail-edit"
+expect_rc 1 --sync-reviews
+grep -q 'cannot set #1' "$tmp/err"
+rm "$tmp/cards"
+expect_rc 1 --sync-reviews
+grep -q 'cannot list active cards' "$tmp/err"
 expect_rc 0 -h
 printf 'ok test-board-status\n'
