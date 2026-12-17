@@ -1,0 +1,11 @@
+{
+  "session_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "account": {
+    "id": 1,
+    "role": "customer",
+    "customer_name": "Rika",
+    "whatsapp": "+628123456789",
+    "whatsapp_opt_in": false,
+    "providers": ["email"]
+  }
+}

@@ -59,29 +59,13 @@ class NaritaApiParsingTest {
     @Test
     fun okHttpCachesStorefrontWithEtagAndQuotesGrams() = runTest {
         val server = MockWebServer()
-        val storefrontJson = """
-            {
-              "shop": {
-                "name": "Kerupuk Atom Narita",
-                "street": "Jl. Sudirman",
-                "area": "Moro",
-                "plusCode": "Q5X3+2F",
-                "mapsUrl": "https://maps.google.com/?q=narita"
-              },
-              "pricePerKg": 120000,
-              "pricePer500g": 60000,
-              "onlinePaymentReady": true,
-              "kantorPosMinRatePerKg": 19800,
-              "variants": []
-            }
-        """.trimIndent()
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
                 .setHeader("Cache-Control", "public, max-age=0")
                 .setHeader("ETag", "\"v1-narita\"")
-                .setBody(storefrontJson),
+                .setBody(mobileContract("storefront")),
         )
         server.enqueue(
             MockResponse()
@@ -92,20 +76,7 @@ class NaritaApiParsingTest {
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
-                .setBody(
-                    """
-                    {
-                      "provinceCode": "dki_jakarta",
-                      "provinceName": "DKI Jakarta",
-                      "weightKg": 2,
-                      "weightGrams": 1500,
-                      "billableKg": 2,
-                      "ratePerKg": 43650,
-                      "shippingCost": 87300,
-                      "etaDays": 5
-                    }
-                    """.trimIndent(),
-                ),
+                .setBody(mobileContract("shipping")),
         )
         server.start()
         try {
@@ -119,6 +90,10 @@ class NaritaApiParsingTest {
             assertFalse(first.fromCache)
             assertEquals(120_000L, first.storefront.pricePerKg)
             assertEquals(60_000L, first.storefront.pricePer500g)
+            val bulat = first.storefront.variants.single()
+            assertEquals("bulat", bulat.key)
+            assertTrue(bulat.inStock500g)
+            assertFalse(bulat.inStock1Kg)
             val firstReq = server.takeRequest()
             assertEquals("android", firstReq.getHeader("X-Client-Platform"))
 
