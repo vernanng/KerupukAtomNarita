@@ -23,15 +23,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Build and unit test
+        shell: bash
         run: |
+          destination='platform=iOS Simulator,name=iPhone Air,OS=27.2'
+          actions=(build test)
           if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
             export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+            # Boot during compilation and run tests on that same simulator.
+            udid=$(xcrun simctl list devices available --json | jq -er '
+              first(.devices["com.apple.CoreSimulator.SimRuntime.iOS-27-2"][]
+                    | select(.name == "iPhone Air") | .udid)')
+            destination="platform=iOS Simulator,id=$udid"
+            xcrun simctl bootstatus "$udid" -b &
+            boot_pid=$!
+            # The test action builds its dependencies, including the app.
+            actions=(test -parallel-testing-enabled NO -showBuildTimingSummary)
           fi
-          xcodebuild build test \
+          xcodebuild "${actions[@]}" \
             -project ios/NaritaApp/Narita.xcodeproj \
             -scheme Narita \
-            -destination 'platform=iOS Simulator,name=iPhone Air,OS=27.2' \
+            -destination "$destination" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -resultBundlePath "$RUNNER_TEMP/Narita.xcresult" \
             -skip-testing:NaritaUITests \
             CODE_SIGNING_ALLOWED=NO
+          if [ -n "${boot_pid:-}" ]; then wait "$boot_pid"; fi
