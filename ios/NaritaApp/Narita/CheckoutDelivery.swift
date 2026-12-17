@@ -511,6 +511,13 @@ struct CheckoutReviewView: View {
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
                 Section("Pembayaran") {
+                    // A pre-upgrade checkout keyed to a previous session cannot
+                    // be attributed to this account after the token changes.
+                    if pendingMethod == nil, shop.token != nil, !saving {
+                        Text("Pernah memesan sebelum masuk kembali? Pesanan itu mungkin sudah tercatat. Periksa riwayat agar tidak memesan dua kali.")
+                            .font(.subheadline)
+                        NavigationLink("Periksa riwayat pesanan") { OrdersView() }
+                    }
                     if pendingMethod != nil && !saving {
                         Text("Coba lagi dengan cara pembayaran yang sama untuk memeriksa pesanan ini.")
                     }

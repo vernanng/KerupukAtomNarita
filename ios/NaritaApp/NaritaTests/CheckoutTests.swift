@@ -215,6 +215,12 @@ import Testing
             if key == legacy || writable { values[key] = value }
         }, remove: { values[$0] = nil })
         try original.save(storage: storage)
+        // Even the same buyer's new token cannot identify a pre-upgrade
+        // record. Leave it untouched rather than guessing who owned it.
+        let replacement = UUID().uuidString
+        let before = values
+        #expect(try PendingCheckout.recover(owner: owner, session: replacement, storage: storage) == nil)
+        #expect(values == before)
         #expect(try PendingCheckout.recover(owner: CheckoutReview.scope(42), session: UUID().uuidString, storage: storage) == nil)
         #expect(throws: AccountError.self) { try PendingCheckout.recover(owner: owner, session: session, storage: storage) }
         #expect(try PendingCheckout.load(owner: legacy, storage: storage) == original)
