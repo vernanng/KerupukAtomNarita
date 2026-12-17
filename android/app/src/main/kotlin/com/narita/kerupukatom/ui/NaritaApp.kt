@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.narita.kerupukatom.data.Checkout
 import com.narita.kerupukatom.data.CheckoutRecord
 import com.narita.kerupukatom.data.basket
+import com.narita.kerupukatom.data.receiptMessage
 import com.narita.kerupukatom.data.Review
 import com.narita.kerupukatom.ui.customer.CheckoutDialog
 import kotlinx.coroutines.CancellationException
@@ -444,7 +445,7 @@ class NaritaViewModel(
         check(record.pending == null || record.pending.quote.quote_key == selected.quote.quote_key)
         retryReservation = true
         _ordersState.update { it.copy(pending = true) }
-        val (result, cleared) = reserve(selected, record) { cartState.value.basket() }
+        val (result, cleared) = reserve(selected, record, draftSaveJob) { cartState.value.basket() }
         if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = false
         review = null
@@ -454,8 +455,7 @@ class NaritaViewModel(
             _cartState.update { it.copy(packQuantities = emptyMap<String, Long>().toImmutableMap(),
                 deliveryMethod = DeliveryOption.PICKUP, selectedDestination = null, liveShippingQuote = null, checkoutBanner = null) }
         }
-        val message = "Pesanan #${result.receipts.first().id} tercatat."
-        showReceipts(owner, result, if (clear) message else "$message Keranjang yang berubah tetap disimpan.")
+        showReceipts(owner, result, cartState.value.receiptMessage(result.receipts.first().id))
         _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
         refreshStorefront(forceNetwork = true)
     }

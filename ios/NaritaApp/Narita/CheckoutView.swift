@@ -44,7 +44,7 @@ struct CheckoutView: View {
     @State private var saving = false
     @State private var cartError: String?
     private enum Recovery {
-        case loading, unavailable, damaged(String), pending(PendingCheckout), empty
+        case loading, unavailable, damaged(owner: String, key: String), pending(PendingCheckout), empty
     }
     @State private var recovery = Recovery.loading
     @State private var confirmDiscard = false
@@ -237,13 +237,13 @@ struct CheckoutView: View {
             }
             guard let owner = shop.checkoutOwner else { throw AccountError.invalidResponse }
             do {
-                if let pending = try PendingCheckout.load(owner: owner) {
+                if let pending = try PendingCheckout.recover(owner: owner, session: session) {
                     recovery = .pending(pending)
                 } else {
                     recovery = .empty
                 }
-            } catch is PendingCheckout.DamagedRecord {
-                recovery = .damaged(owner)
+            } catch let issue as PendingCheckout.DamagedRecord {
+                recovery = .damaged(owner: owner, key: issue.key)
             }
         } catch {
             guard !Task.isCancelled, shop.token == session else { return }
@@ -289,14 +289,14 @@ struct CheckoutView: View {
                     ProgressView("Memeriksa pesanan terakhir")
                 case .unavailable:
                     Button("Coba baca ulang pesanan terakhir") { Task { await loadRecovery() } }
-                case .damaged(let owner):
+                case .damaged(let owner, let key):
                     Button("Data pesanan rusak. Lihat pilihan") { confirmDiscard = true }
                         .confirmationDialog("Hapus data pesanan yang rusak di perangkat ini?",
                                             isPresented: $confirmDiscard, titleVisibility: .visible) {
                             Button("Sudah saya periksa, hapus data", role: .destructive) {
                                 guard shop.checkoutOwner == owner else { return }
                                 do {
-                                    try PendingCheckout.discardDamaged(owner: owner)
+                                    try PendingCheckout.discardDamaged(owner: key)
                                     Task { await loadRecovery() }
                                 } catch {
                                     recovery = .unavailable

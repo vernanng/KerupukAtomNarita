@@ -85,6 +85,9 @@ import Testing
         #expect(retry.review.owner != CheckoutReview.scope(41))
         #expect(retry.review.matchesCart(["bulat-500g": 1, "bulat": 1]))
         #expect(!retry.review.matchesCart(["bulat-500g": 3]))
+        #expect(retry.review.cartNotice([:]) == nil)
+        #expect(retry.review.cartNotice(["bulat": 1, "bulat-500g": 1]) == nil)
+        #expect(retry.review.cartNotice(["bulat-500g": 3]) != nil)
 
         let payload = """
         {"id":73,"status":"pickup_unpaid","payment_method":"pay_at_store","delivery_method":"moro_pickup",
@@ -148,6 +151,33 @@ import Testing
         let other = CheckoutReview.scope(42)
         values[other] = values[owner]
         #expect(throws: PendingCheckout.DamagedRecord.self) { try PendingCheckout.load(owner: other, storage: storage) }
+    }
+
+    @Test func upgradingSessionCheckoutKeepsOriginalUntilAccountCopyIsReadable() throws {
+        let session = UUID().uuidString
+        let legacy = CheckoutReview.legacyScope(session)
+        let owner = CheckoutReview.scope(41)
+        let quote = CheckoutQuote(key: String(repeating: "a", count: 32), subtotal: 120000, shippingFee: 0,
+                                  total: 120000, paymentMethods: ["pay_at_store"], guestToken: nil)
+        let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1]),
+                                    delivery: .pickup, recipient: "Test", address: "", owner: legacy)
+        let original = PendingCheckout(review: review, method: .atStore)
+        var values: [String: String] = [:]
+        var writable = false
+        let storage = PendingCheckout.Storage(read: { values[$0] }, write: { key, value in
+            if key == legacy || writable { values[key] = value }
+        }, remove: { values[$0] = nil })
+        try original.save(storage: storage)
+        #expect(try PendingCheckout.recover(owner: CheckoutReview.scope(42), session: UUID().uuidString, storage: storage) == nil)
+        #expect(throws: AccountError.self) { try PendingCheckout.recover(owner: owner, session: session, storage: storage) }
+        #expect(try PendingCheckout.load(owner: legacy, storage: storage) == original)
+        writable = true
+        let moved = try #require(try PendingCheckout.recover(owner: owner, session: session, storage: storage))
+        #expect(moved.headers == original.headers)
+        #expect(moved.method == original.method)
+        #expect(moved.review.owner == owner)
+        #expect(values[legacy] == nil)
+        #expect(try PendingCheckout.recover(owner: owner, session: UUID().uuidString, storage: storage) == moved)
     }
 
     @Test func damagedCheckoutRequiresExplicitDiscardAndLockedStorageCannotBeCleared() throws {

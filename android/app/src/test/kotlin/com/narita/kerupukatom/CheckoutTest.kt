@@ -166,6 +166,30 @@ class CheckoutTest {
         }
     }
 
+    @Test fun receiptMentionsOnlyANonEmptyRemainingCart() {
+        assertEquals("Pesanan #73 tercatat.", CartUiState().receiptMessage(73))
+        assertTrue(cart.receiptMessage(73).contains("Keranjang"))
+    }
+
+    @Test fun fastReceiptWaitsForTheLastContactWrite() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+            val pendingWrite = launch(start = CoroutineStart.LAZY) {
+                store.saveContactDraft(cart.streetAddress, cart.recipientName, cart.whatsappPhone)
+            }
+            val quote = OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store"), "b".repeat(64))
+            val review = Review(0, cart.basket(), quote, "pay_at_store")
+            server.enqueue(MockResponse().setBody(receipt))
+            val (_, cleared) = checkout.reserve(review, CheckoutRecord(), pendingWrite) { cart.basket() }
+            assertTrue(cleared)
+            assertTrue(store.readInitialSnapshot().cartQuantities.isEmpty())
+            assertEquals(cart.recipientName, store.readInitialSnapshot().recipientName)
+        }
+    }
+
     @Test fun lateResponsesCannotClearANewerCartOrCrossAccounts() = runBlocking {
         for (switchBuyer in listOf(false, true)) MockWebServer().use { server ->
             val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))

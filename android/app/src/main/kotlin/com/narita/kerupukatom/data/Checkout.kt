@@ -4,6 +4,7 @@ import com.narita.kerupukatom.model.*
 import com.narita.kerupukatom.ui.state.CartUiState
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -37,6 +38,11 @@ internal fun CartUiState.basket(): Basket {
         dest?.provinceCode.orEmpty(), dest?.city.orEmpty(), dest?.postalCode.orEmpty(),
         if (pickup || deliveryMethod == DeliveryOption.TANJUNG_BATU) "" else streetAddress.trim(),
     )
+}
+
+internal fun CartUiState.receiptMessage(orderID: Long): String {
+    val message = "Pesanan #$orderID tercatat."
+    return if (packQuantities.isEmpty()) message else "$message Keranjang yang berubah tetap disimpan."
 }
 
 private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
@@ -120,8 +126,12 @@ internal class Checkout(
         return Review(owner, basket, quote, payment)
     }
 
-    suspend fun reserve(review: Review, previous: CheckoutRecord, currentBasket: () -> Basket): Pair<CheckoutRecord, Boolean> {
+    suspend fun reserve(
+        review: Review, previous: CheckoutRecord, draftWrite: Job? = null, currentBasket: () -> Basket,
+    ): Pair<CheckoutRecord, Boolean> {
         val owner = review.owner
+        // A fast receipt must not race the last debounced contact save.
+        draftWrite?.join()
         check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
