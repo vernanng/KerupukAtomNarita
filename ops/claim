@@ -16,7 +16,7 @@ Requires repository-relative paths via --files or the issue's Live State for
 a new claim. Checks dependencies and ownership before opening the branch.
 Then adds an empty start commit when the branch has none, pushes, opens a
 Draft PR (Refs #N), moves the board card to In Progress and fills Live State.
-Requires NARITA_AGENT, e.g. NARITA_AGENT='Codex / GPT-6'.
+Requires NARITA_AGENT, e.g. NARITA_AGENT=Codex.
 EOF
 }
 
@@ -69,9 +69,10 @@ case "$port" in
 *[!0-9]*) bad "invalid port: $port" ;;
 *) { [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } || bad "invalid port: $port" ;;
 esac
-[ -n "${NARITA_AGENT:-}" ] || bad 'set NARITA_AGENT to "<tool> / <model-name>"'
+[ -n "${NARITA_AGENT:-}" ] || bad 'set NARITA_AGENT to the tool name'
 
 ops_dir=$(cd "$(dirname "$0")" && pwd)
+. "$ops_dir/attribution.sh"
 root=$(git rev-parse --show-toplevel 2>/dev/null) || fail 'not inside a git worktree'
 branch="issue-$issue-$slug"
 primary=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
@@ -141,14 +142,16 @@ else
 fi
 
 # Publish ownership before exposing the branch or draft. A retry can resume the reservation.
-set -- status='In Progress' owner="$NARITA_AGENT" branch="\`$branch\`"
+set -- status='In Progress' owner="$agent_tool" branch="\`$branch\`"
 [ "$files_set" = 0 ] || set -- "$@" files="$files"
 [ -z "$port" ] || set -- "$@" port="$port"
 sh "$ops_dir/live-state" "$issue" "$@" >/dev/null || fail "could not reserve file scope on issue #$issue"
 
 if [ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 0 ]; then
 	# Build the empty start commit from HEAD's tree so staged changes stay staged.
-	start=$(git -C "$wt" commit-tree -p HEAD -m "Start $branch" "HEAD^{tree}")
+	set -- -p HEAD -m "Start $branch"
+	[ -z "$coauthor" ] || set -- "$@" -m "$coauthor"
+	start=$(git -C "$wt" commit-tree "$@" "HEAD^{tree}")
 	git -C "$wt" update-ref -m "claim: Start $branch" "refs/heads/$branch" "$start" "$(git -C "$wt" rev-parse HEAD)"
 fi
 git -C "$wt" push -q -u origin "$branch" 2>"$tmp/err" || fail "git push failed: $(head -n 1 "$tmp/err")"
@@ -159,8 +162,8 @@ pr=$(cd "$wt" && gh pr list --head "$branch" --base main --state open --json num
 if [ -z "$pr" ]; then
 	template=$wt/.github/PULL_REQUEST_TEMPLATE.md
 	if [ -f "$template" ]; then
-		# Literal replacements: <issue-number> everywhere, <tool> / <model-name> on the Created by line.
-		NARITA_ISSUE=$issue awk '
+		# Support both current and older templates on existing branches.
+		NARITA_ISSUE=$issue NARITA_TOOL=$agent_tool awk '
 			function swap(s, from, to,   i, out) {
 				out = ""
 				while ((i = index(s, from)) > 0) { out = out substr(s, 1, i - 1) to; s = substr(s, i + length(from)) }
@@ -168,12 +171,15 @@ if [ -z "$pr" ]; then
 			}
 			{
 				line = swap($0, "<issue-number>", ENVIRON["NARITA_ISSUE"])
-				if (line ~ /Created by/) line = swap(line, "<tool> / <model-name>", ENVIRON["NARITA_AGENT"])
+				if (line ~ /Created by/) {
+					sub(/<tool> \/ <model-name>/, "<tool>", line)
+					line = swap(line, "<tool>", ENVIRON["NARITA_TOOL"])
+				}
 				print line
 			}
 		' "$template" >"$tmp/body"
 	else
-		printf 'Refs #%s\n\n## Author / Model\n- **Created by:** `%s`\n' "$issue" "$NARITA_AGENT" >"$tmp/body"
+		printf 'Refs #%s\n\n## Author\n- **Created by:** `%s`\n' "$issue" "$agent_tool" >"$tmp/body"
 	fi
 	(cd "$wt" && gh pr create --draft --base main --head "$branch" --title "$title" --body-file "$tmp/body") >"$tmp/created" 2>"$tmp/err" ||
 		fail "gh pr create failed: $(head -n 1 "$tmp/err")"

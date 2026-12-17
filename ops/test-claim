@@ -26,8 +26,8 @@ cat >.github/PULL_REQUEST_TEMPLATE.md <<'EOF'
 ## Linked Issue
 Refs #<issue-number>
 
-## Author / Model
-- **Created by:** `<tool> / <model-name>`
+## Author
+- **Created by:** `<tool>`
 - **Reviewer:** `<tool> / <model-name>` (fresh context)
 EOF
 git add .github
@@ -37,7 +37,7 @@ git push -q -u origin main 2>/dev/null
 cat >"$state/body-42" <<'EOF'
 ## Live State
 - **Status:** Backlog
-- **Owner / Tool / Model:** unassigned
+- **Owner / Tool:** unassigned
 - **Branch / Worktree:** pending
 - **PR:** pending
 - **Claimed files / areas:** none
@@ -99,15 +99,16 @@ expect_rc 0 42 demo --port 18555 --files 'ops/a, ops/b'
 grep -qx "claim: issue-42-demo @ $wt PR https://github.com/o/r/pull/500" "$tmp/out"
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = issue-42-demo ]
 [ "$(git -C "$wt" log -1 --format=%s)" = 'Start issue-42-demo' ]
+[ "$(git -C "$wt" log -1 --format=%b)" = 'Co-authored-by: Codex <noreply@openai.com>' ]
 [ "$(git -C "$wt" rev-list --count origin/main..HEAD)" = 1 ]
 [ "$(git --git-dir="$tmp/origin.git" rev-parse issue-42-demo)" = "$(git -C "$wt" rev-parse HEAD)" ]
 grep -q 'pr create --draft --base main --head issue-42-demo --title Fake issue 42' "$state/gh.log"
 grep -qx 'Refs #42' "$state/pr-body-500"
-grep -qxF -- '- **Created by:** `Codex / Test Model (High)`' "$state/pr-body-500"
+grep -qxF -- '- **Created by:** `Codex`' "$state/pr-body-500"
 grep -qxF -- '- **Reviewer:** `<tool> / <model-name>` (fresh context)' "$state/pr-body-500"
 grep -q 'item-edit 9 --owner vernanng --url https://github.com/o/r/issues/42 --field Status --value In Progress' "$state/gh.log"
 grep -qxF -- '- **Status:** In Progress' "$state/body-42"
-grep -qxF -- '- **Owner / Tool / Model:** Codex / Test Model (High)' "$state/body-42"
+grep -qxF -- '- **Owner / Tool:** Codex' "$state/body-42"
 grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\`" "$state/body-42"
 grep -qxF -- '- **PR:** pending' "$state/body-42"
 grep -qxF -- '- **Claimed files / areas:** ops/a, ops/b' "$state/body-42"

@@ -9,7 +9,7 @@ Usage: sh ops/live-state <issue-number> key=value [key=value...]
 
 Keys and the Live State line each one sets:
   status      - **Status:**
-  owner       - **Owner / Tool / Model:**
+  owner       - **Owner / Tool:**
   branch      - **Branch / Worktree:**
   files       - **Claimed files / areas:**
   port        - **Preview port:**
@@ -54,7 +54,7 @@ for arg in "$@"; do
 	value=$(printf '%s' "${arg#*=}" | tr '\r\n\t' '   ')
 	case "$key" in
 	status) label='Status' ;;
-	owner) label='Owner / Tool / Model' ;;
+	owner) label='Owner / Tool'; value=${value%% / *} ;;
 	branch) label='Branch / Worktree' ;;
 	files) label='Claimed files / areas' ;;
 	port) label='Preview port' ;;
@@ -102,6 +102,7 @@ awk -v pairs="$tmp/pairs" '
 			label = substr($0, 1, RLENGTH)
 			sub(/^[-*][[:space:]]+\*\*/, "", label)
 			sub(/:\*\*$/, "", label)
+			if (label == "Owner / Tool / Model") label = "Owner / Tool"
 			if (label in val) {
 				print "- **" label ":** " val[label]
 				done[label] = 1

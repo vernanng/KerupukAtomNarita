@@ -1,6 +1,6 @@
 # GitHub workflow
 
-Follow [issue through merge](../../CONTRIBUTING.md#from-issue-to-merge) for authorization and review. Run from the repository root. Set `NARITA_AGENT='<tool> / <model-name>'`. Use a GitHub CLI with named project fields (`gh project item-edit --help` should show `--field` and `--value`). Project access is required for card updates.
+Follow [issue through merge](../../CONTRIBUTING.md#from-issue-to-merge) for authorization and review. Run from the repository root. For Codex-assisted work, set `NARITA_AGENT=Codex`. `sh ops/commit -m "…"` preserves the Git author and adds a Codex co-author trailer. Claims use the same trailer on the start commit. Issues and PRs show only the tool. Use a GitHub CLI with named project fields (`gh project item-edit --help` should show `--field` and `--value`). Project access is required for card updates.
 
 ## Inspect and plan
 

@@ -2,8 +2,8 @@
 <!-- Keep Refs #<issue-number> while in draft; switch to Closes #<issue-number> only when full scope is ready. -->
 Refs #<issue-number>
 
-## Author / Model
-- **Created by:** `<tool> / <model-name>`
+## Author
+- **Created by:** `<tool>`
 
 ## Summary
 -

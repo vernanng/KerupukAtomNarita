@@ -19,6 +19,8 @@ def live_state(body):
     if len(section) > 1:
         section = re.split(r"(?m)^#", section[1], maxsplit=1)[0]
         for label, value in re.findall(r"(?m)^[-*]\s+\*\*([^*]+):\*\*[ \t]*([^\n]*)", section):
+            if label == "Owner / Tool / Model":
+                label = "Owner / Tool"
             if label in fields:
                 raise ValueError(f"duplicate Live State field {label}")
             fields[label] = value.strip()
@@ -76,7 +78,7 @@ if not re.fullmatch(r"[1-9][0-9]*", args.issue):
 try:
     state, fields = assess(args.issue)
     print(f"#{args.issue} {state}")
-    for label in ("Owner / Tool / Model", "Heartbeat", "Last checkpoint", "Next step / Blockers"):
+    for label in ("Owner / Tool", "Heartbeat", "Last checkpoint", "Next step / Blockers"):
         print(f"{label}: {show(fields.get(label) or 'unknown')}")
     if args.checkout is not None:
         if state != "stale":

@@ -20,4 +20,6 @@ Run focused tests while editing. Use `sh ops/check --plan PATH...` to preview co
 
 ## GitHub
 
+For Codex-assisted commits, set `NARITA_AGENT=Codex` and use `sh ops/commit -m "…"`. Preserve the configured Git author. Use only the tool name in issues and PRs.
+
 For authorized GitHub work follow [issue through merge](CONTRIBUTING.md#from-issue-to-merge), including the templates, Live State, review and recorded checks. Creating a draft leaves merge and cleanup for later authorization.
