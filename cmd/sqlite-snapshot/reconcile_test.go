@@ -149,6 +149,24 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			execFixture(t, s, "UPDATE orders SET total_grams=1500 WHERE id=1")
 			checkReport(t, path, "order 1: lines or totals")
 			execFixture(t, s, "UPDATE orders SET total_grams=2000 WHERE id=1")
+			// Compare balances to original lines, not just the derived Bon view.
+			execFixture(t, s, "UPDATE bon_pickups SET total=320000 WHERE id=7")
+			check("SELECT due FROM bon_balances WHERE id=7", 240000)
+			checkReport(t, path, "bon 7: lines or totals")
+			execFixture(t, s, "UPDATE bon_pickups SET total=240000 WHERE id=7")
+
+			// A refund needs both provider activity and the matching resolution.
+			execFixture(t, s, `UPDATE orders SET status='refunded' WHERE id=1;
+                UPDATE doku_attempts SET state='refunded' WHERE reference='sale';
+                INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)
+                VALUES('sale','refund','refund-request',160000,'VA',1400,'notification');`)
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, `INSERT INTO payment_resolutions(order_id,choice,refund_state,provider_reference)
+                VALUES(1,'refund','SUCCEEDED','wrong-request')`)
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, "UPDATE payment_resolutions SET provider_reference='refund-request' WHERE order_id=1")
+			checkReport(t, path)
+
 			// Structurally valid data can still disagree across business records.
 			execFixture(t, s, `UPDATE order_lines SET unit_price=1 WHERE order_id=1;
                 UPDATE online_stock SET grams=500 WHERE variant='bulat';

@@ -19,12 +19,19 @@ WITH lines AS (
     FROM doku_attempts a JOIN orders o ON o.id = a.order_id
     LEFT JOIN doku_activity p ON p.reference = a.reference AND p.kind = 'payment'
     LEFT JOIN doku_activity r ON r.reference = a.reference AND r.kind = 'refund'
+    LEFT JOIN payment_resolutions x ON x.order_id = o.id
     WHERE a.amount <> o.total
        OR (a.state IN ('paid','refunded')) <> (p.id IS NOT NULL)
        OR (a.state = 'paid') <> (o.status IN ('paid','late_paid'))
        OR p.amount <> a.amount OR p.provider_reference <> a.request_id
        OR (a.state = 'refunded') <> (r.id IS NOT NULL)
        OR (a.state = 'refunded') <> (o.status = 'refunded') OR r.amount <> a.amount
+       OR (a.state = 'refunded') <> (x.refund_state IS 'SUCCEEDED')
+       OR (r.id IS NOT NULL AND (x.choice IS NOT 'refund' OR x.provider_reference IS NOT r.provider_reference))
+    UNION ALL
+    SELECT 'bon', b.id, 'lines or totals'
+    FROM bon_pickups b LEFT JOIN bon_lines l ON l.pickup_id = b.id
+    GROUP BY b.id HAVING b.kg IS NOT SUM(l.kg) OR b.total IS NOT SUM(l.kg * l.unit_price)
     UNION ALL
     SELECT 'bon', id, 'receipts exceed balance or precede collection'
     FROM bon_balances WHERE due < 0 OR (state <> 'collected' AND paid > 0)
