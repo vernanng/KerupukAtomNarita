@@ -27,6 +27,21 @@ sh ops/check --portable || status=$?
 [ "$status" = 7 ]
 rm ops/test-failing
 git update-ref refs/remotes/origin/main HEAD
+mkdir -p testdata/mobile
+touch testdata/mobile/account.json
+for state in untracked staged committed; do
+  case $state in
+    staged) git add testdata/mobile ;;
+    committed) git -c user.name=test -c user.email=test@example.org commit -qm fixture ;;
+  esac
+  : >log
+  sh ops/check
+  grep -qx 'python3 ops/mobile-slot --ios-unit' log
+  grep -qx android log
+done
+: >log
+sh ops/check --portable
+if grep -Eq '^(python3|android)' log; then exit 1; fi
 printf 'bad whitespace \n' >AGENTS.md
 git add AGENTS.md
 if sh ops/check --portable >err 2>&1; then exit 1; fi

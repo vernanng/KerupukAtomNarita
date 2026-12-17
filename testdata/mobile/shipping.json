@@ -1,0 +1,10 @@
+{
+  "provinceCode": "dki_jakarta",
+  "provinceName": "DKI Jakarta",
+  "weightKg": 2,
+  "weightGrams": 1500,
+  "billableKg": 2,
+  "ratePerKg": 43650,
+  "shippingCost": 87300,
+  "etaDays": 5
+}

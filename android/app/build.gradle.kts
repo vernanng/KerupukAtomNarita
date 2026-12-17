@@ -7,6 +7,7 @@ plugins {
 android {
   namespace = "com.narita.kerupukatom"
   compileSdk = 37
+  sourceSets.getByName("test").resources.srcDir("../../testdata/mobile")
   defaultConfig {
     applicationId = "com.narita.kerupukatom"
     minSdk = 26
