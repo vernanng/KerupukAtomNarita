@@ -124,6 +124,17 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+stale.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	var guest iosOrder
 	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": guestQuote.GuestToken}, 200, &guest)
+	// A retry after a lost response must recover the receipt even with no stock left.
+	if _, err := s.Exec("UPDATE delivery_quotes SET created_at=0 WHERE id=?", guestQuote.Key); err != nil {
+		t.Fatal(err)
+	}
+	var recovered iosOrder
+	headers := map[string]string{"X-Guest-Token": guestQuote.GuestToken, "Idempotency-Key": guestQuote.Key}
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, headers, 200, &recovered)
+	if recovered.ID != guest.ID || recovered.AccessToken == "" || recovered.AccessToken != guest.AccessToken || recovered.Total != guest.Total {
+		t.Fatal("retry did not recover the original guest receipt")
+	}
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	guestReceipt := fmt.Sprintf("/orders/%d", guest.ID)
 	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guestQuote.GuestToken}, 404, nil)
 	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guest.AccessToken}, 200, nil)

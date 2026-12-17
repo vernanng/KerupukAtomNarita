@@ -710,15 +710,15 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	var q deliveryQuote
 	var query string
-	var subtotal, kg, totalGrams int64
+	var subtotal, kg, totalGrams, createdAt int64
 	var order sql.NullInt64
 	err = c.store.QueryRowContext(r.Context(), `SELECT id,cart,method,address,shipping_province,subtotal,shipping_fee,total_kg,
 		CASE WHEN total_grams>0 THEN total_grams ELSE total_kg*1000 END,payment_method,
 		COALESCE(contact_phone,''),COALESCE(guest_name,''),
-		(SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
+		created_at, (SELECT o.id FROM orders o WHERE o.request_key=delivery_quotes.id
 		 AND (o.account_id=delivery_quotes.account_id OR o.guest_browser_hash=delivery_quotes.guest_browser_hash))
-		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?) AND created_at>=?`, r.PathValue("key"), b.accountValue(), b.guest,
-		time.Now().Add(-quoteLifetime).Unix()).Scan(&q.ID, &query, &q.Method, &q.Address, &q.ShippingProvince, &subtotal, &q.ShippingFee, &kg, &totalGrams, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &order)
+		FROM delivery_quotes WHERE id=? AND (account_id=? OR guest_browser_hash=?)`, r.PathValue("key"), b.accountValue(), b.guest).Scan(
+		&q.ID, &query, &q.Method, &q.Address, &q.ShippingProvince, &subtotal, &q.ShippingFee, &kg, &totalGrams, &q.PaymentMethod, &q.ContactPhone, &q.GuestName, &createdAt, &order)
 	if errors.Is(err, sql.ErrNoRows) {
 		pageNotFound(w)
 		return
@@ -729,6 +729,11 @@ func (c shopperCheckout) showOrderQuote(w http.ResponseWriter, r *http.Request, 
 	}
 	if order.Valid {
 		redirectPage(w, r, fmt.Sprintf("/orders/%d", order.Int64))
+		return
+	}
+	// Expiry prevents a new reservation, never recovery of an existing one.
+	if createdAt < time.Now().Add(-quoteLifetime).Unix() {
+		pageNotFound(w)
 		return
 	}
 	values, err := url.ParseQuery(query)
