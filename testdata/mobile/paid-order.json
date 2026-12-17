@@ -1,0 +1,20 @@
+{
+  "fulfillment_status": "",
+  "id": 1,
+  "status": "paid",
+  "payment_method": "doku",
+  "delivery_method": "batam",
+  "subtotal": 2400000,
+  "shipping_fee": 40000,
+  "total": 2440000,
+  "items": [
+    {"variant": "bulat", "quantity": 2, "pack_grams": 500, "unit_price": 60000},
+    {"variant": "bulat", "quantity": 19, "pack_grams": 1000, "unit_price": 120000}
+  ],
+  "created_at": "2025-01-01T00:00:00Z",
+  "expires_at": "2025-01-01T00:15:00Z",
+  "address": "Alamat contoh Batam",
+  "recipient_name": "Dian",
+  "can_pay": false,
+  "can_check_payment": false
+}
