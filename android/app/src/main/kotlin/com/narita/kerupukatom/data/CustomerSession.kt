@@ -59,6 +59,7 @@ data class AccountState(
     val registrationName: String? = null,
     val recovering: Boolean = false,
     val recoveryReference: String? = null,
+    val orderSignInRequired: Boolean = false,
 )
 
 internal class CustomerSession(
@@ -99,7 +100,9 @@ internal class CustomerSession(
         }
     }
 
-    fun restore() = runAction(restoring = true) {
+    fun restore() = restoreSession(afterOrderRejection = false)
+
+    private fun restoreSession(afterOrderRejection: Boolean) = runAction(restoring = true) {
         val saved = store.customerToken() ?: return@runAction AccountState()
         val bearer = cipher.decrypt(saved)
         if (bearer != null) {
@@ -113,7 +116,7 @@ internal class CustomerSession(
         }
         store.saveCustomerToken(null)
         token = null
-        AccountState(error = "Silakan masuk kembali.")
+        AccountState(error = "Silakan masuk kembali.", orderSignInRequired = afterOrderRejection)
     }
 
     fun setRecoveryMode(enabled: Boolean) {
@@ -240,7 +243,7 @@ internal class CustomerSession(
             response
         } catch (e: Rejected) {
             check(isBuyer(owner) && (bearer == null || token == bearer))
-            if (e.status == 401 && bearer != null && token == bearer) restore()
+            if (e.status == 401 && bearer != null) restoreSession(afterOrderRejection = true)
             throw e
         }
     }

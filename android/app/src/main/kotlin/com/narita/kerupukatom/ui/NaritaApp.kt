@@ -26,6 +26,8 @@ import com.narita.kerupukatom.data.Checkout
 import com.narita.kerupukatom.data.CheckoutRecord
 import com.narita.kerupukatom.data.basket
 import com.narita.kerupukatom.data.receiptMessage
+import com.narita.kerupukatom.data.afterReservation
+import com.narita.kerupukatom.data.withDraft
 import com.narita.kerupukatom.data.Review
 import com.narita.kerupukatom.ui.customer.CheckoutDialog
 import kotlinx.coroutines.CancellationException
@@ -101,6 +103,7 @@ class NaritaViewModel(
 
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
+    private var cartSaveJob: Job? = null
     private var draftSaveJob: Job? = null
 
     init {
@@ -120,14 +123,7 @@ class NaritaViewModel(
                         snap.deliveryMethod,
                         CartCalculator.totalWeightGrams(snap.cartQuantities),
                     )
-                    it.copy(
-                        packQuantities = snap.cartQuantities.toImmutableMap(),
-                        deliveryMethod = reconciledDelivery,
-                        selectedDestination = snap.destination,
-                        streetAddress = snap.streetAddress,
-                        recipientName = snap.recipientName,
-                        whatsappPhone = snap.whatsappPhone,
-                    )
+                    it.withDraft(snap).copy(deliveryMethod = reconciledDelivery)
                 }
                 refreshStorefront()
                 observeReceipts()
@@ -348,13 +344,15 @@ class NaritaViewModel(
             _ordersState.value = OrdersUiState()
             review = null
             retryReservation = false
-            checkoutError = null
+            checkoutError = if (account.orderSignInRequired && !account.busy)
+                "Sesi berakhir. Masuk kembali di Akun untuk memeriksa pesanan." else null
             if (account.busy || account.retryRestore) return@collectLatest
             try {
                 val owner = session.buyer()
                 val record = checkout!!.load(owner)
                 if (!session.isBuyer(owner)) return@collectLatest
                 showReceipts(owner, record)
+                if (account.orderSignInRequired) return@collectLatest
                 review = record.pending
                 retryReservation = record.pending != null
             } catch (e: CancellationException) {
@@ -445,15 +443,14 @@ class NaritaViewModel(
         check(record.pending == null || record.pending.quote.quote_key == selected.quote.quote_key)
         retryReservation = true
         _ordersState.update { it.copy(pending = true) }
-        val (result, cleared) = reserve(selected, record, draftSaveJob) { cartState.value.basket() }
+        val writes = listOfNotNull(cartSaveJob, draftSaveJob)
+        val (result, committed) = reserve(selected, record, writes) { cartState.value.basket() }
         if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = false
         review = null
-        val clear = cleared && selected.basket == cartState.value.basket()
-        if (clear) {
-            quoteJob?.cancel()
-            _cartState.update { it.copy(packQuantities = emptyMap<String, Long>().toImmutableMap(),
-                deliveryMethod = DeliveryOption.PICKUP, selectedDestination = null, liveShippingQuote = null, checkoutBanner = null) }
+        if (selected.basket == cartState.value.basket()) {
+            _cartState.update { it.afterReservation(selected.basket, committed) }
+            refreshLiveQuoteIfNeeded()
         }
         showReceipts(owner, result, cartState.value.receiptMessage(result.receipts.first().id))
         _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
@@ -508,7 +505,7 @@ class NaritaViewModel(
     private fun persistCart() {
         val store = preferencesStore ?: return
         val cart = _cartState.value
-        viewModelScope.launch {
+        cartSaveJob = viewModelScope.launch {
             store.saveCartAndDelivery(cart.packQuantities, cart.deliveryMethod, cart.selectedDestination)
         }
     }

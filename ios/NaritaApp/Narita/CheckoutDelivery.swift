@@ -90,7 +90,15 @@ struct PendingCheckout: Codable, Equatable {
         let current = try load(owner: owner, storage: storage)
         guard let session, owner != CheckoutReview.scope(nil) else { return current }
         let legacy = CheckoutReview.legacyScope(session)
-        guard let prior = try load(owner: legacy, storage: storage) else { return current }
+        let prior: Self
+        do {
+            guard let stored = try load(owner: legacy, storage: storage) else { return current }
+            prior = stored
+        } catch let issue as DamagedRecord {
+            // A bad legacy item must not hide a verified account checkout.
+            guard let current else { throw issue }
+            return current
+        }
         let r = prior.review
         let moved = Self(review: CheckoutReview(quote: r.quote, lines: r.lines, delivery: r.delivery,
                                                 recipient: r.recipient, address: r.address, owner: owner),

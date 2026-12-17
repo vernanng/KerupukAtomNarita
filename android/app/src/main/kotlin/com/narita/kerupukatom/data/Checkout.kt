@@ -5,6 +5,7 @@ import com.narita.kerupukatom.ui.state.CartUiState
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -49,11 +50,15 @@ private fun deliveryTitle(code: String) = DeliveryOption.entries.single {
     it.code == if (code == "moro_pickup") "pickup" else code
 }.title
 
-private fun NaritaDraftSnapshot.basket() = CartUiState(
-    packQuantities = cartQuantities.toImmutableMap(), deliveryMethod = deliveryMethod,
-    selectedDestination = destination, streetAddress = streetAddress,
-    recipientName = recipientName, whatsappPhone = whatsappPhone,
-).basket()
+internal fun CartUiState.withDraft(draft: NaritaDraftSnapshot) = copy(
+    packQuantities = draft.cartQuantities.toImmutableMap(), deliveryMethod = draft.deliveryMethod,
+    selectedDestination = draft.destination, streetAddress = draft.streetAddress,
+    recipientName = draft.recipientName, whatsappPhone = draft.whatsappPhone,
+    liveShippingQuote = null, checkoutBanner = null,
+)
+
+internal fun CartUiState.afterReservation(submitted: Basket, committed: NaritaDraftSnapshot): CartUiState =
+    if (basket() == submitted) withDraft(committed) else this
 
 @Serializable
 internal class OrderQuote(
@@ -127,11 +132,11 @@ internal class Checkout(
     }
 
     suspend fun reserve(
-        review: Review, previous: CheckoutRecord, draftWrite: Job? = null, currentBasket: () -> Basket,
-    ): Pair<CheckoutRecord, Boolean> {
+        review: Review, previous: CheckoutRecord, draftWrites: List<Job> = emptyList(), currentBasket: () -> Basket,
+    ): Pair<CheckoutRecord, NaritaDraftSnapshot> {
         val owner = review.owner
-        // A fast receipt must not race the last debounced contact save.
-        draftWrite?.join()
+        // A fast receipt must not race cart persistence or the debounced contact save.
+        draftWrites.joinAll()
         check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
@@ -151,10 +156,11 @@ internal class Checkout(
         receipt.card()
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
         // A delayed response may arrive after a cart edit or a change of buyer.
-        val cleared = save(owner, record) { draft ->
-            session.isBuyer(owner) && currentBasket() == review.basket && draft.basket() == review.basket
+        val committed = save(owner, record) { draft ->
+            session.isBuyer(owner) && currentBasket() == review.basket &&
+                CartUiState().withDraft(draft).basket() == review.basket
         }
-        return record to cleared
+        return record to committed
     }
 
     suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {

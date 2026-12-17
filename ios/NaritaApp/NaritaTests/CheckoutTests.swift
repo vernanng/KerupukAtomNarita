@@ -199,6 +199,10 @@ import Testing
         #expect(moved.review.owner == owner)
         #expect(values[legacy] == nil)
         #expect(try PendingCheckout.recover(owner: owner, session: UUID().uuidString, storage: storage) == moved)
+        values[legacy] = "{"
+        #expect(try PendingCheckout.recover(owner: owner, session: session, storage: storage) == moved)
+        #expect(values[legacy] == "{")
+        #expect(try PendingCheckout.load(owner: owner, storage: storage) == moved)
     }
 
     @Test func damagedCheckoutRequiresExplicitDiscardAndLockedStorageCannotBeCleared() throws {

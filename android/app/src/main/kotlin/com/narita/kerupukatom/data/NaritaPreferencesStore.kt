@@ -69,18 +69,16 @@ class NaritaPreferencesStore(
 
     internal suspend fun saveCheckout(
         owner: Long, encrypted: String, clearCart: ((NaritaDraftSnapshot) -> Boolean)? = null,
-    ): Boolean {
-        var cleared = false
-        dataStore.edit { prefs ->
+    ): NaritaDraftSnapshot {
+        val committed = dataStore.edit { prefs ->
             prefs[stringPreferencesKey("checkout_$owner")] = encrypted
             if (clearCart != null && clearCart(draft(prefs))) {
                 prefs.remove(KEY_CART_QUANTITIES)
                 prefs.remove(KEY_DELIVERY_METHOD)
                 prefs.remove(DESTINATION)
-                cleared = true
             }
         }
-        return cleared
+        return draft(committed)
     }
 
     internal suspend fun oauthFlow() = dataStore.data.first()[OAUTH_FLOW]
