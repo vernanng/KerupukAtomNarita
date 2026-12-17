@@ -4,3 +4,4 @@ notes.db*
 /.preview-*/
 /.playwright-mcp/
 /.env
+/.env.example

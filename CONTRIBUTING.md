@@ -39,7 +39,7 @@ Open [the preview toolbar](http://127.0.0.1:18498/) and adjust **Lebar pratinjau
 
 ### Sign-in and payment previews
 
-The server reads exported environment variables. For Google sign-in, configure the [private test client](ops/docs/providers.md#google-in-the-disposable-preview) in the primary checkout's ignored `.env` (mode `0600`). The [launcher](ops/local-preview) also expects a trusted loopback certificate and key at `.preview/mac/cert.pem` and `.preview/mac/key.pem` in that checkout. See [.env.example](.env.example) for variable names.
+The server reads exported environment variables. For Google sign-in, configure the [private test client](ops/docs/providers.md#google-in-the-disposable-preview) in the primary checkout's ignored `.env` (mode `0600`). The [launcher](ops/local-preview) also expects a trusted loopback certificate and key at `.preview/mac/cert.pem` and `.preview/mac/key.pem` in that checkout.
 
 ```sh
 sh ops/local-preview 18478
