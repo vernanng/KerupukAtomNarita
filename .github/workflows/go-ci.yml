@@ -25,3 +25,39 @@ jobs:
       - run: go build -o "$RUNNER_TEMP/go-web-app" ./cmd/server
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -test ./...
       - run: CGO_ENABLED=1 go test -race ./...
+
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      android: ${{ steps.changes.outputs.android }}
+      ios: ${{ steps.changes.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 -I ops/ci.py select "$BASE" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: select
+    if: needs.select.outputs.android == 'true'
+    uses: ./.github/workflows/android.yml
+
+  ios:
+    needs: select
+    if: needs.select.outputs.ios == 'true'
+    uses: ./.github/workflows/ios.yml
+
+  verification:
+    name: Narita verification
+    if: always()
+    needs: [select, go-ci, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: python3 -I ops/ci.py verify
+        env:
+          JOBS: ${{ toJSON(needs) }}

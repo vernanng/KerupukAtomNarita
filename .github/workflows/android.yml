@@ -1,9 +1,9 @@
 name: Android
 on:
-  pull_request: &changes
-    branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
-  push: *changes
+  workflow_call:
+    outputs:
+      verified:
+        value: ${{ jobs.android.outputs.verified }}
   workflow_dispatch:
 permissions: {contents: read}
 concurrency:
@@ -16,6 +16,8 @@ jobs:
     defaults:
       run:
         working-directory: android
+    outputs:
+      verified: ${{ steps.complete.outputs.verified }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -27,3 +29,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Unit tests and debug build
         run: ./gradlew --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - id: complete
+        run: echo "verified=true" >> "$GITHUB_OUTPUT"

@@ -64,3 +64,33 @@ Run `python3 ops/mobile-slot --hold` before manual device work. Clean up and rel
 2. Fetch `origin/main`. Run `sh ops/check` for Go, tooling, browser scripts and changed mobile platforms. `--portable` excludes native builds; `--all` requires both toolchains. Record exact commands, failures and preview or migration evidence in the PR.
 3. Self-review routine work. Get independent review for cross-platform or sensitive changes (auth, payment, inventory, migrations, releases, destructive tools). Resolve findings and record the reviewed SHA.
 4. Merge only with authorization, current main included, green required checks and matching reviewed head (`gh pr merge --match-head-commit SHA`). Recheck after changes. Verify [push CI and release](ops/docs/release.md#verify-a-merged-release) before cleanup.
+
+### Narita verification
+
+Go CI runs on every PR targeting main and every push to main. It compares the
+tested tree with the PR base or previous push SHA, counting both sides of a
+rename. The portable suite, server build, vulnerability scan and race tests
+always run. Native checks run in parallel according to the union of these rules.
+
+| Changed paths | Additional CI checks |
+| --- | --- |
+| Shared contracts in `ios/docs/api-contract.md` and `docs/order-invariants.md` | Both platforms |
+| `web/`, other `docs/` files, root README.md, AGENTS.md, CONTRIBUTING.md or .gitignore | None |
+| `android/` or its workflow | Android unit tests and debug build |
+| Other `ios/` files or the iOS workflow | iOS build and unit tests |
+| Everything else, including API, schema, Go dependencies and shared CI | Both platforms |
+
+Manual Go CI runs and initial pushes run both platforms. A failed comparison
+blocks verification. The individual native workflows still support manual runs.
+For shared changes use `sh ops/check --all` locally with both toolchains.
+Native unit runs alone do not establish compatibility with a changed live API.
+Include focused contract or integration evidence for affected customer flows.
+
+**Narita verification** requires successful selection and Go CI. Each selected
+native workflow must succeed and report completion. Each unselected workflow
+must be skipped. A queued runner leaves the gate pending. Review changes to
+the workflows, selector and gate independently against the exact PR revision.
+The PR supplies its own verification code, so a green result alone cannot
+establish that the policy was preserved. Before opting in a disposable Mac,
+review the workflow and the merge tree it will execute. Treat the runner
+label as routing only and keep the VM isolated.
