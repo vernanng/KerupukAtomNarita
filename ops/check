@@ -15,6 +15,8 @@ Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
   --affected   Default. Pick checks from paths changed in REF...HEAD plus
                uncommitted and untracked files
   --base REF   Compare against REF (default origin/main, then main)
+  --record     Run affected checks on a clean commit and save evidence for finish --merge
+  --evidence   Verify recorded HEAD and origin/main on a clean worktree
   --all        Run every check
 Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
 (ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS MobileBuildMCP CLI
@@ -25,10 +27,11 @@ EOF
 
 go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
 orders= migration= design=
-guides=1
+guides=1 links=0 workflows=0
 classify() {
 	path=${1#./}
 	case "$path" in
+	CONTRIBUTING.md|.agents/README.md|.agents/skills/*/SKILL.md|ops/docs/*.md) links=1 ;;
 	AGENTS.md|README.md|ops/README.md|ios/README.md|android/README.md|docs/*.md) ;;
 	*) guides=0 ;;
 	esac
@@ -41,6 +44,8 @@ classify() {
 	esac
 	case "$path" in
 	ops/*) ops_changed=1 ;;
+	.agents/*) links=1 ;;
+	.github/workflows/*) workflows=1 ;;
 	web/static/*.js|web/static/*.mjs) js_changed=1 ;;
 	ios/*) ios_changed=1 ;;
 	android/*) android_changed=1 ;;
@@ -72,6 +77,7 @@ if [ "${1:-}" = --ci ]; then
 	done <"$list"
 	[ "$guides" = 1 ] || full
 	git diff --check "$ci_base" HEAD >&2 || exit 1
+	[ "$links" = 0 ] || sh ops/test-guides >&2
 	echo 'mode=light'
 	exit 0
 fi
@@ -89,6 +95,8 @@ if [ "${1:-}" = --plan ]; then
 	done
 	guide_checks
 	printf 'Planned checks:'
+	[ "$links" = 0 ] || [ "$ops_changed" = 1 ] || printf ' guides'
+	[ "$workflows" = 0 ] || printf ' workflows'
 	[ "$gofmt_needed" = 0 ] || printf ' gofmt'
 	[ "$go_changed" = 0 ] || printf ' vet go-test'
 	[ "$ops_changed" = 0 ] || printf ' ops'
@@ -100,13 +108,13 @@ if [ "${1:-}" = --plan ]; then
 	exit 0
 fi
 
+record=.preview/check/passed
 # Record only the fixed affected suite. A failed rerun invalidates previous evidence.
 case "${1:-}" in
 --record|--evidence)
 	script=$(cd "$(dirname "$0")" && pwd)/check
 	root=$(git rev-parse --show-toplevel)
 	cd "$root"
-	record=.preview/check/passed
 	snapshot() {
 		dirty=$(git status --porcelain --untracked-files=all) || return 1
 		[ -z "$dirty" ] || { echo 'check: clean worktree required' >&2; return 1; }
@@ -166,7 +174,16 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 cd "$root"
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+previous=
+cleanup() {
+	result=$?
+	if [ "$result" != 0 ] && [ -n "$previous" ] && [ -f "$record" ] &&
+		[ "$(cat "$record")" = "$previous" ]; then
+		rm -f "$record"
+	fi
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 if [ "$mode" = affected ]; then
@@ -189,6 +206,12 @@ if [ "$mode" = affected ]; then
 	fi
 fi
 if [ "$mode" = affected ]; then
+	# A failed rerun of the same clean comparison supersedes an earlier pass.
+	if [ -f "$record" ] &&
+		[ -z "$(git status --porcelain --untracked-files=all || echo dirty)" ]; then
+		state=$(git rev-parse HEAD "$base^{commit}")
+		if [ "$(cat "$record")" = "$state" ]; then previous=$state; fi
+	fi
 	# Each discovery command must succeed (e.g. a shallow clone may lack the merge base).
 	if git -c core.quotePath=false diff --no-renames --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
 		git -c core.quotePath=false diff --no-renames --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
@@ -211,6 +234,7 @@ if [ "$mode" = affected ]; then
 	fi
 	review_hints
 else
+	workflows=1
 	go_changed=1 gofmt_needed=1 ops_changed=1 js_changed=1 ios_changed=1 android_changed=1
 fi
 
@@ -277,6 +301,13 @@ if [ "$go_changed" = 1 ]; then
 	else
 		skip 'go vet/test' 'go not found'
 	fi
+fi
+
+if [ "$workflows" = 1 ]; then
+	step workflows ruby -ryaml -e 'Dir[".github/workflows/*.{yaml,yml}"].each { |file| YAML.parse_file(file) }'
+fi
+if [ "$links" = 1 ] && [ "$ops_changed" = 0 ]; then
+	step guides sh ops/test-guides
 fi
 
 for t in ops/test-*; do
