@@ -74,9 +74,10 @@ always run. Native checks run in parallel according to the union of these rules.
 
 | Changed paths | Additional CI checks |
 | --- | --- |
-| `web/`, `docs/`, root README.md, AGENTS.md, CONTRIBUTING.md or .gitignore | None |
+| Shared contracts in `ios/docs/api-contract.md` and `docs/order-invariants.md` | Both platforms |
+| `web/`, other `docs/` files, root README.md, AGENTS.md, CONTRIBUTING.md or .gitignore | None |
 | `android/` or its workflow | Android unit tests and debug build |
-| `ios/` or its workflow | iOS build and unit tests |
+| Other `ios/` files or the iOS workflow | iOS build and unit tests |
 | Everything else, including API, schema, Go dependencies and shared CI | Both platforms |
 
 Manual Go CI runs and initial pushes run both platforms. A failed comparison
@@ -89,3 +90,7 @@ Include focused contract or integration evidence for affected customer flows.
 native workflow must succeed and report completion. Each unselected workflow
 must be skipped. A queued runner leaves the gate pending. Review changes to
 the workflows, selector and gate independently against the exact PR revision.
+The PR supplies its own verification code, so a green result alone cannot
+establish that the policy was preserved. Before opting in a disposable Mac,
+review the workflow and the merge tree it will execute. Treat the runner
+label as routing only and keep the VM isolated.

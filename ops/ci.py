@@ -17,6 +17,9 @@ def select(base):
     )
     required = set()
     for path in os.fsdecode(diff).split("\0"):
+        # These contracts apply to both clients regardless of their directory.
+        if path in ("ios/docs/api-contract.md", "docs/order-invariants.md"):
+            return set(PLATFORMS)
         if not path or path.startswith(("web/", "docs/")) or path in (
             "README.md", "AGENTS.md", "CONTRIBUTING.md", ".gitignore"
         ):

@@ -28,6 +28,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert select("") == select("0" * 40) == both
     for path, expected in [
         ("docs/readme.md", set()), ("web/static/site.css", set()),
+        ("docs/order-invariants.md", both), ("ios/docs/api-contract.md", both),
+        ("ios/docs/ui-design.md", {"ios"}),
         ("android/a\nb", {"android"}), ("ios/app", {"ios"}),
         (".github/workflows/ios.yml", {"ios"}),
         ("internal/httpserver/api.go", both), ("db/schema.go", both),
@@ -75,5 +77,8 @@ for android, ios in itertools.product(["true", "false"], repeat=2):
         if flag == "true":
             marker = jobs[platform].pop("outputs")
             assert not passes(jobs)
+            for outputs in ({}, {"verified": ""}, {"verified": "false"}):
+                jobs[platform]["outputs"] = outputs
+                assert not passes(jobs)
             jobs[platform]["outputs"] = marker
 PY
