@@ -2,6 +2,24 @@
 
 ## Run a MacBook preview
 
+From the repository root, create the private preview files once. Each command refuses to overwrite an existing file.
+
+```sh
+sh ops/dev --init      # .env.development
+sh ops/staging --init  # .env.staging
+```
+
+| Preview | Start | Storefront | SQLite database |
+| --- | --- | --- | --- |
+| Development | `sh ops/dev` | <http://127.0.0.1:3000> | `.preview/development/preview.db` |
+| Staging | `sh ops/staging` | <http://localhost:2000> | `.preview/staging/preview.db` |
+
+Use the hostnames shown to keep browser cookies separate. Stop with Ctrl+C and restart after edits. Both previews are local only; neither deploys anything.
+
+Each launcher sources its own private file as shell code, not `.env`. Use trusted shell assignments and test data only. Never copy production settings into a preview. Both launchers require `NARITA_DOKU_MODE=sandbox`. Leave both sandbox credentials blank to disable online payments. Messaging, indexing and analytics are off by default.
+
+For a fresh disposable preview without the development launcher:
+
 ```sh
 mkdir -p .preview
 preview=$(mktemp -d .preview/dev.XXXXXX)
