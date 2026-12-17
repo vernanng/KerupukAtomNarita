@@ -44,6 +44,73 @@ class CheckoutTest {
 
     @org.junit.After fun close() = scope.cancel()
 
+    @Test fun latePaymentRefreshesToConfirmedRefundWithoutPayingAgain() = runBlocking {
+        fun response(status: String) = MockResponse().setBody(
+            requireNotNull(javaClass.getResourceAsStream("/$status-order.json"))
+                .bufferedReader().use { it.readText() }
+        )
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val token = "c".repeat(64)
+            val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
+                "", "2025-01-01", token, can_check_payment = true)
+            server.enqueue(response("late_paid"))
+            val updated = checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            val check = server.takeRequest()
+            assertEquals("POST", check.method)
+            assertEquals("/api/v1/orders/1/check-payment", check.path)
+            val late = updated.receipts.single()
+            val card = late.card()
+            assertEquals("Pembayaran diterima", card.statusLabel)
+            assertTrue(card.paymentNotice.orEmpty().contains("Jangan bayar lagi"))
+            assertFalse(card.canPay)
+            assertFalse(card.canRepeatOrder)
+            assertTrue(card.canRecheckPayment)
+
+            server.enqueue(response("refunded"))
+            checkout.refresh(0, updated, late)
+            val refresh = server.takeRequest()
+            assertEquals("GET", refresh.method)
+            assertEquals("/api/v1/orders/1", refresh.path)
+            assertEquals(token, refresh.getHeader("X-Order-Token"))
+            val refunded = checkout.load(0).receipts.single().card()
+            assertEquals("Dana dikembalikan", refunded.statusLabel)
+            assertTrue(refunded.paymentNotice.orEmpty().contains("riwayat transaksi"))
+            assertFalse(refunded.canPay)
+            assertTrue(refunded.canRepeatOrder)
+        }
+    }
+
+    @Test fun expiredGuestOrderRefreshesToPaidMixedPacks() = runBlocking {
+        val raw = requireNotNull(javaClass.getResourceAsStream("/paid-order.json"))
+            .bufferedReader().use { it.readText() }
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val token = "c".repeat(64)
+            val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
+                "", "2025-01-01", token, can_check_payment = true)
+            server.enqueue(MockResponse().setBody(raw))
+            checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            val check = server.takeRequest()
+            assertEquals("/api/v1/orders/1/check-payment", check.path)
+            assertEquals(token, check.getHeader("X-Order-Token"))
+            val receipt = checkout.load(0).receipts.single()
+            val card = receipt.card()
+            assertEquals(token, receipt.order_access_token)
+            assertEquals("paid", card.status)
+            assertEquals("batam", receipt.delivery_method)
+            assertEquals(mapOf("bulat" to 19L, "bulat-500g" to 2L), card.lines)
+            assertEquals(20_000L, receipt.items.sumOf { it.pack_grams * it.quantity })
+            assertEquals(2_440_000L, card.totalAmount)
+            assertFalse(card.canPay)
+            assertFalse(receipt.can_check_payment)
+        }
+    }
+
     @Test fun changedRecipientOrDeliveryKeepsDraftDistinct() {
         assertNotEquals(cart.basket(), cart.copy(recipientName = "Dian").basket())
         assertNotEquals(cart.basket(), cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket())
@@ -134,12 +201,31 @@ class CheckoutTest {
             assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
             val retry = checkout.load(0)
             assertEquals(key, retry.pending!!.quote.quote_key)
-            server.enqueue(MockResponse().setBody("""{"id":73,"status":"pickup_unpaid","total":180000,
+            val receipt = """{"id":73,"status":"pickup_unpaid","total":180000,
+                "payment_method":"pay_at_store","subtotal":180000,"shipping_fee":0,
                 "delivery_method":"moro_pickup","created_at":"2026-12-13T00:00:00Z","fulfillment_status":"",
                 "order_access_token":"${"c".repeat(64)}","items":[{"variant":"bulat","quantity":1,"pack_grams":500},
-                {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""))
+                {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""
+            val duplicate = """{"variant":"bulat","quantity":1,"pack_grams":500}"""
+            val mismatches = listOf(
+                receipt.replace("c".repeat(64), "z".repeat(64)),
+                receipt.replace(duplicate, "$duplicate,$duplicate"),
+                receipt.replace("pay_at_store", "doku"),
+                receipt.replace("moro_pickup", "kantor_pos"),
+                receipt.replace("shipping_fee", "missing_fee"),
+            )
+            for (invalid in mismatches) {
+                server.enqueue(MockResponse().setBody(invalid))
+                try {
+                    checkout.reserve(retry.pending, retry, true)
+                    fail("Accepted an inconsistent receipt")
+                } catch (_: IllegalArgumentException) {}
+                assertEquals(key, checkout.load(0).pending?.quote?.quote_key)
+                assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            }
+            server.enqueue(MockResponse().setBody(receipt))
             checkout.reserve(retry.pending, retry, true)
-            repeat(2) {
+            repeat(2 + mismatches.size) {
                 val sent = server.takeRequest()
                 assertEquals("/api/v1/checkout/quotes/$key/reserve", sent.path)
                 assertEquals(guest, sent.getHeader("X-Guest-Token"))

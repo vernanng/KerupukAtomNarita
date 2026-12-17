@@ -59,7 +59,7 @@ struct CheckoutDestination: Decodable, Hashable, Identifiable {
     }
 }
 
-enum CheckoutDelivery: String, CaseIterable, Identifiable {
+enum CheckoutDelivery: String, Codable, CaseIterable, Identifiable {
     case kantorPos = "kantor_pos"
     case pickup = "moro_pickup"
     case batam, karimun
@@ -104,7 +104,7 @@ enum CheckoutDelivery: String, CaseIterable, Identifiable {
     }
 }
 
-struct CheckoutQuote: Decodable, Hashable {
+struct CheckoutQuote: Codable, Hashable {
     let key: String
     let subtotal, shippingFee, total: Int
     let paymentMethods: [String]
@@ -137,7 +137,7 @@ struct CheckoutQuote: Decodable, Hashable {
     }
 }
 
-enum CheckoutPaymentMethod: String, Identifiable {
+enum CheckoutPaymentMethod: String, Codable, Identifiable {
     case atStore = "pay_at_store"
     case doku
 
@@ -186,10 +186,20 @@ struct CheckoutOrder: Decodable, Identifiable {
         case "shipped": "Dikirim"
         case "collected", "fulfilled": "Selesai"
         case "expired": "Kedaluwarsa"
-        case "late_paid": "Pembayaran terlambat, sedang ditinjau"
+        case "late_paid": "Pembayaran diterima"
         case "refunded": "Dana dikembalikan"
         case "cancelled": "Dibatalkan"
         default: "Status belum tersedia"
+        }
+    }
+
+    var canRepeatOrder: Bool { status != "late_paid" }
+
+    var paymentNotice: String? {
+        switch status {
+        case "late_paid": "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+        case "refunded": "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
+        default: nil
         }
     }
 

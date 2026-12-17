@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +126,17 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes/"+stale.Key+"/reserve", reserve, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	var guest iosOrder
 	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": guestQuote.GuestToken}, 200, &guest)
+	// A retry after a lost response must recover the receipt even with no stock left.
+	if _, err := s.Exec("UPDATE delivery_quotes SET created_at=0 WHERE id=?", guestQuote.Key); err != nil {
+		t.Fatal(err)
+	}
+	var recovered iosOrder
+	headers := map[string]string{"X-Guest-Token": guestQuote.GuestToken, "Idempotency-Key": guestQuote.Key}
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, headers, 200, &recovered)
+	if recovered.ID != guest.ID || recovered.AccessToken == "" || recovered.AccessToken != guest.AccessToken || recovered.Total != guest.Total {
+		t.Fatal("retry did not recover the original guest receipt")
+	}
+	iosOrderRequest(t, mux, "POST", guestPath, reserve, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	guestReceipt := fmt.Sprintf("/orders/%d", guest.ID)
 	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guestQuote.GuestToken}, 404, nil)
 	iosOrderRequest(t, mux, "GET", guestReceipt, "", map[string]string{"X-Order-Token": guest.AccessToken}, 200, nil)
@@ -144,16 +157,29 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 }
 
 func TestIOSOrderDokuAndDelivery(t *testing.T) {
-	s, _ := authFixture(t, nil)
-	if _, err := s.Exec("UPDATE online_stock SET kg=40,grams=40000 WHERE variant='bulat'"); err != nil {
+	t.Run("exact stock", func(t *testing.T) { testExpiredMobileOrder(t, 2, "paid") })
+	t.Run("short by one half pack", func(t *testing.T) { testExpiredMobileOrder(t, 3, "late_paid") })
+}
+
+func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
+	t.Helper()
+	s, browser := authFixture(t, nil)
+	if _, err := s.Exec("UPDATE online_stock SET kg=21,grams=21000 WHERE variant='bulat'"); err != nil {
 		t.Fatal(err)
+	}
+	checkStock := func(want int) {
+		t.Helper()
+		var grams int
+		if err := s.QueryRow("SELECT grams FROM online_stock WHERE variant='bulat'").Scan(&grams); err != nil || grams != want {
+			t.Fatalf("Bulat stock = %d g, want %d g: %v", grams, want, err)
+		}
 	}
 	const merchant, secret, origin = "fixture-merchant", "fixture-key", "https://shop.example"
 	const payLink = "https://staging.doku.com/checkout-link-v2/fixture"
 	processor := &dokuPayments{store: s, origin: origin, ready: true, client: doku.Client{Merchant: merchant, Secret: secret}}
 	var paymentOrder doku.Order
 	var requestID, returnURL string
-	var attempts int
+	var attempts, inquiries int
 	processor.client.Transport = dokuFixtureTransport(func(r *http.Request) (*http.Response, error) {
 		var raw []byte
 		switch r.Method {
@@ -171,6 +197,7 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 			paymentOrder, requestID, returnURL = request.Order.Order, r.Header.Get("Request-Id"), request.Order.ReturnURL
 			raw, _ = json.Marshal(map[string]any{"response": map[string]any{"order": paymentOrder, "payment": map[string]string{"url": payLink}}})
 		case "GET":
+			inquiries++
 			if r.URL.Path != "/orders/v1/status/"+paymentOrder.Reference {
 				t.Fatalf("wrong invoice: %s", r.URL.Path)
 			}
@@ -192,13 +219,13 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	})
 	mux := http.NewServeMux()
 	registerIOSOrders(mux, s, processor, nil)
-	input := `{"items":[{"variant":"bulat","quantity":20,"pack_grams":1000}],"delivery_method":"batam","recipient_name":"Dian","whatsapp":"081234567890","address":"Alamat contoh Batam"}`
-	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"quantity":20,"pack_grams":1000`, `"quantity":21,"pack_grams":1000`, 1), nil, 400, nil)
+	input := `{"items":[{"variant":"bulat","quantity":19,"pack_grams":1000},{"variant":"bulat","quantity":2,"pack_grams":500}],"delivery_method":"batam","recipient_name":"Dian","whatsapp":"081234567890","address":"Alamat contoh Batam"}`
+	iosOrderRequest(t, mux, "POST", "/checkout/quotes", strings.Replace(input, `"quantity":19`, `"quantity":20`, 1), nil, 400, nil)
 	badPapua := `{"items":[{"variant":"bulat","quantity":2,"pack_grams":1000}],"delivery_method":"kantor_pos","recipient_name":"Dian","whatsapp":"081234567890","province":"papua_tengah","city":"Nabire","postal_code":"10110","address":"Jalan Merdeka 5"}`
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", badPapua, nil, 400, nil)
 	var q iosQuoteResponse
 	iosOrderRequest(t, mux, "POST", "/checkout/quotes", input, nil, 201, &q)
-	if q.Total != 2440000 || q.ShippingFee != 40000 || len(q.PaymentMethods) != 1 || q.PaymentMethods[0] != "doku" {
+	if q.Subtotal != 2400000 || q.Total != 2440000 || q.ShippingFee != 40000 || len(q.PaymentMethods) != 1 || q.PaymentMethods[0] != "doku" {
 		t.Fatalf("Batam quote: %+v", q)
 	}
 	reservation := "/checkout/quotes/" + q.Key + "/reserve"
@@ -223,8 +250,9 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 		!strings.HasPrefix(pay.ReturnURL, origin+path+"/terima-kasih/") || !pay.ExpiresAt.Equal(*o.ExpiresAt) {
 		t.Fatalf("provider checkout: %+v with %d attempts", pay, attempts)
 	}
-	// A returned payment can finish after its reservation deadline.
-	if _, err := s.Exec("UPDATE orders SET expires_at=? WHERE id=?", time.Now().Add(-time.Second).Unix(), o.ID); err != nil {
+	checkStock(1000)
+	// Pin the timestamps for the shared native receipt and expire the hold.
+	if _, err := s.Exec("UPDATE orders SET created_at=1735689600,expires_at=1735690500 WHERE id=?", o.ID); err != nil {
 		t.Fatal(err)
 	}
 	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &o)
@@ -238,11 +266,99 @@ func TestIOSOrderDokuAndDelivery(t *testing.T) {
 	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
 		t.Fatal("releasing inventory must not prevent provider inquiry")
 	}
-	iosOrderRequest(t, mux, "POST", path+"/check-payment", "", headers, 200, &o)
-	if o.Status != "paid" || o.CanPay || o.CanCheckPayment {
-		t.Fatalf("provider status: %+v", o)
+	checkStock(21000)
+	// A web buyer reserves half packs while the mobile order is expired.
+	guest := browser()
+	form := quickOrderFixture()
+	form.Del("bulat")
+	form.Del("panjang")
+	form.Set("bulat-500g", fmt.Sprint(webPacks))
+	form.Set("intent", "place")
+	form.Set("key", startQuickOrderFixture(t, guest))
+	form.Set("total", fmt.Sprint(webPacks*60000))
+	for range 2 {
+		expectRedirect(t, guest.request(http.MethodPost, "/pesan/cepat", form), "/orders/2")
+	}
+	remaining := 21000 - webPacks*500
+	checkStock(remaining)
+	if status == "paid" {
+		remaining = 0
+	}
+	// Compare both the first response and the retry with the native fixture.
+	// Keep numeric literals intact so a decimal cannot stand in for an integer.
+	receiptJSON := func(raw []byte) map[string]any {
+		t.Helper()
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		var receipt map[string]any
+		if err := decoder.Decode(&receipt); err != nil {
+			t.Fatal(err)
+		}
+		return receipt
+	}
+	checkReceipt := func(wantStatus, method, suffix, body string) {
+		t.Helper()
+		data, err := os.ReadFile("../../testdata/mobile/" + wantStatus + "-order.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var raw json.RawMessage
+		iosOrderRequest(t, mux, method, path+suffix, body, headers, 200, &raw)
+		got := receiptJSON(raw)
+		if !reflect.DeepEqual(got, receiptJSON(data)) || got["status"] != wantStatus || got["can_pay"] != false || got["can_check_payment"] != false {
+			t.Fatalf("expected %s receipt matching shared fixture: %s", wantStatus, raw)
+		}
+		checkStock(remaining)
+	}
+	for _, body := range []string{"", "{}"} {
+		checkReceipt(status, "POST", "/check-payment", body)
+	}
+	if inquiries != 1 {
+		t.Fatalf("expected one provider inquiry, got %d", inquiries)
 	}
 	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+	checkStock(remaining)
+	check := func(query string, want int, args ...any) {
+		t.Helper()
+		var got int
+		if err := s.QueryRow(query, args...).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s = %d, want %d: %v", query, got, want, err)
+		}
+	}
+	check("SELECT COUNT(*) FROM orders", 2)
+	check("SELECT SUM(quantity * pack_grams) FROM order_lines", 20000+webPacks*500)
+	check("SELECT SUM(quantity * unit_price) FROM order_lines", 2400000+webPacks*60000)
+	check("SELECT COUNT(*) FROM orders WHERE status=? AND total_grams=20000 AND total=2440000", 1, status)
+	check("SELECT COUNT(*) FROM orders WHERE status='pickup_unpaid' AND total_grams=? AND total=?", 1, webPacks*500, webPacks*60000)
+	check("SELECT COUNT(*) FROM doku_activity WHERE kind='payment'", 1)
+	check("SELECT SUM(amount) FROM doku_activity WHERE kind='payment'", 2440000)
+	if status != "late_paid" {
+		return
+	}
+
+	// Requesting a refund alone must not show a completed refund.
+	if _, err := s.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(?,'refund','REQUESTED')", o.ID); err != nil {
+		t.Fatal(err)
+	}
+	checkReceipt("late_paid", "GET", "", "")
+	now := time.Now().UTC()
+	stamp := now.Format(time.RFC3339)
+	raw := dokuTestEvent(paymentOrder.Reference, "fixture-refund", "REFUNDED", "FULL_REFUND", 2440000, "IDR", "VIRTUAL_ACCOUNT_DOKU", now)
+	for range 2 {
+		req := httptest.NewRequest("POST", testOrigin+doku.NotificationPath, bytes.NewReader(raw))
+		req.Header.Set("Client-Id", merchant)
+		req.Header.Set("Request-Id", "refund-notice")
+		req.Header.Set("Request-Timestamp", stamp)
+		req.Header.Set("Signature", fixtureDokuSign(secret, merchant, "refund-notice", stamp, doku.NotificationPath, raw, false))
+		rec := httptest.NewRecorder()
+		processor.webhook(rec, req)
+		accessCode(t, rec, 200, "")
+		checkReceipt("refunded", "GET", "", "")
+	}
+	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+	check("SELECT COUNT(*) FROM doku_activity WHERE kind='refund' AND amount=2440000", 1)
+	check("SELECT COUNT(*) FROM doku_activity", 2)
+	checkStock(remaining)
 }
 
 func TestIOSOrderPackInventoryAndFreight(t *testing.T) {

@@ -154,6 +154,9 @@ func TestGuestCheckout(t *testing.T) {
 		}
 	}
 	check(other, "GET", "/checkout/quotes/guest-moro", nil, 404, "")
+	exec("UPDATE delivery_quotes SET created_at=0 WHERE id='guest-moro'")
+	check(guest, "GET", "/checkout/quotes/guest-moro", nil, 404, "")
+	check(guest, "POST", "/checkout/quotes/guest-moro/reserve", nil, 404, "")
 	check(other, "GET", "/checkout/quotes/moro-history", nil, 404, "")
 	expectRedirect(t, customer.request("GET", "/checkout/quotes/moro-history", nil), "/orders/2")
 	expectRedirect(t, customer.request("POST", "/checkout/quotes/moro-history/reserve", nil), "/orders/2")
@@ -182,6 +185,13 @@ func TestGuestCheckout(t *testing.T) {
 	for range 2 {
 		expectRedirect(t, guest.request("POST", quote+"/reserve", nil), order)
 	}
+	// A lost redirect must remain recoverable after the quote window closes.
+	if _, err := store.Exec("UPDATE delivery_quotes SET created_at=0 WHERE id=?", form.Get("key")); err != nil {
+		t.Fatal(err)
+	}
+	expectRedirect(t, guest.request("GET", quote, nil), order)
+	check(other, "GET", quote, nil, 404, "")
+	expectRedirect(t, guest.request("POST", quote+"/reserve", nil), order)
 	orderPage := check(guest, "GET", order+"?status=SUCCESS", nil, 200, "Menunggu pembayaran")
 	accessCode(t, orderPage, 200, `method="post" action="/orders/3/pay" target="_top" hx-boost="false"`)
 	accessCode(t, orderPage, 200, "Bayar dengan DOKU Sandbox</button>")

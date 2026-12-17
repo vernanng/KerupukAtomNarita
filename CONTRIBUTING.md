@@ -61,9 +61,34 @@ Run `python3 ops/mobile-slot --hold` before manual device work. Clean up and rel
 ## From issue to merge
 
 1. Check open issues, PRs and worktrees for overlaps. Agree on ownership and preview ports before editing shared files. Use the issue and PR templates; link drafts with `Refs #N`, completed work with `Closes #N`.
-2. Fetch `origin/main`. Run `sh ops/check` for Go, tooling, browser scripts and changed mobile platforms. `--portable` excludes native builds; `--all` requires both toolchains. Record exact commands, failures and preview or migration evidence in the PR.
+2. Fetch `origin/main`. Run `sh ops/check` for Go, tooling, browser scripts and changed mobile platforms. Shared mobile fixtures select both platforms. `--portable` excludes native builds and `--all` requires both toolchains. Record exact commands, failures and preview or migration evidence in the PR.
 3. Self-review routine work. Get independent review for cross-platform or sensitive changes (auth, payment, inventory, migrations, releases, destructive tools). Resolve findings and record the reviewed SHA.
-4. Merge only with authorization, current main included, green required checks and matching reviewed head (`gh pr merge --match-head-commit SHA`). Recheck after changes. Verify [push CI and release](ops/docs/release.md#verify-a-merged-release) before cleanup.
+4. Merge only with owner authorization, current main included, green `go-ci` and **Narita verification** checks and matching reviewed head (`gh pr merge --match-head-commit SHA`). Recheck after changes. Verify [push CI and release](ops/docs/release.md#verify-a-merged-release) before cleanup. Deployment requires separate authorization.
+
+### Five-PR review pilot
+
+Count the next five substantive changes, starting with the mobile contract tests.
+Codex coordinates implementation. Use up to four concurrent agents, with a separate
+worktree and clear file ownership for each independent change. Keep the shared
+[mobile test slot](#mobile-test-slot).
+
+For sensitive or cross-platform work, give Pi the proposed diff, relevant surrounding
+code and test results for the exact head. Use an existing subscription and inspect the
+input for secrets or customer data first. For example, pipe the reviewed input to
+`pi --no-session --no-tools --no-extensions --no-context-files --no-skills --no-prompt-templates --no-approve --print "Identify concrete regressions and missing tests. Cite paths."`.
+If Pi is unavailable, get another independent review. Recheck findings against the
+code, fix confirmed defects and repeat review after changes.
+
+Use Freehand only for a specific design question or difficult diagnosis in a
+disposable sandbox with no access to the checkout, shell, deployment credentials
+or messaging tools. Supply a sanitized example. Keep both tools on demand and
+outside CI. Neither can authorize a merge or deployment.
+
+Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) to record results. Count
+confirmed defects separately from suggestions and false alarms. After PR five,
+compare review time, cost, useful findings and escaped regressions across the
+five PRs. Retain tools where the benefit justifies the effort and remove the
+temporary reporting prompt.
 
 ### Narita verification
 
@@ -74,7 +99,7 @@ always run. Native checks run in parallel according to the union of these rules.
 
 | Changed paths | Additional CI checks |
 | --- | --- |
-| Shared contracts in `ios/docs/api-contract.md` and `docs/order-invariants.md` | Both platforms |
+| Shared contracts in `testdata/mobile/`, `ios/docs/api-contract.md` and `docs/order-invariants.md` | Both platforms |
 | `web/`, other `docs/` files, root README.md, AGENTS.md, CONTRIBUTING.md or .gitignore | None |
 | `android/` or its workflow | Android unit tests and debug build |
 | Other `ios/` files or the iOS workflow | iOS build and unit tests |
@@ -94,3 +119,13 @@ The PR supplies its own verification code, so a green result alone cannot
 establish that the policy was preserved. Before opting in a disposable Mac,
 review the workflow and the merge tree it will execute. Treat the runner
 label as routing only and keep the VM isolated.
+
+### Mobile response fixtures
+
+[Shared JSON](testdata/mobile) links real Go handlers to native test resources.
+Run `go test ./internal/httpserver -run '^TestMobileContracts$' -count=1` with
+the synthetic accounts and disposable SQLite store provided by the test. Both
+apps decode bootstrap, sign-in and account responses. Android also checks
+storefront availability and postage, while iOS checks product packs and a
+signed-in pickup quote. Review any changed fields with the affected client
+before updating a fixture. Never copy live accounts, session tokens or quotes.

@@ -43,15 +43,18 @@ struct CheckoutView: View {
     @State private var pendingCart: (owner: String, items: [CheckoutLine])?
     @State private var saving = false
     @State private var cartError: String?
+    @State private var recovery: PendingCheckout?
+    @State private var recoveryUnavailable = false
     @State private var confirmClear = false
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
     private var weight: Int { lines.reduce(0) { $0 + $1.weight } }
     private var estimate: Int { shop.estimatedCartSubtotal }
     private var unavailable: [CheckoutLine] {
-        lines.filter { line in
-            line.quantity > shop.packLimit(line.id)
-        }
+        lines.filter { shop.packLimit($0.id) == 0 }
+    }
+    private var exceedsPackLimit: Bool {
+        lines.contains { $0.quantity > shop.packLimit($0.id) }
     }
 
     var body: some View {
@@ -130,6 +133,7 @@ struct CheckoutView: View {
             checkoutSummaryBar
         }
         .navigationTitle("Pesan")
+        .onAppear { loadRecovery() }
         .toolbar {
             if !lines.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -224,6 +228,16 @@ struct CheckoutView: View {
             .foregroundStyle(Brand.muted)
     }
 
+    private func loadRecovery() {
+        do {
+            recovery = try PendingCheckout.load(owner: CheckoutReview.scope(shop.token))
+            recoveryUnavailable = false
+        } catch {
+            recovery = nil
+            recoveryUnavailable = true
+        }
+    }
+
     private var checkoutSummaryBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -250,22 +264,35 @@ struct CheckoutView: View {
             }
             .monospacedDigit()
 
-            if !unavailable.isEmpty {
-                Text("Stok tidak cukup. Kurangi jumlah atau hapus kemasan yang tidak tersedia.")
+            if recovery == nil && !unavailable.isEmpty {
+                Text("Hapus varian yang tidak tersedia untuk melanjutkan.")
                     .font(.footnote)
                     .foregroundStyle(Brand.red)
             }
 
-            NavigationLink {
-                CheckoutDeliveryView()
-            } label: {
-                Text("Lanjut ke Pengiriman")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 30)
+            Group {
+                if recoveryUnavailable {
+                    Button("Coba baca ulang pesanan terakhir") { loadRecovery() }
+                } else if let recovery {
+                    NavigationLink {
+                        CheckoutReviewView(review: recovery.review, pendingMethod: recovery.method)
+                    } label: {
+                        Text("Lanjutkan pesanan yang belum dikonfirmasi")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                } else {
+                    NavigationLink {
+                        CheckoutDeliveryView()
+                    } label: {
+                        Text("Lanjut ke Pengiriman")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .disabled(lines.isEmpty || exceedsPackLimit)
+                }
             }
+            .font(.headline)
             .buttonStyle(.glassProminent)
             .controlSize(.large)
-            .disabled(lines.isEmpty || !unavailable.isEmpty)
         }
         .frame(maxWidth: 640)
         .padding(.horizontal, 18)

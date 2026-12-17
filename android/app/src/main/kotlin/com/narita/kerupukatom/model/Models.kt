@@ -209,4 +209,13 @@ data class CustomerOrderCard(
     val totalAmount: Long,
     val canRecheckPayment: Boolean,
     val canPay: Boolean = false,
-)
+) {
+    val canRepeatOrder get() = status != "late_paid"
+
+    val paymentNotice: String?
+        get() = when (status) {
+            "late_paid" -> "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+            "refunded" -> "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
+            else -> null
+        }
+}
