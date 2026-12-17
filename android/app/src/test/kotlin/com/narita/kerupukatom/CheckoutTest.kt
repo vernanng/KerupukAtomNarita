@@ -99,6 +99,14 @@ class CheckoutTest {
         }
     }
 
+    @Test fun malformedCheckoutEnvelopeIsRejectedBeforeOpeningKeystore() {
+        val vault = AndroidKeystoreTokenCipher("test-checkout")
+        assertNull(vault.decryptPacked(byteArrayOf()))
+        assertNull(vault.decryptPacked(byteArrayOf(12) + ByteArray(27)))
+        assertNull(vault.decryptPacked(byteArrayOf(11) + ByteArray(64)))
+        assertNull(vault.decryptPacked(byteArrayOf(13) + ByteArray(64)))
+    }
+
     @Test fun damagedCheckoutNeedsConfirmationAndCannotRemoveRepairedOrLockedData() = runBlocking {
         MockWebServer().use { server ->
             val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))

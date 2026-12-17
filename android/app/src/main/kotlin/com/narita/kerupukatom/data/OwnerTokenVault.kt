@@ -45,9 +45,13 @@ class AndroidKeystoreTokenCipher(
         } catch (_: IllegalArgumentException) {
             return null
         }
-        if (packed.size < 2) return null
+        return decryptPacked(packed)
+    }
+
+    internal fun decryptPacked(packed: ByteArray): String? {
+        if (packed.isEmpty()) return null
         val ivLength = packed[0].toInt() and 0xFF
-        if (ivLength == 0 || packed.size < 1 + ivLength + GCM_TAG_BITS / 8) return null
+        if (ivLength != 12 || packed.size < 1 + ivLength + GCM_TAG_BITS / 8) return null
         val iv = packed.copyOfRange(1, 1 + ivLength)
         val ciphertext = packed.copyOfRange(1 + ivLength, packed.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)

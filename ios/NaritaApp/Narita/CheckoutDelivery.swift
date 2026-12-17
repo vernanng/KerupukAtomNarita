@@ -29,8 +29,15 @@ struct CheckoutReview: Codable, Hashable {
         }
     }
 
+    // Receipt prices and server ordering are not part of the selected packs.
+    static func packs(_ lines: [CheckoutLine]) -> [CheckoutLine] {
+        lines.map {
+            CheckoutLine(variant: $0.variant, quantity: $0.quantity, packGrams: $0.packGrams)
+        }.sorted { $0.id < $1.id }
+    }
+
     func matchesCart(_ cart: [String: Int]) -> Bool {
-        CheckoutLine.cart(cart) == lines
+        CheckoutLine.cart(cart) == Self.packs(lines)
     }
 
     func cartNotice(_ cart: [String: Int]) -> String? {
@@ -50,11 +57,9 @@ struct PendingCheckout: Codable, Equatable {
 
     func matches(_ order: CheckoutOrder) -> Bool {
         let quote = review.quote
-        let lines = order.items.map {
-            CheckoutLine(variant: $0.variant, quantity: $0.quantity, packGrams: $0.packGrams)
-        }.sorted { $0.id < $1.id }
+        let lines = CheckoutReview.packs(order.items)
         return order.id > 0 && order.paymentMethod == method.rawValue &&
-            order.deliveryMethod == review.delivery.rawValue && lines == review.lines &&
+            order.deliveryMethod == review.delivery.rawValue && lines == CheckoutReview.packs(review.lines) &&
             order.total == quote.total && order.subtotal == quote.subtotal && order.shippingFee == quote.shippingFee &&
             (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
     }

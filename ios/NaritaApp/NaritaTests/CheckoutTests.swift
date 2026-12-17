@@ -143,6 +143,11 @@ import Testing
             return retry.matches(receipt)
         }
         #expect(try matches(payload))
+        let priced = try JSONDecoder().decode(CheckoutOrder.self, from: Data(payload.utf8))
+        let reordered = CheckoutReview(quote: quote, lines: priced.items, delivery: .pickup,
+                                       recipient: "Test", address: "", owner: review.owner)
+        #expect(reordered.matchesCart(["bulat": 1, "bulat-500g": 1]))
+        #expect(PendingCheckout(review: reordered, method: .atStore).matches(priced))
         for (value, replacement) in [("1000", "500"), ("pay_at_store", "doku"), ("180000", "190000"),
                                      ("moro_pickup", "batam"), (guest, ""), (guest, String(repeating: "z", count: 64))] {
             let mismatch = payload.replacingOccurrences(of: value, with: replacement)
