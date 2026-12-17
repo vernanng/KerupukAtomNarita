@@ -12,7 +12,7 @@
 {{if .ThankYou}}
 <section class="order-thank-you" data-status="{{.Status}}" aria-labelledby="thank-you-heading">
 <h2 id="thank-you-heading">{{if eq .Status "paid"}}Terima kasih atas pesanan Anda!{{else if eq .Status "pending"}}Terima kasih! Pesanan #{{.ID}} telah kami terima.{{else if eq .Status "late_paid"}}Terima kasih! Pembayaran Pesanan #{{.ID}} telah diterima.{{else if eq .Status "expired"}}Waktu pembayaran Pesanan #{{.ID}} sudah berakhir{{else if eq .Status "cancelled"}}Pesanan #{{.ID}} telah dibatalkan{{else if eq .Status "refunded"}}Dana Pesanan #{{.ID}} telah dikembalikan{{else}}Terima kasih atas pesanan #{{.ID}}{{end}}</h2>
-<p>{{if eq .Status "paid"}}Pembayaran untuk Pesanan #{{.ID}} sudah terverifikasi. Pesanan Anda segera kami proses.{{else if eq .Status "pending"}}Kami telah menerima kepulangan Anda dari {{dokuName}}. Jika Anda baru saja membayar, pilih Periksa status pembayaran untuk memperbarui status pesanan ini.{{else if eq .Status "late_paid"}}Pembayaran diterima setelah batas waktu. {{if .ReturnView}}Masuk atau buka dari peramban asal untuk memilih penyelesaian stok.{{else}}Periksa pilihan penyelesaian stok di bawah.{{end}}{{else if eq .Status "expired"}}Batas waktu pembayaran untuk pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi Narita dengan nomor pesanan ini.{{else if eq .Status "cancelled"}}Pesanan ini dibatalkan. Anda dapat membuat pesanan baru kapan saja.{{else if eq .Status "refunded"}}Pengembalian dana sudah tercatat untuk pesanan ini.{{else}}Periksa status terbaru pesanan Anda di bawah.{{end}}</p>
+<p>{{if eq .Status "paid"}}Pembayaran untuk Pesanan #{{.ID}} sudah terverifikasi. Pesanan Anda segera kami proses.{{else if eq .Status "pending"}}Kami telah menerima kepulangan Anda dari {{dokuName}}. Jika Anda baru saja membayar, pilih Periksa status pembayaran untuk memperbarui status pesanan ini.{{else if eq .Status "late_paid"}}Pembayaran diterima setelah batas waktu. {{if .ReturnView}}Masuk atau buka dari peramban asal untuk memilih penyelesaian stok.{{else}}Periksa pilihan penyelesaian stok di bawah.{{end}}{{else if eq .Status "expired"}}{{if .CanCheckPayment}}Waktu reservasi stok sudah habis.{{else}}Batas waktu pembayaran untuk pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi Narita dengan nomor pesanan ini.{{end}}{{else if eq .Status "cancelled"}}Pesanan ini dibatalkan. Anda dapat membuat pesanan baru kapan saja.{{else if eq .Status "refunded"}}Pengembalian dana sudah tercatat untuk pesanan ini.{{else}}Periksa status terbaru pesanan Anda di bawah.{{end}}</p>
 </section>
 {{end}}
 {{if and .Guest (not .ReturnView)}}<p>Simpan halaman ini untuk memeriksa status dari peramban yang sama.</p>{{end}}
@@ -22,7 +22,7 @@
 {{else if eq .Status "cancelled"}}Pesanan pengambilan ini sudah dibatalkan.
 {{else if eq .Status "paid"}}Pembayaran sudah terverifikasi. Lihat status penyiapan atau pengiriman di bawah.
 {{else if eq .Status "late_paid"}}Pembayaran sudah diterima setelah batas waktu. Periksa pilihan penyelesaian stok di bawah.
-{{else if eq .Status "expired"}}Batas pembayaran pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi toko dengan nomor pesanan ini.
+{{else if eq .Status "expired"}}{{if .CanCheckPayment}}Jika sudah membayar, pilih Periksa status pembayaran. Jangan membayar lagi. Jika dana sudah terpotong tetapi pembayaran belum terkonfirmasi, hubungi Narita dengan nomor pesanan ini.{{else}}Batas pembayaran pesanan ini sudah lewat. Jika dana sudah terpotong, hubungi toko dengan nomor pesanan ini.{{end}}
 {{else if eq .Status "refunded"}}Pengembalian dana tercatat. Periksa mutasi pada metode pembayaran yang Anda gunakan.
 {{else}}Periksa status pembayaran untuk nomor pesanan ini.{{end}}</p>
 <div class="checkout-layout">
@@ -32,13 +32,12 @@
 {{if and (eq .Method "kantor_pos") .RecipientName}}<p>Nama penerima · {{.RecipientName}}</p>{{end}}
 <dl class="checkout-costs"><div><dt>Pemenuhan</dt><dd>{{if eq .Status "cancelled"}}Tidak diproses{{else if and (eq .Status "paid") (or .PickupCollected (eq .PaymentMethod "at_pickup"))}}Sudah diambil{{else if eq .Fulfillment "pickup_ready"}}Siap diambil{{else if eq .Fulfillment "dispatched"}}Dikirim{{else if or (eq .Status "paid") (eq .Status "pickup_unpaid")}}Menunggu disiapkan{{else if eq .Status "late_paid"}}Menunggu penyelesaian stok{{else if or (eq .Status "expired") (eq .Status "refunded")}}Tidak diproses{{else}}Menunggu pembayaran{{end}}</dd></div></dl>
 {{if .Payment.Provider}}{{template "payment-details" .Payment}}{{end}}
-{{if eq .Status "pending"}}
-<p>Stok disisihkan sampai {{.Deadline}}.</p>
+{{if eq .Status "pending"}}<p>Stok disisihkan sampai {{.Deadline}}.</p>{{end}}
 {{if .StatusNotice}}<p class="order-status-note" role="status">{{.StatusNotice}}</p>{{end}}
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
-{{end}}
 {{if and (eq .Status "late_paid") (not .ReturnView)}}{{block "order-resolution" .}}{{end}}{{end}}
-{{if .ReturnView}}<p class="order-return-note">{{if .Guest}}Anda membuka konfirmasi ini tanpa sesi peramban asal. Untuk melihat rincian lengkap atau melanjutkan pembayaran, buka kembali dari peramban yang Anda gunakan saat memesan.{{else}}Untuk melihat alamat lengkap, melanjutkan pembayaran, atau melihat semua riwayat pesanan, Anda dapat masuk ke akun Narita Anda.{{end}}</p>{{end}}
+{{$payable := and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}
+{{if .ReturnView}}<p class="order-return-note">{{if .Guest}}Anda membuka konfirmasi ini tanpa sesi peramban asal. Untuk melihat rincian lengkap{{if $payable}} atau melanjutkan pembayaran{{end}}, buka kembali dari peramban yang Anda gunakan saat memesan.{{else}}Untuk melihat alamat lengkap{{if $payable}}, melanjutkan pembayaran,{{end}} atau melihat semua riwayat pesanan, Anda dapat masuk ke akun Narita Anda.{{end}}</p>{{end}}
 </section>
 <aside class="checkout-panel checkout-summary" aria-labelledby="order-summary">
 <h2 id="order-summary">Ringkasan pesanan</h2>
@@ -50,7 +49,11 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
-{{if .ReturnView}}{{if .CanCheckPayment}}<div class="order-payment-actions">{{template "order-payment-check" .}}</div>{{end}}{{else if and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}<div class="order-payment-actions">{{template "order-payment" .}}{{if .CanCheckPayment}}{{template "order-payment-check" .}}{{end}}</div>{{end}}
+{{$canPay := and (not .ReturnView) $payable}}
+{{if or $canPay .CanCheckPayment}}<div class="order-payment-actions">
+{{if $canPay}}{{template "order-payment" .}}{{end}}
+{{if .CanCheckPayment}}{{template "order-payment-check" .}}{{end}}
+</div>{{end}}
 </aside>
 </div>
 <div class="order-actions"><a class="button" href="/#produk">Belanja lagi</a><a class="button checkout-secondary" href="/">Kembali ke toko</a>{{if and .ReturnView (not .Guest) (not .SignedIn)}}<a class="button checkout-secondary" href="/masuk?next=%2Forders%2F{{.ID}}">Masuk ke akun</a>{{end}}</div>

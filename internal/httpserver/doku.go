@@ -358,7 +358,6 @@ func (p *dokuPayments) orderReturn(w http.ResponseWriter, r *http.Request, views
 	o.ThankYou = true
 	o.ReturnView = true
 	o.CheckAction = fmt.Sprintf("/orders/%d/terima-kasih/%s/periksa", o.ID, rawToken)
-	o.CanCheckPayment = p.ready && o.Status == "pending" && o.Payment.Reference != "" && o.Payment.Status == "pending"
 	applyOrderNotices(&o, r.URL.Query())
 	// Allow browsers to send the real Origin header on same-origin status-check POSTs while stripping referrers cross-origin.
 	w.Header().Set("Referrer-Policy", "same-origin")
@@ -382,10 +381,10 @@ func (p *dokuPayments) performOrderStatusCheck(ctx context.Context, orderID int6
 	if err != nil {
 		return "gagal", nil
 	}
-	if err := p.store.QueryRowContext(ctx, "SELECT status FROM orders WHERE id=?", orderID).Scan(&status); err != nil {
+	if err := p.store.QueryRowContext(ctx, `SELECT o.status,a.state FROM orders o JOIN doku_attempts a ON a.order_id=o.id WHERE o.id=? AND a.reference=?`, orderID, ref).Scan(&status, &attemptState); err != nil {
 		return "", err
 	}
-	if status == "pending" {
+	if canCheckDokuOrder(status, ref, attemptState) {
 		return "menunggu", nil
 	}
 	return "", nil

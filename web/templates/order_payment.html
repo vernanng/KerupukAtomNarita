@@ -6,7 +6,7 @@
 <div><dt>Referensi</dt><dd>{{.Reference}}</dd></div>
 <div><dt>Nominal</dt><dd>{{rupiah .Amount}}</dd></div>
 <div><dt>Verifikasi</dt><dd>{{if eq .Status "paid"}}Terverifikasi{{else if eq .Status "refunded"}}Pengembalian terverifikasi{{else if eq .Status "expired"}}Kedaluwarsa{{else}}Menunggu verifikasi{{end}}</dd></div>
-{{if .Time}}<div><dt>Waktu pembayaran</dt><dd>{{wibPaymentTime .Time}}</dd></div>{{end}}
+{{if .Time}}<div><dt>{{if eq .Status "refunded"}}Waktu pengembalian dana{{else}}Waktu pembayaran{{end}}</dt><dd>{{wibPaymentTime .Time}}</dd></div>{{end}}
 </dl>
 {{end}}
 
@@ -16,6 +16,6 @@
 <div><dt>Reference</dt><dd>{{.Reference}}</dd></div>
 <div><dt>Amount</dt><dd>{{rupiah .Amount}}</dd></div>
 <div><dt>Verification</dt><dd>{{if eq .Status "paid"}}Verified{{else if eq .Status "refunded"}}Refund verified{{else if eq .Status "expired"}}Expired{{else}}Awaiting verification{{end}}</dd></div>
-<div><dt>Payment time</dt><dd>{{adminPaymentTime .Time}}</dd></div>
+<div><dt>{{if eq .Status "refunded"}}Refund time{{else}}Payment time{{end}}</dt><dd>{{adminPaymentTime .Time}}</dd></div>
 </dl>
 {{end}}

@@ -128,3 +128,35 @@ func TestStaffOrderPages(t *testing.T) {
 		t.Fatal("pending sandbox order is missing from actionable pages")
 	}
 }
+
+func TestOwnerOnlyPaymentResolutionAndRefundLabels(t *testing.T) {
+	store, h := staffFixture(t)
+	accessExec(t, store, `INSERT INTO accounts(id,role) VALUES(103,'staff');
+        UPDATE orders SET status='late_paid' WHERE id=41;
+        INSERT INTO doku_attempts(reference,request_id,order_id,amount,currency,state)
+        VALUES('sale','pay-request',41,160000,'IDR','paid');
+        INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)
+        VALUES('sale','payment','pay-request',160000,'VA',1000,'notification');`)
+	accessExec(t, store, "INSERT INTO sessions VALUES(?,103,unixepoch()+300)", hash(strings.Repeat("c", 64)))
+	const ticket = "/admin/orders?pesanan=41"
+	const link = "/orders/41/resolution"
+	owner := staffRequest(h, "GET", ticket, "a", nil)
+	accessCode(t, owner, 200, `href="`+link+`"`)
+	accessCode(t, owner, 200, "Payment time")
+	// The outer /admin/ guard admits verified owners only, even for a staff role.
+	accessCode(t, staffRequest(h, "GET", ticket, "c", nil), http.StatusForbidden, "Verified owner access is required.")
+	accessCode(t, staffRequest(h, "GET", link, "a", nil), http.StatusOK, "")
+	accessCode(t, staffRequest(h, "GET", link, "c", nil), 404, "")
+	accessCode(t, staffRequest(h, "GET", "/orders/41", "b", nil), 200, "Waktu pembayaran")
+	accessExec(t, store, `UPDATE orders SET status='refunded' WHERE id=41;
+        UPDATE doku_attempts SET state='refunded' WHERE order_id=41;
+        INSERT INTO doku_activity(reference,kind,provider_reference,amount,channel,happened_at,source)
+        VALUES('sale','refund','refund-request',160000,'VA',2000,'notification');`)
+	refunded := staffRequest(h, "GET", "/orders/41", "b", nil)
+	accessCode(t, refunded, 200, "Waktu pengembalian dana</dt><dd>"+wibPaymentTime(2000))
+	enabled, err := serverWithDoku(store, nil, "", &dokuPayments{store: store, ready: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accessCode(t, staffRequest(enabled, "GET", ticket, "a", nil), 200, "Refund time</dt><dd>"+adminPaymentTime(2000))
+}
