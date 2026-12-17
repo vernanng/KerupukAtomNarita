@@ -1,6 +1,6 @@
 # Kerupuk Atom Narita — iOS UI Design Specification
 
-This document translates Narita's warm Moro heritage identity (`web/static/brand.css`, `web/static/home.css`) into a native iOS SwiftUI experience following Apple Human Interface Guidelines, **Liquid Glass** system chrome, and fluid physical motion (`.agents/design-library/apple-design/SKILL.md`).
+This document translates Narita's warm Moro heritage identity (`web/static/brand.css`, `web/static/home.css`) into a native iOS SwiftUI experience following Apple Human Interface Guidelines, **Liquid Glass** system chrome, and fluid physical motion.
 
 ---
 
@@ -118,7 +118,7 @@ Use a native SwiftUI `TabView` (4 focused destinations—every core buyer task i
 
 ## 5. Motion, Haptics & Accessibility
 
-Following `.agents/design-library/apple-design/SKILL.md`:
+Follow the [Apple guide](../../.agents/skills/apple/SKILL.md):
 
 - **Springs over fixed durations:** Use critically damped SwiftUI springs (`.spring(duration: 0.35, bounce: 0)`) by default for state changes, sheets, and tab transitions. Reserve subtle bounce (`bounce: 0.18`) strictly for momentum-driven interactions (e.g., snapping the hero pack carousel after a flick).
 - **Instant press response:** Primary pills and variant cards scale down subtly (`0.97`) on press-down—never wait for release to give visual feedback.
