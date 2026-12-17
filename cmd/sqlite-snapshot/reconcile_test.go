@@ -161,6 +161,10 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			checkReport(t, path, "stock bulat: grams or legacy kg")
 			execFixture(t, s, "UPDATE online_stock SET grams=8000 WHERE variant='bulat'")
 
+			execFixture(t, s, "INSERT INTO online_stock(variant,kg,grams) VALUES('unknown',1,1000)")
+			checkReport(t, path, "stock unknown: unknown stock key")
+			execFixture(t, s, "DELETE FROM online_stock WHERE variant='unknown'")
+
 			// Compare balances to original lines, not just the derived Bon view.
 			execFixture(t, s, "UPDATE bon_pickups SET total=320000 WHERE id=7")
 			check("SELECT due FROM bon_balances WHERE id=7", 240000)
@@ -214,6 +218,16 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 				"bon 7: receipts exceed balance or precede collection",
 				"order 1: DOKU payment or refund",
 				"order 1: lines or totals",
+				"stock bulat: grams or legacy kg",
+			)
+			execFixture(t, s, `DELETE FROM doku_activity WHERE reference='sale';
+                DELETE FROM doku_attempts WHERE reference='sale'`)
+			check("SELECT COUNT(*) FROM pragma_foreign_key_check", 0)
+			checkReport(t, path,
+				"bon 7: DOKU installment",
+				"bon 7: receipts exceed balance or precede collection",
+				"order 1: lines or totals",
+				"order 1: missing refund attempt",
 				"stock bulat: grams or legacy kg",
 			)
 		})

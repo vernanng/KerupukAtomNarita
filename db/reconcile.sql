@@ -18,8 +18,15 @@ WITH catalog(variant) AS (
     SELECT 'stock', variant, 'missing stock row' FROM catalog
     WHERE NOT EXISTS (SELECT 1 FROM online_stock s WHERE s.variant = catalog.variant)
     UNION ALL
+    SELECT 'stock', variant, 'unknown stock key' FROM online_stock
+    WHERE variant NOT IN (SELECT variant FROM catalog)
+    UNION ALL
     SELECT 'stock', variant, 'grams or legacy kg' FROM online_stock
     WHERE grams < 0 OR grams % 500 <> 0 OR kg <> grams / 1000
+    UNION ALL
+    SELECT 'order', x.order_id, 'missing refund attempt' FROM payment_resolutions x
+    WHERE x.refund_state = 'SUCCEEDED' AND NOT EXISTS (
+        SELECT 1 FROM doku_attempts a WHERE a.order_id = x.order_id)
     UNION ALL
     SELECT 'order', o.id, 'DOKU payment or refund'
     FROM doku_attempts a JOIN orders o ON o.id = a.order_id
