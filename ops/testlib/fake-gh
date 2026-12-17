@@ -157,6 +157,14 @@ PYJSON
 	;;
 "pr view")
 	case "$*" in
+	*headRefOid,isDraft,state,baseRefName,mergeStateStatus*)
+		git -C "$state/merger" fetch -q origin
+		head=$(git -C "$state/merger" rev-parse "origin/$(pr_field "$3" 2)")
+		draft=$(pr_field "$3" 4)
+		[ -z "${fake_redraft:-}" ] || draft=true
+		printf '%s %s %s main %s\n' "$head" "$draft" "$(pr_field "$3" 3)" "${merge_state:-CLEAN}"
+		exit 0
+		;;
 	*headRefOid*)
 		git -C "$state/merger" fetch -q origin
 		git -C "$state/merger" rev-parse "origin/$(pr_field "$3" 2)"

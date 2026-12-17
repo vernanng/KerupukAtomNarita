@@ -196,7 +196,7 @@ expect_rc 0 --plan CONTRIBUTING.md ops/README.md ops/docs/providers.md
 has '^Planned checks: guides$'
 expect_rc 0 --plan .agents/skills/web/SKILL.md
 has '^Planned checks: guides$'
-expect_rc 0 --plan .github/workflows/triage.yml
+expect_rc 0 --plan .github/workflows/go-ci.yml
 has '^Planned checks: workflows$'
 for guide in AGENTS.md ops/README.md; do
 	expect_rc 0 --plan "$guide"
