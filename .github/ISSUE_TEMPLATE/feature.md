@@ -10,12 +10,8 @@ assignees: ""
 - **Status:** Backlog
 - **Owner / Tool / Model:** unassigned (`<tool> / <model-name>`)
 - **Branch / Worktree:** pending (`issue-<N>-<short-slug>`)
-- **PR:** pending (`#<pr> (draft | ready)`)
 - **Claimed files / areas:** none
 - **Preview port:** none
-- **Last checkpoint:** Intake
-- **Next step / Blockers:** Move to Backlog Review and confirm readiness
-
 ## Scope
 - **Actor and action:** What a shopper, operator, or developer can do
 - **Expected observable result:** What they should see in the UI, HTTP response, or SQLite state
@@ -27,5 +23,5 @@ assignees: ""
 - [ ] Tests, browser/SQLite checks (when applicable), and docs updated
 
 ## Dependencies & Shared Interfaces
-- Parent / sub-issues: none
-- Shared contracts or files: none
+- Depends on: none
+- Shared files: none

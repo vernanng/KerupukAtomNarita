@@ -250,7 +250,7 @@ fi
 watch_applicable push main "$sha"
 
 rc=0
-sh "$ops_dir/live-state" "$issue" status=Done checkpoint="Merged $short, push CI green" >/dev/null || rc=1
+sh "$ops_dir/live-state" "$issue" status=Done >/dev/null || rc=1
 sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 
 # Local cleanup only touches work already contained in a freshly fetched origin/main.

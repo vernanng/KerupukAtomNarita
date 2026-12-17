@@ -97,7 +97,7 @@ common_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
 lock_path=$common_dir/narita-claim.lock
 mkdir "$lock_path" 2>/dev/null || fail "could not acquire $lock_path"
 lock=$lock_path
-set -- --check-claim "$issue" "$branch"
+set -- "$issue" "$branch"
 [ "$files_set" = 0 ] || set -- "$@" "--files=$files"
 (cd "$root" && python3 -B "$ops_dir/team.py" "$@") || fail 'claim preflight failed'
 
@@ -141,7 +141,7 @@ else
 fi
 
 # Publish ownership before exposing the branch or draft. A retry can resume the reservation.
-set -- status='In Progress' owner="$NARITA_AGENT" branch="\`$branch\` @ \`$wt\`"
+set -- status='In Progress' owner="$NARITA_AGENT" branch="\`$branch\`"
 [ "$files_set" = 0 ] || set -- "$@" files="$files"
 [ -z "$port" ] || set -- "$@" port="$port"
 sh "$ops_dir/live-state" "$issue" "$@" >/dev/null || fail "could not reserve file scope on issue #$issue"
@@ -182,16 +182,11 @@ if [ -z "$pr" ]; then
 	pr="${url##*/} true $url"
 fi
 set -- $pr
-pr_number=$1
-pr_state=draft
-[ "$2" = true ] || pr_state=ready
 url=$3
 
 rc=0
 sh "$ops_dir/board-status" "$issue" 'In Progress' >/dev/null || rc=1
-sh "$ops_dir/live-state" "$issue" pr="#$pr_number ($pr_state)" >/dev/null || rc=1
-
 printf 'claim: %s @ %s PR %s' "$branch" "$wt" "$url"
-[ "$rc" = 0 ] || printf ' (board or Live State update failed; re-run to retry)'
+[ "$rc" = 0 ] || printf ' (board update failed; re-run to retry)'
 printf '\n'
 exit "$rc"
