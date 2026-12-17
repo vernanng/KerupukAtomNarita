@@ -10,7 +10,8 @@ import runpy
 import subprocess
 import tempfile
 
-ci = runpy.run_path("ops/ci.py")
+script = Path("ops/ci.py").resolve()
+ci = runpy.run_path(str(script))
 select, verify = ci["select"], ci["verify"]
 both = {"android", "ios"}
 
@@ -26,11 +27,17 @@ with tempfile.TemporaryDirectory() as tmp:
     git("config", "user.email", "test@example.org")
     git("commit", "-qm", "base", "--allow-empty")
     assert select("") == select("0" * 40) == both
+    failed = subprocess.run(
+        ["python3", "-I", script, "select", "1" * 40],
+        capture_output=True,
+    )
+    assert failed.returncode != 0 and not failed.stdout
     for path, expected in [
         ("docs/readme.md", set()), ("web/static/site.css", set()),
         ("docs/order-invariants.md", both), ("ios/docs/api-contract.md", both),
         ("ios/docs/ui-design.md", {"ios"}),
         ("android/a\nb", {"android"}), ("ios/app", {"ios"}),
+        (".github/workflows/android.yml", {"android"}),
         (".github/workflows/ios.yml", {"ios"}),
         ("internal/httpserver/api.go", both), ("db/schema.go", both),
         ("ops/check", both), ("unknown", both),
@@ -40,6 +47,10 @@ with tempfile.TemporaryDirectory() as tmp:
         git("add", ".")
         git("commit", "-qm", "change")
         assert select("HEAD^") == expected, path
+    git("rm", "-q", "docs/readme.md", "android/a\nb", "web/static/site.css")
+    git("commit", "-qm", "mixed deletions")
+    assert select("HEAD^") == {"android"}
+    Path("android").mkdir(exist_ok=True)
     git("mv", "ios/app", "android/moved")
     git("commit", "-qm", "move")
     assert select("HEAD^") == both
