@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-python3 -B - <<'PY'
+NARITA_AGENT=Codex python3 -B - <<'PY'
 from argparse import Namespace
 from unittest.mock import patch
-from team import guard, legacy_paths
+from team import guard, legacy_paths, linked_issues, open_work, read_pull_paths
 
 
 def issue(number, status="Backlog", files="", extra="", **fields):
@@ -69,5 +69,42 @@ check(18, "overlaps claim #1")
 check(19, "Shared files must list exact repository file paths")
 check(20, "overlaps claim #19")
 check(21, "fork.txt overlaps PR #51 (fork.txt)")
+
+custom = dict(number=52, headRefName="custom", body="- Closes #14, #15\n```\nRefs #16\n```", files=[])
+assert linked_issues(custom) == {14, 15}
+assert linked_issues(dict(custom, body="```\r\nRefs #16\r\n```\r\nCloses #14, closes #15")) == {14, 15}
+assert linked_issues(dict(custom, body="Closes #14 and closes #15")) == {14, 15}
+opened.append(issue(22, "In Progress", "notes.txt", body="## Live State\n- **Status:** In Progress\n- **Owner / Tool:** "))
+check(22, "no verified owner")
+pulls.append(custom)
+check(14, "different open feature branch")
+check(15, "different open feature branch")
+pulls.pop()
+
+# gh 2.45 has no --slurp. Fetch every page, including both sides of a rename.
+page = [{"filename": f"file-{i}"} for i in range(100)]
+pull = dict(number=51, changedFiles=101)
+with patch("team.gh", side_effect=[page, [{"filename": "new", "previous_filename": "old"}]]) as api:
+    assert read_pull_paths(pull)[-2:] == [{"path": "new"}, {"path": "old"}]
+    assert [call.args[1].split("&page=")[-1] for call in api.call_args_list] == ["1", "2"]
+with patch("team.gh", side_effect=[page, []]):
+    assert len(read_pull_paths(dict(number=51, changedFiles=100))) == 100
+# A full last page must not hide a concurrent addition after the list query.
+for expected, last in ((100, [{"filename": "late"}]), (101, []), (101, [page[-1]])):
+    with patch("team.gh", side_effect=[page, last]):
+        try:
+            read_pull_paths(dict(number=51, changedFiles=expected))
+        except ValueError as error:
+            assert "incomplete" in str(error)
+        else:
+            raise AssertionError("accepted changed or overlapping pages")
+for kind in ("pr", "issue"):
+    with patch("team.gh", side_effect=lambda cmd, *args: [{}] * 1001 if cmd == kind else []):
+        try:
+            open_work(screen=True)
+        except ValueError as error:
+            assert "1,000" in str(error)
+        else:
+            raise AssertionError("accepted truncated listing")
 print("ok test-team")
 PY

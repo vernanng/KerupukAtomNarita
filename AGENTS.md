@@ -22,4 +22,6 @@ Run focused tests while editing. Use `sh ops/check --plan PATH...` to preview co
 
 For Codex-assisted commits, set `NARITA_AGENT=Codex` and use `sh ops/commit -m "…"`. Preserve the configured Git author. Use only the tool name in issues and PRs.
 
+Before opening an issue or draft or claiming work, run `sh ops/work-status --task "specific task"` (include `#N` for an existing issue). On REVIEW compare scope and reuse equivalent work; ask if ambiguous. On BLOCKED or UNKNOWN stop and report. Only a verified owner may retry or expand the same blocked claim on its recorded branch via `ops/claim`. Never bypass a failed claim, take over active work or create a second draft. Use `sh ops/claim` for authorized drafts.
+
 For authorized GitHub work follow [issue through merge](CONTRIBUTING.md#from-issue-to-merge), including the templates, Live State, review and recorded checks. Creating a draft leaves merge and cleanup for later authorization.

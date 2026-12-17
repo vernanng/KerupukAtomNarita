@@ -161,6 +161,40 @@ assert_not_contains "$clean_out" "WARNING:"
 assert_not_contains "$clean_out" "NOTE:"
 assert_not_contains "$clean_out" "hidden"
 
+# Task mode uses a separate complete listing, not the 50-PR dashboard.
+cat > "$tmp/bin/gh" <<'GH_TASK'
+#!/bin/sh
+case "$*" in
+'issue list --state open --limit 1001 '*)
+	printf '%s\n' '[{"number":42,"title":"Prevent duplicate payment callbacks","body":"## Live State\n- **Status:** In Progress"},{"number":44,"title":"Offline restore","body":"Reconcile missing SQLite balances"},{"number":46,"title":"Reserved","body":"## Live State\r\n- **Status:** In Progress\r\n"},{"number":47,"title":"Example","body":""}]' ;;
+'pr list --state open --limit 1001 '*)
+	printf '%s\n' '[{"number":43,"title":"Handle duplicate payment callbacks","body":"","headRefName":"issue-42-test","isDraft":true},{"number":45,"title":"Carrier reporting","body":"- Refs #41, #44\n```\nCloses #47\n```","headRefName":"other","isDraft":false}]' ;;
+*) exit 1 ;;
+esac
+GH_TASK
+screen() {
+	rc=0
+	result=$(cd "$tmp/repo" && sh "$script" --task "$1" 2>&1) || rc=$?
+	[ "$rc" = "$2" ] || { printf 'unexpected status %s: %s\n' "$rc" "$result" >&2; exit 1; }
+	assert_contains "$result" "$3"
+}
+screen 'Translate shipping labels' 0 'CLEAR:'
+screen 'Fix DUPLICATE payment callbacks' 2 'REVIEW:'
+assert_contains "$result" 'Issue #42:'
+assert_contains "$result" 'Draft PR #43:'
+screen 'Reconcile missing SQLite balances' 2 'Issue #44:'
+screen '#42' 3 'BLOCKED:'
+assert_contains "$result" 'Draft PR #43:'
+screen '#44' 3 'PR #45:'
+screen '#46' 3 'BLOCKED:'
+screen '#47' 2 'REVIEW:'
+screen '#999' 1 'UNKNOWN:'
+screen '#999 duplicate payment callbacks' 1 'UNKNOWN:'
+screen '#42 #999' 1 'UNKNOWN:'
+NARITA_WORK_STATUS_OFFLINE=1 screen 'Offline restore' 1 'UNKNOWN:'
+printf '#!/bin/sh\necho malformed\n' > "$tmp/bin/gh"
+screen 'Translate shipping labels' 1 'UNKNOWN:'
+
 # Failing gh degrades cleanly with exit 0
 cat > "$tmp/bin/gh" << 'GH_FAIL'
 #!/bin/sh
@@ -168,6 +202,7 @@ exit 1
 GH_FAIL
 chmod 700 "$tmp/bin/gh"
 
+screen "Translate shipping labels" 1 "UNKNOWN:"
 fail_out=$(cd "$tmp/repo" && sh "$script")
 assert_contains "$fail_out" "(unavailable: gh pr list failed)"
 assert_contains "$fail_out" "[issue-102-active] dirty (1) +1/-0"
