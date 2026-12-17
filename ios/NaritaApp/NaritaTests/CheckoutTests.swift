@@ -226,6 +226,26 @@ import Testing
         #expect(try PendingCheckout.load(owner: owner, storage: storage) == moved)
     }
 
+    @Test func decodedButInconsistentCheckoutCannotBeRetried() throws {
+        let owner = CheckoutReview.scope(41)
+        let pack = CheckoutLine(variant: "bulat", quantity: 1, packGrams: 500)
+        var value: String?
+        let storage = PendingCheckout.Storage(read: { _ in value }, write: { _, _ in Issue.record("Unexpected write") },
+                                              remove: { _ in Issue.record("Unexpected removal") })
+        for (lines, total) in [([pack], 1), ([pack, pack], 120000), ([], 60000),
+                               ([CheckoutLine(variant: "bulat", quantity: 0, packGrams: 500)], 60000)] {
+            let quote = CheckoutQuote(key: String(repeating: "a", count: 32), subtotal: 60000, shippingFee: 0,
+                                      total: total, paymentMethods: ["pay_at_store"], guestToken: nil)
+            let review = CheckoutReview(quote: quote, lines: lines, delivery: .pickup,
+                                        recipient: "Test", address: "", owner: owner)
+            let pending = PendingCheckout(review: review, method: .atStore)
+            value = String(decoding: try JSONEncoder().encode(pending), as: UTF8.self)
+            #expect(throws: PendingCheckout.DamagedRecord.self) {
+                try PendingCheckout.load(owner: owner, storage: storage)
+            }
+        }
+    }
+
     @Test func damagedCheckoutRequiresExplicitDiscardAndLockedStorageCannotBeCleared() throws {
         let owner = CheckoutReview.scope(nil)
         var value: String? = "{"

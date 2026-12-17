@@ -23,6 +23,12 @@ struct CheckoutReview: Codable, Hashable {
         "pending-checkout-" + Data(SHA256.hash(data: Data(session.utf8))).base64EncodedString()
     }
 
+    var hasValidLines: Bool {
+        !lines.isEmpty && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
+            !$0.variant.isEmpty && $0.quantity > 0 && ($0.packGrams == 500 || $0.packGrams == 1000)
+        }
+    }
+
     func matchesCart(_ cart: [String: Int]) -> Bool {
         CheckoutLine.cart(cart) == lines
     }
@@ -74,7 +80,8 @@ struct PendingCheckout: Codable, Equatable {
             guard let value = try storage.read(owner) else { return nil }
             let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
             let quote = pending.review.quote
-            guard pending.review.owner == owner, CheckoutReview.validKey(quote.key, length: 32),
+            guard pending.review.owner == owner, pending.review.hasValidLines, quote.hasValidAmounts,
+                  CheckoutReview.validKey(quote.key, length: 32),
                   quote.paymentMethods.contains(pending.method.rawValue),
                   owner == CheckoutReview.scope(nil) ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil
             else { throw DamagedRecord(key: owner) }
@@ -434,8 +441,7 @@ struct CheckoutDeliveryView: View {
             guard shop.token == owner else { return }
             guard CheckoutReview.validKey(quote.key, length: 32),
                   owner == nil ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil,
-                  quote.subtotal > 0, quote.shippingFee >= 0, quote.total >= quote.subtotal,
-                  quote.total - quote.subtotal == quote.shippingFee else {
+                  quote.hasValidAmounts else {
                 throw APIError(status: 0, message: "Tinjauan pesanan tidak lengkap. Coba lagi.")
             }
             let description = [address, chosenDestination?.label ?? "", chosenDestination?.postalCode ?? ""]

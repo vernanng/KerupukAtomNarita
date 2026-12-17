@@ -67,6 +67,13 @@ class NaritaPreferencesStore(
 
     internal suspend fun checkout(owner: Long) = dataStore.data.first()[stringPreferencesKey("checkout_$owner")]
 
+    internal suspend fun removeCheckoutIfUnchanged(owner: Long, expected: String, stillBuyer: () -> Boolean) {
+        val key = stringPreferencesKey("checkout_$owner")
+        dataStore.edit { prefs ->
+            if (stillBuyer() && prefs[key] == expected) prefs.remove(key)
+        }
+    }
+
     internal suspend fun saveCheckout(
         owner: Long, encrypted: String, clearCart: ((NaritaDraftSnapshot) -> Boolean)? = null,
     ): NaritaDraftSnapshot {

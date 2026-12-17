@@ -15,6 +15,21 @@ internal fun CheckoutDialog(vm: NaritaViewModel) {
     val review = vm.review
     val error = vm.checkoutError
     val busy = vm.checkoutBusy
+    if (vm.damagedCheckout != null && !busy) {
+        AlertDialog(
+            onDismissRequest = vm::dismissReview,
+            title = { Text("Hapus data pesanan yang rusak di perangkat ini?") },
+            text = {
+                Text("Periksa pesanan atau hubungi toko dahulu agar tidak memesan dua kali. " +
+                    "Menghapus data tidak membatalkan pesanan. Akses ke struk tamu bisa hilang permanen.")
+            },
+            confirmButton = {
+                TextButton(onClick = vm::discardDamagedCheckout) { Text("Sudah saya periksa, hapus data") }
+            },
+            dismissButton = { TextButton(onClick = vm::dismissReview) { Text("Batal") } },
+        )
+        return
+    }
     if (review == null && error == null && !busy) return
     AlertDialog(
         onDismissRequest = vm::dismissReview,

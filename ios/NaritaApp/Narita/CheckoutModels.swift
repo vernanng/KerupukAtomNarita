@@ -111,6 +111,10 @@ struct CheckoutQuote: Codable, Hashable {
     let paymentMethods: [String]
     let guestToken: String?
 
+    var hasValidAmounts: Bool {
+        subtotal > 0 && shippingFee >= 0 && total >= subtotal && total - subtotal == shippingFee
+    }
+
     enum CodingKeys: String, CodingKey {
         case key = "quote_key"
         case subtotal, shippingFee = "shipping_fee", total

@@ -113,9 +113,47 @@ internal class Checkout(
     private val store: NaritaPreferencesStore,
     private val cipher: TokenCipher = AndroidKeystoreTokenCipher("narita_checkout_v1"),
 ) {
+    class Damaged(val owner: Long, val encrypted: String) : Exception()
+
+    private fun decode(owner: Long, saved: String): CheckoutRecord {
+        val raw = cipher.decryptChecked(saved) ?: throw Damaged(owner, saved)
+        return try {
+            val record = naritaJson.decodeFromString<CheckoutRecord>(raw)
+            record.pending?.let { review ->
+                require(review.owner == owner)
+                require(review.quote.quote_key.matches(Regex("[0-9a-f]{32}")))
+                require(if (owner == 0L) guestTokenPattern.matches(review.quote.guest_token.orEmpty())
+                        else review.quote.guest_token == null)
+                require(review.payment in review.quote.payment_methods)
+                require(review.quote.subtotal > 0 && review.quote.shipping_fee >= 0 &&
+                    review.quote.total > 0 && review.quote.total == review.quote.subtotal + review.quote.shipping_fee)
+                require(review.basket.items.isNotEmpty() && review.basket.items.all {
+                    it.quantity > 0 && it.pack_grams in listOf(500L, 1000L) && it.variant.isNotBlank()
+                })
+                require(review.basket.items.distinctBy { it.key }.size == review.basket.items.size)
+                review.basket.method
+            }
+            record.receipts.forEach { it.card() }
+            record
+        } catch (_: IllegalArgumentException) {
+            throw Damaged(owner, saved)
+        } catch (_: NoSuchElementException) {
+            throw Damaged(owner, saved)
+        }
+    }
+
+    suspend fun discardDamaged(issue: Damaged) = withContext(Dispatchers.IO) {
+        if (!session.isBuyer(issue.owner)) return@withContext
+        try {
+            decode(issue.owner, issue.encrypted)
+        } catch (_: Damaged) {
+            store.removeCheckoutIfUnchanged(issue.owner, issue.encrypted) { session.isBuyer(issue.owner) }
+        }
+    }
+
     suspend fun load(owner: Long): CheckoutRecord = withContext(Dispatchers.IO) {
         val saved = store.checkout(owner) ?: return@withContext CheckoutRecord()
-        naritaJson.decodeFromString<CheckoutRecord>(checkNotNull(cipher.decrypt(saved)))
+        decode(owner, saved)
     }
 
     private suspend fun save(owner: Long, record: CheckoutRecord, clear: ((NaritaDraftSnapshot) -> Boolean)? = null) = withContext(Dispatchers.IO) {

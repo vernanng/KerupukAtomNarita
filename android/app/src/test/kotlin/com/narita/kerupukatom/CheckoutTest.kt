@@ -99,6 +99,44 @@ class CheckoutTest {
         }
     }
 
+    @Test fun damagedCheckoutNeedsConfirmationAndCannotRemoveRepairedOrLockedData() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            var locked = false
+            val storage = object : TokenCipher by cipher {
+                override fun decryptChecked(encoded: String): String? {
+                    if (locked) throw IOException("Temporarily unavailable")
+                    return if (encoded == "bad-tag") null else cipher.decrypt(encoded)
+                }
+            }
+            val checkout = Checkout(session, store, storage)
+            store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+            store.saveCheckout(7, "other-buyer")
+            store.saveCheckout(0, "bad-tag")
+            val issue = runCatching { checkout.load(0) }.exceptionOrNull() as Checkout.Damaged
+            assertEquals("bad-tag", store.checkout(0))
+            locked = true
+            assertTrue(runCatching { checkout.discardDamaged(issue) }.exceptionOrNull() is IOException)
+            assertEquals("bad-tag", store.checkout(0))
+            locked = false
+            store.saveCheckout(0, cipher.encrypt("{}"))
+            checkout.discardDamaged(issue)
+            assertEquals(cipher.encrypt("{}"), store.checkout(0))
+            checkout.discardDamaged(Checkout.Damaged(7, "other-buyer"))
+            assertEquals("other-buyer", store.checkout(7))
+            for (bad in listOf("bad-tag", cipher.encrypt("{"))) {
+                store.saveCheckout(0, bad)
+                val confirmed = runCatching { checkout.load(0) }.exceptionOrNull() as Checkout.Damaged
+                checkout.discardDamaged(confirmed)
+                assertNull(store.checkout(0))
+                assertNull(checkout.load(0).pending)
+            }
+            assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun changedRecipientOrDeliveryKeepsDraftDistinct() {
         assertNotEquals(cart.basket(), cart.copy(recipientName = "Dian").basket())
         assertNotEquals(cart.basket(), cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket())
@@ -113,7 +151,7 @@ class CheckoutTest {
             session.state.first { !it.busy }
             server.takeRequest()
             val checkout = Checkout(session, store, cipher)
-            val review = Review(7, cart.basket(), OrderQuote("key", 180000, 0, 180000, listOf("pay_at_store")), "pay_at_store")
+            val review = Review(7, cart.basket(), OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store")), "pay_at_store")
             fun page(id: Long, next: Int?) = MockResponse().setBody("""{"orders":[{"id":$id,"status":"paid",
                 "total":180000,"delivery_method":"moro_pickup","items":[],"fulfillment_status":"",
                 "created_at":"2026-12-13"}],"next_offset":$next}""")
@@ -133,7 +171,7 @@ class CheckoutTest {
             } catch (_: CustomerSession.Rejected) {}
             val cached = checkout.load(7)
             assertEquals(listOf(12L, 9L), cached.receipts.map { it.id })
-            assertEquals("key", cached.pending?.quote?.quote_key)
+            assertEquals("a".repeat(32), cached.pending?.quote?.quote_key)
             assertTrue(checkout.load(0).receipts.isEmpty())
             assertTrue(checkout.load(8).receipts.isEmpty())
         }

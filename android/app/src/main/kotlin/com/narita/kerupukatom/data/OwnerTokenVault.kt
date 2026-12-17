@@ -12,6 +12,8 @@ import javax.crypto.spec.GCMParameterSpec
 interface TokenCipher {
     fun encrypt(plaintext: String): String
     fun decrypt(encoded: String): String?
+    // Null means malformed data. Temporary key access errors must propagate.
+    fun decryptChecked(encoded: String): String? = decrypt(encoded)
 }
 
 /**
@@ -34,16 +36,28 @@ class AndroidKeystoreTokenCipher(
     }
 
     override fun decrypt(encoded: String): String? = runCatching {
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        decryptChecked(encoded)
+    }.getOrNull()
+
+    override fun decryptChecked(encoded: String): String? {
+        val packed = try {
+            Base64.decode(encoded, Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         if (packed.size < 2) return null
         val ivLength = packed[0].toInt() and 0xFF
-        if (packed.size <= 1 + ivLength) return null
+        if (ivLength == 0 || packed.size < 1 + ivLength + GCM_TAG_BITS / 8) return null
         val iv = packed.copyOfRange(1, 1 + ivLength)
         val ciphertext = packed.copyOfRange(1 + ivLength, packed.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-    }.getOrNull()
+        return try {
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (_: javax.crypto.AEADBadTagException) {
+            null
+        }
+    }
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

@@ -94,6 +94,8 @@ class NaritaViewModel(
     private val checkout = customerSession?.let { Checkout(it, checkNotNull(preferencesStore)) }
     internal var review by mutableStateOf<Review?>(null)
         private set
+    internal var damagedCheckout by mutableStateOf<Checkout.Damaged?>(null)
+        private set
     internal var checkoutBusy by mutableStateOf(false)
         private set
     internal var checkoutError by mutableStateOf<String?>(null)
@@ -341,6 +343,7 @@ class NaritaViewModel(
     private suspend fun observeReceipts() {
         val session = customerSession ?: return
         session.state.collectLatest { account ->
+            damagedCheckout = null
             _ordersState.value = OrdersUiState()
             review = null
             retryReservation = false
@@ -368,8 +371,34 @@ class NaritaViewModel(
         _ordersState.value = OrdersUiState(record.receipts.map { it.card() }.toImmutableList(), message, record.pending != null)
     }
 
+    fun discardDamagedCheckout() {
+        val issue = damagedCheckout ?: return
+        if (checkoutBusy || checkout == null || customerSession?.isBuyer(issue.owner) != true) return
+        checkoutBusy = true
+        damagedCheckout = null
+        viewModelScope.launch {
+            try {
+                checkout.discardDamaged(issue)
+                val record = checkout.load(issue.owner)
+                if (customerSession.isBuyer(issue.owner)) {
+                    showReceipts(issue.owner, record)
+                    review = record.pending
+                    retryReservation = record.pending != null
+                    checkoutError = if (review == null) "Periksa pesanan sebelum memesan lagi." else null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (customerSession.isBuyer(issue.owner)) checkoutError = "Data belum dapat dibuka. Coba lagi."
+            } finally {
+                checkoutBusy = false
+            }
+        }
+    }
+
     fun dismissReview() {
         if (checkoutBusy) return
+        damagedCheckout = null
         review = null
         checkoutError = null
     }
@@ -405,6 +434,10 @@ class NaritaViewModel(
                 if (customerSession.isBuyer(owner)) checkout.action(owner, record)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: Checkout.Damaged) {
+                if (!customerSession.isBuyer(owner)) return@launch
+                review = null
+                damagedCheckout = e
             } catch (e: CustomerSession.Rejected) {
                 if (!customerSession.isBuyer(owner)) return@launch
                 if (e.status in listOf(400, 404, 409)) {
