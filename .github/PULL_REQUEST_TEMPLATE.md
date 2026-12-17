@@ -1,5 +1,5 @@
 ## Linked Issue
-<!-- Keep Refs #<issue-number> while in draft; switch to Closes #<issue-number> only when full scope is ready. -->
+<!-- Use Refs while in draft and Closes when full scope is ready. -->
 Refs #<issue-number>
 
 ## Author
@@ -7,16 +7,14 @@ Refs #<issue-number>
 
 ## Summary
 -
-- **Size:** <changed non-generated lines> (budget ~600; larger work is split into sub-issues or explained here)
+<!-- Explain changes exceeding ~600 non-generated lines. -->
 
 ## Verification Evidence
-- **Affected checks (use `sh ops/check --record` for finish --merge):**
-- **Browser / preview checks:**
+- **Affected checks and results:**
+- **Browser / preview checks (if applicable):**
 - **SQLite / migration checks (if applicable):**
 
 ## Review
-- **Self-review or independent reviewer:** Follow the risk guidance in CONTRIBUTING.md.
+- **Self-review or independent reviewer:**
 - **Findings and resolution:**
-
-## Cleanup
-- [ ] `sh ops/finish <N>` after merge (Done, worktree, branch, previews)
+- **Reviewed commit SHA:**

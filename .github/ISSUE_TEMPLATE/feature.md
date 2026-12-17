@@ -19,9 +19,9 @@ assignees: ""
 - **Failure case:** How a failed or invalid attempt should behave
 
 ## Acceptance Criteria
-- [ ] Observable behavior 1
-- [ ] Failure path handled and verified
-- [ ] Tests, browser/SQLite checks (when applicable), and docs updated
+- Expected observable behavior
+- Expected failure behavior, if applicable
+- Additional issue-specific requirements, if any
 
 ## Dependencies & Shared Interfaces
 - Depends on: none
