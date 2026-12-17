@@ -42,26 +42,36 @@ struct PendingCheckout: Codable, Equatable {
             (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
     }
 
-    static func load(owner: String) throws -> Self? {
-        guard let value = try KeychainStore.readSession(account: owner)?.token else { return nil }
+    struct Storage {
+        let read: (String) throws -> String?
+        let write: (String, String) throws -> Void
+
+        static let keychain = Storage(
+            read: { try KeychainStore.readSession(account: $0)?.token },
+            write: { try KeychainStore.save($1, account: $0) }
+        )
+    }
+
+    static func load(owner: String, storage: Storage = .keychain) throws -> Self? {
+        guard let value = try storage.read(owner) else { return nil }
         let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
         guard pending.review.owner == owner else { throw AccountError.keychain }
         return pending
     }
 
     // A callback from a dismissed review must not consume a later checkout.
-    func isCurrent(for token: String?) throws -> Bool {
+    func isCurrent(for token: String?, storage: Storage = .keychain) throws -> Bool {
         guard review.owner == CheckoutReview.scope(token) else { return false }
-        return try Self.load(owner: review.owner) == self
+        return try Self.load(owner: review.owner, storage: storage) == self
     }
 
-    func save() throws {
-        if let existing = try Self.load(owner: review.owner) {
+    func save(storage: Storage = .keychain) throws {
+        if let existing = try Self.load(owner: review.owner, storage: storage) {
             guard existing == self else { throw AccountError.keychain }
             return
         }
         let value = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
-        try KeychainStore.save(value, account: review.owner)
+        try storage.write(review.owner, value)
     }
 }
 

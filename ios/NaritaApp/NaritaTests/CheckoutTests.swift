@@ -107,7 +107,10 @@ import Testing
     @Test func delayedResponseCannotReplaceAnotherCheckout() throws {
         let session = UUID().uuidString
         let owner = CheckoutReview.scope(session)
-        defer { try? KeychainStore.remove(account: owner) }
+        // The unsigned simulator has no Keychain entitlement. Exercise the same
+        // serialization and replacement guards against isolated storage.
+        var values: [String: String] = [:]
+        let storage = PendingCheckout.Storage(read: { values[$0] }, write: { values[$0] = $1 })
         func attempt(_ key: String) -> PendingCheckout {
             let quote = CheckoutQuote(key: key, subtotal: 120000, shippingFee: 0, total: 120000,
                                       paymentMethods: ["pay_at_store"], guestToken: nil)
@@ -117,15 +120,17 @@ import Testing
         }
         let first = attempt(String(repeating: "a", count: 32))
         let next = attempt(String(repeating: "b", count: 32))
-        try first.save()
-        try first.save()
-        #expect(try first.isCurrent(for: session))
-        #expect(try !first.isCurrent(for: nil))
-        #expect(try !first.isCurrent(for: "different-session"))
-        #expect(throws: AccountError.self) { try next.save() }
-        try KeychainStore.remove(account: owner)
-        try next.save()
-        #expect(try !first.isCurrent(for: session))
-        #expect(try PendingCheckout.load(owner: owner) == next)
+        let unavailable = PendingCheckout.Storage(read: { _ in nil }, write: { _, _ in throw AccountError.keychain })
+        #expect(throws: AccountError.self) { try first.save(storage: unavailable) }
+        try first.save(storage: storage)
+        try first.save(storage: storage)
+        #expect(try first.isCurrent(for: session, storage: storage))
+        #expect(try !first.isCurrent(for: nil, storage: storage))
+        #expect(try !first.isCurrent(for: "different-session", storage: storage))
+        #expect(throws: AccountError.self) { try next.save(storage: storage) }
+        values.removeValue(forKey: owner)
+        try next.save(storage: storage)
+        #expect(try !first.isCurrent(for: session, storage: storage))
+        #expect(try PendingCheckout.load(owner: owner, storage: storage) == next)
     }
 }
