@@ -275,6 +275,32 @@ import Testing
 }
 
 extension CheckoutTests {
+    @Test func restoredQuoteValidatesPackPricesBeforeDisplay() throws {
+        let owner = CheckoutReview.scope(41)
+        var saved: String?
+        let storage = PendingCheckout.Storage(read: { _ in saved },
+            write: { _, _ in Issue.record("Unexpected write") }, remove: { _ in Issue.record("Unexpected removal") })
+        func restore(price: Int?, grams: Int = 500) throws -> PendingCheckout? {
+            var payload: [String: Any] = ["quote_key": String(repeating: "a", count: 32),
+                "payment_methods": ["pay_at_store"], "subtotal": 120000, "shipping_fee": 0, "total": 120000]
+            if let price {
+                let item: [String: Any] = ["variant": "bulat", "quantity": 2, "pack_grams": grams, "unit_price": price]
+                payload["items"] = [item]
+            }
+            let quote = try JSONDecoder().decode(CheckoutQuote.self, from: JSONSerialization.data(withJSONObject: payload))
+            let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat-500g": 2]),
+                                        delivery: .pickup, recipient: "Test", address: "", owner: owner)
+            let pending = PendingCheckout(review: review, method: .atStore)
+            saved = String(decoding: try JSONEncoder().encode(pending), as: UTF8.self)
+            return try PendingCheckout.load(owner: owner, storage: storage)
+        }
+        #expect(try restore(price: nil) != nil)
+        #expect(try restore(price: 60000)?.review.quote.items?.first?.unitPrice == 60000)
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: Int.max) }
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: 59000) }
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: 60000, grams: 1000) }
+    }
+
     @Test func validateMixedPackQuote() throws {
         let payload = #"""
         {"quote_key":"key","payment_methods":["doku"],"subtotal":180000,"shipping_fee":87300,"total":267300,

@@ -113,6 +113,35 @@ class CheckoutTest {
         }
     }
 
+    @Test fun restoredQuoteValidatesPackPricesBeforeDisplay() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val basket = cart.copy(packQuantities = persistentMapOf("bulat-500g" to 2L),
+                deliveryMethod = DeliveryOption.PICKUP).basket()
+            val pack = PricedPack("bulat", 2, 500, 60000)
+            suspend fun save(items: List<PricedPack>?) {
+                val quote = OrderQuote("a".repeat(32), 120000, 0, 120000, listOf("pay_at_store"),
+                    "b".repeat(64), items)
+                val record = CheckoutRecord(Review(0, basket, quote, "pay_at_store"))
+                store.saveCheckout(0, cipher.encrypt(naritaJson.encodeToString(CheckoutRecord.serializer(), record)))
+            }
+            save(null)
+            assertNotNull(checkout.load(0).pending)
+            save(listOf(pack))
+            assertEquals(120000L, checkout.load(0).pending!!.quote.items!!.single().amount)
+            for (bad in listOf(pack.copy(unit_price = Long.MAX_VALUE), pack.copy(unit_price = 59000),
+                pack.copy(pack_grams = 1000))) {
+                save(listOf(bad))
+                val before = store.checkout(0)
+                assertTrue(runCatching { checkout.load(0) }.exceptionOrNull() is Checkout.Damaged)
+                assertEquals(before, store.checkout(0))
+            }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun malformedCheckoutEnvelopeIsRejectedBeforeOpeningKeystore() {
         val vault = AndroidKeystoreTokenCipher("test-checkout")
         assertNull(vault.decryptPacked(byteArrayOf()))

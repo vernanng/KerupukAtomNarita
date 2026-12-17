@@ -25,7 +25,8 @@ struct CheckoutReview: Codable, Hashable {
 
     var hasValidLines: Bool {
         !lines.isEmpty && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
-            !$0.variant.isEmpty && $0.quantity > 0 && ($0.packGrams == 500 || $0.packGrams == 1000)
+            !$0.variant.isEmpty && (1...Int(UInt32.max)).contains($0.quantity) &&
+                ($0.packGrams == 500 || $0.packGrams == 1000)
         }
     }
 
@@ -86,6 +87,7 @@ struct PendingCheckout: Codable, Equatable {
             let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
             let quote = pending.review.quote
             guard pending.review.owner == owner, pending.review.hasValidLines, quote.hasValidAmounts,
+                  quote.matchesPacks(pending.review.lines, delivery: pending.review.delivery),
                   CheckoutReview.validKey(quote.key, length: 32),
                   quote.paymentMethods.contains(pending.method.rawValue),
                   owner == CheckoutReview.scope(nil) ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil
@@ -505,7 +507,7 @@ struct CheckoutReviewView: View {
                         LabeledContent {
                             VStack(alignment: .trailing) {
                                 Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
-                                if let price = item.unitPrice {
+                                if review.quote.items != nil, let price = item.unitPrice {
                                     Text(rupiah(price * item.quantity))
                                 }
                             }

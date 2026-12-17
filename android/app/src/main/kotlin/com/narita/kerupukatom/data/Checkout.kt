@@ -146,10 +146,9 @@ internal class Checkout(
                 require(if (owner == 0L) guestTokenPattern.matches(review.quote.guest_token.orEmpty())
                         else review.quote.guest_token == null)
                 require(review.payment in review.quote.payment_methods)
-                require(review.quote.subtotal > 0 && review.quote.shipping_fee >= 0 &&
-                    review.quote.total > 0 && review.quote.total == review.quote.subtotal + review.quote.shipping_fee)
+                review.quote.validate(review.basket)
                 require(review.basket.items.isNotEmpty() && review.basket.items.all {
-                    it.quantity > 0 && it.pack_grams in listOf(500L, 1000L) && it.variant.isNotBlank()
+                    it.quantity in 1L..UInt.MAX_VALUE.toLong() && it.pack_grams in listOf(500L, 1000L) && it.variant.isNotBlank()
                 })
                 require(review.basket.items.distinctBy { it.key }.size == review.basket.items.size)
                 review.basket.method
