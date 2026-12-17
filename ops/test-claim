@@ -194,5 +194,11 @@ grep -q 'pr create failed' "$tmp/err"
 grep -qxF -- '- **Claimed files / areas:** docs/reserved.md' "$state/body-46"
 expect_rc 1 47 overlap --files docs/reserved.md
 grep -q 'overlaps claim #46' "$tmp/err"
+# A board failure after PR publication must leave a resumable, exclusive claim.
+(fake_board_fail=1 expect_rc 1 46 recover)
+grep -q 'board' "$tmp/out"
+expect_rc 1 46 competing --files docs/reserved.md
+grep -q 'different open feature branch' "$tmp/err"
 expect_rc 0 46 recover
+[ "$(grep -c ' issue-46-recover OPEN ' "$state/prs")" = 1 ] || fail 'duplicate draft after retry'
 printf 'ok test-claim\n'
