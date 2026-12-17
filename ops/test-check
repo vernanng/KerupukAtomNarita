@@ -1,309 +1,33 @@
 #!/bin/sh
-# Exercise ops/check path selection and output with stubbed toolchains.
+# Exercise the real dispatcher without recursively running the repository suite.
 set -eu
-umask 077
-unset CDPATH ANDROID_HOME ANDROID_SDK_ROOT
-
-script=$(cd "$(dirname "$0")" && pwd)/check
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/repo/ops" "$tmp/repo/web/static" "$tmp/repo/internal" "$tmp/repo/ios" "$tmp/repo/android"
-export log="$tmp/calls"
-: >"$log"
-
-# Toolchain stubs log their arguments; *_rc variables force failures.
-for tool in go gofmt node xcrun mobilebuildmcp java; do
-	cat >"$tmp/bin/$tool" <<STUB
-#!/bin/sh
-printf '%s %s\n' "$tool" "\$*" >>"\$log"
-case "$tool \$1" in
-"go test") [ -z "\${go_test_rc:-}" ] || { printf 'FAIL example\\nline two\\n'; exit "\$go_test_rc"; } ;;
-"gofmt -l") [ "\${gofmt_rc:-0}" = 0 ] || exit 1; [ -z "\${gofmt_bad:-}" ] || printf 'internal/a.go\n' ;;
-"xcrun simctl") echo fixture-id ;;
-"mobilebuildmcp simulator") exit "\${xcode_rc:-0}" ;;
-"java -version") exit "\${java_rc:-1}" ;;
-esac
-exit 0
-STUB
+unset CHECK_BASE
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir "$root/ops" "$root/android" "$root/bin"
+cp ops/check "$root/ops"
+cd "$root"
+export PATH="$root/bin:$PATH" LOG="$root/log"
+for cmd in go gofmt python3 node; do
+  printf '#!/bin/sh\necho "%s $*" >> "$LOG"\n' "$cmd" >"bin/$cmd"
 done
-chmod 700 "$tmp/bin/"*
-export PATH="$tmp/bin:$PATH"
-# Isolate toolchain detection from a developer's Android Studio installation.
-printf '#!/bin/sh\necho Linux\n' > "$tmp/bin/uname"
-chmod 700 "$tmp/bin/uname"
-
-cd "$tmp/repo"
-sed "s|/tmp/narita-mobile-|$tmp/narita-mobile-|" "$(dirname "$script")/mobile-slot" >ops/mobile-slot
-cp "$(dirname "$script")/mobile_tests.py" ops/
-git init -q -b main
-git config user.name "Narita Test"
-git config user.email "test@example.test"
-printf '#!/bin/sh\nprintf "ran pass\\n" >>"$log"\n' >ops/test-pass
-printf '#!/bin/sh\necho "ops test broke"\nexit "${ops_rc:-0}"\n' >ops/test-maybe
-printf 'console.log(1)\n' >ops/test-ui.cjs
-printf 'package a\n' >internal/a.go
-printf 'x\n' >README.md
-git add .
-git commit -q -m init
-git switch -q -c feature
-
-expect_rc() {
-	want=$1
-	shift
-	rc=0
-	sh "$script" "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
-	if [ "$rc" != "$want" ]; then
-		printf 'expected exit %s, got %s for: check %s\n' "$want" "$rc" "$*" >&2
-		cat "$tmp/out" "$tmp/err" >&2
-		exit 1
-	fi
-}
-has() {
-	grep -Eq -- "$1" "$tmp/out" || {
-		printf 'missing /%s/ in:\n' "$1" >&2
-		cat "$tmp/out" >&2
-		exit 1
-	}
-}
-hasnt() {
-	if grep -Eq -- "$1" "$tmp/out"; then
-		printf 'unexpected /%s/ in:\n' "$1" >&2
-		cat "$tmp/out" >&2
-		exit 1
-	fi
-}
-
-# A plan uses only proposed paths, even outside a repository.
-(
-cd "$tmp"
-expect_rc 2 --plan
-expect_rc 2 --plan --all
-expect_rc 0 --plan db/migrations/change.sql web/templates/home.html internal/httpserver/checkout.go android/app/ui/Edit.kt
-has '^Planned checks: gofmt vet go-test android$'
-has '^Review hints: orders migration design'
-hasnt 'PASS'
-expect_rc 0 --plan ops/claim ios/Home.swift web/static/nav.js
-has '^Planned checks: vet go-test ops ios$'
-expect_rc 0 --plan android/app/ui/admin/OwnerStockScreen.kt
-has '^Review hints: orders design'
-expect_rc 0 --plan internal/httpserver/storefront.go
-has '^Review hints: orders'
-expect_rc 0 --plan notes.txt
-has 'confirm scope manually'
-[ ! -s "$log" ]
-
-)
-
-# Exercise the same two-tree classifier as CI, with real Git status and paths.
-(
-	git clone -q "$tmp/repo" "$tmp/routes"
-	cd "$tmp/routes"
-	export log="$tmp/routes-calls"
-	git config user.name "Narita Test"
-	git config user.email "test@example.test"
-	echo '/.preview/' >.gitignore
-	mkdir -p ios android web/posts docs
-	printf 'echo checked >>"$log"\n' >ops/test-guides
-	echo guide >ios/README.md
-	echo guide >android/README.md
-	echo old >ios/Old.swift
-	git add .
-	git commit -qm fixture
-	git update-ref refs/remotes/origin/main HEAD
-	route() {
-		git add -A
-		git commit -q --allow-empty -m "$1"
-		expect_rc 0 --ci "$(git rev-parse HEAD^)"
-		has "^mode=$1$"
-	}
-	route light
-	echo change >>ios/README.md
-	echo change >>android/README.md
-	echo change >>README.md
-	route light
-	expect_rc 0 --record
-	has 'no affected checks'
-	head=$(git rev-parse HEAD)
-	expect_rc 0 --evidence "$head"
-	expect_rc 1 --evidence "$(git rev-parse HEAD^)"
-	git update-ref refs/remotes/origin/main HEAD^
-	expect_rc 1 --evidence "$head"
-	echo changed >>ios/README.md
-	expect_rc 1 --evidence "$head"
-	echo code >ios/New.swift
-	route full
-	expect_rc 1 --evidence "$(git rev-parse HEAD)"
-	expect_rc 0 --ci invalid
-	has '^mode=full$'
-	expect_rc 0 --ci "$(git rev-parse HEAD~2)"
-	has '^mode=full$'
-	git update-ref refs/remotes/origin/main HEAD
-	for guide in AGENTS.md ops/README.md; do
-		echo guide >"$guide"
-		expect_rc 0
-		has '^PASS guides'
-		: >"$log"
-		route light
-		grep -qx checked "$log"
-		git update-ref refs/remotes/origin/main HEAD
-	done
-	echo article >web/posts/story.md
-	route full
-	expect_rc 0 --record
-	head=$(git rev-parse HEAD)
-	expect_rc 0 --evidence "$head"
-	expect_rc 0 --affected
-	expect_rc 0 --evidence "$head"
-	(go_test_rc=1 expect_rc 1 --affected)
-	expect_rc 1 --evidence "$head"
-	mkdir -p .github/workflows
-	echo 'bad: [' >.github/workflows/example.yaml
-	expect_rc 1
-	has '^FAIL workflows'
-	echo 'name: test' >.github/workflows/example.yaml
-	expect_rc 0
-	has '^PASS workflows'
-	# Exercise missing Ruby with a minimal PATH and no mobile targets.
-	(
-		git update-ref refs/remotes/origin/main HEAD
-		mkdir "$tmp/minimal"
-		for tool in sh git mktemp sort date rm grep cat head; do
-			ln -s "$(command -v "$tool")" "$tmp/minimal/$tool"
-		done
-		export PATH="$tmp/minimal"
-		expect_rc 1
-		has '^FAIL workflows .*ruby not found'
-		expect_rc 0 --all
-		has '^SKIP workflows .*ruby not found'
-	)
-	route full
-	git mv ios/Old.swift docs/moved.md
-	route full
-	git rm -q ios/README.md
-	route full
-	git rm -q docs/moved.md
-	echo docs >>README.md
-	route full
-	echo config >unknown.txt
-	route full
-	echo tool >ops/tool
-	route full
-	printf 'space  \n' >>README.md
-	git commit -qam whitespace
-	expect_rc 1 --ci "$(git rev-parse HEAD^)"
-)
-expect_rc 0 --plan CONTRIBUTING.md ops/README.md ops/docs/providers.md
-has '^Planned checks: guides$'
-expect_rc 0 --plan .agents/skills/web/SKILL.md
-has '^Planned checks: guides$'
-expect_rc 0 --plan .github/workflows/go-ci.yml
-has '^Planned checks: workflows$'
-for guide in AGENTS.md ops/README.md; do
-	expect_rc 0 --plan "$guide"
-	has '^Planned checks: guides$'
-done
-expect_rc 0 --plan README.md ios/README.md
-has '^Planned checks:$'
-expect_rc 0 --plan ios/README.md web/posts/story.md
-has '^Planned checks: vet go-test ios$'
-
-# No changes vs main: nothing runs.
-expect_rc 0
-has '^check: PASS \(no affected checks vs main\)$'
-[ ! -s "$log" ]
-
-# Docs-only change still runs nothing.
-printf 'y\n' >>README.md
-expect_rc 0
-has 'no affected checks'
-git checkout -q README.md
-
-# Committed Go change: gofmt, vet, test only.
-printf '// c\n' >>internal/a.go
-git commit -qam go
-expect_rc 0
-has '^PASS gofmt \([0-9]+s\)$'
-has '^PASS go vet \([0-9]+s\)$'
-has '^PASS go test \([0-9]+s\)$'
-hasnt 'ops/test-'
-has '^check: PASS$'
-grep -q '^go vet ./...$' "$log"
-grep -q '^go test ./...$' "$log"
-
-printf 'package a\n' >'internal/té st.go'
-expect_rc 0
-grep -Fq 'internal/té st.go' "$log"
-rm 'internal/té st.go'
-
-# Failing go test shows the tail and exits 1.
-(go_test_rc=1 expect_rc 1)
-has '^FAIL go test'
-has '^  FAIL example$'
-has '^check: FAIL \(1\)$'
-(gofmt_rc=1 expect_rc 1)
-has '^FAIL gofmt'
-(gofmt_bad=1 expect_rc 1)
-has '^FAIL gofmt'
-has 'internal/a.go'
-
-# Untracked ops change runs every ops test.
-git switch -q main
-: >"$log"
-printf 'new\n' >ops/new-helper
-expect_rc 0
-has '^PASS ops/test-pass'
-has '^PASS ops/test-maybe'
-has '^PASS ops/test-ui.cjs'
-hasnt 'go test'
-grep -q '^ran pass$' "$log"
-(ops_rc=1 expect_rc 1)
-has '^FAIL ops/test-maybe'
-has '^  ops test broke$'
-rm ops/new-helper
-
-# Web JS change runs node tests and Go tests (web/ is embedded), not ops shell tests.
-printf 'x\n' >web/static/app.js
-expect_rc 0
-has '^PASS ops/test-ui.cjs'
-has '^PASS go test'
-hasnt 'ops/test-pass'
-hasnt 'gofmt'
-grep -q '^node ops/test-ui.cjs$' "$log"
-rm web/static/app.js
-
-# iOS with Xcode: build + unit tests; missing affected tools fail closed.
-printf 'x\n' >ios/file.swift
-printf 'x\n' >android/file.kt
-expect_rc 1
-has '^PASS ios test'
-grep -q 'mobilebuildmcp simulator test .*--simulator-id fixture-id .*parallel-testing-enabled.*-only-testing:NaritaTests' "$log"
-has '^FAIL android \(0s\): no usable Java'
-(xcode_rc=1 expect_rc 1)
-has '^FAIL ios test'
-grep -q 'xcrun simctl delete fixture-id' "$log"
-if grep -q 'NaritaUITests' "$log"; then exit 1; fi
-if python3 ops/mobile-slot --ios-unit --ios-ui 2>"$tmp/extra"; then exit 1; fi
-grep -q 'no extra arguments' "$tmp/extra"
-(java_rc=0 expect_rc 1)
-has '^FAIL android \(0s\): no Android SDK'
-rm ios/file.swift android/file.kt
-
-# Unrelated history (no merge base) falls back to --all instead of passing silently.
-git switch -q --orphan lonely
-git commit -q --allow-empty -m lonely
-(xcode_rc=1 expect_rc 1)
-has '^note: cannot list changes against main; running --all$'
-has '^PASS go test'
-git switch -q -f main
-
-# --all runs everything; explicit missing base and bad flags exit 2.
-(expect_rc 0 --all)
-has '^PASS gofmt'
-has '^PASS go test'
-has '^PASS ops/test-pass'
-has '^PASS ios test'
-has '^SKIP android'
-expect_rc 2 --base nope
-expect_rc 2 --bogus
-grep -q 'Usage: sh ops/check' "$tmp/err"
-printf 'ok test-check\n'
+printf '#!/bin/sh\necho android >> "$LOG"\n' >android/gradlew
+chmod +x bin/* android/gradlew
+touch ops/test-ui.cjs
+git init -q
+git add android/gradlew
+git -c user.name=test -c user.email=test@example.org commit -qm base --allow-empty
+sh ops/check 2>/dev/null
+grep -qx 'python3 ops/mobile-slot --ios-unit' log
+grep -qx android log
+grep -qx 'node ops/test-ui.cjs' log
+printf 'exit 7\n' >ops/test-failing
+status=0
+sh ops/check --portable || status=$?
+[ "$status" = 7 ]
+rm ops/test-failing
+git update-ref refs/remotes/origin/main HEAD
+printf 'bad whitespace \n' >AGENTS.md
+git add AGENTS.md
+if sh ops/check --portable >err 2>&1; then exit 1; fi
+grep -q 'AGENTS.md' err

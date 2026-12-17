@@ -1,369 +1,51 @@
 #!/bin/sh
-# Run the checks that match the changed paths: gofmt, go vet, go test, ops
-# tests, node tests, iOS and Android. Prints one line per step and the output
-# tail only for failures.
+# CI runs the portable suite on every change. Native jobs have their own runners.
 set -eu
-umask 077
-
-usage() {
-	cat <<'EOF'
-Usage: sh ops/check [--affected] [--base REF] [--all] [-h|--help]
-       sh ops/check --plan PATH...
-       sh ops/check --record | --evidence HEAD_SHA
-
-  --plan       Show checks and review hints for proposed repo paths offline. Runs no tests.
-  --affected   Default. Pick checks from paths changed in REF...HEAD plus
-               uncommitted and untracked files
-  --base REF   Compare against REF (default origin/main, then main)
-  --record     Run affected checks on a clean commit and save evidence for finish --merge
-  --evidence   Verify recorded HEAD and origin/main on a clean worktree
-  --all        Run every check
-Steps: gofmt, go vet, go test (Go, web/, db/, go.mod changes); every ops/test-*
-(ops/ changes); node ops/test-*.cjs (web/static JS changes); iOS MobileBuildMCP CLI
-(ios/ changes, CLI and Xcode present); Android unit tests (android/ changes, Java and
-SDK present).
-EOF
-}
-
-go_changed=0 gofmt_needed=0 ops_changed=0 js_changed=0 ios_changed=0 android_changed=0
-orders= migration= design=
-guides=1 links=0 workflows=0
-classify() {
-	path=${1#./}
-	case "$path" in
-	AGENTS.md|CONTRIBUTING.md|ops/README.md|.agents/README.md|.agents/skills/*/SKILL.md|ops/docs/*.md) links=1 ;;
-	README.md|ios/README.md|android/README.md|docs/*.md) ;;
-	*) guides=0 ;;
-	esac
-	case "$path" in
-	# A quoted Git path can hide an extension or directory. Check every target.
-	\"*) go_changed=1 gofmt_needed=1 ops_changed=1 ios_changed=1 android_changed=1
-		orders=" orders" migration=" migration" design=" design" ;;
-	*.go) go_changed=1 gofmt_needed=1 ;;
-	go.mod|go.sum|web/*|db/*|cmd/*|internal/*|tests/*) go_changed=1 ;;
-	esac
-	case "$path" in
-	ops/*) ops_changed=1 ;;
-	.agents/*) links=1 ;;
-	.github/workflows/*) workflows=1 ;;
-	web/static/*.js|web/static/*.mjs) js_changed=1 ;;
-	ios/*) ios_changed=1 ;;
-	android/*) android_changed=1 ;;
-	esac
-	case "$path" in
-	internal/httpserver/storefront.go|*/orders/*|*/order.go|*/orders.go|*/order_*.go|*_order*.go|*preorder*.go|*Order*|*checkout*|*stock*|*price*|*pricing*|*payment*|*doku*|*bon/*|*catalog*|*purchase*|*Cart*|*Stock*|*mobile_api*|*google_analytics*) orders=" orders" ;;
-	esac
-	case "$path" in db/migrations/*|db/schema.go) migration=" migration" ;; esac
-	case "$path" in web/templates/*|web/static/*|android/*/ui/*|ios/*.swift) design=" design" ;; esac
-}
-
-# Only an entirely known set can waive the expensive steps.
-guide_checks() {
-	if [ "$guides" = 1 ]; then
-		ops_changed=0 ios_changed=0 android_changed=0
-	fi
-}
-
-# PR checkout is the prospective merge. A shallow or unexpected base keeps full CI.
-if [ "${1:-}" = --ci ]; then
-	ci_base=${2:-}
-	full() { echo 'mode=full'; exit 0; }
-	[ -n "$ci_base" ] && [ "$(git rev-parse --verify HEAD^1 2>/dev/null)" = "$ci_base" ] || full
-	list=$(mktemp)
-	trap 'rm -f "$list"' EXIT
-	git diff --no-renames --name-status "$ci_base" HEAD >"$list" || full
-	while IFS="$(printf '\t')" read -r status file; do
-		case "$status" in A|M) classify "$file" ;; *) full ;; esac
-	done <"$list"
-	[ "$guides" = 1 ] || full
-	git diff --check "$ci_base" HEAD >&2 || exit 1
-	[ "$links" = 0 ] || sh ops/test-guides >&2
-	echo 'mode=light'
-	exit 0
-fi
-
-review_hints() {
-	printf 'Review hints:%s%s%s (confirm scope manually)\n' "$orders" "$migration" "$design"
-}
-
-if [ "${1:-}" = --plan ]; then
-	shift
-	[ "$#" -gt 0 ] || { usage >&2; exit 2; }
-	for file do
-		case "$file" in ''|-*|/*|../*|*/../*) usage >&2; exit 2 ;; esac
-		classify "$file"
-	done
-	guide_checks
-	printf 'Planned checks:'
-	[ "$links" = 0 ] || [ "$ops_changed" = 1 ] || printf ' guides'
-	[ "$workflows" = 0 ] || printf ' workflows'
-	[ "$gofmt_needed" = 0 ] || printf ' gofmt'
-	[ "$go_changed" = 0 ] || printf ' vet go-test'
-	[ "$ops_changed" = 0 ] || printf ' ops'
-	[ "$js_changed" = 0 ] || [ "$ops_changed" = 1 ] || printf ' node'
-	[ "$ios_changed" = 0 ] || printf ' ios'
-	[ "$android_changed" = 0 ] || printf ' android'
-	printf '\n'
-	review_hints
-	exit 0
-fi
-
-record=.preview/check/passed
-# Record only the fixed affected suite. A failed rerun invalidates previous evidence.
-case "${1:-}" in
---record|--evidence)
-	script=$(cd "$(dirname "$0")" && pwd)/check
-	root=$(git rev-parse --show-toplevel)
-	cd "$root"
-	snapshot() {
-		dirty=$(git status --porcelain --untracked-files=all) || return 1
-		[ -z "$dirty" ] || { echo 'check: clean worktree required' >&2; return 1; }
-		git rev-parse --verify HEAD && git rev-parse --verify origin/main
-	}
-	if [ "$1" = --evidence ]; then
-		[ $# = 2 ] && [ "$2" = "$(git rev-parse HEAD)" ] || exit 1
-		state=$(snapshot)
-		[ -f "$record" ] && [ "$(cat "$record")" = "$state" ] || exit 1
-		printf 'check: verified head and base\n%s\n' "$state"
-		exit 0
-	fi
-	[ $# = 1 ] || exit 2
-	mkdir -p .preview/check
-	rm -f "$record"
-	state=$(snapshot)
-	sh "$script" --base origin/main
-	after=$(snapshot)
-	[ "$after" = "$state" ] || { echo 'check: revision changed during checks' >&2; exit 1; }
-	printf '%s\n' "$state" >"$record"
-	cat "$record"
-	exit 0
-	;;
+cd "$(dirname "$0")/.."
+case ${1:-} in
+  --portable) native= ;;
+  --all) native='ios android' ;;
+  '')
+    native=
+    for platform in ios android; do
+      # Missing history, new files and dirty worktrees all require verification.
+      if ! git diff --quiet origin/main...HEAD -- "$platform" ||
+         ! git diff --quiet HEAD -- "$platform" ||
+         ! untracked=$(git ls-files --others --exclude-standard -- "$platform") ||
+         [ -n "$untracked" ]; then
+        native="$native $platform"
+      fi
+    done ;;
+  *) echo 'Usage: sh ops/check [--portable|--all]' >&2; exit 2 ;;
 esac
 
-mode=affected
-base=
-while [ $# -gt 0 ]; do
-	case "$1" in
-	--affected) mode=affected ;;
-	--all) mode=all ;;
-	--base)
-		[ $# -ge 2 ] || {
-			usage >&2
-			exit 2
-		}
-		base=$2
-		shift
-		;;
-	-h|--help)
-		usage
-		exit 0
-		;;
-	*)
-		usage >&2
-		exit 2
-		;;
-	esac
-	shift
+git diff --check HEAD
+if [ -n "${CHECK_BASE:-}" ] && [ "$CHECK_BASE" != 0000000000000000000000000000000000000000 ]; then
+  git diff --check "$CHECK_BASE" HEAD
+elif base=$(git merge-base origin/main HEAD 2>/dev/null); then
+  git diff --check "$base" HEAD
+fi
+unformatted=$(gofmt -l .)
+if [ -n "$unformatted" ]; then printf 'Run gofmt on:\n%s\n' "$unformatted" >&2; exit 1; fi
+go vet ./...
+go test ./...
+for test in ops/test-*; do
+  echo "Running $test"
+  case $test in
+    *.cjs) node "$test" ;;
+    *) sh "$test" ;;
+  esac
 done
-
-requested=$mode
-root=$(git rev-parse --show-toplevel 2>/dev/null) || {
-	printf 'check: not inside a git worktree\n' >&2
-	exit 2
-}
-cd "$root"
-
-tmp=$(mktemp -d)
-previous=
-cleanup() {
-	result=$?
-	if [ "$result" != 0 ] && [ -n "$previous" ] && [ -f "$record" ] &&
-		[ "$(cat "$record")" = "$previous" ]; then
-		rm -f "$record"
-	fi
-	rm -rf "$tmp"
-}
-trap cleanup EXIT
-trap 'exit 130' INT TERM
-
-if [ "$mode" = affected ]; then
-	if [ -n "$base" ]; then
-		git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
-			printf 'check: base %s not found\n' "$base" >&2
-			exit 2
-		}
-	else
-		for candidate in origin/main main; do
-			if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
-				base=$candidate
-				break
-			fi
-		done
-		[ -n "$base" ] || {
-			printf 'note: no origin/main or main; running --all\n'
-			mode=all
-		}
-	fi
-fi
-if [ "$mode" = affected ]; then
-	# A failed rerun of the same clean comparison supersedes an earlier pass.
-	if [ -f "$record" ] &&
-		[ -z "$(git status --porcelain --untracked-files=all || echo dirty)" ]; then
-		state=$(git rev-parse HEAD "$base^{commit}")
-		if [ "$(cat "$record")" = "$state" ]; then previous=$state; fi
-	fi
-	# Each discovery command must succeed (e.g. a shallow clone may lack the merge base).
-	if git -c core.quotePath=false diff --no-renames --name-only "$base...HEAD" >"$tmp/committed" 2>/dev/null &&
-		git -c core.quotePath=false diff --no-renames --name-only HEAD >"$tmp/uncommitted" 2>/dev/null &&
-		git -c core.quotePath=false ls-files --others --exclude-standard >"$tmp/untracked" 2>/dev/null; then
-		sort -u "$tmp/committed" "$tmp/uncommitted" "$tmp/untracked" >"$tmp/changed"
-	else
-		printf 'note: cannot list changes against %s; running --all\n' "$base"
-		mode=all
-	fi
-fi
-if [ "$mode" = affected ]; then
-	while IFS= read -r path; do classify "$path"; done <"$tmp/changed"
-	if [ "$guides" = 1 ]; then
-		if git diff --quiet --no-renames --diff-filter=DT "$base...HEAD" &&
-			git diff --quiet --no-renames --diff-filter=DT HEAD; then
-			guide_checks
-			git diff --check "$base...HEAD"
-			git diff --check HEAD
-		fi
-	fi
-	review_hints
-else
-	workflows=1
-	go_changed=1 gofmt_needed=1 ops_changed=1 js_changed=1 ios_changed=1 android_changed=1
-fi
-
-fails=0
-steps=0
-now() { date +%s; }
-# step NAME COMMAND...: run quietly; show the last 30 lines when it fails.
-step() {
-	st_name=$1
-	shift
-	st_start=$(now)
-	steps=$((steps + 1))
-	if "$@" >"$tmp/log" 2>&1; then
-		printf 'PASS %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
-	else
-		printf 'FAIL %s (%ss)\n' "$st_name" "$(($(now) - st_start))"
-		tail -n 30 "$tmp/log" | sed 's/^/  /'
-		fails=$((fails + 1))
-	fi
-}
-skip() {
-	steps=$((steps + 1))
-	if [ "$requested" = affected ]; then
-		printf 'FAIL %s (0s): %s\n' "$1" "$2"
-		fails=$((fails + 1))
-	else
-		printf 'SKIP %s (0s): %s\n' "$1" "$2"
-	fi
-}
-
-run_gofmt() {
-	git ls-files -z --cached --others --exclude-standard -- '*.go' >"$tmp/gofiles" || return 1
-	[ -s "$tmp/gofiles" ] || return 0
-	# Keep NUL-delimited names intact and omit locally deleted files.
-	unformatted=$(xargs -0 sh -c '
-		for file do
-			shift
-			if [ -f "$file" ]; then set -- "$@" "./$file"; fi
-		done
-		[ "$#" -eq 0 ] || gofmt -l "$@"
-	' sh <"$tmp/gofiles") || return 1
-	[ -z "$unformatted" ] || {
-		printf 'gofmt needed:\n%s\n' "$unformatted"
-		return 1
-	}
-}
-
-run_ops_test() {
-	case "$1" in
-	*.cjs) node "$1" ;;
-	*)
-		if head -n 1 "$1" | grep -q bash; then bash "$1"; else sh "$1"; fi
-		;;
-	esac
-}
-
-if [ "$gofmt_needed" = 1 ]; then
-	if command -v gofmt >/dev/null 2>&1; then step gofmt run_gofmt; else skip gofmt 'gofmt not found'; fi
-fi
-if [ "$go_changed" = 1 ]; then
-	if command -v go >/dev/null 2>&1; then
-		step 'go vet' go vet ./...
-		step 'go test' go test ./...
-	else
-		skip 'go vet/test' 'go not found'
-	fi
-fi
-
-if [ "$workflows" = 1 ]; then
-	if command -v ruby >/dev/null 2>&1; then
-		step workflows ruby -ryaml -e 'Dir[".github/workflows/*.{yaml,yml}"].each { |file| YAML.parse_file(file) }'
-	else
-		skip workflows 'ruby not found'
-	fi
-fi
-if [ "$links" = 1 ] && [ "$ops_changed" = 0 ]; then
-	step guides sh ops/test-guides
-fi
-
-for t in ops/test-*; do
-	[ -f "$t" ] || continue
-	case "$t" in
-	*.cjs) [ "$ops_changed" = 1 ] || [ "$js_changed" = 1 ] || continue ;;
-	*) [ "$ops_changed" = 1 ] || continue ;;
-	esac
-	if [ "${t%.cjs}" != "$t" ] && ! command -v node >/dev/null 2>&1; then
-		skip "$t" 'node not found'
-	else
-		step "$t" run_ops_test "$t"
-	fi
+for platform in $native; do
+  case $platform in
+    ios) python3 ops/mobile-slot --ios-unit ;;
+    android)
+      jdk='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+      sdk="$HOME/Library/Android/sdk"
+      if [ -z "${JAVA_HOME:-}" ] && [ -x "$jdk/bin/java" ]; then export JAVA_HOME="$jdk"; fi
+      if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ ! -f android/local.properties ] && [ -d "$sdk" ]; then
+        export ANDROID_HOME="$sdk"
+      fi
+      (cd android && ./gradlew :app:testDebugUnitTest) ;;
+  esac
 done
-
-if [ "$ios_changed" = 1 ]; then
-	if command -v mobilebuildmcp >/dev/null 2>&1 && command -v xcrun >/dev/null 2>&1; then
-		step 'ios test' python3 ops/mobile-slot --ios-unit
-	else
-		skip ios 'MobileBuildMCP CLI or Xcode not available'
-	fi
-fi
-
-if [ "$android_changed" = 1 ]; then
-	if [ "$(uname -s)" = Darwin ]; then
-		jbr="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-		if [ -z "${JAVA_HOME:-}" ] && [ -x "$jbr/bin/java" ]; then
-			export JAVA_HOME="$jbr" PATH="$jbr/bin:$PATH"
-		fi
-		if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ ! -f android/local.properties ] && [ -d "$HOME/Library/Android/sdk" ]; then
-			export ANDROID_HOME="$HOME/Library/Android/sdk"
-		fi
-	fi
-	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
-	if [ -z "$sdk" ] && [ -f android/local.properties ]; then
-		sdk=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
-	fi
-	if ! java -version >/dev/null 2>&1; then
-		skip android 'no usable Java (JAVA_HOME)'
-	elif [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
-		skip android 'no Android SDK (ANDROID_HOME)'
-	else
-		step android sh -c 'cd android && ./gradlew :app:testDebugUnitTest --console=plain'
-	fi
-fi
-
-if [ "$fails" -gt 0 ]; then
-	printf 'check: FAIL (%d)\n' "$fails"
-	exit 1
-fi
-if [ "$steps" = 0 ]; then
-	printf 'check: PASS (no affected checks vs %s)\n' "$base"
-else
-	printf 'check: PASS\n'
-fi

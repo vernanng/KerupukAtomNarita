@@ -99,8 +99,20 @@ def ios(ui):
         cmd = ["mobilebuildmcp", "simulator", "test", "--project-path",
                str(Path("ios/NaritaApp/Narita.xcodeproj").resolve()), "--scheme", "Narita",
                "--configuration", "Debug", "--simulator-id", udid, "--json", json.dumps(options)]
-        with sp.Popen(cmd, start_new_session=True) as runner:
+        # A fast child may signal readiness before Popen returns its process ID.
+        # Defer termination until the process-group cleanup handler is active.
+        pending = []
+        previous = signal.signal(signal.SIGTERM, lambda sig, frame: pending.append(sig))
+        try:
+            runner = sp.Popen(cmd, start_new_session=True)
+        except BaseException:
+            signal.signal(signal.SIGTERM, previous)
+            raise
+        with runner:
             try:
+                signal.signal(signal.SIGTERM, previous)
+                if pending:
+                    sys.exit(128 + signal.SIGTERM)
                 if runner.wait(timeout=1800):
                     raise sp.CalledProcessError(runner.returncode, cmd)
             except BaseException:
