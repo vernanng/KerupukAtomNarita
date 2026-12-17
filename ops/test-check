@@ -98,10 +98,12 @@ has 'confirm scope manually'
 (
 	git clone -q "$tmp/repo" "$tmp/routes"
 	cd "$tmp/routes"
+	export log="$tmp/routes-calls"
 	git config user.name "Narita Test"
 	git config user.email "test@example.test"
 	echo '/.preview/' >.gitignore
 	mkdir -p ios android web/posts docs
+	printf 'echo checked >>"$log"\n' >ops/test-guides
 	echo guide >ios/README.md
 	echo guide >android/README.md
 	echo old >ios/Old.swift
@@ -135,7 +137,45 @@ has 'confirm scope manually'
 	has '^mode=full$'
 	expect_rc 0 --ci "$(git rev-parse HEAD~2)"
 	has '^mode=full$'
+	git update-ref refs/remotes/origin/main HEAD
+	for guide in AGENTS.md ops/README.md; do
+		echo guide >"$guide"
+		expect_rc 0
+		has '^PASS guides'
+		: >"$log"
+		route light
+		grep -qx checked "$log"
+		git update-ref refs/remotes/origin/main HEAD
+	done
 	echo article >web/posts/story.md
+	route full
+	expect_rc 0 --record
+	head=$(git rev-parse HEAD)
+	expect_rc 0 --evidence "$head"
+	expect_rc 0 --affected
+	expect_rc 0 --evidence "$head"
+	(go_test_rc=1 expect_rc 1 --affected)
+	expect_rc 1 --evidence "$head"
+	mkdir -p .github/workflows
+	echo 'bad: [' >.github/workflows/example.yaml
+	expect_rc 1
+	has '^FAIL workflows'
+	echo 'name: test' >.github/workflows/example.yaml
+	expect_rc 0
+	has '^PASS workflows'
+	# Exercise missing Ruby with a minimal PATH and no mobile targets.
+	(
+		git update-ref refs/remotes/origin/main HEAD
+		mkdir "$tmp/minimal"
+		for tool in sh git mktemp sort date rm grep cat head; do
+			ln -s "$(command -v "$tool")" "$tmp/minimal/$tool"
+		done
+		export PATH="$tmp/minimal"
+		expect_rc 1
+		has '^FAIL workflows .*ruby not found'
+		expect_rc 0 --all
+		has '^SKIP workflows .*ruby not found'
+	)
 	route full
 	git mv ios/Old.swift docs/moved.md
 	route full
@@ -152,7 +192,17 @@ has 'confirm scope manually'
 	git commit -qam whitespace
 	expect_rc 1 --ci "$(git rev-parse HEAD^)"
 )
-expect_rc 0 --plan README.md ios/README.md ops/README.md
+expect_rc 0 --plan CONTRIBUTING.md ops/README.md ops/docs/providers.md
+has '^Planned checks: guides$'
+expect_rc 0 --plan .agents/skills/web/SKILL.md
+has '^Planned checks: guides$'
+expect_rc 0 --plan .github/workflows/triage.yml
+has '^Planned checks: workflows$'
+for guide in AGENTS.md ops/README.md; do
+	expect_rc 0 --plan "$guide"
+	has '^Planned checks: guides$'
+done
+expect_rc 0 --plan README.md ios/README.md
 has '^Planned checks:$'
 expect_rc 0 --plan ios/README.md web/posts/story.md
 has '^Planned checks: vet go-test ios$'
