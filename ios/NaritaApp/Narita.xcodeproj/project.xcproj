@@ -12,6 +12,7 @@
   },
   "files": [
     { "kind": "folder", "path": "NaritaTests", "target-membership": [ "NaritaTests" ] },
+    { "kind": "folder", "path": "../../testdata/mobile", "target-membership": [ "NaritaTests" ] },
     { "kind": "folder", "path": "NaritaUITests", "target-membership": [ "NaritaUITests" ] },
     { "kind": "folder", "path": "Narita", "target-membership": [ "Narita" ] },
     {

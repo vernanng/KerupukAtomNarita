@@ -30,6 +30,34 @@ class CheckoutTest {
 
     @org.junit.After fun close() = scope.cancel()
 
+    @Test fun expiredGuestOrderRefreshesToPaidMixedPacks() = runBlocking {
+        val raw = requireNotNull(javaClass.getResourceAsStream("/paid-order.json"))
+            .bufferedReader().use { it.readText() }
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val token = "c".repeat(64)
+            val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
+                "", "2025-01-01", token, can_check_payment = true)
+            server.enqueue(MockResponse().setBody(raw))
+            checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            val check = server.takeRequest()
+            assertEquals("/api/v1/orders/1/check-payment", check.path)
+            assertEquals(token, check.getHeader("X-Order-Token"))
+            val receipt = checkout.load(0).receipts.single()
+            val card = receipt.card()
+            assertEquals(token, receipt.order_access_token)
+            assertEquals("paid", card.status)
+            assertEquals("batam", receipt.delivery_method)
+            assertEquals(mapOf("bulat" to 19L, "bulat-500g" to 2L), card.lines)
+            assertEquals(20_000L, receipt.items.sumOf { it.pack_grams * it.quantity })
+            assertEquals(2_440_000L, card.totalAmount)
+            assertFalse(card.canPay)
+            assertFalse(receipt.can_check_payment)
+        }
+    }
+
     @Test fun changedRecipientOrDeliveryKeepsDraftDistinct() {
         assertNotEquals(cart.basket(), cart.copy(recipientName = "Dian").basket())
         assertNotEquals(cart.basket(), cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket())
