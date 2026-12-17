@@ -168,6 +168,10 @@ struct OrdersView: View {
                     label: order.fulfillmentLabel ?? order.statusLabel
                 )
             }
+            if !order.canRepeatOrder {
+                Text("Stok belum cukup. Buka pesanan untuk melihat langkah berikutnya.")
+                    .font(.subheadline)
+            }
             if let created = order.formattedCreatedAt {
                 Text(created)
                     .font(.caption)
@@ -295,6 +299,11 @@ struct CheckoutReceiptView: View {
                             .font(.subheadline)
                             .foregroundStyle(Brand.muted)
                     }
+                    if let message = details.paymentNotice {
+                        Text(message)
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let created = details.formattedCreatedAt {
                         LabeledContent("Dibuat", value: created)
                             .font(.subheadline)
@@ -372,10 +381,15 @@ struct CheckoutReceiptView: View {
                     }
                 }
                 Section {
-                    Button {
-                        repeatOrder(details)
-                    } label: {
-                        Label("Pesan lagi", systemImage: "arrow.clockwise")
+                    if details.canRepeatOrder {
+                        Button {
+                            repeatOrder(details)
+                        } label: {
+                            Label("Pesan lagi", systemImage: "arrow.clockwise")
+                        }
+                    } else {
+                        Button("Periksa status") { Task { await refresh() } }
+                            .disabled(busy)
                     }
                     if let url = supportLink {
                         Link(destination: url) {

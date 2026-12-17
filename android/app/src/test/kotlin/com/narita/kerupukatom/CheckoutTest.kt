@@ -30,6 +30,45 @@ class CheckoutTest {
 
     @org.junit.After fun close() = scope.cancel()
 
+    @Test fun latePaymentRefreshesToConfirmedRefundWithoutPayingAgain() = runBlocking {
+        fun response(status: String) = MockResponse().setBody(
+            requireNotNull(javaClass.getResourceAsStream("/$status-order.json"))
+                .bufferedReader().use { it.readText() }
+        )
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val token = "c".repeat(64)
+            val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
+                "", "2025-01-01", token, can_check_payment = true)
+            server.enqueue(response("late_paid"))
+            val updated = checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            val check = server.takeRequest()
+            assertEquals("POST", check.method)
+            assertEquals("/api/v1/orders/1/check-payment", check.path)
+            val late = updated.receipts.single()
+            val card = late.card()
+            assertEquals("Pembayaran diterima", card.statusLabel)
+            assertTrue(card.paymentNotice.orEmpty().contains("Jangan bayar lagi"))
+            assertFalse(card.canPay)
+            assertFalse(card.canRepeatOrder)
+            assertTrue(card.canRecheckPayment)
+
+            server.enqueue(response("refunded"))
+            checkout.refresh(0, updated, late)
+            val refresh = server.takeRequest()
+            assertEquals("GET", refresh.method)
+            assertEquals("/api/v1/orders/1", refresh.path)
+            assertEquals(token, refresh.getHeader("X-Order-Token"))
+            val refunded = checkout.load(0).receipts.single().card()
+            assertEquals("Dana dikembalikan", refunded.statusLabel)
+            assertTrue(refunded.paymentNotice.orEmpty().contains("riwayat transaksi"))
+            assertFalse(refunded.canPay)
+            assertTrue(refunded.canRepeatOrder)
+        }
+    }
+
     @Test fun expiredGuestOrderRefreshesToPaidMixedPacks() = runBlocking {
         val raw = requireNotNull(javaClass.getResourceAsStream("/paid-order.json"))
             .bufferedReader().use { it.readText() }
