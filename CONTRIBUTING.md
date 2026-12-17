@@ -115,9 +115,22 @@ For manual work, run `python3 ops/mobile-slot --hold` in a separate terminal and
 
 Stop your preview and device, then press Enter in the holding terminal to release the slot. Automated suites acquire the slot themselves.
 
+## Screen for existing work
+
+Before opening an issue, claiming or drafting, run `sh ops/work-status --task "Prevent duplicate payment callbacks"`. Include an existing issue number when known, e.g. `--task "#42 payment callbacks"`. Quote the argument. This read-only mode replaces the dashboard with a short report:
+
+| Exit | Result | Action |
+| --- | --- | --- |
+| 0 | CLEAR | No likely match. Continue within authorization; this does not reserve work. |
+| 1 | UNKNOWN | Stop. Check GitHub access, incomplete listings or an unresolved reference. |
+| 2 | REVIEW | Compare scope and acceptance criteria. Reuse equivalent issues, check the issue number before claiming and ask if ambiguous. |
+| 3 | BLOCKED | An explicit reference identifies active work. Stop and coordinate with its owner. Only the verified owner may retry or extend the existing claim on the same branch. |
+
+Screening checks open issues and PRs (including drafts), not merged work. It compares title and description words, not meaning. Different wording can miss duplicates; shared terms can flag independent work. It shows up to five candidates and refuses listings exceeding 1,000 issues or PRs. A numbered reference checks Live State, issue branches and PR lines like `Refs #42` or `Closes #42`. Use the dashboard separately for local conflicts and `ops/claim` for file ownership. Never bypass a failed claim. A different tool cannot take over an In Progress issue. Matching tool names do not prove session ownership.
+
 ## From issue to merge
 
-1. Use the [issue template](.github/ISSUE_TEMPLATE/feature.md) to record the expected result, failure case, acceptance criteria and shared files. Run `sh ops/work-status` to check for overlapping work and port conflicts.
+1. [Screen for existing work](#screen-for-existing-work) with `sh ops/work-status --task "specific task"` before opening an issue, claiming or drafting. Use the [issue template](.github/ISSUE_TEMPLATE/feature.md) to record the expected result, failure case, acceptance criteria and shared files. Run `sh ops/work-status` to check for overlapping work and port conflicts.
 2. When authorized, run `sh ops/claim <N> <slug> --files "path/a, path/b"`. It creates or reuses the issue worktree, pushes the branch and opens a draft PR against `main`. Work in that worktree. Re-run claim with the full file list before expanding scope. See the [GitHub commands](ops/docs/github.md) for reservations and project access.
 3. Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Split or explain changes over roughly 600 non-generated lines. Use `Refs #<N>` in drafts and `Closes #<N>` once the full scope is ready.
 4. Self-review routine work. Get independent review for complex or cross-platform behavior, authentication, payments, inventory, migrations, release automation or destructive tooling. A human or a fresh-context reviewer can check the diff against acceptance criteria. Record findings and resolve valid issues.

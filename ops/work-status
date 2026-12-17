@@ -6,15 +6,26 @@ umask 077
 
 usage() {
 	cat <<'EOF'
-Usage: sh ops/work-status [--offline] [--verbose] [-h|--help]
+Usage: sh ops/work-status --task "description or #N"
+       sh ops/work-status [--offline] [--verbose] [-h|--help]
 
 Options:
+  --task TEXT  Screen open issues and PRs instead of showing the dashboard
   --offline    Skip GitHub CLI (gh) PR queries
   --verbose    Full detail: every PR file,
                every worktree, one listener per line
   -h, --help   Show this help message
 EOF
 }
+
+if [ "${1:-}" = --task ]; then
+	[ "$#" = 2 ] && [ -n "$2" ] || { usage >&2; exit 2; }
+	if [ "${NARITA_WORK_STATUS_OFFLINE:-0}" = 1 ]; then
+		echo 'UNKNOWN: task screening requires GitHub' >&2
+		exit 1
+	fi
+	exec python3 -B "$(dirname "$0")/team.py" --task "$2"
+fi
 
 offline=${NARITA_WORK_STATUS_OFFLINE:-0}
 verbose=0
