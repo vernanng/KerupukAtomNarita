@@ -19,7 +19,7 @@ WITH catalog(variant) AS (
     WHERE NOT EXISTS (SELECT 1 FROM online_stock s WHERE s.variant = catalog.variant)
     UNION ALL
     SELECT 'stock', variant, 'grams or legacy kg' FROM online_stock
-    WHERE grams < 0 OR kg <> grams / 1000
+    WHERE grams < 0 OR grams % 500 <> 0 OR kg <> grams / 1000
     UNION ALL
     SELECT 'order', o.id, 'DOKU payment or refund'
     FROM doku_attempts a JOIN orders o ON o.id = a.order_id
@@ -32,6 +32,7 @@ WITH catalog(variant) AS (
        OR p.amount <> a.amount OR p.provider_reference <> a.request_id
        OR (a.state = 'refunded') <> (r.id IS NOT NULL)
        OR (a.state = 'refunded') <> (o.status = 'refunded') OR r.amount <> a.amount
+       OR (x.choice = 'refund' AND o.status NOT IN ('late_paid','refunded'))
        OR (a.state = 'refunded') <> (x.refund_state IS 'SUCCEEDED')
        OR r.channel <> p.channel OR r.happened_at < p.happened_at
        OR (r.id IS NOT NULL AND (x.choice IS NOT 'refund' OR x.provider_reference IS NOT r.provider_reference))

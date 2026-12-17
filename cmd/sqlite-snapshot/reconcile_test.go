@@ -157,6 +157,10 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			execFixture(t, s, "UPDATE orders SET payment_method='online' WHERE id=1")
 			checkReport(t, path)
 
+			execFixture(t, s, "UPDATE online_stock SET grams=8001 WHERE variant='bulat'")
+			checkReport(t, path, "stock bulat: grams or legacy kg")
+			execFixture(t, s, "UPDATE online_stock SET grams=8000 WHERE variant='bulat'")
+
 			// Compare balances to original lines, not just the derived Bon view.
 			execFixture(t, s, "UPDATE bon_pickups SET total=320000 WHERE id=7")
 			check("SELECT due FROM bon_balances WHERE id=7", 240000)
@@ -173,6 +177,12 @@ func TestReconcileRestoredDatabase(t *testing.T) {
                 VALUES('bon','refund','invalid-refund',80000,'VA',1400,'notification')`)
 			checkReport(t, path, "bon 7: DOKU installment")
 			execFixture(t, s, "DELETE FROM doku_activity WHERE reference='bon' AND kind='refund'")
+
+			execFixture(t, s, `INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(1,'refund','REQUESTED')`)
+			checkReport(t, path, "order 1: DOKU payment or refund")
+			execFixture(t, s, "UPDATE orders SET status='late_paid' WHERE id=1")
+			checkReport(t, path)
+			execFixture(t, s, "DELETE FROM payment_resolutions WHERE order_id=1")
 
 			// A refund needs both provider activity and the matching resolution.
 			execFixture(t, s, `UPDATE orders SET status='refunded' WHERE id=1;
