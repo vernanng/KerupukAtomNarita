@@ -1,0 +1,54 @@
+#!/bin/sh
+# Use a fake server to check isolation without reading any private configuration.
+set -eu
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/ops" "$tmp/bin"
+cp ops/dev ops/staging ops/run-preview "$tmp/ops/"
+cd "$tmp"
+export PATH="$tmp/bin:$PATH" NARITA_DOKU_MODE=production DOKU_PRODUCTION_CLIENT_ID=unexpected
+echo 'exit 42' > .env
+sh ops/dev --init
+sh ops/staging --init
+echo 'NARITA_ADMIN_EMAIL=admin@example.test' >> .env.development
+echo 'NARITA_ADMIN_EMAIL=staging@example.test' >> .env.staging
+cat > bin/go <<'BUILD'
+#!/bin/sh
+set -eu
+[ "$1 $2 $4" = 'build -o ./cmd/server' ]
+cat > "$3" <<'SERVER'
+#!/bin/sh
+set -eu
+case "$*" in
+  '-addr 127.0.0.1:3000 -db .preview/development/preview.db')
+    [ "$NARITA_ADMIN_EMAIL" = admin@example.test ]
+    [ "$NARITA_PUBLIC_URL" = http://127.0.0.1:3000 ] ;;
+  '-addr 127.0.0.1:2000 -db .preview/staging/preview.db')
+    [ "$NARITA_ADMIN_EMAIL" = staging@example.test ]
+    [ "$NARITA_PUBLIC_URL" = http://localhost:2000 ] ;;
+  *) exit 1 ;;
+esac
+[ "$DOKU_SANDBOX_RETURN_ORIGIN" = "$NARITA_PUBLIC_URL" ]
+[ "$NARITA_DOKU_MODE" = sandbox ]
+[ -z "${DOKU_PRODUCTION_CLIENT_ID:-}${WHATSAPP_ACCESS_TOKEN:-}" ]
+[ "$NARITA_SEARCH_INDEXING:$NARITA_GOOGLE_EVENTS:$NARITA_META_EVENTS" = false:false:false ]
+touch launched
+SERVER
+chmod 700 "$3"
+BUILD
+chmod 700 bin/go
+for profile in development staging; do
+  case $profile in development) launcher=ops/dev ;; staging) launcher=ops/staging ;; esac
+  if sh "$launcher" --init 2>err; then exit 1; fi
+  sh "$launcher"
+  [ -f launched ]
+  rm launched
+  echo 'NARITA_DOKU_MODE=production' >> ".env.$profile"
+  if sh "$launcher" 2>err; then exit 1; fi
+  grep -q 'requires NARITA_DOKU_MODE=sandbox' err
+  rm ".env.$profile"
+  if sh "$launcher" 2>err; then exit 1; fi
+  grep -q "Missing .env.$profile" err
+  [ ! -f launched ]
+done
