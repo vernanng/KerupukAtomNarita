@@ -3,68 +3,6 @@ import Testing
 @testable import Narita
 
 @MainActor struct CheckoutTests {
-    @Test func interruptedCheckoutKeepsOriginalRequestAndRequiresMatchingReceipt() throws {
-        let key = String(repeating: "a", count: 32)
-        let guest = String(repeating: "b", count: 64)
-        let quote = CheckoutQuote(key: key, subtotal: 180000, shippingFee: 0, total: 180000,
-                                  paymentMethods: ["pay_at_store", "doku"], guestToken: guest)
-        let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1, "bulat-500g": 1]),
-                                    delivery: .pickup, recipient: "Test", address: "", owner: CheckoutReview.scope(nil))
-        let original = PendingCheckout(review: review, method: .atStore)
-        let stored = try JSONEncoder().encode(original)
-        let retry = try JSONDecoder().decode(PendingCheckout.self, from: stored)
-        #expect(CheckoutReview.validKey(key, length: 32))
-        #expect(!CheckoutReview.validKey(String(repeating: "/", count: 32), length: 32))
-        #expect(retry == original)
-        #expect(retry.headers == ["Idempotency-Key": key, "X-Guest-Token": guest])
-        #expect(retry.method.rawValue == "pay_at_store")
-        #expect(retry.review.owner != CheckoutReview.scope("customer"))
-        #expect(CheckoutReview.scope("customer") != CheckoutReview.scope("other"))
-
-        let payload = """
-        {"id":73,"status":"pickup_unpaid","payment_method":"pay_at_store","delivery_method":"moro_pickup",
-         "subtotal":180000,"shipping_fee":0,"total":180000,"order_access_token":"\(guest)",
-         "can_pay":false,"can_check_payment":false,
-         "items":[{"variant":"bulat","quantity":1,"pack_grams":500,"unit_price":60000},
-                  {"variant":"bulat","quantity":1,"pack_grams":1000,"unit_price":120000}]}
-        """
-        func matches(_ raw: String) throws -> Bool {
-            let receipt = try JSONDecoder().decode(CheckoutOrder.self, from: Data(raw.utf8))
-            return retry.matches(receipt)
-        }
-        #expect(try matches(payload))
-        for (value, replacement) in [("1000", "500"), ("pay_at_store", "doku"), ("180000", "190000"),
-                                     ("moro_pickup", "batam"), (guest, ""), (guest, String(repeating: "z", count: 64))] {
-            let mismatch = payload.replacingOccurrences(of: value, with: replacement)
-            #expect(try !matches(mismatch))
-        }
-    }
-
-    @Test func delayedResponseCannotReplaceAnotherCheckout() throws {
-        let session = UUID().uuidString
-        let owner = CheckoutReview.scope(session)
-        defer { try? KeychainStore.remove(account: owner) }
-        func attempt(_ key: String) -> PendingCheckout {
-            let quote = CheckoutQuote(key: key, subtotal: 120000, shippingFee: 0, total: 120000,
-                                      paymentMethods: ["pay_at_store"], guestToken: nil)
-            let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1]),
-                                        delivery: .pickup, recipient: "Test", address: "", owner: owner)
-            return PendingCheckout(review: review, method: .atStore)
-        }
-        let first = attempt(String(repeating: "a", count: 32))
-        let next = attempt(String(repeating: "b", count: 32))
-        try first.save()
-        try first.save()
-        #expect(try first.isCurrent(for: session))
-        #expect(try !first.isCurrent(for: nil))
-        #expect(try !first.isCurrent(for: "different-session"))
-        #expect(throws: AccountError.self) { try next.save() }
-        try KeychainStore.remove(account: owner)
-        try next.save()
-        #expect(try !first.isCurrent(for: session))
-        #expect(try PendingCheckout.load(owner: owner) == next)
-    }
-
     @Test func mixedPacksRoundTrip() throws {
         let payload = #"""
         {"items":[{"variant":"bulat","quantity":2,"pack_grams":1000},{"variant":"bulat","quantity":3,"pack_grams":500}]}
@@ -127,5 +65,67 @@ import Testing
         #expect(order.deadline != nil)
         #expect(order.formattedCreatedAt?.isEmpty == false)
         #expect(order.effectiveStatusCode == "pending")
+    }
+
+    @Test func interruptedCheckoutKeepsOriginalRequestAndRequiresMatchingReceipt() throws {
+        let key = String(repeating: "a", count: 32)
+        let guest = String(repeating: "b", count: 64)
+        let quote = CheckoutQuote(key: key, subtotal: 180000, shippingFee: 0, total: 180000,
+                                  paymentMethods: ["pay_at_store", "doku"], guestToken: guest)
+        let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1, "bulat-500g": 1]),
+                                    delivery: .pickup, recipient: "Test", address: "", owner: CheckoutReview.scope(nil))
+        let original = PendingCheckout(review: review, method: .atStore)
+        let stored = try JSONEncoder().encode(original)
+        let retry = try JSONDecoder().decode(PendingCheckout.self, from: stored)
+        #expect(CheckoutReview.validKey(key, length: 32))
+        #expect(!CheckoutReview.validKey(String(repeating: "/", count: 32), length: 32))
+        #expect(retry == original)
+        #expect(retry.headers == ["Idempotency-Key": key, "X-Guest-Token": guest])
+        #expect(retry.method.rawValue == "pay_at_store")
+        #expect(retry.review.owner != CheckoutReview.scope("customer"))
+        #expect(CheckoutReview.scope("customer") != CheckoutReview.scope("other"))
+
+        let payload = """
+        {"id":73,"status":"pickup_unpaid","payment_method":"pay_at_store","delivery_method":"moro_pickup",
+         "subtotal":180000,"shipping_fee":0,"total":180000,"order_access_token":"\(guest)",
+         "can_pay":false,"can_check_payment":false,
+         "items":[{"variant":"bulat","quantity":1,"pack_grams":500,"unit_price":60000},
+                  {"variant":"bulat","quantity":1,"pack_grams":1000,"unit_price":120000}]}
+        """
+        func matches(_ raw: String) throws -> Bool {
+            let receipt = try JSONDecoder().decode(CheckoutOrder.self, from: Data(raw.utf8))
+            return retry.matches(receipt)
+        }
+        #expect(try matches(payload))
+        for (value, replacement) in [("1000", "500"), ("pay_at_store", "doku"), ("180000", "190000"),
+                                     ("moro_pickup", "batam"), (guest, ""), (guest, String(repeating: "z", count: 64))] {
+            let mismatch = payload.replacingOccurrences(of: value, with: replacement)
+            #expect(try !matches(mismatch))
+        }
+    }
+
+    @Test func delayedResponseCannotReplaceAnotherCheckout() throws {
+        let session = UUID().uuidString
+        let owner = CheckoutReview.scope(session)
+        defer { try? KeychainStore.remove(account: owner) }
+        func attempt(_ key: String) -> PendingCheckout {
+            let quote = CheckoutQuote(key: key, subtotal: 120000, shippingFee: 0, total: 120000,
+                                      paymentMethods: ["pay_at_store"], guestToken: nil)
+            let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1]),
+                                        delivery: .pickup, recipient: "Test", address: "", owner: owner)
+            return PendingCheckout(review: review, method: .atStore)
+        }
+        let first = attempt(String(repeating: "a", count: 32))
+        let next = attempt(String(repeating: "b", count: 32))
+        try first.save()
+        try first.save()
+        #expect(try first.isCurrent(for: session))
+        #expect(try !first.isCurrent(for: nil))
+        #expect(try !first.isCurrent(for: "different-session"))
+        #expect(throws: AccountError.self) { try next.save() }
+        try KeychainStore.remove(account: owner)
+        try next.save()
+        #expect(try !first.isCurrent(for: session))
+        #expect(try PendingCheckout.load(owner: owner) == next)
     }
 }
