@@ -190,7 +190,7 @@ status 2 review --base --ephemeral
 status 2 queue --thread t1
 status 2 session bogus
 status 2 sol -C "$tmp/missing-dir" prompt
-NARITA_CODEX_BIN=/nonexistent/codex status 127 astra prompt
+(NARITA_CODEX_BIN=/nonexistent/codex status 127 astra prompt)
 grep -q '/nonexistent/codex' "$tmp/err"
 
 # Automatic hints stay local and never change JSON packets or schema jobs.
