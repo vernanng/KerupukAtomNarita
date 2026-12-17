@@ -1,6 +1,5 @@
 """Optional OpenRouter advice. Never run from ops/check or ops/finish."""
 import argparse
-import base64
 import http.client
 import json
 import os
@@ -35,28 +34,6 @@ def settings():
     return env
 
 
-def state(args):
-    parts = []
-    if args.file:
-        parts.append(args.file.read_text())
-    if args.stdin:
-        parts.append(sys.stdin.read())
-    parts.append(" ".join(args.text))
-    text = "\n".join(part for part in parts if part)
-    if not args.image:
-        if not text.strip():
-            raise ValueError("provide text, --file or --image")
-        return text
-    result = [text] if text else []
-    for path in args.image:
-        mime = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp", ".gif": "gif"}.get(path.suffix.lower())
-        if not mime:
-            raise ValueError("unsupported image format")
-        data = base64.b64encode(path.read_bytes()).decode("ascii")
-        result.append({"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}})
-    return result
-
-
 def request(key, model, payload, timeout):
     conn = http.client.HTTPSConnection("openrouter.ai", timeout=timeout)
     try:
@@ -68,17 +45,8 @@ def request(key, model, payload, timeout):
         conn.close()
 
 
-def decide(key, model, fallback, payload, timeout, primary_timeout):
-    retry = fallback and fallback.lower() != "none" and fallback != model
-    try:
-        status, body = request(key, model, payload, primary_timeout)
-    except (OSError, http.client.HTTPException):
-        if not retry:
-            raise
-        status = 0
-    if retry and (status in (0, 408, 429) or 500 <= status < 600):
-        print(f"decide-run: primary unavailable, falling back to {fallback}", file=sys.stderr)
-        status, body = request(key, fallback, payload, timeout)
+def decide(key, payload, timeout):
+    status, body = request(key, JEV, payload, timeout)
     if not 200 <= status < 300:
         raise ValueError(f"OpenRouter HTTP {status}")
     reply = json.loads(body)
@@ -91,12 +59,7 @@ def decide(key, model, fallback, payload, timeout, primary_timeout):
         if not isinstance(answer, dict) or answer.get("type") != kind:
             raise ValueError(f"missing or incorrect answer for {name}")
         value = answer.get(kind)
-        if kind == "choice":
-            valid = isinstance(value, str) and value in question["criteria"]
-        else:
-            limit = 1 if kind == "noul" else len(question["criteria"]) - 1
-            valid = type(value) in (float, int) and 0 <= value <= limit
-        if not valid:
+        if not isinstance(value, str) or value not in question["criteria"]:
             raise ValueError(f"invalid answer for {name}")
     return reply
 
@@ -144,7 +107,7 @@ def pick_guides(key, platforms, summary, timeout, raw):
     results = {}
     for platform in dict.fromkeys(platforms):
         paths, question = guide_question(platform)
-        reply = decide(key, JEV, None, {"state": summary, "questions": {platform: question}}, timeout, timeout)
+        reply = decide(key, {"state": summary, "questions": {platform: question}}, timeout)
         answer = reply["answers"][platform]
         choice = answer["choice"]
         results[platform] = reply if raw else {
@@ -154,73 +117,26 @@ def pick_guides(key, platforms, summary, timeout, raw):
     return results
 
 
-def validate_questions(questions, parser):
-    if not isinstance(questions, dict) or not questions:
-        parser.error("expected a non-empty questions object")
-    for q in questions.values():
-        if not isinstance(q, dict) or q.get("type") not in ("noul", "choice", "score"):
-            parser.error("invalid question type")
-        for kind, expected in (("choice", dict), ("score", list)):
-            if q["type"] == kind and not (isinstance(q.get("criteria"), expected) and q["criteria"]):
-                parser.error(f"invalid {kind} criteria")
-
-
 def main():
-    os.umask(0o077)
-    presets = json.loads((HERE / "decisions.json").read_text())
-    presets["route"] = {**presets["intake"], **presets["platforms"]}
-    parser = argparse.ArgumentParser(prog="ops/decide-run",
-        description="Send approved, sanitized inputs to OpenRouter for advisory decisions.")
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--preset", choices=[*presets, "skills"], default="pre-review")
-    source.add_argument("--questions", type=Path)
-    parser.add_argument("--platform", action="append", choices=CATALOGS,
-                        help="skills only: query this catalog (repeatable; default: all three)")
-    parser.add_argument("--model")
-    fallback = parser.add_mutually_exclusive_group()
-    fallback.add_argument("--fallback")
-    fallback.add_argument("--no-fallback", action="store_true")
-    parser.add_argument("--primary-timeout", type=int, help="seconds for the first request")
-    parser.add_argument("--stdin", action="store_true", help="include piped text in the request")
-    parser.add_argument("--file", type=Path)
-    parser.add_argument("--image", action="append", type=Path)
+    parser = argparse.ArgumentParser(prog="ops/decide-run", allow_abbrev=False,
+                                     description="Select guides for an approved sanitized summary.")
+    parser.add_argument("--preset", choices=["skills"], required=True)
+    parser.add_argument("--platform", action="append", choices=CATALOGS)
     parser.add_argument("--raw", action="store_true")
-    parser.add_argument("-o", type=Path, help="write JSON to this file instead of stdout")
-    parser.add_argument("text", nargs="*")
+    parser.add_argument("text", nargs="+")
     args = parser.parse_args()
-    picker = args.preset == "skills"
-    if picker:
-        if args.file or args.image or args.stdin or args.fallback or args.model not in (None, JEV):
-            parser.error("skills accepts a summary argument only and uses JEV without fallback")
-        if not " ".join(args.text).strip():
-            parser.error("provide an approved, sanitized task summary")
-    elif args.platform:
-        parser.error("--platform requires --preset skills")
-    else:
-        questions = json.loads(args.questions.read_text()) if args.questions else presets[args.preset]
-        validate_questions(questions, parser)
+    summary = " ".join(args.text).strip()
+    if not summary:
+        parser.error("provide an approved summary")
     env = settings()
     key = env.get("OPENROUTER_API_KEY", "")
     if not key or not key.isascii() or not key.isprintable():
         raise ValueError("set a valid OPENROUTER_API_KEY")
-    model = args.model or env.get("OPENROUTER_DECISION") or JEV
-    backup = None if picker or args.no_fallback else args.fallback or env.get("OPENROUTER_DECISION_FALLBACK")
-    timeout = int(env.get("OPENROUTER_TIMEOUT", "60"))
-    primary = args.primary_timeout
-    if primary is None:
-        primary = int(env.get("OPENROUTER_PRIMARY_TIMEOUT", 15 if backup else timeout))
-    if min(timeout, primary) <= 0:
-        parser.error("timeouts must be positive integers")
-    if picker:
-        result = pick_guides(key, args.platform or CATALOGS, state(args), primary, args.raw)
-    else:
-        reply = decide(key, model, backup, {"state": state(args), "questions": questions}, timeout, primary)
-        result = reply if args.raw else reply["answers"]
-    output = json.dumps(result, allow_nan=False)
-    if args.o:
-        args.o.write_text(output + "\n")
-    else:
-        print(output)
+    timeout = int(env.get("OPENROUTER_PRIMARY_TIMEOUT", env.get("OPENROUTER_TIMEOUT", "60")))
+    if timeout <= 0:
+        parser.error("timeout must be positive")
+    result = pick_guides(key, args.platform or CATALOGS, summary, timeout, args.raw)
+    print(json.dumps(result, allow_nan=False))
 
 
 if __name__ == "__main__":

@@ -7,10 +7,10 @@ Run commands from the repository root. Use focused tests while editing and `sh o
 | Task | Guide |
 | --- | --- |
 | Preview, mobile slot and local tests | [Development](../CONTRIBUTING.md#run-a-macbook-preview) |
-| Claim an issue, review, merge or triage | [GitHub workflow](docs/github.md) |
+| Claim an issue, review or merge | [GitHub workflow](docs/github.md) |
 | Verify a release, sync or deploy | [Release and deployment](docs/release.md) |
 | Back up, restore or check schema compatibility | [Database recovery](docs/recovery.md) |
 | Sign-in, WhatsApp and DOKU | [Accounts, messaging and payments](docs/providers.md) |
 | Storefront performance, analytics and shopping feeds | [Measurement](docs/measurement.md) |
 
-Use [local platform guidance](../.agents/README.md) for routine work. External advice is optional. The [autonomy pilot](../docs/autonomous-delivery-plan.md) is experimental.
+Use [local platform guidance](../.agents/README.md) for routine work. External advice is optional.

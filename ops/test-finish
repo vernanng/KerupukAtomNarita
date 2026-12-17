@@ -134,13 +134,13 @@ run_finish 1 42
 grep_line 'finish: PR #500 is OPEN; merge it first or pass --merge' "$tmp/err"
 [ -d "$wt" ] || fail 'worktree removed for an unmerged PR'
 
-run_finish 1 42 --merge
+run_finish 1 42 --merge "$(git -C "$wt" rev-parse HEAD)"
 grep -q 'missing or stale local evidence' "$tmp/err"
 if grep -q '^pr ready' "$state/gh.log"; then fail 'readied before evidence'; fi
 (cd "$wt" && sh "$ops/check" --record >/dev/null)
 
 # Failing required checks stop before merging.
-(checks_rc=1 run_finish 1 42 --merge)
+(checks_rc=1 run_finish 1 42 --merge "$(git -C "$wt" rev-parse HEAD)")
 grep_line 'finish: required checks did not pass on #500' "$tmp/err"
 grep -q '^pr ready 500' "$state/gh.log"
 if grep -q '^pr merge' "$state/gh.log"; then fail 'merged despite failing checks'; fi
@@ -161,7 +161,7 @@ chmod 700 "$tmp/bin/lsof"
 # checks are watched) and the CI run appears on the second poll.
 rm -f "$state/check-polls"
 head_sha=$(git -C "$wt" rev-parse HEAD)
-(run_after=2 checks_after=2 run_finish 0 42 --merge)
+(run_after=2 checks_after=2 run_finish 0 42 --merge "$(git -C "$wt" rev-parse HEAD)")
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
 grep_line "finish: #42 PR #500 merged $short, push CI green, Done; removed $wt, deleted branch issue-42-demo" "$tmp/out"
@@ -173,8 +173,8 @@ grep -q "^run list --workflow go-ci.yml --branch main --event push --commit $sha
 grep -q '^run watch 9001 --exit-status' "$state/gh.log"
 if grep -Eq '^run list --workflow (ios|android)' "$state/gh.log"; then fail 'unaffected native workflow was polled'; fi
 grep_line '- **Status:** Done' "$state/body-42"
-grep_line "- **Last checkpoint:** Merged $short, push CI green" "$state/body-42"
-grep -q 'single-select-option-id OPT_DONE' "$state/gh.log"
+if grep -q "Last checkpoint:.*Merged" "$state/body-42"; then fail "unexpected duplicate release state"; fi
+grep -q 'field Status --value Done' "$state/gh.log"
 [ ! -d "$wt" ] || fail 'worktree not removed'
 if git show-ref --verify --quiet refs/heads/issue-42-demo; then fail 'branch not deleted'; fi
 i=0
@@ -206,7 +206,7 @@ evidence "$w"
 printf 'scratch\n' >"$tmp/home/KerupukAtomNarita-worktrees/issue-45-dirty/scratch.txt"
 rm -f "$state/polls" "$state/check-polls"
 : >"$state/gh.log"
-(required_checks=1 run_finish 1 45 --merge)
+(required_checks=1 run_finish 1 45 --merge "$(git -C "$w" rev-parse HEAD)")
 grep -q 'missing or stale local evidence' "$tmp/err"
 gh pr merge 501 --merge --match-head-commit "$(git -C "$w" rev-parse HEAD)"
 run_finish 1 45
@@ -221,7 +221,7 @@ claim_with_change 46 current
 evidence "$w"
 cur=$tmp/home/KerupukAtomNarita-worktrees/issue-46-current
 rm -f "$state/polls"
-(cd "$cur" && run_finish 0 46 --merge)
+(cd "$cur" && run_finish 0 46 --merge "$(git -C "$cur" rev-parse HEAD)")
 grep -q "finish: current worktree kept; run: git -C $primary worktree remove $cur" "$tmp/out"
 [ -d "$cur" ] || fail 'current worktree removed'
 
@@ -239,7 +239,7 @@ git show-ref --verify --quiet refs/heads/issue-47-late
 # Two open PRs for one issue are refused before any change.
 printf '600 issue-48-a OPEN true -\n601 issue-48-b OPEN true -\n' >>"$state/prs"
 : >"$state/gh.log"
-run_finish 1 48 --merge
+run_finish 1 48 --merge "$(git -C "$late" rev-parse HEAD)"
 grep_line 'finish: several open PRs for issue-48-*: #601 #600' "$tmp/err"
 if grep -q '^pr ready\|^pr merge' "$state/gh.log"; then fail 'ambiguous PRs were touched'; fi
 
@@ -252,7 +252,7 @@ git -C "$native" add ios/例 .github/workflows/android.yml
 git -C "$native" commit -q -m native
 git -C "$native" push -q 2>/dev/null
 evidence "$native"
-(native_missing=ios.yml run_finish 1 49 --merge)
+(native_missing=ios.yml run_finish 1 49 --merge "$(git -C "$native" rev-parse HEAD)")
 sha=$(git --git-dir="$tmp/origin.git" rev-parse main)
 short=$(printf '%.7s' "$sha")
 grep_line "finish: no ios.yml push run found on main for $short" "$tmp/err"

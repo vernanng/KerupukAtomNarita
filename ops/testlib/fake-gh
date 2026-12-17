@@ -157,6 +157,14 @@ PYJSON
 	;;
 "pr view")
 	case "$*" in
+	*headRefOid,isDraft,state,baseRefName,mergeStateStatus*)
+		git -C "$state/merger" fetch -q origin
+		head=$(git -C "$state/merger" rev-parse "origin/$(pr_field "$3" 2)")
+		draft=$(pr_field "$3" 4)
+		[ -z "${fake_redraft:-}" ] || draft=true
+		printf '%s %s %s main %s\n' "$head" "$draft" "$(pr_field "$3" 3)" "${merge_state:-CLEAN}"
+		exit 0
+		;;
 	*headRefOid*)
 		git -C "$state/merger" fetch -q origin
 		git -C "$state/merger" rev-parse "origin/$(pr_field "$3" 2)"
@@ -174,16 +182,12 @@ PYJSON
 	[ "$polls" -lt "${run_after:-1}" ] || printf '9001\n'
 	;;
 "run watch") exit "${run_rc:-0}" ;;
-"project view") echo PVT_1 ;;
 "project field-list")
-	case "$*" in
-	*'"In Progress"'*) echo 'FIELD_S OPT_IP' ;;
-	*'"Done"'*) echo 'FIELD_S OPT_DONE' ;;
-	*) echo 'FIELD_S ' ;;
-	esac
+	[ -z "${fail_project:-}" ] || exit 1
+	printf 'In Progress\nDone\n'
 	;;
 "project item-add") echo ITEM_1 ;;
-"project item-edit") ;;
+"project item-edit") [ -z "${fake_board_fail:-}" ] || exit 1 ;;
 *)
 	echo "fake gh: unsupported: $*" >&2
 	exit 1

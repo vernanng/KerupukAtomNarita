@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show a ready batch or check one proposed Feature claim."""
+"""Validate file ownership and dependencies for one claim."""
 import argparse
 import json
 import re
@@ -124,49 +124,7 @@ def ownership(issues, fields, pulls):
         owner = owner_number(pull)
         scopes.append((owner, f"PR #{pull['number']}", sorted(f["path"] for f in pull["files"]),
                        shared.get(owner, set())))
-    return shared, scopes
-
-
-def schedule(issues, pulls, limit=3):
-    """Return dashboard rows and a greedy, deterministic batch."""
-    by_number = {issue["number"]: issue for issue in issues}
-    issue_fields = {number: live_fields(issue) for number, issue in by_number.items()}
-    shared_files, scopes = ownership(by_number, issue_fields, pulls)
-    owners = {owner_number(pull) for pull in pulls}
-    batch = []
-    rows = []
-    for issue in sorted(issues, key=lambda row: row["number"]):
-        if issue["state"].upper() != "OPEN":
-            continue
-        number = issue["number"]
-        fields = issue_fields[number]
-        status = fields.get("Status", "Backlog").strip()
-        scope = fields.get("Claimed files / areas", "")
-        wanted, invalid = paths(scope)
-        _, ambiguous = legacy_paths(scope)
-        blocked = blockers(issue, wanted, by_number, scopes)
-        shared = shared_files[number]
-        if status in {"Backlog", "Backlog Review"}:
-            if fields.get("Ready", "").strip().lower() != "yes":
-                blocked.append("ready marker missing")
-            if not wanted or invalid:
-                blocked.append("declare repository file paths")
-            if number in owners:
-                blocked.append("already has an open feature PR")
-        eligible = status in {"Backlog", "Backlog Review"} and not blocked
-        if eligible:
-            blocked.extend(conflicts(wanted, shared, batch, number))
-        scheduled = eligible and not blocked and len(batch) < limit
-        if scheduled:
-            batch.append((number, f"selected issue #{number}", sorted(wanted), shared))
-        rows.append(dict(number=issue["number"], title=issue["title"], status=status,
-                         owner=fields.get("Owner / Tool / Model", "unassigned"),
-                         checkpoint=fields.get("Last checkpoint", ""),
-                         next=fields.get("Next step / Blockers", ""),
-                         heartbeat=fields.get("Heartbeat", ""),
-                         files=sorted(wanted), scope_warning=ambiguous,
-                         blocked_by=blocked, scheduled=scheduled))
-    return rows
+    return scopes
 
 
 def gh(*args):
@@ -203,7 +161,7 @@ def snapshot(target=None):
         try:
             missing.update(dependencies(issue))
         except ValueError:
-            pass  # The dashboard or claim displays the syntax error for that issue.
+            pass  # The claim displays the syntax error for that issue.
     for dependency in sorted(missing - {issue["number"] for issue in issues}):
         try:
             issues.append(gh("issue", "view", str(dependency), "--json", "number,state,stateReason,body"))
@@ -230,7 +188,7 @@ def guard(args):
     wanted, invalid = (legacy_paths if retry else paths)(scope)
     if (invalid or not wanted) and not retry:
         raise ValueError("pass --files with comma-separated repository file paths or declare scope in Live State")
-    _, scopes = ownership(indexed, {number: live_fields(item) for number, item in indexed.items()}, pulls)
+    scopes = ownership(indexed, {number: live_fields(item) for number, item in indexed.items()}, pulls)
     blocked = blockers(issue, wanted, indexed, scopes)
     if blocked:
         raise ValueError("; ".join(blocked))
@@ -242,33 +200,11 @@ def terminal_line(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int, default=3)
-    parser.add_argument("--json", action="store_true")
-    parser.add_argument("--check-claim", nargs=2, metavar=("ISSUE", "BRANCH"), help=argparse.SUPPRESS)
-    parser.add_argument("--files", help=argparse.SUPPRESS)
-    args = parser.parse_args()
-    if args.limit < 1:
-        parser.error("--limit must be positive")
+    parser.add_argument("issue", type=int)
+    parser.add_argument("branch")
+    parser.add_argument("--files")
     try:
-        if args.check_claim:
-            number, args.branch = args.check_claim
-            args.issue = int(number)
-            guard(args)
-            return
-        rows = schedule(*snapshot(), limit=args.limit)
-        if args.json:
-            print(json.dumps(rows, indent=2))
-            return
-        print("Ready batch:", ", ".join(f"#{r['number']}" for r in rows if r["scheduled"]) or "none")
-        for row in rows:
-            print(terminal_line(f"#{row['number']} [{row['status']}] {row['title']} | {row['owner']}"))
-            for label, key in (("checkpoint", "checkpoint"), ("next", "next"), ("heartbeat", "heartbeat")):
-                if row[key]:
-                    print(terminal_line(f"  {label}: {row[key]}"))
-            for blocker in row["blocked_by"]:
-                print(terminal_line(f"  blocked: {blocker}"))
-            if row["scope_warning"]:
-                print(terminal_line("  ambiguous scope: " + ", ".join(row["scope_warning"])))
+        guard(parser.parse_args())
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as error:
         detail = getattr(error, "stderr", None) or str(error)
         print(terminal_line(f"team: {detail.strip()}"), file=sys.stderr)

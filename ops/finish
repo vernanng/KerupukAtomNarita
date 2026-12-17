@@ -7,11 +7,11 @@ umask 077
 
 usage() {
 	cat <<'EOF'
-Usage: sh ops/finish <issue-number> [--merge]
+Usage: sh ops/finish <issue-number> [--merge REVIEWED_SHA]
 
-Finds the PR for branch issue-<N>-*. With --merge, verifies the local receipt
+Finds the PR for branch issue-<N>-*. With --merge, checks the reviewed commit and verifies the local receipt
 from sh ops/check --record, marks the PR ready, waits for
-required checks, and merges with a merge commit. Then requires the PR to be
+all registered checks, and merges with a merge commit. Then requires the PR to be
 merged, waits for Go and applicable native push runs on main for the merge commit, sets
 Live State and the board to Done, and removes the local worktree (refused when
 dirty; skipped with a hint when it is the current one), branch and previews.
@@ -28,18 +28,16 @@ fail() {
 	exit 1
 }
 
-issue= merge=0 queue= reviewed=
+issue= merge=0 reviewed=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-h|--help)
 		usage
 		exit 0
 		;;
-	--merge) merge=1 ;;
-	--queue-plan) queue=plan ;;
-	--queue-execute)
+	--merge)
 		[ "$#" -ge 2 ] || bad 'reviewed head SHA required'
-		queue=execute
+		merge=1
 		reviewed=$2
 		shift
 		;;
@@ -52,12 +50,9 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$issue" in ''|*[!0-9]*) bad 'issue number required' ;; esac
-if [ "$queue" = execute ]; then
+if [ "$merge" = 1 ]; then
 	case "$reviewed" in ''|*[!0-9a-f]*) bad 'reviewed head SHA must be 40 lowercase hex digits' ;; esac
 	[ "${#reviewed}" -eq 40 ] || bad 'reviewed head SHA must be 40 lowercase hex digits'
-	merge=1
-elif [ "$queue" = plan ] && [ "$merge" = 1 ]; then
-	bad 'cannot merge during a queue preview'
 fi
 
 ops_dir=$(cd "$(dirname "$0")" && pwd)
@@ -70,18 +65,11 @@ lock=
 trap 'rm -rf "$tmp"; if [ -n "$lock" ]; then rmdir "$lock"; fi' EXIT
 trap 'exit 130' INT TERM
 
-# Wait for required checks; without branch protection, wait for every check.
-# Checks can take a moment to register after the PR leaves draft.
+# Watch all registered checks, including checks outside branch protection.
 watch_checks() {
 	wc_try=0
 	while :; do
-		if [ "$queue" = execute ]; then
-			(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
-		elif (cd "$root" && gh pr checks "$number" --watch --required) >"$tmp/checks" 2>&1; then
-			return 0
-		elif grep -q 'no required checks reported' "$tmp/checks"; then
-			(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
-		fi
+		(cd "$root" && gh pr checks "$number" --watch) >"$tmp/checks" 2>&1 && return 0
 		grep -q 'no checks reported' "$tmp/checks" || return 1
 		wc_try=$((wc_try + 1))
 		[ "$wc_try" -lt "$tries" ] || return 1
@@ -127,22 +115,15 @@ pr_paths() {
 		--jq '.[] | .filename, (.previous_filename // empty)') || fail "cannot read changed paths in PR #$number"
 }
 
-queue_ready() {
-	queued=$(cd "$root" && gh pr view "$number" --json headRefOid,isDraft,state,baseRefName,mergeStateStatus \
+verify_ready() {
+	current=$(cd "$root" && gh pr view "$number" --json headRefOid,isDraft,state,baseRefName,mergeStateStatus \
 		--jq '[.headRefOid, .isDraft, .state, .baseRefName, .mergeStateStatus] | @tsv') ||
-		fail "cannot read queue state for PR #$number"
-	set -- $queued
+		fail "cannot read merge state for PR #$number"
+	set -- $current
 	[ "$#" = 5 ] && [ "$2" = false ] && [ "$3" = OPEN ] && [ "$4" = main ] ||
 		fail "PR #$number must be open, ready for review and target main"
-	head=$1
-	[ -z "$reviewed" ] || [ "$head" = "$reviewed" ] ||
-		fail "PR #$number head changed from reviewed $reviewed to $head"
-	case "$5" in BLOCKED|DIRTY|UNKNOWN) fail "PR #$number merge state is $5" ;; esac
-	remote=$(git -C "$root" ls-remote --exit-code origin refs/heads/main) || fail 'cannot read origin/main'
-	base=$(printf '%s\n' "$remote" | cut -f 1)
-	relation=$(cd "$root" && gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .status) ||
-		fail "cannot compare PR #$number against main"
-	[ "$relation" = ahead ] || fail "PR #$number must include current main ($base); update and review again"
+	[ "$1" = "$reviewed" ] || fail "PR #$number head changed from reviewed $reviewed to $1"
+	case "$5" in CLEAN|HAS_HOOKS) ;; *) fail "PR #$number merge state is $5" ;; esac
 }
 
 lock_merge() {
@@ -166,18 +147,10 @@ pr=${open:-$(awk '$2 == "MERGED" { print; exit }' "$tmp/prs")}
 set -- $pr
 number=$1 state=$2 draft=$3 branch=$4
 
-if [ "$queue" = plan ]; then
-	queue_ready
-	printf 'queue preview (registered checks only): issue #%s PR #%s head %s based on main %s\n' "$issue" "$number" "$head" "$base"
-	(cd "$root" && gh pr checks "$number")
-	exit
-fi
-
 if [ "$merge" = 1 ]; then
+	[ "$state" = OPEN ] || fail "use finish without --merge to verify an existing merge"
 	lock_merge
 fi
-[ "$queue" != execute ] || [ "$state" = OPEN ] ||
-	fail "PR #$number must be open for queue execution; use finish without --merge to verify an existing merge"
 
 path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '
 	/^worktree / { p = substr($0, 10) }
@@ -187,6 +160,8 @@ path=$(git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/
 verify_local() {
 	git -C "$root" fetch -q origin main || fail 'cannot refresh main'
 	[ "$pr_base" = "$(git -C "$root" rev-parse origin/main)" ] || fail 'PR base changed; refresh and retest'
+	git -C "$root" merge-base --is-ancestor "$pr_base" "$head" &&
+		[ "$head" != "$pr_base" ] || fail "PR #$number must include current main ($pr_base)"
 	[ -n "$path" ] && (cd "$path" && sh "$ops_dir/check" --evidence "$head") >/dev/null ||
 		fail "missing or stale local evidence for $head; run sh ops/check --record in $branch"
 }
@@ -199,12 +174,8 @@ revisions=$(cd "$root" && gh pr view "$number" --json headRefOid,baseRefOid --jq
 set -- $revisions
 [ "$#" = 2 ] || fail "missing revisions for #$number"
 head=$1 pr_base=$2
-if [ "$queue" = execute ]; then
-    expected=$head
-    queue_ready
-    [ "$expected" = "$head" ] || fail "revision changed during preflight"
-fi
 if [ "$state" = OPEN ]; then
+	[ "$head" = "$reviewed" ] || fail "PR #$number head changed from reviewed $reviewed to $head"
 	verify_local
 	if [ "$draft" = true ]; then
 		(cd "$root" && gh pr ready "$number") >/dev/null 2>"$tmp/err" || fail "gh pr ready #$number failed: $(head -n 1 "$tmp/err")"
@@ -218,10 +189,8 @@ if [ "$state" = OPEN ]; then
 		tail -n 30 "$tmp/checks" >&2
 		fail "required checks did not pass on #$number"
 	fi
-	if [ "$queue" = execute ]; then
-		watch_checks || fail "final checks did not pass on #$number"
-		queue_ready
-	fi
+	verify_ready
+	watch_checks || fail "final checks did not pass on #$number"
 	verify_local
 	(cd "$root" && gh pr merge "$number" --merge --match-head-commit "$head") >/dev/null 2>"$tmp/err" ||
 		fail "gh pr merge #$number failed: $(head -n 1 "$tmp/err")"
@@ -250,7 +219,7 @@ fi
 watch_applicable push main "$sha"
 
 rc=0
-sh "$ops_dir/live-state" "$issue" status=Done checkpoint="Merged $short, push CI green" >/dev/null || rc=1
+sh "$ops_dir/live-state" "$issue" status=Done >/dev/null || rc=1
 sh "$ops_dir/board-status" "$issue" Done >/dev/null || rc=1
 
 # Local cleanup only touches work already contained in a freshly fetched origin/main.

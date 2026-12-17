@@ -27,9 +27,7 @@ case "$1 $2" in
 *) exit 1 ;;
 esac
 STUB
-printf '#!/bin/sh\nprintf "%%s\\n" "$STAMP"\n' >"$tmp/bin/date"
-export STAMP=2026-12-14T00:00:00Z
-chmod 700 "$tmp/bin/gh" "$tmp/bin/date"
+chmod 700 "$tmp/bin/gh"
 
 # CRLF body as stored by GitHub's web editor, without a trailing newline.
 printf '## Live State\r\n- **Status:** Backlog\r\n- **Owner / Tool / Model:** unassigned\r\n- **Branch / Worktree:** pending\r\n- **PR:** pending\r\n- **Claimed files / areas:** none\r\n- **Preview port:** none\r\n- **Last checkpoint:** Intake\r\n- **Next step / Blockers:** Review\r\n\r\n## Scope\r\n- **Status:** keep this line outside Live State\r\n' >"$tmp/body-7"
@@ -48,19 +46,18 @@ expect_rc() {
 	fi
 }
 
-expect_rc 0 7 status='In Progress' checkpoint='Tests green & pushed \1 "ok"' owner='Codex / Model (High)'
-grep -qx 'live-state: #7 updated status, checkpoint, owner' "$tmp/out"
+expect_rc 0 7 status='In Progress' files='Tests green & pushed \1 "ok"' owner='Codex / Model (High)'
+grep -qx 'live-state: #7 updated status, files, owner' "$tmp/out"
 cat >"$tmp/want" <<'EOF'
 ## Live State
 - **Status:** In Progress
 - **Owner / Tool / Model:** Codex / Model (High)
 - **Branch / Worktree:** pending
 - **PR:** pending
-- **Claimed files / areas:** none
+- **Claimed files / areas:** Tests green & pushed \1 "ok"
 - **Preview port:** none
-- **Last checkpoint:** Tests green & pushed \1 "ok"
+- **Last checkpoint:** Intake
 - **Next step / Blockers:** Review
-- **Heartbeat:** 2026-12-14T00:00:00Z
 
 ## Scope
 - **Status:** keep this line outside Live State
@@ -76,18 +73,13 @@ if grep -q '^issue edit' "$tmp/gh.log"; then
 	exit 1
 fi
 
-(STAMP=2026-12-14T00:01:00Z expect_rc 0 7 heartbeat=now)
-grep -qxF -- '- **Heartbeat:** 2026-12-14T00:01:00Z' "$tmp/body-7"
-grep -qxF -- '- **Owner / Tool / Model:** Codex / Model (High)' "$tmp/body-7"
-
 # Missing lines are appended inside the Live State section; newlines are flattened.
-expect_rc 0 9 port=18555 next="$(printf 'line one\nline two')"
+expect_rc 0 9 port=18555 owner="$(printf 'line one\nline two')"
 cat >"$tmp/want" <<'EOF'
 ## Live State
 - **Status:** Backlog
 - **Preview port:** 18555
-- **Next step / Blockers:** line one line two
-- **Heartbeat:** 2026-12-14T00:00:00Z
+- **Owner / Tool / Model:** line one line two
 
 ## Scope
 x

@@ -1,7 +1,6 @@
 #!/bin/sh
-# Preflight view: open issues with board status, open PRs, local git worktrees,
+# Preflight view: open PRs, local git worktrees,
 # loopback Narita preview listeners, and collision/hygiene warnings.
-# GitHub queries run in parallel; the default output is compact.
 set -eu
 umask 077
 
@@ -10,8 +9,8 @@ usage() {
 Usage: sh ops/work-status [--offline] [--verbose] [-h|--help]
 
 Options:
-  --offline    Skip GitHub CLI (gh) issue, board, and PR queries
-  --verbose    Full detail: issue update times, board list, every PR file,
+  --offline    Skip GitHub CLI (gh) PR queries
+  --verbose    Full detail: every PR file,
                every worktree, one listener per line
   -h, --help   Show this help message
 EOF
@@ -19,8 +18,6 @@ EOF
 
 offline=${NARITA_WORK_STATUS_OFFLINE:-0}
 verbose=0
-owner=${NARITA_WORK_STATUS_OWNER:-vernanng}
-project=${NARITA_WORK_STATUS_PROJECT:-9}
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -70,18 +67,9 @@ run_gh() {
 	fi
 }
 
-issue_template='{{range .}}#{{.number}} {{.title}} (updated {{.updatedAt}}){{"\n"}}{{end}}'
-issue_status_jq='.[] | "\(.number)\t\(.title)\t" + ([.projectItems[]? | "\(.title)=\(.status.name // "")"] | join("\u001f"))'
 pr_template='{{range .}}#{{.number}} [{{if .isDraft}}DRAFT{{else}}READY{{end}}] {{.headRefName}} - {{.title}}{{"\n"}}{{range .files}}  file: {{.path}}{{"\n"}}{{end}}{{end}}'
 
 if [ "$gh_state" = ok ]; then
-	if [ "$verbose" = 1 ]; then
-		run_gh issues issue list --state open --limit 50 --json number,title,updatedAt --template "$issue_template" &
-		run_gh board project item-list "$project" --owner "$owner" --limit 1000 --format json --jq '.items[] | select(.status == "Backlog Review" or .status == "In Progress") | "#\(.content.number // "draft") [\(.status)] \(.title)"' &
-	else
-		run_gh issues_raw issue list --state open --limit 50 --json number,title,projectItems --jq "$issue_status_jq" &
-		run_gh project_title project view "$project" --owner "$owner" --format json --jq .title &
-	fi
 	run_gh prs pr list --state open --limit 50 --json number,title,headRefName,isDraft,files --template "$pr_template" &
 fi
 
@@ -188,33 +176,6 @@ collect_worktrees >"$tmp/worktrees"
 collect_listeners >"$tmp/listeners"
 wait
 
-if [ "$gh_state" = ok ] && [ "$verbose" = 0 ]; then
-	if [ -f "$tmp/issues_raw.ok" ]; then
-		# Pick the status on the configured board; without its title, the first status found.
-		project_title=
-		[ ! -f "$tmp/project_title.ok" ] || project_title=$(head -n 1 "$tmp/project_title.out")
-		awk -F '\t' -v want="$project_title" '
-			{
-				n = split($3, items, "\037")
-				first = ""; status = ""
-				for (i = 1; i <= n; i++) {
-					eq = index(items[i], "=")
-					name = substr(items[i], 1, eq - 1); s = substr(items[i], eq + 1)
-					if (first == "" && s != "") first = s
-					if (want != "" && name == want) status = (s == "" ? "No Status" : s)
-				}
-				if (want == "") status = (first == "" ? "No Status" : first)
-				else if (status == "") status = "off board"
-				printf "#%s [%s] %s\n", $1, status, $2
-			}
-		' "$tmp/issues_raw.out" >"$tmp/issues.out"
-		: >"$tmp/issues.ok"
-	else
-		# Board status needs the read:project scope; fall back to plain issues.
-		run_gh issues issue list --state open --limit 50 --json number,title --jq '.[] | "#\(.number) [?] \(.title)"'
-	fi
-fi
-
 # print_gh NAME FAILED-COMMAND
 print_gh() {
 	if [ "$gh_state" != ok ]; then
@@ -231,10 +192,6 @@ print_gh() {
 [ -f "$tmp/prs.ok" ] || : >"$tmp/prs.out"
 
 if [ "$verbose" = 1 ]; then
-	printf '== Open GitHub Issues ==\n'
-	print_gh issues 'gh issue list'
-	printf 'Board (Backlog Review / In Progress):\n'
-	print_gh board 'gh project item-list'
 	printf '\n== Open Pull Requests ==\n'
 	print_gh prs 'gh pr list'
 	printf '\n== Git Worktrees ==\n'
@@ -242,8 +199,6 @@ if [ "$verbose" = 1 ]; then
 	printf '\n== Local Preview Listeners ==\n'
 	if [ -s "$tmp/listeners" ]; then cat "$tmp/listeners"; else printf '(none)\n'; fi
 else
-	printf '== Issues [board status] ==\n'
-	print_gh issues 'gh issue list'
 	printf '== Pull Requests ==\n'
 	if [ "$gh_state" != ok ] || [ ! -f "$tmp/prs.ok" ] || [ ! -s "$tmp/prs.out" ]; then
 		print_gh prs 'gh pr list'

@@ -28,38 +28,20 @@ case "$1 $2" in
 		head=$("$(dirname "$0")/fake-gh" "$@")
 		echo "$head $(git rev-parse origin/main)"
 		exit ;;
-	*headRefOid,isDraft,state,baseRefName,mergeStateStatus*)
-		n=$3
-		branch=$(awk -v n="$n" '$1 == n {print $2}' "$state/prs")
-		git -C "$state/merger" fetch -q origin
-		head=$(git -C "$state/merger" rev-parse "origin/$branch")
-		awk -v n="$n" -v head="$head" -v merge="${merge_state:-CLEAN}" '$1 == n {print head, $4, $3, "main", merge}' "$state/prs"
-		exit
-		;;
 	esac
 	;;
 'api repos/'*/files) echo ios/example.swift; exit ;;
-'run watch')
-	if [ -e "$state/late-failure" ]; then touch "$state/build-complete"; fi
-	;;
 'run list')
 	if [ "$8" = pull_request ] && [ "$4" = ios.yml ] && [ -e "$state/late-ios" ]; then exit 0; fi
 	;;
-'api repos/'*)
-	commits=${2##*/}
-	base=${commits%%...*}
-	head=${commits#*...}
-	if [ -e "$state/main-advanced" ] || ! git -C "$state/merger" merge-base --is-ancestor "$base" "$head"; then
-		echo diverged
-	else
-		echo ahead
-	fi
-	exit
-	;;
 'pr checks')
-	if [ -e "$state/late-failure" ] && [ -e "$state/build-complete" ]; then exit 1; fi
+	if [ -e "$state/late-failure" ]; then
+		[ ! -e "$state/first-poll" ] || exit 1
+		touch "$state/first-poll"
+	fi
 	if [ -e "$state/advance-during-checks" ]; then
-		touch "$state/main-advanced"
+		git -C "$state/merger" commit -qm advance --allow-empty
+		git -C "$state/merger" push -q origin HEAD:main
 	fi
 	;;
 esac
@@ -93,76 +75,74 @@ done
 first=$(git rev-parse issue-61-work)
 second=$(git rev-parse issue-62-work)
 
-run_queue() {
+release() {
 	want=$1
 	shift
 	result=0
-	sh "$ops/queue" "$@" >"$tmp/out" 2>"$tmp/err" || result=$?
+	sh "$ops/finish" "$@" >"$tmp/out" 2>"$tmp/err" || result=$?
 	if [ "$result" != "$want" ]; then
 		cat "$tmp/out" "$tmp/err" >&2
-		printf 'expected exit %s, got %s for queue %s\n' "$want" "$result" "$*" >&2
+		printf 'expected exit %s, got %s for finish %s\n' "$want" "$result" "$*" >&2
 		exit 1
 	fi
 }
 no_merge() {
 	if grep -Eq '^pr (merge|ready) ' "$FAKE_GH_STATE/gh.log"; then
-		printf 'queue touched PR unexpectedly\n' >&2
+		printf 'finish touched PR unexpectedly\n' >&2
 		exit 1
 	fi
 }
 
 touch "$FAKE_GH_STATE/fork"
-run_queue 1 --execute "61=$first"
+release 1 61 --merge "$first"
 grep -q 'no open or merged PR' "$tmp/err"
 rm "$FAKE_GH_STATE/fork"
-run_queue 0 61 62
-grep -q "issue #61 PR #61 head $first" "$tmp/out"
-grep -q "issue #62 PR #62 head $second" "$tmp/out"
-run_queue 2 --execute "61=$first" 62
-run_queue 2 61 61
-run_queue 1 --execute "61=$second"
+release 2 61 --merge
+release 2 61 --merge bad
+release 1 61 --merge "$second"
 grep -q 'head changed from reviewed' "$tmp/err"
-(merge_state=BLOCKED run_queue 1 --execute "61=$first")
+(merge_state=BLOCKED release 1 61 --merge "$first")
 grep -q 'merge state is BLOCKED' "$tmp/err"
-(checks_rc=1 run_queue 1 --execute "61=$first")
+(merge_state=UNSTABLE release 1 61 --merge "$first")
+grep -q 'merge state is UNSTABLE' "$tmp/err"
+(fake_redraft=1 release 1 61 --merge "$first")
+grep -q 'must be open, ready for review' "$tmp/err"
+(checks_rc=1 release 1 61 --merge "$first")
 grep -q 'required checks did not pass' "$tmp/err"
-(checks_after=99 run_queue 1 --execute "61=$first")
+(checks_after=99 release 1 61 --merge "$first")
 grep -q 'required checks did not pass' "$tmp/err"
 rm "$FAKE_GH_STATE/check-polls"
 mkdir .git/narita-integration.lock
-run_queue 1 --execute "61=$first"
+release 1 61 --merge "$first"
 grep -q 'cannot acquire merge lock' "$tmp/err"
 rmdir .git/narita-integration.lock
 
-sed 's/^61 \(.*\) false -$/61 \1 true -/' "$FAKE_GH_STATE/prs" >"$tmp/prs"
-mv "$tmp/prs" "$FAKE_GH_STATE/prs"
-run_queue 1 --execute "61=$first"
-grep -q 'must be open, ready for review' "$tmp/err"
-sed 's/^61 \(.*\) true -$/61 \1 false -/' "$FAKE_GH_STATE/prs" >"$tmp/prs"
-mv "$tmp/prs" "$FAKE_GH_STATE/prs"
-
 touch "$FAKE_GH_STATE/late-failure"
-run_queue 1 --execute "61=$first"
-grep -Eq '(final|required) checks did not pass' "$tmp/err"
+release 1 61 --merge "$first"
+grep -q 'final checks did not pass' "$tmp/err"
 rm "$FAKE_GH_STATE/late-failure"
 
 touch "$FAKE_GH_STATE/late-ios"
-run_queue 1 --execute "61=$first"
+release 1 61 --merge "$first"
 grep -q 'no ios.yml pull_request run found' "$tmp/err"
 rm "$FAKE_GH_STATE/late-ios"
 
-touch "$FAKE_GH_STATE/advance-during-checks"
-run_queue 1 --execute "61=$first"
-grep -q 'must include current main' "$tmp/err"
-rm "$FAKE_GH_STATE/advance-during-checks" "$FAKE_GH_STATE/main-advanced"
 no_merge
 
-# The first PR passes push CI before the queue refuses the next PR's stale base.
-run_queue 1 --execute "61=$first" "62=$second"
-grep -q 'PR #62 must include current main' "$tmp/err"
+# After a successful release a second reviewed branch needs a refresh.
+release 0 61 --merge "$first"
+release 1 62 --merge "$second"
+grep -q 'must include current main' "$tmp/err"
 grep -q '^pr merge 61 --merge --match-head-commit ' "$FAKE_GH_STATE/gh.log"
 if grep -q '^pr merge 62 ' "$FAKE_GH_STATE/gh.log"; then exit 1; fi
 grep -q 'Done' "$FAKE_GH_STATE/body-61"
 grep -q 'In Progress' "$FAKE_GH_STATE/body-62"
 [ ! -d .git/narita-integration.lock ]
-printf 'ok test-queue\n'
+git -C "$tmp/w62" merge -q --no-edit origin/main
+git -C "$tmp/w62" push -q origin HEAD
+git -C "$tmp/w62" rev-parse HEAD origin/main >"$tmp/w62/.preview/check/passed"
+touch "$FAKE_GH_STATE/advance-during-checks"
+release 1 62 --merge "$(git -C "$tmp/w62" rev-parse HEAD)"
+grep -q 'base changed' "$tmp/err"
+if grep -q '^pr merge 62 ' "$FAKE_GH_STATE/gh.log"; then exit 1; fi
+printf 'ok test-reviewed-merge\n'

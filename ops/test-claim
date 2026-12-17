@@ -105,11 +105,11 @@ grep -q 'pr create --draft --base main --head issue-42-demo --title Fake issue 4
 grep -qx 'Refs #42' "$state/pr-body-500"
 grep -qxF -- '- **Created by:** `Codex / Test Model (High)`' "$state/pr-body-500"
 grep -qxF -- '- **Reviewer:** `<tool> / <model-name>` (fresh context)' "$state/pr-body-500"
-grep -q 'item-edit --id ITEM_1 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$state/gh.log"
+grep -q 'item-edit 9 --owner vernanng --url https://github.com/o/r/issues/42 --field Status --value In Progress' "$state/gh.log"
 grep -qxF -- '- **Status:** In Progress' "$state/body-42"
 grep -qxF -- '- **Owner / Tool / Model:** Codex / Test Model (High)' "$state/body-42"
-grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\` @ \`$wt\`" "$state/body-42"
-grep -qxF -- '- **PR:** #500 (draft)' "$state/body-42"
+grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\`" "$state/body-42"
+grep -qxF -- '- **PR:** pending' "$state/body-42"
 grep -qxF -- '- **Claimed files / areas:** ops/a, ops/b' "$state/body-42"
 grep -qxF -- '- **Preview port:** 18555' "$state/body-42"
 grep -qxF -- '- **Last checkpoint:** Intake' "$state/body-42"
@@ -151,7 +151,7 @@ rm scratch.txt
 expect_rc 0 43 here-test --here --files docs/here.md
 [ "$(git symbolic-ref --short HEAD)" = issue-43-here-test ]
 grep -qx "claim: issue-43-here-test @ $primary PR https://github.com/o/r/pull/502" "$tmp/out"
-grep -qxF -- "- **Branch / Worktree:** \`issue-43-here-test\` @ \`$primary\`" "$state/body-43"
+grep -qxF -- "- **Branch / Worktree:** \`issue-43-here-test\`" "$state/body-43"
 grep -qxF -- '- **Preview port:** none' "$state/body-43"
 
 # A branch already checked out elsewhere cannot be claimed --here.
@@ -194,5 +194,11 @@ grep -q 'pr create failed' "$tmp/err"
 grep -qxF -- '- **Claimed files / areas:** docs/reserved.md' "$state/body-46"
 expect_rc 1 47 overlap --files docs/reserved.md
 grep -q 'overlaps claim #46' "$tmp/err"
+# A board failure after PR publication must leave a resumable, exclusive claim.
+(fake_board_fail=1 expect_rc 1 46 recover)
+grep -q 'board' "$tmp/out"
+expect_rc 1 46 competing --files docs/reserved.md
+grep -q 'different open feature branch' "$tmp/err"
 expect_rc 0 46 recover
+[ "$(grep -c ' issue-46-recover OPEN ' "$state/prs")" = 1 ] || fail 'duplicate draft after retry'
 printf 'ok test-claim\n'

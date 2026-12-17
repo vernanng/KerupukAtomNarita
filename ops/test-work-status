@@ -30,28 +30,11 @@ printf 'uncommitted\n' > "$tmp/wt-active/dirty.txt"
 # 3. Detached worktree
 git -C "$tmp/repo" worktree add -q --detach "$tmp/wt-detached" main
 
-# The stub ignores flags except to tell the compact projectItems query apart.
 cat > "$tmp/bin/gh" << 'GH_STUB'
 #!/bin/sh
 set -eu
 printf '%s\n' "$*" >> "$gh_log"
 case "${1:-} ${2:-}" in
-"issue list")
-	case "$*" in
-	*projectItems*)
-		printf '102\tActive workflow task\tNarita Board=In Progress\n103\tUntracked task\t\n'
-		printf '104\tShared task\tOther Board=Done\037Narita Board=Backlog Review\n'
-		;;
-	*) printf '#102 Active workflow task (updated 2026-12-13T00:00:00Z)\n' ;;
-	esac
-	;;
-"project item-list")
-	printf '#102 [In Progress] Active workflow task\n'
-	;;
-"project view")
-	[ -z "${no_title:-}" ] || exit 1
-	printf 'Narita Board\n'
-	;;
 "pr list")
 	printf '#202 [DRAFT] issue-102-active - Active workflow task\n'
 	printf '  file: ops/work-status\n  file: ops/only-202\n'
@@ -110,11 +93,6 @@ assert_not_contains() {
 # Compact (default) online stubbed run from the active worktree
 : > "$gh_log"
 out=$(cd "$tmp/wt-active" && sh "$script")
-assert_contains "$out" "== Issues [board status] =="
-assert_contains "$out" "#102 [In Progress] Active workflow task"
-assert_contains "$out" "#103 [off board] Untracked task"
-assert_contains "$out" "#104 [Backlog Review] Shared task"
-assert_not_contains "$out" "(updated "
 assert_contains "$out" "== Pull Requests =="
 assert_contains "$out" "#202 draft issue-102-active (2 files) *current"
 assert_contains "$out" "  file: ops/only-202"
@@ -134,18 +112,14 @@ assert_contains "$out" "WARNING: overlapping PR file: ops/work-status (PRs: #202
 assert_contains "$out" "WARNING: 2 merged stale worktree candidate(s) (run sh ops/worktree-prune)"
 assert_contains "$out" "NOTE: 5 local preview listener(s) active; stop unused previews to free ports"
 # Compact mode skips the slow project item-list query.
-if grep -q '^project item-list' "$gh_log"; then
-	printf 'compact mode should not call gh project item-list\n' >&2
+if grep -Eq '^(issue|project) ' "$gh_log"; then
+	printf 'preflight should not query issues or projects\n' >&2
 	exit 1
 fi
 other_out=$(cd "$tmp/repo" && sh "$script")
 assert_contains "$other_out" "#202 draft issue-102-active (2 files)"
 assert_not_contains "$other_out" "*current"
 assert_not_contains "$other_out" "ops/only-202"
-# Without the board title, the first status found is shown.
-notitle_out=$(cd "$tmp/repo" && no_title=1 sh "$script")
-assert_contains "$notitle_out" "#104 [Done] Shared task"
-assert_contains "$notitle_out" "#103 [No Status] Untracked task"
 # Current-branch file lists are capped at 5 (overlaps always shown).
 many_out=$(cd "$tmp/wt-active" && many=1 sh "$script")
 assert_contains "$many_out" "#202 draft issue-102-active (13 files) *current"
@@ -155,10 +129,6 @@ assert_contains "$many_out" "  (+7 more; --verbose)"
 
 # Verbose run keeps the full detail
 verbose_out=$(cd "$tmp/repo" && sh "$script" --verbose)
-assert_contains "$verbose_out" "== Open GitHub Issues =="
-assert_contains "$verbose_out" "#102 Active workflow task (updated 2026-12-13T00:00:00Z)"
-assert_contains "$verbose_out" "Board (Backlog Review / In Progress):"
-assert_contains "$verbose_out" "#102 [In Progress] Active workflow task"
 assert_contains "$verbose_out" "== Open Pull Requests =="
 assert_contains "$verbose_out" "#202 [DRAFT] issue-102-active - Active workflow task"
 assert_contains "$verbose_out" "  file: ops/only-203"
@@ -199,25 +169,8 @@ GH_FAIL
 chmod 700 "$tmp/bin/gh"
 
 fail_out=$(cd "$tmp/repo" && sh "$script")
-assert_contains "$fail_out" "(unavailable: gh issue list failed)"
 assert_contains "$fail_out" "(unavailable: gh pr list failed)"
 assert_contains "$fail_out" "[issue-102-active] dirty (1) +1/-0"
-fail_verbose=$(cd "$tmp/repo" && sh "$script" --verbose)
-assert_contains "$fail_verbose" "(unavailable: gh project item-list failed)"
-
-# Missing project scope falls back to issues without board status
-cat > "$tmp/bin/gh" << 'GH_NOSCOPE'
-#!/bin/sh
-case "$*" in
-*projectItems*) exit 1 ;;
-"issue list"*) printf '#102 [?] Active workflow task\n' ;;
-*) exit 1 ;;
-esac
-GH_NOSCOPE
-chmod 700 "$tmp/bin/gh"
-noscope_out=$(cd "$tmp/repo" && sh "$script")
-assert_contains "$noscope_out" "#102 [?] Active workflow task"
-
 # Unknown flag exits 2 with usage on stderr
 set +e
 err_out=$(cd "$tmp/repo" && sh "$script" --bogus 2>&1 >/dev/null)
