@@ -13,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class CheckoutTest {
     @get:Rule val folder = TemporaryFolder()
@@ -97,6 +99,52 @@ class CheckoutTest {
         }
     }
 
+    @Test fun malformedCheckoutEnvelopeIsRejectedBeforeOpeningKeystore() {
+        val vault = AndroidKeystoreTokenCipher("test-checkout")
+        assertNull(vault.decryptPacked(byteArrayOf()))
+        assertNull(vault.decryptPacked(byteArrayOf(12) + ByteArray(27)))
+        assertNull(vault.decryptPacked(byteArrayOf(11) + ByteArray(64)))
+        assertNull(vault.decryptPacked(byteArrayOf(13) + ByteArray(64)))
+    }
+
+    @Test fun damagedCheckoutNeedsConfirmationAndCannotRemoveRepairedOrLockedData() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            var locked = false
+            val storage = object : TokenCipher by cipher {
+                override fun decryptChecked(encoded: String): String? {
+                    if (locked) throw IOException("Temporarily unavailable")
+                    return if (encoded == "bad-tag") null else cipher.decrypt(encoded)
+                }
+            }
+            val checkout = Checkout(session, store, storage)
+            store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+            store.saveCheckout(7, "other-buyer")
+            store.saveCheckout(0, "bad-tag")
+            val issue = runCatching { checkout.load(0) }.exceptionOrNull() as Checkout.Damaged
+            assertEquals("bad-tag", store.checkout(0))
+            locked = true
+            assertTrue(runCatching { checkout.discardDamaged(issue) }.exceptionOrNull() is IOException)
+            assertEquals("bad-tag", store.checkout(0))
+            locked = false
+            store.saveCheckout(0, cipher.encrypt("{}"))
+            checkout.discardDamaged(issue)
+            assertEquals(cipher.encrypt("{}"), store.checkout(0))
+            checkout.discardDamaged(Checkout.Damaged(7, "other-buyer"))
+            assertEquals("other-buyer", store.checkout(7))
+            for (bad in listOf("bad-tag", cipher.encrypt("{"))) {
+                store.saveCheckout(0, bad)
+                val confirmed = runCatching { checkout.load(0) }.exceptionOrNull() as Checkout.Damaged
+                checkout.discardDamaged(confirmed)
+                assertNull(store.checkout(0))
+                assertNull(checkout.load(0).pending)
+            }
+            assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     @Test fun changedRecipientOrDeliveryKeepsDraftDistinct() {
         assertNotEquals(cart.basket(), cart.copy(recipientName = "Dian").basket())
         assertNotEquals(cart.basket(), cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket())
@@ -111,7 +159,7 @@ class CheckoutTest {
             session.state.first { !it.busy }
             server.takeRequest()
             val checkout = Checkout(session, store, cipher)
-            val review = Review(7, cart.basket(), OrderQuote("key", 180000, 0, 180000, listOf("pay_at_store")), "pay_at_store")
+            val review = Review(7, cart.basket(), OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store")), "pay_at_store")
             fun page(id: Long, next: Int?) = MockResponse().setBody("""{"orders":[{"id":$id,"status":"paid",
                 "total":180000,"delivery_method":"moro_pickup","items":[],"fulfillment_status":"",
                 "created_at":"2026-12-13"}],"next_offset":$next}""")
@@ -131,7 +179,7 @@ class CheckoutTest {
             } catch (_: CustomerSession.Rejected) {}
             val cached = checkout.load(7)
             assertEquals(listOf(12L, 9L), cached.receipts.map { it.id })
-            assertEquals("key", cached.pending?.quote?.quote_key)
+            assertEquals("a".repeat(32), cached.pending?.quote?.quote_key)
             assertTrue(checkout.load(0).receipts.isEmpty())
             assertTrue(checkout.load(8).receipts.isEmpty())
         }
@@ -165,12 +213,23 @@ class CheckoutTest {
         }
     }
 
+    private val receipt = """{"id":73,"status":"pickup_unpaid","total":180000,
+        "payment_method":"pay_at_store","subtotal":180000,"shipping_fee":0,
+        "delivery_method":"moro_pickup","created_at":"2026-12-13T00:00:00Z","fulfillment_status":"",
+        "order_access_token":"${"c".repeat(64)}","items":[{"variant":"bulat","quantity":1,"pack_grams":500},
+        {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""
+
+    private suspend fun saveDraft() {
+        store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+        store.saveContactDraft(cart.streetAddress, cart.recipientName, cart.whatsappPhone)
+    }
+
     @Test fun lostResponseReusesGuestQuoteAndClearsOnlyAfterReceipt() = runBlocking {
         MockWebServer().use { server ->
             val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
             session.state.first { !it.busy }
             val checkout = Checkout(session, store, cipher)
-            store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+            saveDraft()
             val key = "a".repeat(32)
             val guest = "b".repeat(64)
             server.enqueue(MockResponse().setBody("""{"quote_key":"$key","guest_token":"$guest","subtotal":180000,
@@ -181,17 +240,13 @@ class CheckoutTest {
             assertEquals(cart.basket(), naritaJson.decodeFromString<Basket>(request.body.readUtf8()))
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
             try {
-                checkout.reserve(review, CheckoutRecord(), true)
+                checkout.reserve(review, CheckoutRecord()) { cart.basket() }
                 fail("Lost response")
             } catch (_: IOException) {}
             assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
-            val retry = checkout.load(0)
+            val restarted = Checkout(session, store, cipher)
+            val retry = restarted.load(0)
             assertEquals(key, retry.pending!!.quote.quote_key)
-            val receipt = """{"id":73,"status":"pickup_unpaid","total":180000,
-                "payment_method":"pay_at_store","subtotal":180000,"shipping_fee":0,
-                "delivery_method":"moro_pickup","created_at":"2026-12-13T00:00:00Z","fulfillment_status":"",
-                "order_access_token":"${"c".repeat(64)}","items":[{"variant":"bulat","quantity":1,"pack_grams":500},
-                {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""
             val duplicate = """{"variant":"bulat","quantity":1,"pack_grams":500}"""
             val mismatches = listOf(
                 receipt.replace("c".repeat(64), "z".repeat(64)),
@@ -203,14 +258,14 @@ class CheckoutTest {
             for (invalid in mismatches) {
                 server.enqueue(MockResponse().setBody(invalid))
                 try {
-                    checkout.reserve(retry.pending, retry, true)
+                    restarted.reserve(retry.pending, retry) { cart.basket() }
                     fail("Accepted an inconsistent receipt")
                 } catch (_: IllegalArgumentException) {}
                 assertEquals(key, checkout.load(0).pending?.quote?.quote_key)
                 assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
             }
             server.enqueue(MockResponse().setBody(receipt))
-            checkout.reserve(retry.pending, retry, true)
+            restarted.reserve(retry.pending, retry) { cart.basket() }
             repeat(2 + mismatches.size) {
                 val sent = server.takeRequest()
                 assertEquals("/api/v1/checkout/quotes/$key/reserve", sent.path)
@@ -221,6 +276,124 @@ class CheckoutTest {
             assertEquals(73L, checkout.load(0).receipts.single().id)
             assertTrue(checkout.load(1).receipts.isEmpty())
             assertTrue(store.readInitialSnapshot().cartQuantities.isEmpty())
+        }
+    }
+
+    @Test fun receiptMentionsOnlyANonEmptyRemainingCart() {
+        assertEquals("Pesanan #73 tercatat.", CartUiState().receiptMessage(73))
+        assertTrue(cart.receiptMessage(73).contains("Keranjang"))
+    }
+
+    @Test fun fastReceiptWaitsForTheLastCartAndContactWrites() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val cartWrite = launch(start = CoroutineStart.LAZY) {
+                store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
+            }
+            val pendingWrite = launch(start = CoroutineStart.LAZY) {
+                store.saveContactDraft(cart.streetAddress, cart.recipientName, cart.whatsappPhone)
+            }
+            val quote = OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store"), "b".repeat(64))
+            val review = Review(0, cart.basket(), quote, "pay_at_store")
+            server.enqueue(MockResponse().setBody(receipt))
+            val (_, committed) = checkout.reserve(review, CheckoutRecord(), listOf(cartWrite, pendingWrite)) { cart.basket() }
+            assertTrue(cartWrite.isCompleted && pendingWrite.isCompleted)
+            assertTrue(cart.afterReservation(review.basket, committed).packQuantities.isEmpty())
+            assertTrue(store.readInitialSnapshot().cartQuantities.isEmpty())
+            assertEquals(cart.recipientName, store.readInitialSnapshot().recipientName)
+        }
+    }
+
+    @Test fun lateResponsesCannotClearANewerCartOrCrossAccounts() = runBlocking {
+        for (switchBuyer in listOf(false, true)) MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            saveDraft()
+            val key = "a".repeat(32)
+            val quote = OrderQuote(key, 180000, 0, 180000, listOf("pay_at_store"), "b".repeat(64))
+            val review = Review(0, cart.basket(), quote, "pay_at_store")
+            val waiting = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/api/v1/account") {
+                        return MockResponse().setBody("""{"id":7,"customer_name":"Rika","whatsapp":"081234567890"}""")
+                    }
+                    waiting.countDown()
+                    if (!release.await(10, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
+                    return MockResponse().setBody(receipt)
+                }
+            }
+            val result = async(Dispatchers.IO) {
+                runCatching { checkout.reserve(review, CheckoutRecord()) { cart.basket() } }
+            }
+            val edited = mapOf("bulat" to 3L)
+            try {
+                assertTrue(waiting.await(5, TimeUnit.SECONDS))
+                if (switchBuyer) {
+                    store.saveCustomerToken(cipher.encrypt("d".repeat(64)))
+                    session.restore()
+                    withTimeout(5000) { session.state.first { !it.busy } }
+                    assertEquals(7L, session.buyer())
+                } else {
+                    // Disk changed independently of the UI callback.
+                    store.saveCartAndDelivery(edited, DeliveryOption.PICKUP)
+                }
+            } finally {
+                release.countDown()
+            }
+            val response = result.await()
+            if (switchBuyer) {
+                assertTrue(response.exceptionOrNull() is IllegalStateException)
+                assertEquals(key, checkout.load(0).pending?.quote?.quote_key)
+                assertTrue(checkout.load(7).receipts.isEmpty())
+                assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            } else {
+                val committed = response.getOrThrow().second
+                val displayed = cart.afterReservation(review.basket, committed)
+                assertEquals(edited, displayed.packQuantities)
+                val newer = cart.copy(packQuantities = persistentMapOf("panjang" to 2L))
+                assertEquals(newer, newer.afterReservation(review.basket, committed))
+                assertEquals(73L, checkout.load(0).receipts.single().id)
+                assertEquals(edited, store.readInitialSnapshot().cartQuantities)
+                val next = displayed.packQuantities + ("panjang" to 1L)
+                store.saveCartAndDelivery(next, displayed.deliveryMethod)
+                assertEquals(edited + ("panjang" to 1L), store.readInitialSnapshot().cartQuantities)
+            }
+        }
+    }
+
+    @Test fun unauthorizedRetrySurvivesSameAccountSignIn() = runBlocking {
+        MockWebServer().use { server ->
+            fun profile() = MockResponse().setBody("""{"id":7,"customer_name":"Rika","whatsapp":"081234567890"}""")
+            store.saveCustomerToken(cipher.encrypt("a".repeat(64)))
+            server.enqueue(profile())
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val quote = OrderQuote("b".repeat(32), 180000, 0, 180000, listOf("pay_at_store"))
+            val review = Review(7, cart.basket(), quote, "pay_at_store")
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.enqueue(MockResponse().setResponseCode(401))
+            try {
+                checkout.reserve(review, CheckoutRecord()) { cart.basket() }
+                fail("Expected an expired session")
+            } catch (e: CustomerSession.Rejected) { assertEquals(401, e.status) }
+            withTimeout(5000) { session.state.first { !it.busy } }
+            assertEquals(0L, session.buyer())
+            assertTrue(session.state.value.orderSignInRequired)
+            assertNull(checkout.load(0).pending)
+            store.saveCustomerToken(cipher.encrypt("c".repeat(64)))
+            server.enqueue(profile())
+            session.restore()
+            withTimeout(5000) { session.state.first { !it.busy } }
+            assertEquals(7L, session.buyer())
+            assertFalse(session.state.value.orderSignInRequired)
+            val restored = Checkout(session, store, cipher).load(session.buyer())
+            assertEquals(quote.quote_key, restored.pending?.quote?.quote_key)
         }
     }
 }

@@ -25,6 +25,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.narita.kerupukatom.data.Checkout
 import com.narita.kerupukatom.data.CheckoutRecord
 import com.narita.kerupukatom.data.basket
+import com.narita.kerupukatom.data.receiptMessage
+import com.narita.kerupukatom.data.afterReservation
+import com.narita.kerupukatom.data.withDraft
 import com.narita.kerupukatom.data.Review
 import com.narita.kerupukatom.ui.customer.CheckoutDialog
 import kotlinx.coroutines.CancellationException
@@ -91,6 +94,8 @@ class NaritaViewModel(
     private val checkout = customerSession?.let { Checkout(it, checkNotNull(preferencesStore)) }
     internal var review by mutableStateOf<Review?>(null)
         private set
+    internal var damagedCheckout by mutableStateOf<Checkout.Damaged?>(null)
+        private set
     internal var checkoutBusy by mutableStateOf(false)
         private set
     internal var checkoutError by mutableStateOf<String?>(null)
@@ -100,6 +105,7 @@ class NaritaViewModel(
 
     private var postalJob: Job? = null
     private var quoteJob: Job? = null
+    private var cartSaveJob: Job? = null
     private var draftSaveJob: Job? = null
 
     init {
@@ -119,14 +125,7 @@ class NaritaViewModel(
                         snap.deliveryMethod,
                         CartCalculator.totalWeightGrams(snap.cartQuantities),
                     )
-                    it.copy(
-                        packQuantities = snap.cartQuantities.toImmutableMap(),
-                        deliveryMethod = reconciledDelivery,
-                        selectedDestination = snap.destination,
-                        streetAddress = snap.streetAddress,
-                        recipientName = snap.recipientName,
-                        whatsappPhone = snap.whatsappPhone,
-                    )
+                    it.withDraft(snap).copy(deliveryMethod = reconciledDelivery)
                 }
                 refreshStorefront()
                 observeReceipts()
@@ -344,14 +343,19 @@ class NaritaViewModel(
     private suspend fun observeReceipts() {
         val session = customerSession ?: return
         session.state.collectLatest { account ->
+            damagedCheckout = null
             _ordersState.value = OrdersUiState()
             review = null
             retryReservation = false
+            checkoutError = if (account.orderSignInRequired && !account.busy)
+                "Sesi berakhir. Masuk kembali di Akun untuk memeriksa pesanan." else null
             if (account.busy || account.retryRestore) return@collectLatest
             try {
                 val owner = session.buyer()
                 val record = checkout!!.load(owner)
+                if (!session.isBuyer(owner)) return@collectLatest
                 showReceipts(owner, record)
+                if (account.orderSignInRequired) return@collectLatest
                 review = record.pending
                 retryReservation = record.pending != null
             } catch (e: CancellationException) {
@@ -363,13 +367,38 @@ class NaritaViewModel(
     }
 
     private fun showReceipts(owner: Long, record: CheckoutRecord, message: String? = null) {
-        val account = customerSession?.state?.value ?: return
-        if (account.busy || account.retryRestore || (account.profile?.id ?: 0L) != owner) return
+        if (customerSession?.isBuyer(owner) != true) return
         _ordersState.value = OrdersUiState(record.receipts.map { it.card() }.toImmutableList(), message, record.pending != null)
+    }
+
+    fun discardDamagedCheckout() {
+        val issue = damagedCheckout ?: return
+        if (checkoutBusy || checkout == null || customerSession?.isBuyer(issue.owner) != true) return
+        checkoutBusy = true
+        damagedCheckout = null
+        viewModelScope.launch {
+            try {
+                checkout.discardDamaged(issue)
+                val record = checkout.load(issue.owner)
+                if (customerSession.isBuyer(issue.owner)) {
+                    showReceipts(issue.owner, record)
+                    review = record.pending
+                    retryReservation = record.pending != null
+                    checkoutError = if (review == null) "Periksa pesanan sebelum memesan lagi." else null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (customerSession.isBuyer(issue.owner)) checkoutError = "Data belum dapat dibuka. Coba lagi."
+            } finally {
+                checkoutBusy = false
+            }
+        }
     }
 
     fun dismissReview() {
         if (checkoutBusy) return
+        damagedCheckout = null
         review = null
         checkoutError = null
     }
@@ -397,14 +426,21 @@ class NaritaViewModel(
         }
         checkoutBusy = true
         checkoutError = null
+        val owner = account.profile?.id ?: 0L
         viewModelScope.launch {
             try {
-                val owner = customerSession.buyer()
-                checkout.action(owner, checkout.load(owner))
+                check(owner == customerSession.buyer())
+                val record = checkout.load(owner)
+                if (customerSession.isBuyer(owner)) checkout.action(owner, record)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: Checkout.Damaged) {
+                if (!customerSession.isBuyer(owner)) return@launch
+                review = null
+                damagedCheckout = e
             } catch (e: CustomerSession.Rejected) {
-                if (e.status in listOf(400, 401, 404, 409)) {
+                if (!customerSession.isBuyer(owner)) return@launch
+                if (e.status in listOf(400, 404, 409)) {
                     if (review != null) _ordersState.update { it.copy(pending = false) }
                     review = null
                     retryReservation = false
@@ -412,6 +448,7 @@ class NaritaViewModel(
                 }
                 checkoutError = e.message
             } catch (_: Exception) {
+                if (!customerSession.isBuyer(owner)) return@launch
                 checkoutError = if (retryReservation && review != null)
                     "Konfirmasi belum diterima. Coba lagi untuk memeriksa pesanan yang sama."
                 else "Permintaan belum berhasil. Periksa koneksi dan coba lagi."
@@ -422,16 +459,16 @@ class NaritaViewModel(
     }
 
     fun submitCustomerOrder() = orderAction { owner, record ->
+        val selected = record.pending ?: quote(owner, cartState.value.basket())
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = record.pending != null
-        review = record.pending ?: quote(owner, cartState.value.basket())
+        review = selected
     }
 
     fun confirmCustomerOrder() = orderAction { owner, record ->
         val selected = review ?: return@orderAction
         check(selected.owner == owner)
-        val cart = cartState.value
-        val clear = selected.basket == cart.basket()
-        if (record.pending == null && !clear) {
+        if (record.pending == null && selected.basket != cartState.value.basket()) {
             review = null
             checkoutError = "Keranjang berubah. Tinjau kembali pesanan."
             return@orderAction
@@ -439,16 +476,16 @@ class NaritaViewModel(
         check(record.pending == null || record.pending.quote.quote_key == selected.quote.quote_key)
         retryReservation = true
         _ordersState.update { it.copy(pending = true) }
-        val result = reserve(selected, record, clear)
+        val writes = listOfNotNull(cartSaveJob, draftSaveJob)
+        val (result, committed) = reserve(selected, record, writes) { cartState.value.basket() }
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
         retryReservation = false
         review = null
-        if (clear) {
-            quoteJob?.cancel()
-            _cartState.update { it.copy(packQuantities = emptyMap<String, Long>().toImmutableMap(),
-                deliveryMethod = DeliveryOption.PICKUP, selectedDestination = null, liveShippingQuote = null, checkoutBanner = null) }
+        if (selected.basket == cartState.value.basket()) {
+            _cartState.update { it.afterReservation(selected.basket, committed) }
+            refreshLiveQuoteIfNeeded()
         }
-        val message = "Pesanan #${result.receipts.first().id} tercatat."
-        showReceipts(owner, result, if (clear) message else "$message Keranjang yang berubah tetap disimpan.")
+        showReceipts(owner, result, cartState.value.receiptMessage(result.receipts.first().id))
         _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
         refreshStorefront(forceNetwork = true)
     }
@@ -501,7 +538,7 @@ class NaritaViewModel(
     private fun persistCart() {
         val store = preferencesStore ?: return
         val cart = _cartState.value
-        viewModelScope.launch {
+        cartSaveJob = viewModelScope.launch {
             store.saveCartAndDelivery(cart.packQuantities, cart.deliveryMethod, cart.selectedDestination)
         }
     }

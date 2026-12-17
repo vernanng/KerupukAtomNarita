@@ -59,6 +59,7 @@ data class AccountState(
     val registrationName: String? = null,
     val recovering: Boolean = false,
     val recoveryReference: String? = null,
+    val orderSignInRequired: Boolean = false,
 )
 
 internal class CustomerSession(
@@ -99,7 +100,9 @@ internal class CustomerSession(
         }
     }
 
-    fun restore() = runAction(restoring = true) {
+    fun restore() = restoreSession(afterOrderRejection = false)
+
+    private fun restoreSession(afterOrderRejection: Boolean) = runAction(restoring = true) {
         val saved = store.customerToken() ?: return@runAction AccountState()
         val bearer = cipher.decrypt(saved)
         if (bearer != null) {
@@ -113,7 +116,7 @@ internal class CustomerSession(
         }
         store.saveCustomerToken(null)
         token = null
-        AccountState(error = "Silakan masuk kembali.")
+        AccountState(error = "Silakan masuk kembali.", orderSignInRequired = afterOrderRejection)
     }
 
     fun setRecoveryMode(enabled: Boolean) {
@@ -226,13 +229,21 @@ internal class CustomerSession(
         return account.profile?.id?.also { require(it > 0) } ?: 0
     }
 
+    fun isBuyer(owner: Long): Boolean {
+        val account = current.value
+        return !account.busy && !account.retryRestore && (account.profile?.id ?: 0L) == owner
+    }
+
     suspend fun orderRequest(owner: Long, path: String, body: String?, guest: String? = null): String {
         check(owner == buyer())
         val bearer = if (owner == 0L) null else checkNotNull(token)
         return try {
-            withContext(Dispatchers.IO) { request(path, body, bearer, guest) }
+            val response = withContext(Dispatchers.IO) { request(path, body, bearer, guest) }
+            check(isBuyer(owner) && (bearer == null || token == bearer))
+            response
         } catch (e: Rejected) {
-            if (e.status == 401 && bearer != null && token == bearer) restore()
+            check(isBuyer(owner) && (bearer == null || token == bearer))
+            if (e.status == 401 && bearer != null) restoreSession(afterOrderRejection = true)
             throw e
         }
     }

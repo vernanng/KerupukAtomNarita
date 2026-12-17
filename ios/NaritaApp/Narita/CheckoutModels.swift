@@ -38,11 +38,12 @@ struct CheckoutSavedCart: Decodable {
 }
 
 struct CheckoutContact: Decodable {
+    let id: Int64
     let customerName: String
     let whatsapp: String
 
     enum CodingKeys: String, CodingKey {
-        case customerName = "customer_name"
+        case id, customerName = "customer_name"
         case whatsapp
     }
 }
@@ -109,6 +110,10 @@ struct CheckoutQuote: Codable, Hashable {
     let subtotal, shippingFee, total: Int
     let paymentMethods: [String]
     let guestToken: String?
+
+    var hasValidAmounts: Bool {
+        subtotal > 0 && shippingFee >= 0 && total >= subtotal && total - subtotal == shippingFee
+    }
 
     enum CodingKeys: String, CodingKey {
         case key = "quote_key"
