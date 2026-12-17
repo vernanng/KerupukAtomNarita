@@ -13,6 +13,8 @@ import Testing
         let original = PendingCheckout(review: review, method: .atStore)
         let stored = try JSONEncoder().encode(original)
         let retry = try JSONDecoder().decode(PendingCheckout.self, from: stored)
+        #expect(CheckoutReview.validKey(key, length: 32))
+        #expect(!CheckoutReview.validKey(String(repeating: "/", count: 32), length: 32))
         #expect(retry == original)
         #expect(retry.headers == ["Idempotency-Key": key, "X-Guest-Token": guest])
         #expect(retry.method.rawValue == "pay_at_store")
@@ -32,10 +34,35 @@ import Testing
         }
         #expect(try matches(payload))
         for (value, replacement) in [("1000", "500"), ("pay_at_store", "doku"), ("180000", "190000"),
-                                     ("moro_pickup", "batam"), (guest, "")] {
+                                     ("moro_pickup", "batam"), (guest, ""), (guest, String(repeating: "z", count: 64))] {
             let mismatch = payload.replacingOccurrences(of: value, with: replacement)
             #expect(try !matches(mismatch))
         }
+    }
+
+    @Test func delayedResponseCannotReplaceAnotherCheckout() throws {
+        let session = UUID().uuidString
+        let owner = CheckoutReview.scope(session)
+        defer { try? KeychainStore.remove(account: owner) }
+        func attempt(_ key: String) -> PendingCheckout {
+            let quote = CheckoutQuote(key: key, subtotal: 120000, shippingFee: 0, total: 120000,
+                                      paymentMethods: ["pay_at_store"], guestToken: nil)
+            let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat": 1]),
+                                        delivery: .pickup, recipient: "Test", address: "", owner: owner)
+            return PendingCheckout(review: review, method: .atStore)
+        }
+        let first = attempt(String(repeating: "a", count: 32))
+        let next = attempt(String(repeating: "b", count: 32))
+        try first.save()
+        try first.save()
+        #expect(try first.isCurrent(for: session))
+        #expect(try !first.isCurrent(for: nil))
+        #expect(try !first.isCurrent(for: "different-session"))
+        #expect(throws: AccountError.self) { try next.save() }
+        try KeychainStore.remove(account: owner)
+        try next.save()
+        #expect(try !first.isCurrent(for: session))
+        #expect(try PendingCheckout.load(owner: owner) == next)
     }
 
     @Test func mixedPacksRoundTrip() throws {

@@ -9,6 +9,11 @@ struct CheckoutReview: Codable, Hashable {
     let address: String
     let owner: String
 
+    static func validKey(_ value: String?, length: Int) -> Bool {
+        guard let value, value.utf8.count == length else { return false }
+        return value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
     static func scope(_ token: String?) -> String {
         guard let token else { return "pending-checkout-guest" }
         // Do not duplicate the bearer token outside the protected sign-in item.
@@ -34,7 +39,7 @@ struct PendingCheckout: Codable, Equatable {
         return order.id > 0 && order.paymentMethod == method.rawValue &&
             order.deliveryMethod == review.delivery.rawValue && lines == review.lines &&
             order.total == quote.total && order.subtotal == quote.subtotal && order.shippingFee == quote.shippingFee &&
-            (quote.guestToken == nil ? order.accessToken == nil : order.accessToken?.count == 64)
+            (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
     }
 
     static func load(owner: String) throws -> Self? {
@@ -42,6 +47,12 @@ struct PendingCheckout: Codable, Equatable {
         let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
         guard pending.review.owner == owner else { throw AccountError.keychain }
         return pending
+    }
+
+    // A callback from a dismissed review must not consume a later checkout.
+    func isCurrent(for token: String?) throws -> Bool {
+        guard review.owner == CheckoutReview.scope(token) else { return false }
+        return try Self.load(owner: review.owner) == self
     }
 
     func save() throws {
@@ -351,7 +362,10 @@ struct CheckoutDeliveryView: View {
                 "/api/v1/checkout/quotes", method: "POST", body: request
             )
             guard shop.token == owner else { return }
-            guard owner == nil ? quote.guestToken?.count == 64 : quote.guestToken == nil else {
+            guard CheckoutReview.validKey(quote.key, length: 32),
+                  owner == nil ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil,
+                  quote.subtotal > 0, quote.shippingFee >= 0, quote.total >= quote.subtotal,
+                  quote.total - quote.subtotal == quote.shippingFee else {
                 throw APIError(status: 0, message: "Tinjauan pesanan tidak lengkap. Coba lagi.")
             }
             let description = [address, chosenDestination?.label ?? "", chosenDestination?.postalCode ?? ""]
@@ -473,7 +487,7 @@ struct CheckoutReviewView: View {
                 "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
                 method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
             )
-            guard review.owner == CheckoutReview.scope(shop.token) else { return }
+            guard try pending.isCurrent(for: shop.token) else { return }
             guard pending.matches(newOrder) else { throw URLError(.badServerResponse) }
             if let token = newOrder.accessToken {
                 do {
@@ -495,6 +509,7 @@ struct CheckoutReviewView: View {
             autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
             order = newOrder
         } catch let issue as APIError {
+            guard (try? pending.isCurrent(for: shop.token)) == true else { return }
             if [400, 404, 409].contains(issue.status),
                (try? KeychainStore.remove(account: review.owner)) != nil {
                 pendingMethod = nil

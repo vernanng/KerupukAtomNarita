@@ -127,6 +127,7 @@ class CheckoutTest {
                 {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""
             val duplicate = """{"variant":"bulat","quantity":1,"pack_grams":500}"""
             val mismatches = listOf(
+                receipt.replace("c".repeat(64), "z".repeat(64)),
                 receipt.replace(duplicate, "$duplicate,$duplicate"),
                 receipt.replace("pay_at_store", "doku"),
                 receipt.replace("moro_pickup", "kantor_pos"),
