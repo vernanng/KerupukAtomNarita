@@ -73,6 +73,9 @@ check(21, "fork.txt overlaps PR #51 (fork.txt)")
 custom = dict(number=52, headRefName="custom", body="- Closes #14, #15\n```\nRefs #16\n```", files=[])
 assert linked_issues(custom) == {14, 15}
 assert linked_issues(dict(custom, body="```\r\nRefs #16\r\n```\r\nCloses #14, closes #15")) == {14, 15}
+assert linked_issues(dict(custom, body="Closes #14 and closes #15")) == {14, 15}
+opened.append(issue(22, "In Progress", "notes.txt", body="## Live State\n- **Status:** In Progress\n- **Owner / Tool:** "))
+check(22, "no verified owner")
 pulls.append(custom)
 check(14, "different open feature branch")
 check(15, "different open feature branch")
@@ -84,6 +87,8 @@ pull = dict(number=51, changedFiles=101)
 with patch("team.gh", side_effect=[page, [{"filename": "new", "previous_filename": "old"}]]) as api:
     assert read_pull_paths(pull)[-2:] == [{"path": "new"}, {"path": "old"}]
     assert [call.args[1].split("&page=")[-1] for call in api.call_args_list] == ["1", "2"]
+with patch("team.gh", side_effect=[page, []]):
+    assert len(read_pull_paths(dict(number=51, changedFiles=100))) == 100
 # A full last page must not hide a concurrent addition after the list query.
 for expected, last in ((100, [{"filename": "late"}]), (101, []), (101, [page[-1]])):
     with patch("team.gh", side_effect=[page, last]):

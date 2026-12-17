@@ -89,7 +89,7 @@ def linked_issues(pull):
     owner = owner_number(pull)
     if owner:
         links.add(owner)
-    for line in re.split(r"[;,]\s*(?=[a-z])|\n", prose(pull), flags=re.I):
+    for line in re.split(r"(?:[;,]\s*|\s+and\s+)(?=[a-z])|\n", prose(pull), flags=re.I):
         match = re.match(r"(?i)^\s*(?:[-*+]\s+)?(?:refs?|close[sd]?|fix(?:es|ed)?|resolve[sd]?)"
                          r":?\s+(#\d+(?:(?:,\s*|\s+(?:and\s+)?)#\d+)*)", line)
         if match:
@@ -219,7 +219,9 @@ def guard(args):
     if fields.get("Status", "").strip() == "In Progress":
         owner = fields.get("Owner / Tool", fields.get("Owner / Tool / Model", "")).split(" / ")[0].strip()
         tool = os.environ.get("NARITA_AGENT", "").split(" / ")[0].strip()
-        if owner and owner.casefold() != tool.casefold():
+        if not owner or owner.casefold() in {"unassigned", "pending", "none"}:
+            raise ValueError(f"issue #{args.issue} has no verified owner; coordinate before retrying")
+        if owner.casefold() != tool.casefold():
             raise ValueError(f"issue #{args.issue} is already claimed by {owner}")
         if recorded_branch not in {"", "pending", args.branch}:
             raise ValueError(f"issue #{args.issue} is already claimed on {recorded_branch}")
