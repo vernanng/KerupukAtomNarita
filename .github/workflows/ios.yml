@@ -12,15 +12,21 @@ concurrency:
 jobs:
   ios:
     # Narita.xcodeproj uses the Xcode 27 project format (project.xcproj).
-    runs-on: xcode-27
+    # Opt in one owner PR revision only. Never use a Mac label for pushes or forks.
+    runs-on: >-
+      ${{ github.event_name == 'pull_request' && github.actor == github.repository_owner &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          vars.IOS_MAC_SHA == github.event.pull_request.head.sha &&
+          format('narita-ios-{0}', github.event.pull_request.head.sha) || 'xcode-27' }}
     timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Build and unit test
         run: |
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          fi
           xcodebuild build test \
             -project ios/NaritaApp/Narita.xcodeproj \
             -scheme Narita \

@@ -1,0 +1,25 @@
+#!/bin/bash
+# Run inside a disposable macOS VM without personal data, keychains or mounted shares.
+set -euo pipefail
+[[ $(uname -sm) == 'Darwin arm64' && ${1:-} =~ ^[0-9a-f]{40}$ ]] || {
+  echo 'Usage: bash ops/ios-runner PR_HEAD_SHA (Apple Silicon macOS VM)' >&2; exit 2;
+}
+if [[ -d /Applications/Xcode_27.2.app ]]; then export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer; fi
+xcodebuild -version | grep -E "^Xcode 27\.2(\.|$)" || { echo "Select Xcode 27.2 first." >&2; exit 1; }
+xcrun simctl list devices available | awk '/^-- /{ios=($0=="-- iOS 27.2 --")} ios && /iPhone Air /{ok=1} END{exit !ok}' || {
+  echo 'Install iOS 27.2 and create an iPhone Air simulator first.' >&2; exit 1;
+}
+repo=vernanng/KerupukAtomNarita
+version=2.338.2
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fsSL "https://github.com/actions/runner/releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz" -o runner.tgz
+echo '25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388  runner.tgz' | shasum -a 256 -c -
+tar xzf runner.tgz
+read -rsp 'One-time registration token: ' token </dev/tty
+echo
+ACTIONS_RUNNER_INPUT_TOKEN="$token" ./config.sh --unattended --ephemeral --no-default-labels \
+  --name "narita-${1:0:10}-$$" --labels "narita-ios-$1" --url "https://github.com/$repo"
+unset token
+./run.sh
