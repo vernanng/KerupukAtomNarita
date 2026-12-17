@@ -35,6 +35,18 @@ With the app running on a synthetic database, set `drill` to its existing privat
 
 Use a separate preview port for each restored database. Repeat the rehearsal in a fresh directory.
 
+### Reconcile a restored database
+
+Use an isolated copy upgraded with the candidate release, with provider delivery disabled. From the repository root, run the [read-only report](../../db/reconcile.sql) against that copy, not the original backup:
+
+```sh
+sqlite3 -readonly -bail -header -column .preview/recovery/restored.db < db/reconcile.sql
+```
+
+Expect exit code zero **and no rows**. A SQL error is not a clean report. Rows identify local keys to investigate, not instructions to repair records. Compare order lines with saved prices, shipping and weight, check stock against physical counts, and match DOKU attempts to settlement evidence, refund resolutions and Bon installments. Verify each Bon total and weight against its lines before trusting the outstanding balance. Check imported records separately: a legacy order with no lines may appear, and a payment without a DOKU attempt cannot be confirmed from the attempt ledger. The report does not prove provider settlement or reconstruct stock history. Reconcile transactions after the snapshot independently.
+
+Rehearse with `go test -count=1 ./cmd/sqlite-snapshot -run '^TestReconcileRestoredDatabase$'`. This snapshots synthetic databases through 039, through 044 and at the current schema. It upgrades only restored copies, checks foreign keys, payment references and Bon balances, exercises mixed-pack expiry where available, and injects discrepancies to test the report. It does not certify older binaries for rollback.
+
 ### Schema compatibility
 
 Keep the upgraded database when recovering a service unless a deliberate restoration plan accounts for every later transaction. Important historical boundaries follow.
@@ -51,4 +63,9 @@ Keep the upgraded database when recovering a service unless a deliberate restora
 | 036 | Adds `quote_google_analytics` and `order_google_analytics` attribution tables for consented GA4 server-side `purchase` deduplication and Google Ads purchase conversions. Additive only; older binaries continue serving storefront, order, and account routes cleanly. |
 | 037 | Adds `meta_order_attribution` and `meta_capi_events` for paid `Purchase` deduplication and `/admin/meta` delivery logs. Additive only; previous binaries continue serving storefront, order, and account routes while omitting `/admin/meta` and `Purchase` attribution. |
 | 039 | Adds `whatsapp_conversations` and `whatsapp_inbox_messages` for two-way WhatsApp Inbox storage at `/admin/whatsapp/inbox`. Additive only; previous binaries continue serving storefront, order, account, and `/admin/whatsapp` routes while omitting inbox persistence. |
+| 040 | Mixed packs require a gram-aware release. A 500 g line has `kg=0`; older expiry code summing `kg` can retire the hold without returning those grams. Recover forward and verify exact stock before reopening. |
+| 041 | Adds Apple identities, registrations and iOS OAuth state and rebuilds recovery requests to include Apple. Preserve the recovery sequence and use a release supporting the active identity methods. |
 | 042 | Adds `whatsapp_contacts`, `whatsapp_quick_replies`, and nullable-default quote/filename columns (`reply_to_provider_id`, `media_filename`) on `whatsapp_inbox_messages`. Additive only; previous binaries (`6dc25c9`+) continue serving storefront, order, account, and basic `/admin/whatsapp/inbox` text flows cleanly. |
+| 043 | Adds campaign sender IDs and a queued-message index. Keep senders stopped until queued and previously submitted messages have been reconciled. |
+| 044 | Purchase retries track attempts and due times. Previously sending purchases become unconfirmed; reconcile them before resuming delivery, rather than clearing claim markers. |
+| 045 | Adds password resets and triggers that clear outstanding resets when credentials change. Use a reset-aware release and review outstanding requests after restoring credentials. |
