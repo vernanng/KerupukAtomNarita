@@ -6,7 +6,7 @@ WITH catalog(variant) AS (
 ), lines AS (
     SELECT order_id, SUM(quantity * unit_price) AS subtotal,
            SUM(quantity * pack_grams) AS grams,
-           MIN(quantity > 0 AND kg = CASE pack_grams WHEN 1000 THEN quantity ELSE 0 END) AS valid
+           MIN(typeof(quantity) = 'integer' AND quantity > 0 AND kg = CASE pack_grams WHEN 1000 THEN quantity ELSE 0 END) AS valid
     FROM order_lines GROUP BY order_id
 ), findings AS (
     SELECT 'order' AS entity, o.id AS record_id, 'lines or totals' AS discrepancy
@@ -24,9 +24,10 @@ WITH catalog(variant) AS (
     SELECT 'stock', variant, 'grams or legacy kg' FROM online_stock
     WHERE grams < 0 OR grams % 500 <> 0 OR kg <> grams / 1000
     UNION ALL
-    SELECT 'order', x.order_id, 'missing refund attempt' FROM payment_resolutions x
-    WHERE x.refund_state = 'SUCCEEDED' AND NOT EXISTS (
-        SELECT 1 FROM doku_attempts a WHERE a.order_id = x.order_id)
+    SELECT 'order', o.id, 'missing refund attempt'
+    FROM orders o LEFT JOIN payment_resolutions x ON x.order_id = o.id
+    WHERE (o.status = 'refunded' OR x.refund_state = 'SUCCEEDED') AND NOT EXISTS (
+        SELECT 1 FROM doku_attempts a WHERE a.order_id = o.id)
     UNION ALL
     SELECT 'order', o.id, 'DOKU payment or refund'
     FROM doku_attempts a JOIN orders o ON o.id = a.order_id

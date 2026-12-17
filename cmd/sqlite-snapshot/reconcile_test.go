@@ -165,6 +165,18 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			checkReport(t, path, "stock unknown: unknown stock key")
 			execFixture(t, s, "DELETE FROM online_stock WHERE variant='unknown'")
 
+			// Matching money and grams do not make a fractional pack count valid.
+			execFixture(t, s, `UPDATE order_lines SET quantity=1.5,kg=1.5 WHERE order_id=1;
+                UPDATE orders SET subtotal=120000,total=120000,total_grams=1500 WHERE id=1;
+                UPDATE doku_activity SET amount=120000 WHERE reference='sale';
+                UPDATE doku_attempts SET amount=120000 WHERE reference='sale'`)
+			checkReport(t, path, "order 1: lines or totals")
+			execFixture(t, s, `UPDATE order_lines SET quantity=2,kg=2 WHERE order_id=1;
+                UPDATE orders SET subtotal=160000,total=160000,total_grams=2000 WHERE id=1;
+                UPDATE doku_activity SET amount=160000 WHERE reference='sale';
+                UPDATE doku_attempts SET amount=160000 WHERE reference='sale'`)
+			checkReport(t, path)
+
 			// Compare balances to original lines, not just the derived Bon view.
 			execFixture(t, s, "UPDATE bon_pickups SET total=320000 WHERE id=7")
 			check("SELECT due FROM bon_balances WHERE id=7", 240000)
@@ -223,13 +235,17 @@ func TestReconcileRestoredDatabase(t *testing.T) {
 			execFixture(t, s, `DELETE FROM doku_activity WHERE reference='sale';
                 DELETE FROM doku_attempts WHERE reference='sale'`)
 			check("SELECT COUNT(*) FROM pragma_foreign_key_check", 0)
-			checkReport(t, path,
+			missingLedger := []string{
 				"bon 7: DOKU installment",
 				"bon 7: receipts exceed balance or precede collection",
 				"order 1: lines or totals",
 				"order 1: missing refund attempt",
 				"stock bulat: grams or legacy kg",
-			)
+			}
+			checkReport(t, path, missingLedger...)
+			execFixture(t, s, "DELETE FROM payment_resolutions WHERE order_id=1")
+			check("SELECT COUNT(*) FROM pragma_foreign_key_check", 0)
+			checkReport(t, path, missingLedger...)
 		})
 	}
 }
