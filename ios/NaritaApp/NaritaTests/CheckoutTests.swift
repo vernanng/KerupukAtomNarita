@@ -3,6 +3,27 @@ import Testing
 @testable import Narita
 
 @MainActor struct CheckoutTests {
+    private final class ReceiptBundle {}
+
+    @Test func paidMixedPackReceipt() throws {
+        let bundle = Bundle(for: ReceiptBundle.self)
+        let resource = bundle.url(forResource: "paid-order", withExtension: "json", subdirectory: "mobile")
+            ?? bundle.url(forResource: "paid-order", withExtension: "json")
+        let url = try #require(resource)
+        let order = try JSONDecoder().decode(CheckoutOrder.self, from: Data(contentsOf: url))
+        #expect(order.status == "paid")
+        #expect(order.deliveryMethod == "batam")
+        #expect(order.items.map(\.id) == ["bulat-500g", "bulat"])
+        #expect(order.items.map(\.quantity) == [2, 19])
+        #expect(order.items.compactMap(\.unitPrice) == [60000, 120000])
+        #expect(order.items.reduce(0) { $0 + $1.weight } == 20000)
+        #expect(order.subtotal == 2400000)
+        #expect(order.shippingFee == 40000)
+        #expect(order.total == 2440000)
+        #expect(!order.canPay)
+        #expect(!order.canCheckPayment)
+    }
+
     @Test func mixedPacksRoundTrip() throws {
         let payload = #"""
         {"items":[{"variant":"bulat","quantity":2,"pack_grams":1000},{"variant":"bulat","quantity":3,"pack_grams":500}]}
