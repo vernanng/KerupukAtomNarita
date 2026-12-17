@@ -16,14 +16,9 @@ cat >"$tmp/bin/gh" <<'STUB'
 set -eu
 printf '%s\n' "$*" >>"$state/gh.log"
 case "$1 $2" in
-"project view") [ -z "${fail_project:-}" ] || exit 1; echo PVT_1 ;;
 "project field-list")
-	# The real gh evaluates --jq; return the Status field id plus the matching option id.
-	case "$*" in
-	*'"In Progress"'*) echo 'FIELD_S OPT_IP' ;;
-	*'"Done"'*) echo 'FIELD_S OPT_DONE' ;;
-	*) echo 'FIELD_S ' ;;
-	esac
+	[ -z "${fail_project:-}" ] || exit 1
+	printf 'In Progress\nDone\n'
 	;;
 "issue view") echo "https://github.com/o/r/issues/$3" ;;
 "project item-add") echo ITEM_42 ;;
@@ -47,14 +42,14 @@ expect_rc() {
 
 (NARITA_WORK_STATUS_OWNER=someone NARITA_WORK_STATUS_PROJECT=3 expect_rc 0 42 'In Progress')
 grep -qx 'board-status: #42 -> In Progress' "$tmp/out"
-grep -qx 'project view 3 --owner someone --format json --jq .id' "$tmp/gh.log"
-grep -qx 'project item-add 3 --owner someone --url https://github.com/o/r/issues/42 --format json --jq .id' "$tmp/gh.log"
-grep -qx 'project item-edit --id ITEM_42 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$tmp/gh.log"
+grep -qx 'project field-list 3 --owner someone --limit 100 --format json .*' "$tmp/gh.log"
+grep -qx 'project item-add 3 --owner someone --url https://github.com/o/r/issues/42' "$tmp/gh.log"
+grep -qx 'project item-edit 3 --owner someone --url https://github.com/o/r/issues/42 --field Status --value In Progress' "$tmp/gh.log"
 
 : >"$tmp/gh.log"
 expect_rc 0 42 Done
-grep -q 'project view 9 --owner vernanng' "$tmp/gh.log"
-grep -q 'single-select-option-id OPT_DONE' "$tmp/gh.log"
+grep -q 'project field-list 9 --owner vernanng' "$tmp/gh.log"
+grep -q 'field Status --value Done' "$tmp/gh.log"
 
 # Missing option or project fails with one line and edits nothing.
 : >"$tmp/gh.log"

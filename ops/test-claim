@@ -105,7 +105,7 @@ grep -q 'pr create --draft --base main --head issue-42-demo --title Fake issue 4
 grep -qx 'Refs #42' "$state/pr-body-500"
 grep -qxF -- '- **Created by:** `Codex / Test Model (High)`' "$state/pr-body-500"
 grep -qxF -- '- **Reviewer:** `<tool> / <model-name>` (fresh context)' "$state/pr-body-500"
-grep -q 'item-edit --id ITEM_1 --project-id PVT_1 --field-id FIELD_S --single-select-option-id OPT_IP' "$state/gh.log"
+grep -q 'item-edit 9 --owner vernanng --url https://github.com/o/r/issues/42 --field Status --value In Progress' "$state/gh.log"
 grep -qxF -- '- **Status:** In Progress' "$state/body-42"
 grep -qxF -- '- **Owner / Tool / Model:** Codex / Test Model (High)' "$state/body-42"
 grep -qxF -- "- **Branch / Worktree:** \`issue-42-demo\` @ \`$wt\`" "$state/body-42"

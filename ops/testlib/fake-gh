@@ -174,13 +174,9 @@ PYJSON
 	[ "$polls" -lt "${run_after:-1}" ] || printf '9001\n'
 	;;
 "run watch") exit "${run_rc:-0}" ;;
-"project view") echo PVT_1 ;;
 "project field-list")
-	case "$*" in
-	*'"In Progress"'*) echo 'FIELD_S OPT_IP' ;;
-	*'"Done"'*) echo 'FIELD_S OPT_DONE' ;;
-	*) echo 'FIELD_S ' ;;
-	esac
+	[ -z "${fail_project:-}" ] || exit 1
+	printf 'In Progress\nDone\n'
 	;;
 "project item-add") echo ITEM_1 ;;
 "project item-edit") [ -z "${fake_board_fail:-}" ] || exit 1 ;;

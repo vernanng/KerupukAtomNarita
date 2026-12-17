@@ -174,7 +174,7 @@ grep -q '^run watch 9001 --exit-status' "$state/gh.log"
 if grep -Eq '^run list --workflow (ios|android)' "$state/gh.log"; then fail 'unaffected native workflow was polled'; fi
 grep_line '- **Status:** Done' "$state/body-42"
 grep_line "- **Last checkpoint:** Merged $short, push CI green" "$state/body-42"
-grep -q 'single-select-option-id OPT_DONE' "$state/gh.log"
+grep -q 'field Status --value Done' "$state/gh.log"
 [ ! -d "$wt" ] || fail 'worktree not removed'
 if git show-ref --verify --quiet refs/heads/issue-42-demo; then fail 'branch not deleted'; fi
 i=0
