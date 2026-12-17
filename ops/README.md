@@ -13,4 +13,4 @@ Run commands from the repository root. Use focused tests while editing and `sh o
 | Sign-in, WhatsApp and DOKU | [Accounts, messaging and payments](docs/providers.md) |
 | Storefront performance, analytics and shopping feeds | [Measurement](docs/measurement.md) |
 
-Use [local platform guidance](../.agents/README.md) for routine work. External advice is optional. The [autonomy pilot](../docs/autonomous-delivery-plan.md) is experimental.
+Use [local platform guidance](../.agents/README.md) for routine work. External advice is optional.
