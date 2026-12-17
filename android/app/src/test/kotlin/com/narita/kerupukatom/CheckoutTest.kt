@@ -148,12 +148,31 @@ class CheckoutTest {
             assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
             val retry = checkout.load(0)
             assertEquals(key, retry.pending!!.quote.quote_key)
-            server.enqueue(MockResponse().setBody("""{"id":73,"status":"pickup_unpaid","total":180000,
+            val receipt = """{"id":73,"status":"pickup_unpaid","total":180000,
+                "payment_method":"pay_at_store","subtotal":180000,"shipping_fee":0,
                 "delivery_method":"moro_pickup","created_at":"2026-12-13T00:00:00Z","fulfillment_status":"",
                 "order_access_token":"${"c".repeat(64)}","items":[{"variant":"bulat","quantity":1,"pack_grams":500},
-                {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""))
+                {"variant":"bulat","quantity":1,"pack_grams":1000}]}"""
+            val duplicate = """{"variant":"bulat","quantity":1,"pack_grams":500}"""
+            val mismatches = listOf(
+                receipt.replace("c".repeat(64), "z".repeat(64)),
+                receipt.replace(duplicate, "$duplicate,$duplicate"),
+                receipt.replace("pay_at_store", "doku"),
+                receipt.replace("moro_pickup", "kantor_pos"),
+                receipt.replace("shipping_fee", "missing_fee"),
+            )
+            for (invalid in mismatches) {
+                server.enqueue(MockResponse().setBody(invalid))
+                try {
+                    checkout.reserve(retry.pending, retry, true)
+                    fail("Accepted an inconsistent receipt")
+                } catch (_: IllegalArgumentException) {}
+                assertEquals(key, checkout.load(0).pending?.quote?.quote_key)
+                assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            }
+            server.enqueue(MockResponse().setBody(receipt))
             checkout.reserve(retry.pending, retry, true)
-            repeat(2) {
+            repeat(2 + mismatches.size) {
                 val sent = server.takeRequest()
                 assertEquals("/api/v1/checkout/quotes/$key/reserve", sent.path)
                 assertEquals(guest, sent.getHeader("X-Guest-Token"))

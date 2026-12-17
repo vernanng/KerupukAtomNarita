@@ -1,13 +1,78 @@
+import CryptoKit
 import SwiftUI
 
-private struct CheckoutReview: Hashable {
+struct CheckoutReview: Codable, Hashable {
     let quote: CheckoutQuote
     let lines: [CheckoutLine]
-    let delivery: String
+    let delivery: CheckoutDelivery
     let recipient: String
     let address: String
-    let owner: String?
-    let guestToken: String?
+    let owner: String
+
+    static func validKey(_ value: String?, length: Int) -> Bool {
+        guard let value, value.utf8.count == length else { return false }
+        return value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    static func scope(_ token: String?) -> String {
+        guard let token else { return "pending-checkout-guest" }
+        // Do not duplicate the bearer token outside the protected sign-in item.
+        return "pending-checkout-" + Data(SHA256.hash(data: Data(token.utf8))).base64EncodedString()
+    }
+}
+
+struct PendingCheckout: Codable, Equatable {
+    let review: CheckoutReview
+    let method: CheckoutPaymentMethod
+
+    var headers: [String: String] {
+        var result = ["Idempotency-Key": review.quote.key]
+        if let guest = review.quote.guestToken { result["X-Guest-Token"] = guest }
+        return result
+    }
+
+    func matches(_ order: CheckoutOrder) -> Bool {
+        let quote = review.quote
+        let lines = order.items.map {
+            CheckoutLine(variant: $0.variant, quantity: $0.quantity, packGrams: $0.packGrams)
+        }.sorted { $0.id < $1.id }
+        return order.id > 0 && order.paymentMethod == method.rawValue &&
+            order.deliveryMethod == review.delivery.rawValue && lines == review.lines &&
+            order.total == quote.total && order.subtotal == quote.subtotal && order.shippingFee == quote.shippingFee &&
+            (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
+    }
+
+    struct Storage {
+        let read: (String) throws -> String?
+        let write: (String, String) throws -> Void
+
+        static let keychain = Storage(
+            read: { try KeychainStore.readSession(account: $0)?.token },
+            write: { try KeychainStore.save($1, account: $0) }
+        )
+    }
+
+    static func load(owner: String, storage: Storage = .keychain) throws -> Self? {
+        guard let value = try storage.read(owner) else { return nil }
+        let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
+        guard pending.review.owner == owner else { throw AccountError.keychain }
+        return pending
+    }
+
+    // A callback from a dismissed review must not consume a later checkout.
+    func isCurrent(for token: String?, storage: Storage = .keychain) throws -> Bool {
+        guard review.owner == CheckoutReview.scope(token) else { return false }
+        return try Self.load(owner: review.owner, storage: storage) == self
+    }
+
+    func save(storage: Storage = .keychain) throws {
+        if let existing = try Self.load(owner: review.owner, storage: storage) {
+            guard existing == self else { throw AccountError.keychain }
+            return
+        }
+        let value = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+        try storage.write(review.owner, value)
+    }
 }
 
 struct CheckoutDeliveryView: View {
@@ -23,8 +88,8 @@ struct CheckoutDeliveryView: View {
     @State private var destinations: [CheckoutDestination] = []
     @State private var searchError: String?
     @State private var searching = false
-    @State private var guestToken: String?
     @State private var review: CheckoutReview?
+    @State private var retryMethod: CheckoutPaymentMethod?
     @State private var error: String?
     @State private var loading = false
 
@@ -142,7 +207,7 @@ struct CheckoutDeliveryView: View {
         }
         .navigationTitle("Pengiriman")
         .naritaKeyboardDone(focused: $fieldFocused)
-        .navigationDestination(item: $review) { CheckoutReviewView(review: $0) }
+        .navigationDestination(item: $review) { CheckoutReviewView(review: $0, pendingMethod: retryMethod) }
         .task(id: search) { await loadPostalDestinations() }
         .task(id: shop.token) { await prefillContact() }
         .onChange(of: options, initial: true) {
@@ -259,6 +324,17 @@ struct CheckoutDeliveryView: View {
 
     private func loadQuote() async {
         guard !loading else { return }
+        do {
+            if let pending = try PendingCheckout.load(owner: CheckoutReview.scope(shop.token)) {
+                retryMethod = pending.method
+                review = pending.review
+                return
+            }
+            retryMethod = nil
+        } catch {
+            self.error = "Pesanan terakhir belum dapat dibaca. Coba lagi."
+            return
+        }
         let currentName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let currentPhone = whatsapp.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !currentName.isEmpty, !currentPhone.isEmpty else {
@@ -292,17 +368,21 @@ struct CheckoutDeliveryView: View {
         error = nil
         defer { loading = false }
         do {
-            let headers = owner == nil ? guestToken.map { ["X-Guest-Token": $0] } ?? [:] : [:]
             let quote: CheckoutQuote = try await shop.request(
-                "/api/v1/checkout/quotes", method: "POST", body: request, headers: headers
+                "/api/v1/checkout/quotes", method: "POST", body: request
             )
             guard shop.token == owner else { return }
-            if let token = quote.guestToken { guestToken = token }
+            guard CheckoutReview.validKey(quote.key, length: 32),
+                  owner == nil ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil,
+                  quote.subtotal > 0, quote.shippingFee >= 0, quote.total >= quote.subtotal,
+                  quote.total - quote.subtotal == quote.shippingFee else {
+                throw APIError(status: 0, message: "Tinjauan pesanan tidak lengkap. Coba lagi.")
+            }
             let description = [address, chosenDestination?.label ?? "", chosenDestination?.postalCode ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: ", ")
             review = CheckoutReview(
-                quote: quote, lines: items, delivery: method.title, recipient: currentName,
-                address: description, owner: owner, guestToken: owner == nil ? guestToken : nil
+                quote: quote, lines: items, delivery: method, recipient: currentName,
+                address: description, owner: CheckoutReview.scope(owner)
             )
         } catch {
             self.error = error.localizedDescription
@@ -310,11 +390,17 @@ struct CheckoutDeliveryView: View {
     }
 }
 
-private struct CheckoutReviewView: View {
+struct CheckoutReviewView: View {
     @Environment(Shop.self) private var shop
     let review: CheckoutReview
     @State private var order: CheckoutOrder?
     @State private var pendingMethod: CheckoutPaymentMethod?
+
+    init(review: CheckoutReview, pendingMethod: CheckoutPaymentMethod? = nil) {
+        self.review = review
+        _pendingMethod = State(initialValue: pendingMethod)
+    }
+
     @State private var error: String?
     @State private var saving = false
     @State private var autoPay = false
@@ -336,7 +422,7 @@ private struct CheckoutReviewView: View {
                 CheckoutProgress(step: 3)
                 Section("Penerima & pengiriman") {
                     LabeledContent("Penerima", value: review.recipient)
-                    LabeledContent("Pengiriman", value: review.delivery)
+                    LabeledContent("Pengiriman", value: review.delivery.title)
                     if !review.address.isEmpty {
                         Text(review.address)
                             .foregroundStyle(Brand.muted)
@@ -354,6 +440,9 @@ private struct CheckoutReviewView: View {
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
                 Section("Pembayaran") {
+                    if pendingMethod != nil && !saving {
+                        Text("Coba lagi dengan cara pembayaran yang sama untuk memeriksa pesanan ini.")
+                    }
                     if cartChanged {
                         Label("Keranjang berubah. Kembali ke Pengiriman untuk menghitung ulang total.", systemImage: "exclamationmark.circle")
                             .foregroundStyle(Brand.red)
@@ -362,7 +451,8 @@ private struct CheckoutReviewView: View {
                         Button {
                             Task { await reserve(method) }
                         } label: {
-                            Text(method == .atStore ? "Buat pesanan • \(method.label)" : method.label)
+                            Text(pendingMethod == method ? "Coba lagi • \(method.label)" :
+                                (method == .atStore ? "Buat pesanan • \(method.label)" : method.label))
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 30)
                         }
@@ -387,40 +477,51 @@ private struct CheckoutReviewView: View {
 
     private func reserve(_ method: CheckoutPaymentMethod) async {
         guard !cartChanged, !saving, pendingMethod == nil || pendingMethod == method else { return }
-        guard review.owner == shop.token else {
+        guard review.owner == CheckoutReview.scope(shop.token) else {
             error = "Akun berubah. Kembali dan tinjau ulang pesanan."
             return
         }
         saving = true
         error = nil
-        pendingMethod = method
         defer { saving = false }
-        var headers = ["Idempotency-Key": review.quote.key]
-        if let token = review.guestToken { headers["X-Guest-Token"] = token }
+        let pending = PendingCheckout(review: review, method: method)
+        do {
+            try pending.save()
+        } catch {
+            self.error = "Pesanan belum dikirim. Kembali ke keranjang dan coba lagi."
+            return
+        }
+        pendingMethod = method
         do {
             let newOrder: CheckoutOrder = try await shop.request(
                 "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
-                method: "POST", body: ["payment_method": method.rawValue], headers: headers
+                method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
             )
-            guard review.owner == shop.token else { return }
-            for item in review.lines {
-                let remaining = (shop.cart[item.id] ?? 0) - item.quantity
-                shop.cart[item.id] = remaining > 0 ? remaining : nil
-            }
+            guard try pending.isCurrent(for: shop.token) else { return }
+            guard pending.matches(newOrder) else { throw URLError(.badServerResponse) }
             if let token = newOrder.accessToken {
                 do {
                     try KeychainStore.save(token, account: "guest-order-\(newOrder.id)")
                     try KeychainStore.save(String(newOrder.id), account: "last-guest-order")
                 } catch {
-                    receiptNotice = "Simpan nomor pesanan ini. Struk tidak dapat disimpan di perangkat."
+                    self.error = "Pesanan sudah dibuat. Coba lagi untuk menyimpan struk yang sama."
+                    return
                 }
+            }
+            try KeychainStore.remove(account: review.owner)
+            if CheckoutLine.cart(shop.cart) == review.lines {
+                shop.cart = [:]
+            } else {
+                receiptNotice = "Keranjang yang berubah tetap disimpan."
             }
             shop.receiptToken = newOrder.accessToken
             shop.receiptID = newOrder.id
             autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
             order = newOrder
         } catch let issue as APIError {
-            if (400..<500).contains(issue.status), issue.status != 408, issue.status != 429 {
+            guard (try? pending.isCurrent(for: shop.token)) == true else { return }
+            if [400, 404, 409].contains(issue.status),
+               (try? KeychainStore.remove(account: review.owner)) != nil {
                 pendingMethod = nil
             }
             error = issue.localizedDescription

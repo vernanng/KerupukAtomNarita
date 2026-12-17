@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
+private val guestTokenPattern = Regex("[0-9a-f]{64}")
+
 @Serializable
 internal data class OrderLine(val variant: String, val quantity: Long, val pack_grams: Long) {
     val pack get() = PackSize.entries.single { it.grams == pack_grams }
@@ -54,6 +56,8 @@ internal data class Receipt(
     val id: Long, val status: String, val total: Long, val delivery_method: String,
     val items: List<OrderLine>, val fulfillment_status: String, val created_at: String,
     val order_access_token: String? = null, val can_pay: Boolean = false, val can_check_payment: Boolean = false,
+    // Older cached receipts predate these fields. Require them on new reservations.
+    val payment_method: String? = null, val subtotal: Long? = null, val shipping_fee: Long? = null,
 ) {
     fun card(): CustomerOrderCard {
         val label = when (status) {
@@ -102,7 +106,7 @@ internal class Checkout(
         val raw = session.orderRequest(owner, "checkout/quotes", naritaJson.encodeToString(basket))
         val quote = naritaJson.decodeFromString<OrderQuote>(raw)
         require(quote.quote_key.matches(Regex("[0-9a-f]{32}")))
-        require(if (owner == 0L) quote.guest_token?.length == 64 else quote.guest_token == null)
+        require(if (owner == 0L) guestTokenPattern.matches(quote.guest_token.orEmpty()) else quote.guest_token == null)
         require(quote.subtotal > 0 && quote.shipping_fee >= 0 && quote.total > 0 && quote.total == quote.subtotal + quote.shipping_fee)
         val payment = if (basket.delivery_method == "moro_pickup") "pay_at_store" else "doku"
         require(payment in quote.payment_methods)
@@ -121,8 +125,11 @@ internal class Checkout(
             throw e
         }
         val receipt = naritaJson.decodeFromString<Receipt>(raw)
-        require(receipt.id > 0 && receipt.total == review.quote.total && receipt.items.toSet() == review.basket.items.toSet())
-        require(owner != 0L || receipt.order_access_token?.length == 64)
+        require(receipt.id > 0 && receipt.total == review.quote.total)
+        require(receipt.subtotal == review.quote.subtotal && receipt.shipping_fee == review.quote.shipping_fee)
+        require(receipt.payment_method == review.payment && receipt.delivery_method == review.basket.delivery_method)
+        require(receipt.items.sortedBy { it.key } == review.basket.items.sortedBy { it.key })
+        require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
         val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
         save(owner, record, clear)

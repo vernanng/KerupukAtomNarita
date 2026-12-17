@@ -113,7 +113,7 @@ enum KeychainStore {
         try store(Session(token: token, appleUserID: nil), account: account)
     }
 
-    private static func remove(account: String) throws {
+    static func remove(account: String) throws {
         let status = SecItemDelete(key(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw AccountError.keychain }
     }
@@ -133,13 +133,19 @@ enum KeychainStore {
     }
 
     nonisolated private static func session(account: String) -> Session? {
+        try? readSession(account: account)
+    }
+
+    // Recovery must distinguish a missing item from inaccessible or damaged data.
+    nonisolated static func readSession(account: String) throws -> Session? {
         var query = key(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return try? JSONDecoder().decode(Session.self, from: data)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw AccountError.keychain }
+        return try JSONDecoder().decode(Session.self, from: data)
     }
 }
 

@@ -59,7 +59,7 @@ struct CheckoutDestination: Decodable, Hashable, Identifiable {
     }
 }
 
-enum CheckoutDelivery: String, CaseIterable, Identifiable {
+enum CheckoutDelivery: String, Codable, CaseIterable, Identifiable {
     case kantorPos = "kantor_pos"
     case pickup = "moro_pickup"
     case batam, karimun
@@ -104,7 +104,7 @@ enum CheckoutDelivery: String, CaseIterable, Identifiable {
     }
 }
 
-struct CheckoutQuote: Decodable, Hashable {
+struct CheckoutQuote: Codable, Hashable {
     let key: String
     let subtotal, shippingFee, total: Int
     let paymentMethods: [String]
@@ -117,7 +117,7 @@ struct CheckoutQuote: Decodable, Hashable {
     }
 }
 
-enum CheckoutPaymentMethod: String, Identifiable {
+enum CheckoutPaymentMethod: String, Codable, Identifiable {
     case atStore = "pay_at_store"
     case doku
 
