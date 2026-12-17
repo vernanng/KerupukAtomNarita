@@ -8,7 +8,7 @@ assignees: ""
 
 ## Live State
 - **Status:** Backlog
-- **Owner / Tool / Model:** unassigned (`<tool> / <model-name>`)
+- **Owner / Tool:** Codex
 - **Branch / Worktree:** pending (`issue-<N>-<short-slug>`)
 - **Claimed files / areas:** none
 - **Preview port:** none

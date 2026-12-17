@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+ops=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git init -q "$tmp"
+cd "$tmp"
+export GIT_AUTHOR_NAME='Narita Test' GIT_AUTHOR_EMAIL=test@example.test
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+for agent in '' Other; do
+	rc=0
+	NARITA_AGENT="$agent" sh "$ops/commit" --allow-empty -m invalid 2>/dev/null || rc=$?
+	[ "$rc" = 2 ]
+done
+for agent in Codex "Codex / Legacy Model"; do
+	trailer="Co-authored-by: Codex <noreply@openai.com>"
+	set -- -qm "Change $agent"
+	if [ "$agent" != Codex ]; then set -- "$@" -m "$trailer"; fi
+	echo "$agent" >work
+	git add work
+	NARITA_AGENT="$agent" sh "$ops/commit" "$@"
+	[ "$(git log -1 --format='%an <%ae>')" = 'Narita Test <test@example.test>' ]
+	[ "$(git log -1 --format=%b)" = "$trailer" ]
+done
+echo 'ok test-commit'

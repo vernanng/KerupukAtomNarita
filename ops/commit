@@ -1,0 +1,6 @@
+#!/bin/sh
+# Commit staged work using Git's author identity and Codex as co-author.
+set -eu
+. "$(dirname "$0")/attribution.sh"
+[ -n "$coauthor" ] || { echo 'Expected NARITA_AGENT=Codex' >&2; exit 2; }
+exec git commit --trailer "$coauthor" "$@"

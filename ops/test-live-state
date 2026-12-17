@@ -51,7 +51,7 @@ grep -qx 'live-state: #7 updated status, files, owner' "$tmp/out"
 cat >"$tmp/want" <<'EOF'
 ## Live State
 - **Status:** In Progress
-- **Owner / Tool / Model:** Codex / Model (High)
+- **Owner / Tool:** Codex
 - **Branch / Worktree:** pending
 - **PR:** pending
 - **Claimed files / areas:** Tests green & pushed \1 "ok"
@@ -79,7 +79,7 @@ cat >"$tmp/want" <<'EOF'
 ## Live State
 - **Status:** Backlog
 - **Preview port:** 18555
-- **Owner / Tool / Model:** line one line two
+- **Owner / Tool:** line one line two
 
 ## Scope
 x
