@@ -940,7 +940,7 @@ func TestDokuCallbackThankYouAndStatusCheck(t *testing.T) {
 	}{{guest, "/orders/2"}, {anon, return2}} {
 		res := tc.browser.request(http.MethodGet, tc.path, nil)
 		accessCode(t, res, http.StatusOK, `action="`+tc.path+`/periksa"`)
-		if strings.Contains(res.Body.String(), `action="/orders/2/pay"`) || strings.Contains(res.Body.String(), "Stok disisihkan sampai") {
+		if strings.Contains(res.Body.String(), `action="/orders/2/pay"`) || strings.Contains(res.Body.String(), "Stok disisihkan sampai") || strings.Contains(res.Body.String(), "melanjutkan pembayaran") {
 			t.Fatal("expired order still offers payment or promises a stock hold")
 		}
 		if tc.browser == anon && (strings.Contains(res.Body.String(), secretPhone) || strings.Contains(res.Body.String(), "Tamu Rahasia")) {

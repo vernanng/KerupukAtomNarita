@@ -36,7 +36,8 @@
 {{if .StatusNotice}}<p class="order-status-note" role="status">{{.StatusNotice}}</p>{{end}}
 {{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
 {{if and (eq .Status "late_paid") (not .ReturnView)}}{{block "order-resolution" .}}{{end}}{{end}}
-{{if .ReturnView}}<p class="order-return-note">{{if .Guest}}Anda membuka konfirmasi ini tanpa sesi peramban asal. Untuk melihat rincian lengkap atau melanjutkan pembayaran, buka kembali dari peramban yang Anda gunakan saat memesan.{{else}}Untuk melihat alamat lengkap, melanjutkan pembayaran, atau melihat semua riwayat pesanan, Anda dapat masuk ke akun Narita Anda.{{end}}</p>{{end}}
+{{$payable := and (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}
+{{if .ReturnView}}<p class="order-return-note">{{if .Guest}}Anda membuka konfirmasi ini tanpa sesi peramban asal. Untuk melihat rincian lengkap{{if $payable}} atau melanjutkan pembayaran{{end}}, buka kembali dari peramban yang Anda gunakan saat memesan.{{else}}Untuk melihat alamat lengkap{{if $payable}}, melanjutkan pembayaran,{{end}} atau melihat semua riwayat pesanan, Anda dapat masuk ke akun Narita Anda.{{end}}</p>{{end}}
 </section>
 <aside class="checkout-panel checkout-summary" aria-labelledby="order-summary">
 <h2 id="order-summary">Ringkasan pesanan</h2>
@@ -48,7 +49,7 @@
 <div><dt>Ongkir</dt><dd>{{rupiah .ShippingFee}}</dd></div>
 <div class="checkout-total"><dt>Total</dt><dd>{{rupiah .Total}}</dd></div>
 </dl>
-{{$canPay := and (not .ReturnView) (eq .Status "pending") .PaymentReady (not .PaymentHeld)}}
+{{$canPay := and (not .ReturnView) $payable}}
 {{if or $canPay .CanCheckPayment}}<div class="order-payment-actions">
 {{if $canPay}}{{template "order-payment" .}}{{end}}
 {{if .CanCheckPayment}}{{template "order-payment-check" .}}{{end}}
