@@ -22,15 +22,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
+      - name: Cache Xcode DerivedData
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/DerivedData
+            !${{ runner.temp }}/DerivedData/Logs
+          key: ios-dd-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.2-${{ hashFiles('ios/NaritaApp/**') }}
+          restore-keys: |
+            ios-dd-v2-${{ runner.os }}-${{ runner.arch }}-xcode27.2-
       - name: Build and unit test
+        shell: bash
         run: |
+          destination='platform=iOS Simulator,name=iPhone Air,OS=27.2'
           if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
             export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          elif [ -n "${NARITA_IOS_SIMULATOR_UDID:-}" ]; then
+            destination="platform=iOS Simulator,id=$NARITA_IOS_SIMULATOR_UDID"
           fi
-          xcodebuild build test \
+          # Let Xcode boot the simulator and build the app as part of test.
+          xcodebuild test -parallel-testing-enabled NO -showBuildTimingSummary \
             -project ios/NaritaApp/Narita.xcodeproj \
             -scheme Narita \
-            -destination 'platform=iOS Simulator,name=iPhone Air,OS=27.2' \
+            -destination "$destination" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -resultBundlePath "$RUNNER_TEMP/Narita.xcresult" \
             -skip-testing:NaritaUITests \
