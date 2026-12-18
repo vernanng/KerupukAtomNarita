@@ -417,3 +417,32 @@ func TestIOSOrderPackInventoryAndFreight(t *testing.T) {
 		t.Fatalf("inventory=%d weight=%d total=%d: %v", grams, storedWeight, storedTotal, err)
 	}
 }
+
+func TestRepeatCart(t *testing.T) {
+	s, _ := authFixture(t, nil)
+	mux := http.NewServeMux()
+	registerIOSOrders(mux, s, nil, nil)
+	if _, err := s.Exec("UPDATE online_stock SET kg=1,grams=1500"); err != nil {
+		t.Fatal(err)
+	}
+	iosOrderRequest(t, mux, "POST", "/cart/repeat", "{}", map[string]string{"Authorization": "Bearer expired"}, 401, nil)
+	const half = `{"variant":"bulat","quantity":1,"pack_grams":500}`
+	const full = `{"variant":"bulat","quantity":1,"pack_grams":1000}`
+	const other = `{"variant":"panjang","quantity":1,"pack_grams":500}`
+	for _, tc := range []struct{ current, add, want string }{
+		{"", half + "," + full, `["bulat"]`},
+		{full, half, `["bulat"]`},
+		{half, half + "," + full, `[]`},
+		{full, full + "," + other, `["panjang"]`},
+		{full, half, `["bulat"]`},
+	} {
+		var got map[string]json.RawMessage
+		iosOrderRequest(t, mux, "POST", "/cart/repeat", `{"current":[`+tc.current+`],"add":[`+tc.add+`]}`, nil, 200, &got)
+		if len(got) != 1 || string(got["allowed"]) != tc.want {
+			t.Fatalf("%+v: got %s", tc, got["allowed"])
+		}
+	}
+	for _, body := range []string{`{"current":[],"add":[]}`, `{"current":[` + half + "," + half + `],"add":[` + full + `]}`, `{"add":[` + full + `]}`} {
+		iosOrderRequest(t, mux, "POST", "/cart/repeat", body, nil, 400, nil)
+	}
+}

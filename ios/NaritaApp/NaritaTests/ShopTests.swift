@@ -27,6 +27,159 @@ import Testing
         #expect(session?.token == regular.token)
     }
 
+    @Test func reconcileRemoteCartAfterVerification() {
+        let local = CheckoutLine.cart(["bulat": 1])
+        let remote = CheckoutSavedCart(items: CheckoutLine.cart(["panjang": 2]))
+        #expect(remote.reconcile(local: local, edited: false) == .choose)
+        #expect(remote.reconcile(local: local, edited: true) == .choose)
+        #expect(remote.reconcile(local: [], edited: true) == .choose)
+        #expect(remote.reconcile(local: [], edited: false) == .restore)
+        #expect(remote.reconcile(local: remote.items, edited: true) == .unchanged)
+        #expect(CheckoutSavedCart(items: []).reconcile(local: local, edited: true) == .save)
+        #expect(CheckoutSavedCart(items: []).reconcile(local: local, edited: false) == .unchanged)
+    }
+
+    @Test func expiredClearDoesNotRestoreOldRemoteCart() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(41)
+        #expect(!shop.pendingCartClear)
+        shop.cart = ["bulat": 1]
+        let remote = CheckoutSavedCart(items: CheckoutLine.cart(shop.cart))
+        shop.cart = [:]
+        shop.expireSession("first")
+        #expect(!shop.pendingCartClear)
+        shop.token = "second"
+        shop.identifyCheckoutBuyer(41)
+        #expect(remote.reconcile(local: [], edited: shop.pendingCartClear) == .choose)
+        shop.acknowledgeCart([])
+        #expect(!shop.pendingCartClear)
+    }
+
+    @Test func legacyCartStaysWithRestoredSession() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let packs = ["bulat": 2]
+        defaults.set(packs, forKey: "cart")
+        let shop = Shop(defaults: defaults)
+        shop.restoreSavedSession("expired")
+        #expect(shop.cart.isEmpty)
+        shop.expireSession("expired")
+        #expect(shop.cart.isEmpty)
+        shop.token = "other"
+        shop.identifyCheckoutBuyer(42)
+        #expect(shop.cart.isEmpty)
+        shop.token = nil
+
+        defaults.set(packs, forKey: "cart")
+        shop.restoreSavedSession("valid")
+        #expect(shop.cart.isEmpty)
+        shop.identifyCheckoutBuyer(41)
+        #expect(shop.cart == packs)
+        shop.token = nil
+        defaults.set(packs, forKey: "cart")
+        shop.restoreSavedSession(nil)
+        #expect(shop.cart == packs)
+    }
+
+    @Test func expiredCartRequiresTheSameVerifiedBuyer() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        let buyer: Int64 = 41
+        let packs = ["bulat": 1, "bulat-500g": 2]
+        shop.token = "unverified"
+        shop.cart = packs
+        shop.expireSession("unverified")
+        #expect(shop.cart == packs)
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(buyer)
+        shop.cart = packs
+        shop.expireSession("stale")
+        #expect(shop.cart == packs)
+        shop.expireSession("first")
+        #expect(shop.sessionExpired)
+        #expect(shop.cart.isEmpty)
+        #expect(shop.interruptedCart == nil)
+
+        let reopened = Shop(defaults: defaults)
+        reopened.token = "other"
+        reopened.identifyCheckoutBuyer(buyer + 1)
+        #expect(reopened.cart.isEmpty)
+        #expect(reopened.interruptedCart == nil)
+        reopened.token = "second"
+        #expect(reopened.cart.isEmpty)
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == packs)
+        #expect(reopened.interruptedCart == nil)
+        #expect(reopened.restoredLocalCart)
+        reopened.cart = packs
+        #expect(!reopened.restoredLocalCart)
+
+        reopened.expireSession("second")
+        reopened.cart = ["panjang": 1]
+        reopened.token = "third"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == ["panjang": 1])
+        #expect(reopened.interruptedCart == packs)
+        reopened.expireSession("third")
+        reopened.cart = ["panjang": 2]
+        reopened.token = "next"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == ["panjang": 2])
+        #expect(reopened.interruptedCart == ["panjang": 1])
+        reopened.resolveInterruptedCart(restore: false)
+        #expect(reopened.cart == ["panjang": 2])
+        #expect(reopened.interruptedCart == packs)
+        reopened.resolveInterruptedCart(restore: true)
+        #expect(reopened.cart == packs)
+        #expect(reopened.interruptedCart == nil)
+        reopened.token = nil
+        reopened.token = "fourth"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart.isEmpty)
+    }
+
+    @Test func repeatOnlyAddsApprovedVarieties() throws {
+        let cart = ["bulat": 1, "panjang": 2]
+        let lines = CheckoutLine.cart(["bulat": 1, "bulat-500g": 1, "panjang": 3])
+        let partial = try JSONDecoder().decode(RepeatPreview.self, from: Data(#"{"allowed":["bulat"]}"#.utf8))
+        let updated = try partial.adding(lines, to: cart)
+        #expect(updated == ["bulat": 2, "bulat-500g": 1, "panjang": 2])
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(41)
+        shop.cart = cart
+        shop.tab = 2
+        let previous = shop.checkoutNavigationID
+        shop.applyRepeat(updated, partial: true)
+        #expect(shop.cart == updated)
+        #expect(shop.tab == 1)
+        #expect(shop.checkoutNavigationID != previous)
+        #expect(shop.repeatWasPartial)
+        let synced = CheckoutSavedCart(items: CheckoutLine.cart(cart))
+        let local = CheckoutLine.cart(updated)
+        #expect(synced.reconcile(local: local, edited: false, repeatBase: shop.repeatBase) == .save)
+        let changed = CheckoutSavedCart(items: [])
+        #expect(changed.reconcile(local: local, edited: false, repeatBase: shop.repeatBase) == .choose)
+        shop.acknowledgeCart(local)
+        #expect(shop.repeatBase == nil)
+        shop.cart = [:]
+        #expect(!shop.repeatWasPartial)
+        let unchanged = try RepeatPreview(allowed: []).adding(lines, to: cart)
+        #expect(unchanged == cart)
+        let all = try RepeatPreview(allowed: ["bulat", "panjang"]).adding(lines, to: [:])
+        #expect(CheckoutLine.cart(all) == lines)
+    }
+
     @Test func sessionChangeDiscardsDeliveryState() {
         let shop = Shop()
         let initialCart = shop.cart
