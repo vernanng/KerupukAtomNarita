@@ -1,2 +1,10 @@
 #!/bin/sh
-exec sh "$(dirname "$0")/run-preview" development "$@"
+set -eu
+cd "$(dirname "$0")/.."
+if [ "$#" = 1 ] && [ "$1" = --cloud ]; then
+  umask 077
+  [ -f .env.development ] || sh ops/run-preview development --init
+  mkdir -p .preview/development
+  exec node ops/dev-watch.cjs
+fi
+exec sh ops/run-preview development "$@"
