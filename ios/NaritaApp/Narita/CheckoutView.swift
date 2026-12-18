@@ -446,7 +446,7 @@ struct CheckoutView: View {
     }
 
     private func queueCartSave(_ cart: [CheckoutLine]) {
-        guard let owner = shop.token, shop.checkoutAccountID != nil else { return }
+        guard let owner = shop.token else { return }
         pendingCart = (owner, cart)
         guard !saving else { return }
         saving = true

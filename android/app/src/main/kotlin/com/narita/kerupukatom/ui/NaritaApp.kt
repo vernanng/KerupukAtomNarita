@@ -166,7 +166,10 @@ class NaritaViewModel(
         }
     }
 
+    private var ordersVisit = 0L
+
     fun selectCustomerTab(tab: CustomerTab) {
+        if (tab != CustomerTab.ORDERS) ordersVisit++
         _navState.update { it.copy(customerTab = tab) }
         _cartState.update { it.copy(checkoutBanner = null) }
         _ordersState.update { it.copy(orderFeedback = null) }
@@ -497,7 +500,10 @@ class NaritaViewModel(
         }
     }
 
-    fun repeatCustomerOrder(order: CustomerOrderCard) = orderAction { owner, record ->
+    fun repeatCustomerOrder(order: CustomerOrderCard) = repeatCustomerOrder(order, ordersVisit)
+
+    private fun repeatCustomerOrder(order: CustomerOrderCard, visit: Long) = orderAction { owner, record ->
+        if (visit != ordersVisit) return@orderAction
         if (!order.canRepeatOrder || record.receipts.none { it.card() == order }) return@orderAction
         val current = cartState.value.packQuantities
         fun feedback(message: String) = _ordersState.update { it.copy(orderFeedback = message) }
@@ -507,11 +513,12 @@ class NaritaViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            if (customerSession?.isBuyer(owner) == true) feedback("Stok belum dapat diperiksa. Coba lagi.")
+            if (visit == ordersVisit && customerSession?.isBuyer(owner) == true) feedback("Stok belum dapat diperiksa. Coba lagi.")
             return@orderAction
         }
         if (customerSession?.isBuyer(owner) != true) return@orderAction
-        if (current != cartState.value.packQuantities || _navState.value.customerTab != CustomerTab.ORDERS) {
+        if (visit != ordersVisit || _navState.value.customerTab != CustomerTab.ORDERS) return@orderAction
+        if (current != cartState.value.packQuantities) {
             feedback("Keranjang tidak diubah. Coba lagi untuk menambahkan pesanan.")
             return@orderAction
         }

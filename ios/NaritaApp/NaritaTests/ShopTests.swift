@@ -27,6 +27,33 @@ import Testing
         #expect(session?.token == regular.token)
     }
 
+    @Test func legacyCartStaysWithRestoredSession() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let packs = ["bulat": 2]
+        defaults.set(packs, forKey: "cart")
+        let shop = Shop(defaults: defaults)
+        shop.restoreSavedSession("expired")
+        #expect(shop.cart.isEmpty)
+        shop.expireSession("expired")
+        #expect(shop.cart.isEmpty)
+        shop.token = "other"
+        shop.identifyCheckoutBuyer(42)
+        #expect(shop.cart.isEmpty)
+        shop.token = nil
+
+        defaults.set(packs, forKey: "cart")
+        shop.restoreSavedSession("valid")
+        #expect(shop.cart.isEmpty)
+        shop.identifyCheckoutBuyer(41)
+        #expect(shop.cart == packs)
+        shop.token = nil
+        defaults.set(packs, forKey: "cart")
+        shop.restoreSavedSession(nil)
+        #expect(shop.cart == packs)
+    }
+
     @Test func expiredCartRequiresTheSameVerifiedBuyer() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

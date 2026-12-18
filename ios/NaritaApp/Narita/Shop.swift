@@ -111,7 +111,10 @@ enum API {
                 defaults.removeObject(forKey: "interrupted-cart-\(id)")
             }
             interruptedCarts = []
-            if token != nil { sessionExpired = false }
+            if token != nil {
+                sessionExpired = false
+                defaults.removeObject(forKey: "cart")
+            }
             checkoutAccountID = nil
             checkoutNavigationID = UUID()
             if oldValue != nil {
@@ -138,6 +141,20 @@ enum API {
         token = nil
     }
 
+    // Older builds shared one key. Only the original restored session may
+    // claim its draft, and only after /account verifies the bearer.
+    func restoreSavedSession(_ saved: String?) {
+        if let legacy = defaults.dictionary(forKey: "cart") as? [String: Int] {
+            if let saved {
+                defaults.set(legacy, forKey: "cart-" + CheckoutReview.legacyScope(saved))
+            } else if cart.isEmpty {
+                cart = legacy
+            }
+            defaults.removeObject(forKey: "cart")
+        }
+        token = saved
+    }
+
     func verifyCheckoutBuyer() async throws {
         guard let session = token, checkoutAccountID == nil else { return }
         let contact: CheckoutContact = try await request("/api/v1/account")
@@ -147,9 +164,10 @@ enum API {
     }
 
     func identifyCheckoutBuyer(_ id: Int64) {
-        guard token != nil, id > 0 else { return }
+        guard let token, id > 0 else { return }
         checkoutAccountID = id
-        let active = defaults.dictionary(forKey: "account-cart-\(id)") as? [String: Int]
+        let legacyKey = "cart-" + CheckoutReview.legacyScope(token)
+        let active = (defaults.dictionary(forKey: "account-cart-\(id)") ?? defaults.dictionary(forKey: legacyKey)) as? [String: Int]
         interruptedCarts = defaults.array(forKey: "interrupted-cart-\(id)") as? [[String: Int]] ?? []
         if let active, !active.isEmpty {
             if cart.isEmpty {
@@ -162,7 +180,8 @@ enum API {
         interruptedCarts.removeAll { $0 == cart }
         defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
         defaults.set(cart, forKey: "account-cart-\(id)")
-        defaults.removeObject(forKey: "cart")
+        defaults.removeObject(forKey: legacyKey)
+        defaults.removeObject(forKey: "guest-cart")
     }
 
     func resolveInterruptedCart(restore: Bool) {
@@ -185,7 +204,7 @@ enum API {
     var cart: [String: Int] {
         didSet {
             restoredLocalCart = false
-            defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "cart")
+            defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "guest-cart")
         }
     }
     var loadError: String?
@@ -199,9 +218,10 @@ enum API {
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-reset-cart") {
             defaults.removeObject(forKey: "cart")
+            defaults.removeObject(forKey: "guest-cart")
         }
         #endif
-        self.cart = defaults.dictionary(forKey: "cart") as? [String: Int] ?? [:]
+        self.cart = defaults.dictionary(forKey: "guest-cart") as? [String: Int] ?? [:]
     }
 
     private static let decoder = JSONDecoder()

@@ -24,7 +24,7 @@ import SwiftUI
                 guard !Task.isCancelled else { return }
                 if !restored, shop.token == nil {
                     switch savedSignIn {
-                    case .regular(let session): shop.token = session?.token
+                    case .regular(let session): shop.restoreSavedSession(session?.token)
                     case .protected: shop.protectsSavedSignIn = true
                     }
                 }
