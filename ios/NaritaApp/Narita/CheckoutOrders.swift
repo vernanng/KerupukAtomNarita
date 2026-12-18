@@ -255,7 +255,7 @@ struct CheckoutReceiptView: View {
     let notice: String?
     @State private var details: CheckoutOrder?
     @State private var browser: CheckoutPaymentPage?
-    @State private var paymentNeedsCheck = false
+    @AppStorage private var paymentNeedsCheck: Bool
     @State private var error: String?
     @State private var busy = false
     @State private var hasAppeared = false
@@ -269,6 +269,7 @@ struct CheckoutReceiptView: View {
         checkOnArrival: Bool = false, notice: String? = nil
     ) {
         self.receipt = receipt
+        _paymentNeedsCheck = AppStorage(wrappedValue: false, receipt.paymentCheckKey)
         self.initial = initial
         self.autoPay = autoPay
         self.checkOnArrival = checkOnArrival
@@ -415,7 +416,7 @@ struct CheckoutReceiptView: View {
                 Section {
                     Label(error, systemImage: "exclamationmark.circle")
                         .foregroundStyle(Brand.red)
-                    Button("Muat ulang pesanan") { Task { await refresh() } }
+                    Button("Muat ulang pesanan") { Task { await refresh(checkPayment: paymentNeedsCheck) } }
                         .disabled(busy)
                 }
             }
@@ -429,6 +430,10 @@ struct CheckoutReceiptView: View {
             hasAppeared = true
             owner = shop.token
             details = initial
+            if paymentNeedsCheck {
+                await checkReturnedPayment()
+                return
+            }
             if initial == nil || !autoPay { await refresh() }
             if autoPay { await beginPayment() }
             if checkOnArrival, details?.canCheckPayment == true { await refresh(checkPayment: true) }
@@ -514,11 +519,12 @@ struct CheckoutReceiptView: View {
     }
 
     private func checkReturnedPayment() async {
-        await refresh()
-        if details?.canCheckPayment == true {
+        if paymentNeedsCheck {
             await refresh(checkPayment: true)
+        } else {
+            await refresh()
+            if details?.canCheckPayment == true { await refresh(checkPayment: true) }
         }
-        if !busy, error == nil, !Task.isCancelled { paymentNeedsCheck = false }
     }
 
     private func refresh(checkPayment: Bool = false) async {
@@ -528,14 +534,27 @@ struct CheckoutReceiptView: View {
         defer { busy = false }
         let path = "/api/v1/orders/\(receipt.id)"
         do {
-            if checkPayment, details?.canCheckPayment == true {
-                let current: CheckoutOrder = try await shop.request(
-                    path + "/check-payment", method: "POST", headers: receipt.headers
-                )
-                if owner == shop.token || receipt.accessToken != nil { details = current }
+            let current: CheckoutOrder
+            var checked = false
+            if checkPayment {
+                do {
+                    current = try await shop.request(path + "/check-payment", method: "POST", headers: receipt.headers)
+                    checked = true
+                } catch let issue as APIError where issue.status == 503 {
+                    guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+                    current = try await shop.request(path, headers: receipt.headers)
+                }
             } else {
-                let current: CheckoutOrder = try await shop.request(path, headers: receipt.headers)
-                if owner == shop.token || receipt.accessToken != nil { details = current }
+                current = try await shop.request(path, headers: receipt.headers)
+            }
+            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            guard current.id == receipt.id else { throw URLError(.badServerResponse) }
+            details = current
+            if paymentNeedsCheck {
+                paymentNeedsCheck = receipt.shouldKeepPaymentCheck(current, inquirySucceeded: checked)
+                if paymentNeedsCheck {
+                    error = "Pembayaran belum dapat diperiksa. Coba periksa status lagi nanti."
+                }
             }
         } catch {
             guard !Task.isCancelled else { return }

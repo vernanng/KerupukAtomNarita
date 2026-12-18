@@ -270,18 +270,25 @@ internal class Checkout(
 
     suspend fun refresh(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
         val path = "orders/${order.id}"
+        var inquiryUnavailable = false
         val raw = if (order.status == "pending" || order.can_check_payment) {
             try {
                 session.orderRequest(owner, "$path/check-payment", "{}", order.order_access_token)
             } catch (e: CustomerSession.Rejected) {
                 if (e.status != 503) throw e
+                inquiryUnavailable = true
                 session.orderRequest(owner, path, null, order.order_access_token)
             }
         } else session.orderRequest(owner, path, null, order.order_access_token)
         val updated = naritaJson.decodeFromString<Receipt>(raw)
         require(updated.id == order.id)
+        val stillChecking = inquiryUnavailable && order.awaitingPaymentCheck && updated.status == "pending"
         val result = CheckoutRecord(record.pending, record.receipts.map {
-            if (it.id == updated.id) updated.copy(order_access_token = order.order_access_token) else it
+            if (it.id == updated.id) updated.copy(
+                order_access_token = order.order_access_token,
+                awaitingPaymentCheck = stillChecking,
+                can_pay = !stillChecking && updated.can_pay,
+            ) else it
         })
         save(owner, result)
         return result

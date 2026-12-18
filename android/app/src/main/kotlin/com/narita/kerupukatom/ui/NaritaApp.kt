@@ -494,7 +494,11 @@ class NaritaViewModel(
 
     fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
         val order = record.receipts.single { it.id == orderId }
-        showReceipts(owner, refresh(owner, record, order), "Status pesanan #$orderId diperbarui.")
+        val updated = refresh(owner, record, order)
+        val message = if (updated.receipts.single { it.id == orderId }.awaitingPaymentCheck)
+            "Pembayaran belum dapat diperiksa. Coba periksa status lagi nanti."
+        else "Status pesanan #$orderId diperbarui."
+        showReceipts(owner, updated, message)
     }
 
     private var browserPayment: Pair<Long, Long>? = null

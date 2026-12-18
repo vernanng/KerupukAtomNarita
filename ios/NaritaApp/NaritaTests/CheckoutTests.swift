@@ -104,6 +104,18 @@ import Testing
         """#
         let order = try JSONDecoder().decode(CheckoutOrder.self, from: Data(payload.utf8))
         #expect(order.createdDate != nil)
+        let receipt = CheckoutReceipt(id: order.id, accessToken: nil)
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: receipt.paymentCheckKey)
+        let reopened = CheckoutReceipt(id: order.id, accessToken: nil)
+        #expect(defaults.bool(forKey: reopened.paymentCheckKey))
+        let other = CheckoutReceipt(id: order.id + 1, accessToken: nil)
+        #expect(!defaults.bool(forKey: other.paymentCheckKey))
+        #expect(other.shouldKeepPaymentCheck(order, inquirySucceeded: true))
+        #expect(reopened.shouldKeepPaymentCheck(order, inquirySucceeded: false))
+        #expect(!reopened.shouldKeepPaymentCheck(order, inquirySucceeded: true))
         let end = try #require(order.deadline)
         #expect(order.canPay(at: end.addingTimeInterval(-1)))
         #expect(!order.canPay(at: end))

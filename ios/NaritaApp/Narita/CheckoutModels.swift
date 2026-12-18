@@ -287,6 +287,13 @@ struct CheckoutReceipt: Hashable {
     let id: Int
     let accessToken: String?
 
+    // Order IDs are unique within one server. Store no credentials here.
+    var paymentCheckKey: String { "payment-check-\(API.base.absoluteString)-\(id)" }
+
+    func shouldKeepPaymentCheck(_ order: CheckoutOrder, inquirySucceeded: Bool) -> Bool {
+        order.id != id || (order.status == "pending" && !inquirySucceeded)
+    }
+
     var headers: [String: String] {
         guard let accessToken else { return [:] }
         return ["X-Order-Token": accessToken]
