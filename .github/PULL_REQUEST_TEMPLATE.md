@@ -9,6 +9,11 @@ Refs #<issue-number>
 -
 <!-- Explain changes exceeding ~600 non-generated lines. -->
 
+## Coordination
+<!-- Run python3 ops/delivery.py plan before pushing. Use none when there is no overlap. -->
+- Shared paths, related PRs, owner and merge order:
+- Fixes grouped in this push and reason for any interrupted run:
+
 ## Verification Evidence
 - **Affected checks and results:**
 - **Browser / preview checks (if applicable):**
@@ -29,8 +34,10 @@ Use --routine only for routine self-review. A new commit needs a new decision. -
 See ops/docs/delivery.md. Update this PR after merge without a tracking commit. -->
 ## Delivery measurement
 - Cohort and change number, related PRs:
-- Active development and review minutes separately:
+<!-- Update after each round. Exclude waiting time. Use unknown for unavailable data. -->
+- Active development minutes:
+- Active review minutes by reviewer and round:
 - Per reviewer, confirmed defects, dismissed findings and suggestions:
-- Input/output tokens, other usage and measured cost or unknown:
+- Input/output tokens, other usage and measured cost by reviewer or unknown:
 - Final PR run and post-merge report, integration commits and rework reasons:
 - Day 7 and day 30 escaped defects, evidence and corrective PRs:
