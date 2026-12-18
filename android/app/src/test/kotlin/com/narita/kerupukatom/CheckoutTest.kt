@@ -17,6 +17,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class CheckoutTest {
+    @Test fun mixedPackQuoteMustMatchBasketAndTotal() {
+        val basket = cart.copy(deliveryMethod = DeliveryOption.KANTOR_POS).basket()
+        val half = PricedPack("bulat", 1, 500, 60000)
+        val full = PricedPack("bulat", 1, 1000, 120000)
+        fun quote(vararg packs: PricedPack, total: Long = 267300) =
+            OrderQuote("key", 180000, 87300, total, listOf("doku"), items = packs.toList())
+        quote(half, full).validate(basket)
+        for (invalid in listOf(quote(half), quote(full, full), quote(half, full, total = 180000),
+                quote(half.copy(quantity = 2), full), quote(half.copy(unit_price = Long.MAX_VALUE), full))) {
+            assertThrows(IllegalArgumentException::class.java) { invalid.validate(basket) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { quote(half, full).validate(cart.basket()) }
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val store = NaritaPreferencesStore(PreferenceDataStoreFactory.create(scope = scope) {
@@ -96,6 +110,35 @@ class CheckoutTest {
             assertEquals(2_440_000L, card.totalAmount)
             assertFalse(card.canPay)
             assertFalse(receipt.can_check_payment)
+        }
+    }
+
+    @Test fun restoredQuoteValidatesPackPricesBeforeDisplay() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val basket = cart.copy(packQuantities = persistentMapOf("bulat-500g" to 2L),
+                deliveryMethod = DeliveryOption.PICKUP).basket()
+            val pack = PricedPack("bulat", 2, 500, 60000)
+            suspend fun save(items: List<PricedPack>?) {
+                val quote = OrderQuote("a".repeat(32), 120000, 0, 120000, listOf("pay_at_store"),
+                    "b".repeat(64), items)
+                val record = CheckoutRecord(Review(0, basket, quote, "pay_at_store"))
+                store.saveCheckout(0, cipher.encrypt(naritaJson.encodeToString(CheckoutRecord.serializer(), record)))
+            }
+            save(null)
+            assertNotNull(checkout.load(0).pending)
+            save(listOf(pack))
+            assertEquals(120000L, checkout.load(0).pending!!.quote.items!!.single().amount)
+            for (bad in listOf(pack.copy(unit_price = Long.MAX_VALUE), pack.copy(unit_price = 59000),
+                pack.copy(pack_grams = 1000))) {
+                save(listOf(bad))
+                val before = store.checkout(0)
+                assertTrue(runCatching { checkout.load(0) }.exceptionOrNull() is Checkout.Damaged)
+                assertEquals(before, store.checkout(0))
+            }
+            assertEquals(0, server.requestCount)
         }
     }
 

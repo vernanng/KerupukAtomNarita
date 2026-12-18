@@ -12,6 +12,9 @@ final class CheckoutAutoFillTests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 12))
         add.tap()
         app.buttons["open-cart"].tap()
+        let halfPack = app.buttons["Tambah 1 kemasan Bulat, 500 g"]
+        XCTAssertTrue(halfPack.waitForExistence(timeout: 5))
+        halfPack.tap()
         app.buttons["Lanjut ke Pengiriman"].tap()
 
         let kantorPos = app.buttons.containing(.staticText, identifier: "Kantor Pos (Pos Reguler)").firstMatch
@@ -49,6 +52,12 @@ final class CheckoutAutoFillTests: XCTestCase {
         XCTAssertEqual(address.value as? String, "Jalan Merdeka 5")
         review.tap()
         XCTAssertTrue(app.navigationBars["Tinjau Pesanan"].waitForExistence(timeout: 8))
+        for (id, value) in [("postal-billable-weight", "2 kg"), ("checkout-review-total", "Rp 267.300")] {
+            let row = app.descendants(matching: .any)[id]
+            if !row.exists { app.collectionViews.firstMatch.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 4))
+            XCTAssertTrue(row.label.contains(value) || (row.value as? String) == value)
+        }
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Jalan Merdeka 5", "10110")).firstMatch.exists)
     }
 }

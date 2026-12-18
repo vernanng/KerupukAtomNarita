@@ -83,7 +83,7 @@ The products array contains one entry per pack. Each entry has a canonical varie
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/cart` | Fetches saved cart for signed-in customer (guest carts can also be held locally on device until quote/checkout). |
 | `PUT` | `/api/v1/cart` | Replaces saved cart line items `{ "items": [{ "variant": "bulat", "quantity": 2, "pack_grams": 1000 }] }`. |
-| `POST` | `/api/v1/checkout/quotes` | Accepts items, delivery method (`moro_pickup`, `kantor_pos`, regional 20 kg routes), recipient name, WhatsApp, and destination details. Validates postal prefix/Papua rules & stock, persists quote, and returns `quote_key`, `subtotal`, `shipping_fee`, `total`, and available payment methods. |
+| `POST` | `/api/v1/checkout/quotes` | Accepts items, delivery method (`moro_pickup`, `kantor_pos`, regional 20 kg routes), recipient name, WhatsApp, and destination details. Validates postal prefix/Papua rules & stock, persists quote, and returns `quote_key`, `subtotal`, `shipping_fee`, `total`, and available payment methods. Add `?include=items` for server-priced lines with `variant`, `quantity`, `pack_grams` and `unit_price` per pack. |
 | `POST` | `/api/v1/checkout/quotes/{key}/reserve` | Atomically reserves online stock and creates the order (`pay_at_store` or `doku`). The quote key makes retries idempotent. A different payment method on replay returns 409. |
 | `POST` | `/api/v1/orders/{id}/pay` | Initiates DOKU payment for an unpaid order (reusing `internal/httpserver/doku.go`) and returns `{ "payment_url": "https://...", "return_url": "https://.../orders/{id}/terima-kasih/{token}", "expires_at": "..." }`. |
 | `POST` | `/api/v1/orders/{id}/check-payment` | Triggers server-side DOKU inquiry check and returns refreshed order status. |

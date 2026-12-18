@@ -36,7 +36,7 @@ struct ProductVariety: Identifiable {
     var inStock: Bool { packs.contains(where: \.inStock) }
 
     func pack(grams: Int) -> Product? {
-        packs.first { $0.packGrams == grams } ?? packs.first
+        packs.first { $0.packGrams == grams }
     }
 
     static func grouped(from products: [Product]) -> [ProductVariety] {
@@ -147,6 +147,21 @@ enum API {
     }
 
     private static let decoder = JSONDecoder()
+
+    func packLimit(_ id: String) -> Int {
+        guard let product = products.first(where: { $0.id == id }), product.inStock else { return 0 }
+        // With less than one kilogram available, only a single 500 g pack fits.
+        // The server checks the combined quantity for all other stock levels.
+        if product.packGrams == 500,
+           products.contains(where: { $0.slug == product.slug && $0.packGrams == 1000 && !$0.inStock }) {
+            return 1
+        }
+        return Int(UInt32.max)
+    }
+
+    func canAdd(_ product: Product, quantity: Int = 1) -> Bool {
+        quantity > 0 && (cart[product.id] ?? 0) <= packLimit(product.id) - quantity
+    }
 
     var totalCartPacks: Int {
         cart.values.reduce(0, +)

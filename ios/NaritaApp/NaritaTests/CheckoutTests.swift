@@ -273,3 +273,51 @@ import Testing
         #expect(value == nil)
     }
 }
+
+extension CheckoutTests {
+    @Test func restoredQuoteValidatesPackPricesBeforeDisplay() throws {
+        let owner = CheckoutReview.scope(41)
+        var saved: String?
+        let storage = PendingCheckout.Storage(read: { _ in saved },
+            write: { _, _ in Issue.record("Unexpected write") }, remove: { _ in Issue.record("Unexpected removal") })
+        func restore(price: Int?, grams: Int = 500) throws -> PendingCheckout? {
+            var payload: [String: Any] = ["quote_key": String(repeating: "a", count: 32),
+                "payment_methods": ["pay_at_store"], "subtotal": 120000, "shipping_fee": 0, "total": 120000]
+            if let price {
+                let item: [String: Any] = ["variant": "bulat", "quantity": 2, "pack_grams": grams, "unit_price": price]
+                payload["items"] = [item]
+            }
+            let quote = try JSONDecoder().decode(CheckoutQuote.self, from: JSONSerialization.data(withJSONObject: payload))
+            let review = CheckoutReview(quote: quote, lines: CheckoutLine.cart(["bulat-500g": 2]),
+                                        delivery: .pickup, recipient: "Test", address: "", owner: owner)
+            let pending = PendingCheckout(review: review, method: .atStore)
+            saved = String(decoding: try JSONEncoder().encode(pending), as: UTF8.self)
+            return try PendingCheckout.load(owner: owner, storage: storage)
+        }
+        #expect(try restore(price: nil) != nil)
+        #expect(try restore(price: 60000)?.review.quote.items?.first?.unitPrice == 60000)
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: Int.max) }
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: 59000) }
+        #expect(throws: PendingCheckout.DamagedRecord.self) { try restore(price: 60000, grams: 1000) }
+    }
+
+    @Test func validateMixedPackQuote() throws {
+        let payload = #"""
+        {"quote_key":"key","payment_methods":["doku"],"subtotal":180000,"shipping_fee":87300,"total":267300,
+         "items":[{"variant":"bulat","quantity":1,"pack_grams":500,"unit_price":60000},
+                  {"variant":"bulat","quantity":1,"pack_grams":1000,"unit_price":120000}]}
+        """#
+        let lines = CheckoutLine.cart(["bulat": 1, "bulat-500g": 1])
+        let quote = try JSONDecoder().decode(CheckoutQuote.self, from: Data(payload.utf8))
+        #expect(quote.hasValidAmounts)
+        #expect(quote.matchesPacks(lines, delivery: .kantorPos))
+        #expect(!quote.matchesPacks(lines, delivery: .pickup))
+        #expect(!quote.matchesPacks(CheckoutLine.cart(["bulat": 1]), delivery: .kantorPos))
+        for (old, new) in [("267300", "180000"), ("60000", "59000"), ("60000", String(Int.max)),
+                           ("500", "1000"), ("unit_price", "missing")] {
+            let data = Data(payload.replacingOccurrences(of: old, with: new).utf8)
+            let invalid = try JSONDecoder().decode(CheckoutQuote.self, from: data)
+            #expect(!(invalid.hasValidAmounts && invalid.matchesPacks(lines, delivery: .kantorPos)))
+        }
+    }
+}

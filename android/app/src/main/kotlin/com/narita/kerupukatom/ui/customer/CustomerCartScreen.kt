@@ -98,6 +98,7 @@ fun CustomerCartScreen(
     onRecipientChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onSubmitOrder: () -> Unit,
+    onRefreshStock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showPostalSheet by remember { mutableStateOf(false) }
@@ -124,6 +125,8 @@ fun CustomerCartScreen(
         CartCalculator.productSubtotal(cartState.packQuantities, pricePerKg, pricePer500g)
     }
 
+    val missingPack = selectedLines.size != cartState.packQuantities.size
+    val available = !missingPack && selectedLines.all { it.variant.canOrder(it.packSize, it.count) }
     val selectedDest = cartState.selectedDestination
     val liveQuote = cartState.liveShippingQuote
     val effectiveRate = liveQuote?.ratePerKg ?: selectedDest?.ratePerKg
@@ -166,7 +169,7 @@ fun CustomerCartScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (selectedLines.isNotEmpty()) {
+                if (cartState.packQuantities.isNotEmpty()) {
                     TextButton(
                         onClick = onClearCart,
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -205,7 +208,22 @@ fun CustomerCartScreen(
             }
         }
 
-        if (selectedLines.isEmpty()) {
+        item(key = "refresh_stock") {
+            OutlinedButton(onClick = onRefreshStock, enabled = !cartState.refreshingStock) {
+                Text(if (cartState.refreshingStock) "Memeriksa stok…" else "Perbarui stok")
+            }
+            if (cartState.stockRefreshFailed) {
+                Text("Stok belum dapat diperbarui. Periksa koneksi dan coba lagi.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (missingPack) {
+            item(key = "missing_pack") {
+                Text("Ada kemasan yang tidak ditemukan. Perbarui stok atau kosongkan keranjang.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (selectedLines.isEmpty() && !missingPack) {
             item(key = "empty_cart") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -244,7 +262,7 @@ fun CustomerCartScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedLines.isNotEmpty()) {
             items(selectedLines, key = { it.packKey }) { line ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -285,13 +303,18 @@ fun CustomerCartScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        if (!line.variant.canOrder(line.packSize, line.count)) {
+                            Text("Stok tidak cukup. Kurangi jumlah atau hapus kemasan ini.",
+                                color = MaterialTheme.colorScheme.error)
+                        }
                         NaritaQuantityStepper(
                             count = line.count,
                             unitLabel = "kemasan ${line.packSize.label}",
                             centerDisplay = line.count.toString(),
                             variantName = line.variant.name,
                             onDelta = { delta -> onStepPackVariant(line.variant.key, line.packSize, delta) },
-                            canIncrement = line.variant.isPackInStock(line.packSize),
+                            canIncrement = line.variant.canOrder(line.packSize, line.count + 1),
+                            canIncrementFive = line.variant.canOrder(line.packSize, line.count + 5),
                             canDecrement = true,
                         )
                     }
@@ -636,7 +659,7 @@ fun CustomerCartScreen(
                         val needsAddress = cartState.deliveryMethod == DeliveryOption.KANTOR_POS ||
                             cartState.deliveryMethod == DeliveryOption.BATAM ||
                             cartState.deliveryMethod == DeliveryOption.KARIMUN
-                        val ctaEnabled = grandTotal != null &&
+                        val ctaEnabled = available && !cartState.refreshingStock && grandTotal != null &&
                             cartState.recipientName.isNotBlank() &&
                             cartState.whatsappPhone.isNotBlank() &&
                             phoneError == null &&
