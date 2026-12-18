@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -59,7 +60,7 @@ class CheckoutTest {
             val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
                 "", "2025-01-01", token, can_check_payment = true)
             server.enqueue(response("late_paid"))
-            val updated = checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            val updated = checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired.id)
             val check = server.takeRequest()
             assertEquals("POST", check.method)
             assertEquals("/api/v1/orders/1/check-payment", check.path)
@@ -72,7 +73,7 @@ class CheckoutTest {
             assertTrue(card.canRecheckPayment)
 
             server.enqueue(response("refunded"))
-            checkout.refresh(0, updated, late)
+            checkout.refresh(0, updated, late.id)
             val refresh = server.takeRequest()
             assertEquals("GET", refresh.method)
             assertEquals("/api/v1/orders/1", refresh.path)
@@ -96,7 +97,7 @@ class CheckoutTest {
             val expired = Receipt(1, "expired", 2_440_000, "batam", emptyList(),
                 "", "2025-01-01", token, can_check_payment = true)
             server.enqueue(MockResponse().setBody(raw))
-            checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired)
+            checkout.refresh(0, CheckoutRecord(receipts = listOf(expired)), expired.id)
             val check = server.takeRequest()
             assertEquals("/api/v1/orders/1/check-payment", check.path)
             assertEquals(token, check.getHeader("X-Order-Token"))
@@ -225,6 +226,87 @@ class CheckoutTest {
             assertEquals("a".repeat(32), cached.pending?.quote?.quote_key)
             assertTrue(checkout.load(0).receipts.isEmpty())
             assertTrue(checkout.load(8).receipts.isEmpty())
+
+            val awaiting = cached.receipts.first().copy(status = "pending", can_pay = true, expires_at = "2099-01-01T00:00:00Z")
+            checkout.markPaymentStarted(7, CheckoutRecord(review, listOf(awaiting)), awaiting)
+            val raw = naritaJson.encodeToString(Receipt.serializer(), awaiting)
+            server.enqueue(MockResponse().setBody("""{"orders":[$raw],"next_offset":null}"""))
+            val history = checkout.history(7, checkout.load(7))
+            assertFalse(history.receipts.single().can_pay)
+            assertTrue(history.receipts.single().awaitingPaymentCheck)
+            server.enqueue(MockResponse().setResponseCode(503))
+            server.enqueue(MockResponse().setBody(raw))
+            checkout.refresh(7, history, history.receipts.single().id)
+            val afterOutage = checkout.load(7)
+            assertTrue(afterOutage.receipts.single().awaitingPaymentCheck)
+            assertFalse(afterOutage.receipts.single().can_pay)
+            server.enqueue(MockResponse().setBody(raw))
+            val checked = checkout.refresh(7, afterOutage, afterOutage.receipts.single().id)
+            assertFalse(checked.receipts.single().awaitingPaymentCheck)
+            assertTrue(checked.receipts.single().can_pay)
+            assertNotNull(checked.pending)
+        }
+    }
+
+    @Test fun replayingReservationCannotBypassInterruptedPaymentCheck() = runBlocking {
+        MockWebServer().use { server ->
+            store.saveCustomerToken(cipher.encrypt("a".repeat(64)))
+            server.enqueue(MockResponse().setBody("""{"id":7,"customer_name":"Rika","whatsapp":"081234567890"}"""))
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val basket = cart.basket()
+            val quote = OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store", "doku"))
+            val order = Receipt(73, "pending", 180000, "moro_pickup", basket.items, "", "2026-12-13",
+                can_pay = true, expires_at = "2099-01-01T00:00:00Z", payment_method = "doku",
+                subtotal = 180000, shipping_fee = 0)
+            val raw = naritaJson.encodeToString(Receipt.serializer(), order)
+            for (payment in quote.payment_methods) {
+                val pending = Review(7, basket, quote, payment)
+                checkout.markPaymentStarted(7, CheckoutRecord(pending, listOf(order)), order)
+                val restarted = Checkout(session, store, cipher)
+                val saved = restarted.load(7)
+                if (payment == "doku") server.enqueue(MockResponse().setBody(raw))
+                else server.enqueue(MockResponse().setResponseCode(409).setBody(
+                    """{"error":{"message":"conflict","code":"payment_method_conflict","quote_key":"${quote.quote_key}","order":$raw}}"""))
+                restarted.reserve(saved.pending!!, saved) { basket }
+                val result = restarted.load(7)
+                assertNull(result.pending)
+                assertTrue(result.receipts.single().awaitingPaymentCheck)
+                assertFalse(result.receipts.single().can_pay)
+            }
+        }
+    }
+
+    @Test fun lostPaymentLinkAndUnavailableInquiryStayBlockedUntilChecked() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val order = Receipt(12, "pending", 200000, "kantor_pos", cart.basket().items, "", "2026-12-13",
+                "c".repeat(64), can_pay = true, expires_at = "2099-01-01T00:00:00Z")
+            val raw = naritaJson.encodeToString(Receipt.serializer(), order.copy(order_access_token = null))
+            val checking = checkout.markPaymentStarted(0, CheckoutRecord(receipts = listOf(order)), order)
+            server.enqueue(MockResponse().setResponseCode(502))
+            server.enqueue(MockResponse().setResponseCode(503))
+            server.enqueue(MockResponse().setBody(raw))
+            assertTrue(runCatching { checkout.payment(0, order) }.isFailure)
+            checkout.refresh(0, checking, order.id)
+            val reopened = Checkout(session, store, cipher)
+            val saved = reopened.load(0)
+            assertTrue(saved.receipts.single().awaitingPaymentCheck)
+            assertFalse(saved.receipts.single().can_pay)
+            assertEquals(order.order_access_token, saved.receipts.single().order_access_token)
+            server.enqueue(MockResponse().setBody(raw))
+            val checked = reopened.refresh(0, saved, order.id)
+            assertFalse(checked.receipts.single().awaitingPaymentCheck)
+            assertTrue(checked.receipts.single().can_pay)
+            assertEquals(4, server.requestCount)
+            for (suffix in listOf("/pay", "/check-payment", "", "/check-payment")) {
+                val request = server.takeRequest()
+                assertEquals("/api/v1/orders/12$suffix", request.path)
+                assertEquals(order.order_access_token, request.getHeader("X-Order-Token"))
+            }
         }
     }
 
@@ -235,14 +317,32 @@ class CheckoutTest {
             val checkout = Checkout(session, store, cipher)
             val token = "c".repeat(64)
             val order = Receipt(12, "pending", 200000, "kantor_pos", cart.basket().items,
-                "", "2026-12-13", token, can_pay = true)
+                "", "2026-12-13", token, can_pay = true, expires_at = "2099-01-01T00:00:00Z")
             val link = "https://sandbox.doku.com/checkout-link-v2/example"
-            server.enqueue(MockResponse().setBody("""{"payment_url":"$link"}"""))
+            val deadline = Instant.parse(order.expires_at!!)
+            assertTrue(order.card().canPayAt(deadline.minusSeconds(1)))
+            assertFalse(order.card().canPayAt(deadline))
+            assertFalse(order.copy(status = "paid").card().canPayAt(deadline.minusSeconds(1)))
+            for (expiry in listOf(null, "invalid", "2000-01-01T00:00:00Z")) {
+                val stale = order.copy(expires_at = expiry)
+                assertFalse(stale.card().canPayAt(Instant.now()))
+                assertTrue(runCatching { checkout.payment(0, stale) }.isFailure)
+            }
+            assertEquals(0, server.requestCount)
+            server.enqueue(MockResponse().setBody("""{"payment_url":"$link","expires_at":"2000-01-01T00:00:00Z"}"""))
+            assertTrue(runCatching { checkout.payment(0, order) }.isFailure)
+            assertEquals("/api/v1/orders/12/pay", server.takeRequest().path)
+            server.enqueue(MockResponse().setBody("""{"payment_url":"$link","expires_at":"$deadline"}"""))
+            checkout.markPaymentStarted(0, CheckoutRecord(receipts = listOf(order)), order)
             assertEquals(link, checkout.payment(0, order))
             assertEquals("/api/v1/orders/12/pay", server.takeRequest().path)
             server.enqueue(MockResponse().setBody("""{"id":12,"status":"paid","total":200000,
                 "delivery_method":"kantor_pos","items":[],"fulfillment_status":"","created_at":"2026-12-13"}"""))
-            val updated = checkout.refresh(0, CheckoutRecord(receipts = listOf(order)), order)
+            val restarted = Checkout(session, store, cipher)
+            val saved = restarted.load(0)
+            assertFalse(saved.receipts.single().can_pay)
+            assertEquals(token, saved.receipts.single().order_access_token)
+            val updated = restarted.refresh(0, saved, saved.receipts.single().id)
             val check = server.takeRequest()
             assertEquals("/api/v1/orders/12/check-payment", check.path)
             assertEquals(token, check.getHeader("X-Order-Token"))
@@ -251,7 +351,7 @@ class CheckoutTest {
             server.enqueue(MockResponse().setResponseCode(503))
             server.enqueue(MockResponse().setBody("""{"id":12,"status":"expired","total":200000,
                 "delivery_method":"kantor_pos","items":[],"fulfillment_status":"","created_at":"2026-12-13"}"""))
-            val fallback = checkout.refresh(0, CheckoutRecord(receipts = listOf(order)), order)
+            val fallback = checkout.refresh(0, CheckoutRecord(receipts = listOf(order)), order.id)
             assertEquals("expired", fallback.receipts.single().status)
         }
     }
@@ -265,6 +365,40 @@ class CheckoutTest {
     private suspend fun saveDraft() {
         store.saveCartAndDelivery(cart.packQuantities, DeliveryOption.PICKUP)
         store.saveContactDraft(cart.streetAddress, cart.recipientName, cart.whatsappPhone)
+    }
+
+    @Test fun paymentConflictOnlyRecoversTheOriginalQuote() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            saveDraft()
+            val key = "a".repeat(32)
+            val quote = OrderQuote(key, 180000, 0, 180000, listOf("pay_at_store", "doku"), "b".repeat(64))
+            val review = Review(0, cart.basket(), quote, "doku")
+            fun conflict(body: String) = MockResponse().setResponseCode(409).setBody(body)
+            val response = """{"error":{"code":"payment_method_conflict","message":"conflict",
+                "quote_key":"$key","order":$receipt}}"""
+            for (body in listOf("""{"error":{"code":"payment_method_conflict","message":"conflict"}}""",
+                response.replace(key, "f".repeat(32)), response.replace("180000", "123456"),
+                response.replace("pay_at_store", "doku"))) {
+                server.enqueue(conflict(body))
+                assertTrue(runCatching { checkout.reserve(review, checkout.load(0)) { cart.basket() } }.isFailure)
+                assertEquals(key, checkout.load(0).pending?.quote?.quote_key)
+                assertEquals(cart.packQuantities, store.readInitialSnapshot().cartQuantities)
+            }
+            server.enqueue(conflict(response))
+            checkout.reserve(review, checkout.load(0)) { cart.basket() }
+            val resolved = checkout.load(0)
+            assertNull(resolved.pending)
+            assertEquals(73L, resolved.receipts.single().id)
+            assertEquals("pay_at_store", resolved.receipts.single().payment_method)
+            assertEquals("c".repeat(64), resolved.receipts.single().order_access_token)
+            assertEquals(5, server.requestCount)
+            assertTrue(CustomerSession.Rejected(409, "", "out_of_stock").clearsReservation)
+            assertTrue(CustomerSession.Rejected(409, "", "stale_quote").clearsReservation)
+            assertFalse(CustomerSession.Rejected(409, "").clearsReservation)
+        }
     }
 
     @Test fun lostResponseReusesGuestQuoteAndClearsOnlyAfterReceipt() = runBlocking {

@@ -196,6 +196,11 @@ struct CheckoutOrder: Decodable, Identifiable {
         NaritaFormat.parseISO8601(expiresAt)
     }
 
+    func canPay(at now: Date) -> Bool {
+        guard canPay, status == "pending", let deadline else { return false }
+        return deadline > now
+    }
+
     var createdDate: Date? {
         NaritaFormat.parseISO8601(createdAt)
     }
@@ -266,15 +271,28 @@ struct CheckoutOrdersPage: Decodable {
 
 struct CheckoutPayment: Decodable {
     let url: URL
+    let expiresAt: String
+
+    func valid(at now: Date) -> Bool {
+        guard let expiry = NaritaFormat.parseISO8601(expiresAt) else { return false }
+        return expiry > now && url.scheme == "https" && url.host != nil && url.user == nil && url.password == nil
+    }
 
     enum CodingKeys: String, CodingKey {
-        case url = "payment_url"
+        case url = "payment_url", expiresAt = "expires_at"
     }
 }
 
 struct CheckoutReceipt: Hashable {
     let id: Int
     let accessToken: String?
+
+    // Order IDs are unique within one server. Store no credentials here.
+    var paymentCheckKey: String { "payment-check-\(API.base.absoluteString)-\(id)" }
+
+    func shouldKeepPaymentCheck(_ order: CheckoutOrder, inquirySucceeded: Bool) -> Bool {
+        order.id != id || (order.status == "pending" && !inquirySucceeded)
+    }
 
     var headers: [String: String] {
         guard let accessToken else { return [:] }

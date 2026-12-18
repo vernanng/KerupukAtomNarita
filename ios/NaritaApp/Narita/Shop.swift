@@ -68,7 +68,13 @@ struct EmptyResponse: Decodable {}
 struct APIError: LocalizedError {
     let status: Int
     let message: String
+    var code: String? = nil
+    var conflictBody: Data? = nil
     var errorDescription: String? { message }
+
+    var clearsReservation: Bool {
+        status == 400 || status == 404 || (status == 409 && (code == "out_of_stock" || code == "stale_quote"))
+    }
 }
 
 enum API {
@@ -316,7 +322,9 @@ enum API {
             }
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let detail = object?["error"] as? [String: Any]
-            throw APIError(status: status, message: detail?["message"] as? String ?? "Permintaan gagal. Coba lagi.")
+            let code = detail?["code"] as? String
+            throw APIError(status: status, message: detail?["message"] as? String ?? "Permintaan gagal. Coba lagi.",
+                           code: code, conflictBody: code == "payment_method_conflict" ? data : nil)
         }
         do {
             return try Self.decoder.decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)

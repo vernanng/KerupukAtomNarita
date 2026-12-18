@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -413,7 +415,7 @@ class NaritaViewModel(
         }
     }
 
-    private fun orderAction(action: suspend Checkout.(Long, CheckoutRecord) -> Unit) {
+    private fun orderAction(reserving: Boolean = false, action: suspend Checkout.(Long, CheckoutRecord) -> Unit) {
         if (checkoutBusy || checkout == null || customerSession == null) return
         val account = customerSession.state.value
         if (account.busy || account.retryRestore) {
@@ -436,7 +438,7 @@ class NaritaViewModel(
                 damagedCheckout = e
             } catch (e: CustomerSession.Rejected) {
                 if (!customerSession.isBuyer(owner)) return@launch
-                if (e.status in listOf(400, 404, 409)) {
+                if (e.clearsReservation && (reserving || review == null)) {
                     if (review != null) _ordersState.update { it.copy(pending = false) }
                     review = null
                     retryReservation = false
@@ -461,7 +463,7 @@ class NaritaViewModel(
         review = selected
     }
 
-    fun confirmCustomerOrder() = orderAction { owner, record ->
+    fun confirmCustomerOrder() = orderAction(reserving = true) { owner, record ->
         val selected = review ?: return@orderAction
         check(selected.owner == owner)
         if (record.pending == null && selected.basket != cartState.value.basket()) {
@@ -481,20 +483,57 @@ class NaritaViewModel(
             _cartState.update { it.afterReservation(selected.basket, committed) }
             refreshLiveQuoteIfNeeded()
         }
-        showReceipts(owner, result, cartState.value.receiptMessage(result.receipts.first().id))
+        val receipt = result.receipts.first()
+        val message = cartState.value.receiptMessage(receipt.id)
+        val method = if (receipt.payment_method == "doku") "DOKU" else "bayar saat ambil"
+        showReceipts(owner, result, if (receipt.payment_method == selected.payment) message
+            else "$message Pesanan sudah dibuat sebelumnya dengan metode $method. Periksa status sebelum membayar.")
         _navState.update { it.copy(customerTab = CustomerTab.ORDERS) }
         refreshStorefront(forceNetwork = true)
     }
 
     fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
-        val order = record.receipts.single { it.id == orderId }
-        showReceipts(owner, refresh(owner, record, order), "Status pesanan #$orderId diperbarui.")
+        val updated = refresh(owner, record, orderId)
+        val message = if (updated.receipts.single { it.id == orderId }.awaitingPaymentCheck)
+            "Pembayaran belum dapat diperiksa. Coba periksa status lagi nanti."
+        else "Status pesanan #$orderId diperbarui."
+        showReceipts(owner, updated, message)
+    }
+
+    private var browserPayment: Pair<Long, Long>? = null
+
+    fun paymentBrowserReturned() {
+        val (owner, orderId) = browserPayment ?: return
+        browserPayment = null
+        viewModelScope.launch {
+            snapshotFlow { checkoutBusy }.first { !it }
+            if (customerSession?.isBuyer(owner) == true) recheckCustomerOrder(orderId)
+        }
     }
 
     fun payOrder(orderId: Long, open: (String) -> Unit) = orderAction { owner, record ->
-        val url = payment(owner, record.receipts.single { it.id == orderId && it.can_pay })
+        val order = record.receipts.single { it.id == orderId }
+        val visit = ordersVisit
+        val checking = markPaymentStarted(owner, record, order)
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
+        showReceipts(owner, checking, "Periksa status pesanan #$orderId setelah pembayaran.")
+        if (visit != ordersVisit) return@orderAction
+        val url = try {
+            payment(owner, order)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The link response may have been lost after the server created
+            // an attempt. Reconcile this order without requesting another link.
+            if (customerSession?.isBuyer(owner) != true) return@orderAction
+            val updated = refresh(owner, checking, orderId)
+            showReceipts(owner, updated, "Halaman pembayaran tidak dibuka. Periksa status pesanan #$orderId.")
+            return@orderAction
+        }
+        if (visit != ordersVisit || customerSession?.isBuyer(owner) != true) return@orderAction
         try {
             open(url)
+            browserPayment = owner to orderId
         } catch (_: IllegalArgumentException) {
             checkoutError = "Halaman DOKU tidak dapat dibuka. Pastikan peramban tersedia, lalu coba lagi."
         }
@@ -593,6 +632,7 @@ fun NaritaApp(
     val cartState by viewModel.cartState.collectAsStateWithLifecycle()
     val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.paymentBrowserReturned() }
     val uri = LocalUriHandler.current
     val account = viewModel.customerSession?.state?.collectAsStateWithLifecycle()?.value
     val buyer = account?.takeUnless { it.busy || it.retryRestore }?.profile?.id

@@ -82,7 +82,22 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	wg.Wait()
 	order := confirmed[0]
-	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, account, 409, nil)
+	checkConflict := func(path string, headers map[string]string, key string, want iosOrder) {
+		t.Helper()
+		var result struct {
+			Error struct {
+				Code  string
+				Key   string `json:"quote_key"`
+				Order iosOrder
+			}
+		}
+		iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, headers, 409, &result)
+		if result.Error.Code != "payment_method_conflict" || result.Error.Key != key || !reflect.DeepEqual(result.Error.Order, want) {
+			t.Fatal("conflict did not return original buyer receipt and quote")
+		}
+	}
+	checkConflict(path, account, quote.Key, order)
+	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, wrongAccount, 404, nil)
 	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 240000 ||
 		order.CanPay || order.ExpiresAt != nil || order.RecipientName != "Dian" || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
 		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
@@ -132,6 +147,8 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	var recovered iosOrder
 	headers := map[string]string{"X-Guest-Token": guestQuote.GuestToken, "Idempotency-Key": guestQuote.Key}
+	checkConflict(guestPath, headers, guestQuote.Key, guest)
+	iosOrderRequest(t, mux, "POST", guestPath, `{"payment_method":"doku"}`, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	iosOrderRequest(t, mux, "POST", guestPath, reserve, headers, 200, &recovered)
 	if recovered.ID != guest.ID || recovered.AccessToken == "" || recovered.AccessToken != guest.AccessToken || recovered.Total != guest.Total {
 		t.Fatal("retry did not recover the original guest receipt")
@@ -282,6 +299,10 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &o)
 	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
 		t.Fatalf("expired unpaid order should still allow inquiry for its pending provider attempt: %+v", o)
+	}
+	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+	if attempts != 1 {
+		t.Fatal("expired hold opened another checkout")
 	}
 	if err := s.ExpireOrders(t.Context(), time.Now().Unix()); err != nil {
 		t.Fatal(err)

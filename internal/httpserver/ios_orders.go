@@ -384,7 +384,26 @@ func (a iosOrderAPI) reserve(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errOnlinePaymentUnavailable):
 		iosOrderError(w, http.StatusServiceUnavailable, "payment_unavailable", "Pembayaran online sementara tidak tersedia.", nil)
 	case errors.Is(err, sqlite.ErrReservationPaymentConflict):
-		iosOrderError(w, http.StatusConflict, "payment_method_conflict", "Pesanan sudah dibuat dengan cara pembayaran lain.", nil)
+		// A different method cannot replace a committed order. Recover only
+		// the receipt belonging to this buyer and this exact quote.
+		orders, readErr := a.readOrders(r, "SELECT "+iosOrderColumns+" FROM orders o"+iosOrderJoins+
+			" WHERE o.request_key=? AND (o.account_id=? OR o.guest_browser_hash=?) ORDER BY l.variant,l.pack_grams", key, b.accountValue(), b.guest)
+		if readErr != nil {
+			iosOrderFault(w, readErr)
+			return
+		}
+		if len(orders) != 1 {
+			iosOrderError(w, http.StatusConflict, "payment_method_conflict", "Periksa riwayat pesanan sebelum mencoba lagi.", nil)
+			return
+		}
+		original := orders[0]
+		if b.guest != nil {
+			original.AccessToken = iosGuestOrderToken(original.ID, b.guest)
+		}
+		iosOrderJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
+			"code": "payment_method_conflict", "message": "Pesanan sudah dibuat dengan cara pembayaran lain.",
+			"quote_key": key, "order": original,
+		}})
 	case errors.Is(err, sqlite.ErrReservationPaymentMethod):
 		iosOrderError(w, http.StatusBadRequest, "invalid_payment_method", "Pilih cara pembayaran yang tersedia.", nil)
 	case errors.Is(err, sql.ErrNoRows):

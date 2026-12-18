@@ -104,7 +104,29 @@ import Testing
         """#
         let order = try JSONDecoder().decode(CheckoutOrder.self, from: Data(payload.utf8))
         #expect(order.createdDate != nil)
-        #expect(order.deadline != nil)
+        let receipt = CheckoutReceipt(id: order.id, accessToken: nil)
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: receipt.paymentCheckKey)
+        let reopened = CheckoutReceipt(id: order.id, accessToken: nil)
+        #expect(defaults.bool(forKey: reopened.paymentCheckKey))
+        let other = CheckoutReceipt(id: order.id + 1, accessToken: nil)
+        #expect(!defaults.bool(forKey: other.paymentCheckKey))
+        #expect(other.shouldKeepPaymentCheck(order, inquirySucceeded: true))
+        #expect(reopened.shouldKeepPaymentCheck(order, inquirySucceeded: false))
+        #expect(!reopened.shouldKeepPaymentCheck(order, inquirySucceeded: true))
+        let end = try #require(order.deadline)
+        #expect(order.canPay(at: end.addingTimeInterval(-1)))
+        #expect(!order.canPay(at: end))
+        #expect(!order.canPay(at: end.addingTimeInterval(1)))
+        let malformed = payload.replacingOccurrences(of: "2026-12-13T10:30:00Z", with: "invalid")
+        let invalid = try JSONDecoder().decode(CheckoutOrder.self, from: Data(malformed.utf8))
+        #expect(!invalid.canPay(at: end.addingTimeInterval(-1)))
+        let link = #"{"payment_url":"https://sandbox.doku.com/checkout-link-v2/example","expires_at":"2026-12-13T10:30:00Z"}"#
+        let payment = try JSONDecoder().decode(CheckoutPayment.self, from: Data(link.utf8))
+        #expect(payment.valid(at: end.addingTimeInterval(-1)))
+        #expect(!payment.valid(at: end))
         #expect(order.formattedCreatedAt?.isEmpty == false)
         #expect(order.effectiveStatusCode == "pending")
     }
@@ -143,6 +165,23 @@ import Testing
             return retry.matches(receipt)
         }
         #expect(try matches(payload))
+        let online = PendingCheckout(review: review, method: .doku)
+        func conflict(_ quoteKey: String, _ body: String) -> APIError {
+            let raw = """
+            {"error":{"code":"payment_method_conflict","quote_key":"\(quoteKey)","order":\(body)}}
+            """
+            return APIError(status: 409, message: "conflict", code: "payment_method_conflict", conflictBody: Data(raw.utf8))
+        }
+        let issue = conflict(key, payload)
+        #expect(!issue.clearsReservation)
+        #expect(online.recoveredReceipt(issue)?.id == 73)
+        #expect(online.recoveredReceipt(issue)?.accessToken == guest)
+        #expect(retry.recoveredReceipt(issue) == nil)
+        #expect(online.recoveredReceipt(conflict("wrong", payload)) == nil)
+        #expect(online.recoveredReceipt(conflict(key, payload.replacingOccurrences(of: "180000", with: "123456"))) == nil)
+        #expect(APIError(status: 409, message: "", code: "out_of_stock").clearsReservation)
+        #expect(APIError(status: 409, message: "", code: "stale_quote").clearsReservation)
+        #expect(!APIError(status: 409, message: "").clearsReservation)
         let priced = try JSONDecoder().decode(CheckoutOrder.self, from: Data(payload.utf8))
         let reordered = CheckoutReview(quote: quote, lines: priced.items, delivery: .pickup,
                                        recipient: "Test", address: "", owner: review.owner)
