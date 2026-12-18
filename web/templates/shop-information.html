@@ -1,16 +1,16 @@
 {{define "storefront-information-links"}}
 <nav class="shop-service-links" aria-label="Informasi belanja">
-{{if not .}}
-<span class="footer-shortcuts">
-<a href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false">{{template "facebook-mark"}}Facebook</a>
-<a href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>Instagram</a>
-</span>
-{{end}}
 <a href="/policies/contact-information"{{if eq . "/policies/contact-information"}} aria-current="page"{{end}}>Kontak</a>
 <a href="/policies/shipping-policy"{{if eq . "/policies/shipping-policy"}} aria-current="page"{{end}}>Pengiriman</a>
 <a href="/policies/refund-policy"{{if eq . "/policies/refund-policy"}} aria-current="page"{{end}}>Pengembalian</a>
 <a href="/policies/privacy-policy"{{if eq . "/policies/privacy-policy"}} aria-current="page"{{end}}>Privasi</a>
 </nav>
+{{if not .}}
+<nav aria-label="Media sosial" class="footer-shortcuts">
+<a aria-label="Facebook" href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false">{{template "facebook-mark"}}</a>
+<a aria-label="Instagram" href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg></a>
+</nav>
+{{end}}
 {{end}}
 
 {{define "shop-information"}}<!doctype html>
