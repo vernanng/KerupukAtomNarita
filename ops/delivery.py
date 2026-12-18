@@ -1,6 +1,6 @@
 """Read-only PR review and delivery evidence. Run from the repository root."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import PurePosixPath
 import re
@@ -111,6 +111,74 @@ def seconds(start, end):
     return int((parse(end) - parse(start)).total_seconds())
 
 
+def owner_wait(pr):
+    """Measure only an explicitly recorded request and response on this head."""
+    body = re.sub(r"<!--.*?-->", "", pr["body"] or "", flags=re.S)
+    entries = re.findall(r"^- Owner decision timing:[ \t]*(.*)$", body, re.M)
+    if len(entries) != 1:
+        return None
+    fields = entries[0].split()
+    if len(fields) != 3 or fields[0] != pr["head"]["sha"]:
+        return None
+    try:
+        for value in fields[1:]:
+            datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        limit = pr.get("merged_at") or pr["updated_at"]
+        if seconds(pr["created_at"], fields[1]) < 0 or seconds(*fields[1:]) < 0 or seconds(fields[2], limit) < 0:
+            return None
+    except (ValueError, OverflowError):
+        return None
+    return seconds(*fields[1:])
+
+
+def handoff(pr, main):
+    number, head = pr["number"], pr["head"]["sha"]
+    behind = api(f"compare/{main}...{head}?per_page=1")["behind_by"]
+    blockers = []
+    if behind:
+        blockers.append("Coordinate merge order and integrate current main")
+    try:
+        review(pr, routine=True)
+    except ValueError as error:
+        blockers.append(str(error))
+
+    query = urlencode(dict(event="pull_request", head_sha=head, per_page=100))
+    runs = api("actions/workflows/go-ci.yml/runs?" + query, ".workflow_runs[]")
+    run = max((r for r in runs if r["head_sha"] == head and
+               any(p["number"] == number for p in r["pull_requests"])), key=lambda r: r["id"], default=None)
+    passed_at = None
+    if not run or run["status"] != "completed" or run["conclusion"] != "success":
+        blockers.append("Check the current Go CI run")
+    else:
+        jobs = api(f"actions/runs/{run['id']}/jobs?per_page=100", ".jobs[]")
+        missing = []
+        for name in ("go-ci", "Narita verification"):
+            matches = [j for j in jobs if j["name"] == name and j["head_sha"] == head]
+            if len(matches) != 1 or matches[0]["conclusion"] != "success":
+                missing.append(f"Verify {name}")
+        blockers.extend(missing)
+        if not missing:
+            passed_at = run["updated_at"]
+
+    current = api(f"pulls/{number}")
+    if (current["state"] != "open" or current["base"]["ref"] != "main" or
+            current["head"]["sha"] != head or current["body"] != pr["body"] or current["draft"] != pr["draft"]):
+        raise ValueError(f"PR #{number} changed. Refresh the queue.")
+    return dict(pr=number, url=pr["html_url"], draft=pr["draft"], head=head, behind_by=behind,
+                ci=run["html_url"] if run else None, ci_passed_at=passed_at, blockers=blockers,
+                owner_response_seconds=owner_wait(pr))
+
+
+def queue():
+    main = api("commits/main")["sha"]
+    rows = [handoff(pr, main) for pr in api("pulls?state=open&base=main&per_page=100", ".[]")]
+    if api("commits/main")["sha"] != main:
+        raise ValueError("Main changed. Refresh the queue.")
+    rows.sort(key=lambda row: (bool(row["blockers"]), row["ci_passed_at"] or "z", row["pr"]))
+    return dict(main=main, observed_at=datetime.now(timezone.utc).isoformat(),
+                advisory="Confirm dependencies, live required checks and owner authorization.", prs=rows)
+
+
 def report(pr):
     number = pr["number"]
     commits = api(f"pulls/{number}/commits?per_page=100", ".[]")
@@ -127,6 +195,9 @@ def report(pr):
         raise ValueError("No matching PR runs found")
     head_runs = [r for r in runs if r["head_sha"] == pr["head"]["sha"]]
     last = max(head_runs, key=lambda r: r["id"], default=None)
+    post_ci = None
+    if merged and last and last["conclusion"] == "success" and last["updated_at"] <= merged:
+        post_ci = seconds(last["updated_at"], merged)
     total = cancelled = 0
     for run in runs:
         # A retry can carry successful jobs forward. Count each execution once.
@@ -144,6 +215,8 @@ def report(pr):
     return {
         "pr": number, "head": pr["head"]["sha"],
         "delivery_seconds": seconds(opened, merged) if merged else None,
+        "owner_response_seconds": owner_wait(pr),
+        "post_ci_seconds": post_ci,
         "post_open_edits": sum(len(c["parents"]) == 1 and c["commit"]["committer"]["date"] > opened
                                for c in commits),
         "merge_commits": sum(len(c["parents"]) > 1 for c in commits),
@@ -160,6 +233,7 @@ def report(pr):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("queue", help="List open PRs by review and CI evidence, oldest passing CI first")
     planning = commands.add_parser("plan", help="Check shared files, main and active PR runs")
     planning.add_argument("paths", nargs="*", help="Planned repository-relative file names")
     checking = commands.add_parser("review")
@@ -168,7 +242,9 @@ if __name__ == "__main__":
     commands.add_parser("report").add_argument("pr", type=int)
     args = parser.parse_args()
     try:
-        if args.action == "plan":
+        if args.action == "queue":
+            result = queue()
+        elif args.action == "plan":
             result = plan(args.paths)
         else:
             pull = api(f"pulls/{args.pr}")

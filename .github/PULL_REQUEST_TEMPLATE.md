@@ -37,6 +37,9 @@ See ops/docs/delivery.md. Update this PR after merge without a tracking commit. 
 <!-- Update after each round. Exclude waiting time. Use unknown for unavailable data. -->
 - Active development minutes:
 - Active review minutes by reviewer and round:
+<!-- Record SHA request-UTC response-UTC for the current head, using YYYY-MM-DDTHH:MM:SSZ.
+Clear on revision. Timing alone never authorizes merge. -->
+- Owner decision timing: unknown
 - Per reviewer, confirmed defects, dismissed findings and suggestions:
 - Input/output tokens, other usage and measured cost by reviewer or unknown:
 - Final PR run and post-merge report, integration commits and rework reasons:
