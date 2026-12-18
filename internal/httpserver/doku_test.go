@@ -375,6 +375,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 		t.Fatalf("read unconfirmed refund event: %v", err)
 	}
 	check(customer, "POST", "/orders/2/resolution", url.Values{"action": {"refund"}}, 303, "")
+	check(customer, "GET", "/orders/2", nil, 200, "Tunggu konfirmasi dari Narita")
 	resPage := check(owner, "GET", "/orders/2/resolution", nil, 200, "Check refund with DOKU")
 	if !strings.Contains(resPage.Body.String(), "Submit a full refund for this transaction through the eligible") ||
 		strings.Contains(resPage.Body.String(), "Ajukan pengembalian penuh") {
@@ -389,6 +390,7 @@ func testDokuWorkedExample(t *testing.T, production bool) {
 	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, refundTime, false)
 	notify(refund, "late-refund", merchant, "REFUNDED", "FULL_REFUND", "IDR", 80000, refundTime, false)
 	status(2, "refunded")
+	check(customer, "GET", "/orders/2", nil, 200, "Pengembalian dana tercatat")
 	number(1, "SELECT COUNT(*) FROM doku_events WHERE source='notification' AND request_id='late-refund'")
 	number(1, "SELECT COUNT(*) FROM doku_events WHERE id=? AND digest=? AND outcome='verified'", refundEventID, refundDigest)
 	number(1, "SELECT COUNT(*) FROM doku_activity WHERE kind='refund' AND reference=? AND provider_reference=? AND amount=80000", late.Reference, refund.id)

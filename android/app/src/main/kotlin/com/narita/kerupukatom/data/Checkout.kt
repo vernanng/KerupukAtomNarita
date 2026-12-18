@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
@@ -101,14 +102,23 @@ internal data class Receipt(
     val order_access_token: String? = null, val can_pay: Boolean = false, val can_check_payment: Boolean = false,
     // Older cached receipts predate these fields. Require them on new reservations.
     val payment_method: String? = null, val subtotal: Long? = null, val shipping_fee: Long? = null,
+    val expires_at: String? = null,
+    // Local only. A list refresh is not a provider status inquiry.
+    val awaitingPaymentCheck: Boolean = false,
+    val payment_follow_up: String? = null,
 ) {
+    // Only a successful inquiry or a non-pending result releases the guard.
+    fun withPaymentCheck(required: Boolean): Receipt =
+        if (required && status == "pending") copy(can_pay = false, awaitingPaymentCheck = true)
+        else copy(awaitingPaymentCheck = false)
+
     fun card(): CustomerOrderCard {
         val label = when (status) {
             "pickup_unpaid" -> "Bayar saat ambil"
             "paid" -> "Lunas"
             "late_paid" -> "Pembayaran diterima"
             "refunded" -> "Dana dikembalikan"
-            "pending" -> "Menunggu pembayaran"
+            "pending" -> if (payment_follow_up == "contact_store") "Perlu pemeriksaan toko" else "Menunggu pembayaran"
             "expired" -> "Kedaluwarsa"
             "cancelled" -> "Dibatalkan"
             else -> "Perlu konfirmasi"
@@ -123,6 +133,8 @@ internal data class Receipt(
             id, created_at.take(10), status, label, listOf(deliveryTitle(delivery_method), fulfillment)
                 .filter { it.isNotEmpty() }.joinToString(" · "),
             items.joinToString(" · ") { it.summary }, items.associate { it.key to it.quantity }, total, true, can_pay,
+            expires_at?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            paymentFollowUp = payment_follow_up,
         )
     }
 }
@@ -210,21 +222,28 @@ internal class Checkout(
         check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
-        val raw = try {
-            session.orderRequest(owner, "checkout/quotes/${review.quote.quote_key}/reserve",
+        val receipt = try {
+            val raw = session.orderRequest(owner, "checkout/quotes/${review.quote.quote_key}/reserve",
                 naritaJson.encodeToString(mapOf("payment_method" to review.payment)), review.quote.guest_token)
+            naritaJson.decodeFromString<Receipt>(raw).also { require(it.payment_method == review.payment) }
         } catch (e: CustomerSession.Rejected) {
-            if (e.status in listOf(400, 404, 409)) save(owner, CheckoutRecord(receipts = previous.receipts))
-            throw e
+            if (e.clearsReservation) save(owner, CheckoutRecord(receipts = previous.receipts))
+            val original = e.original
+            if (e.status != 409 || e.code != "payment_method_conflict" ||
+                e.quoteKey != review.quote.quote_key || original == null ||
+                review.basket.delivery_method != "moro_pickup" || original.payment_method == review.payment ||
+                original.payment_method !in listOf("doku", "pay_at_store")) throw e
+            original
         }
-        val receipt = naritaJson.decodeFromString<Receipt>(raw)
         require(receipt.id > 0 && receipt.total == review.quote.total)
         require(receipt.subtotal == review.quote.subtotal && receipt.shipping_fee == review.quote.shipping_fee)
-        require(receipt.payment_method == review.payment && receipt.delivery_method == review.basket.delivery_method)
+        require(receipt.delivery_method == review.basket.delivery_method)
         require(receipt.items.sortedBy { it.key } == review.basket.items.sortedBy { it.key })
         require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
-        val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
+        val checking = previous.receipts.any { it.id == receipt.id && it.awaitingPaymentCheck }
+        val record = CheckoutRecord(receipts = listOf(receipt.withPaymentCheck(checking)) +
+            previous.receipts.filter { it.id != receipt.id })
         // A delayed response may arrive after a cart edit or a change of buyer.
         val committed = save(owner, record) { draft ->
             session.isBuyer(owner) && currentBasket() == review.basket &&
@@ -236,6 +255,7 @@ internal class Checkout(
     suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {
         require(owner > 0)
         val orders = linkedMapOf<Long, Receipt>()
+        val checking = record.receipts.filter { it.awaitingPaymentCheck }.map { it.id }.toSet()
         var offset = 0
         while (true) {
             val raw = session.orderRequest(owner, "orders?limit=50&offset=$offset", null)
@@ -244,7 +264,7 @@ internal class Checkout(
             for (order in page.orders) {
                 require(order.id > 0 && order.order_access_token == null)
                 order.card()
-                orders[order.id] = order
+                orders[order.id] = order.withPaymentCheck(order.id in checking)
             }
             val next = page.next_offset ?: break
             require(next > offset && next == offset + page.orders.size && orders.size > previousSize)
@@ -256,30 +276,52 @@ internal class Checkout(
         updated
     }
 
-    suspend fun refresh(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
+    suspend fun refresh(owner: Long, record: CheckoutRecord, orderId: Long): CheckoutRecord {
+        // The caller may still hold the receipt from before markPaymentStarted.
+        val order = record.receipts.single { it.id == orderId }
         val path = "orders/${order.id}"
+        var inquiryUnavailable = false
         val raw = if (order.status == "pending" || order.can_check_payment) {
             try {
                 session.orderRequest(owner, "$path/check-payment", "{}", order.order_access_token)
             } catch (e: CustomerSession.Rejected) {
                 if (e.status != 503) throw e
+                inquiryUnavailable = true
                 session.orderRequest(owner, path, null, order.order_access_token)
             }
         } else session.orderRequest(owner, path, null, order.order_access_token)
         val updated = naritaJson.decodeFromString<Receipt>(raw)
         require(updated.id == order.id)
+        val refreshed = updated.copy(order_access_token = order.order_access_token)
+            .withPaymentCheck(inquiryUnavailable && order.awaitingPaymentCheck)
         val result = CheckoutRecord(record.pending, record.receipts.map {
-            if (it.id == updated.id) updated.copy(order_access_token = order.order_access_token) else it
+            if (it.id == updated.id) refreshed else it
         })
         save(owner, result)
         return result
     }
 
-    @Serializable private class Link(val payment_url: String)
+    // Persist the need to check status before leaving for DOKU. A killed
+    // process must not re-enable a cached pay button on the next launch.
+    suspend fun markPaymentStarted(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
+        require(session.isBuyer(owner) && order in record.receipts)
+        val updated = CheckoutRecord(record.pending, record.receipts.map {
+            if (it.id == order.id) it.withPaymentCheck(true) else it
+        })
+        save(owner, updated)
+        return updated
+    }
+
+    @Serializable private class Link(val payment_url: String, val expires_at: String)
 
     suspend fun payment(owner: Long, order: Receipt): String {
+        val card = order.card()
+        check(card.canPayAt(Instant.now()))
         val raw = session.orderRequest(owner, "orders/${order.id}/pay", "{}", order.order_access_token)
-        val url = naritaJson.decodeFromString<Link>(raw).payment_url
+        val link = naritaJson.decodeFromString<Link>(raw)
+        val now = Instant.now()
+        check(card.canPayAt(now) && Instant.parse(link.expires_at).isAfter(now))
+        val url = link.payment_url
         require(url.matches(Regex("https://(checkout|jokul|sandbox|staging)[.]doku[.]com/(checkout-link-v2|checkout/link)/[a-zA-Z0-9_-]{1,128}")))
         return url
     }

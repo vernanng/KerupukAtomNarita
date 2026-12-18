@@ -85,7 +85,7 @@ class NaritaAppTest {
     @Test
     fun paymentFollowsTotalAndDisappearsAfterRefresh() {
         val receipt = Receipt(11, "pending", 838800, "kantor_pos",
-            listOf(OrderLine("panjang", 6, 1000)), "", "2026-12-13", can_pay = true)
+            listOf(OrderLine("panjang", 6, 1000)), "", "2026-12-13", can_pay = true, expires_at = "2099-01-01T00:00:00Z")
         val order = androidx.compose.runtime.mutableStateOf(receipt.card())
         var paidId = 0L
         var repeatId = 0L
@@ -108,6 +108,27 @@ class NaritaAppTest {
         pay.performClick()
         assertEquals(11L, paidId)
         composeTestRule.onNodeWithText("Menunggu pembayaran").assertExists()
+        composeTestRule.onNodeWithText("Batas pembayaran:", substring = true).assertExists()
+        for ((code, message) in listOf(
+            "contact_store" to "memeriksa pembayaran sebelumnya",
+            "refund_pending" to "Tunggu konfirmasi",
+            "refund_failed" to "Pengembalian dana gagal",
+            "awaiting_stock" to "menunggu stok pengganti",
+        )) {
+            composeTestRule.runOnIdle {
+                order.value = receipt.copy(
+                    status = if (code == "contact_store") "pending" else "late_paid",
+                    payment_follow_up = code,
+                ).card()
+            }
+            composeTestRule.onNodeWithText(message, substring = true).performScrollTo().assertIsDisplayed()
+            pay.assertDoesNotExist()
+            composeTestRule.onNodeWithText("Pesan lagi").assertDoesNotExist()
+            composeTestRule.onNodeWithText("Periksa status").assertIsEnabled()
+        }
+        composeTestRule.runOnIdle { order.value = receipt.copy(expires_at = "2000-01-01T00:00:00Z").card() }
+        pay.assertDoesNotExist()
+        composeTestRule.onNodeWithText("Batas pembayaran telah lewat.", substring = true).assertExists()
         composeTestRule.onNodeWithText("Periksa status").performScrollTo().performClick()
         pay.assertDoesNotExist()
         composeTestRule.onNodeWithText("Lunas").assertExists()

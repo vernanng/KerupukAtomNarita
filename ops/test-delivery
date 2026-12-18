@@ -58,7 +58,9 @@ def fake(path, items):
 report.__globals__["api"] = fake
 reject(report, dict(pr, commits=3))
 assert report(pr)["delivery_seconds"] is None
+assert report(pr)["post_ci_seconds"] is None
 data = report(dict(pr, merged_at=stamp(40)))
+assert data["post_ci_seconds"] == 5 and data["owner_response_seconds"] is None
 assert (data["post_open_edits"], data["merge_commits"]) == (1, 1)
 assert (data["runs"], data["reruns"], data["cancelled_runs"]) == (2, 1, 1)
 assert (data["head_ci_seconds"], data["delivery_seconds"]) == (20, 40)
@@ -102,4 +104,43 @@ reject(plan, [])
 remote["sha"] = "main"
 files.pop()
 reject(plan, [])
+
+# Owner response is an explicit interval, independent of time since CI.
+wait = module["owner_wait"]
+def timed(start, end, head=sha):
+    timing = f"\n- Owner decision timing: {head} {stamp(start)} {stamp(end)}"
+    return dict(pr, body=body.replace("- Owner decision timing: unknown", timing), updated_at=stamp(40))
+
+assert wait(timed(9, 14)) == 5
+assert wait(timed(22, 14)) is None and wait(timed(9, 41)) is None
+assert wait(timed(9, 14, "old")) is None
+assert wait(dict(timed(9, 14), merged_at=stamp(13))) is None
+assert wait(dict(timed(9, 14), body=timed(9, 14)["body"] * 2)) is None
+
+queue = module["queue"]
+candidate = dict(pr, html_url="pr", updated_at=stamp(40))
+other = dict(candidate, number=8, body=body.replace("pass", "pending"))
+passed = dict(head_sha=sha, status="completed", conclusion="success", id=5,
+              html_url="ci", updated_at=stamp(35), pull_requests=[candidate])
+jobs = [dict(name=name, conclusion="success", head_sha=sha) for name in ("go-ci", "Narita verification")]
+responses = {"commits/main": dict(sha="base"), "pulls?state=open&base=main&per_page=100": [other, candidate],
+             f"compare/base...{sha}?per_page=1": dict(behind_by=0),
+             "pulls/7": candidate, "pulls/8": other, "actions/runs/5/jobs?per_page=100": jobs}
+runs = [passed, dict(passed, id=6, head_sha="old")]
+
+def queue_api(path, items=None):
+    return runs if path.startswith("actions/workflows/") else responses[path]
+
+queue.__globals__["api"] = queue_api
+one, two = queue()["prs"]
+assert one["pr"] == 7 and one["draft"] and not one["blockers"] and one["ci_passed_at"] == stamp(35)
+assert two["pr"] == 8 and len(two["blockers"]) == 2 and two["ci"] is None
+jobs.pop()
+assert all(r["ci_passed_at"] is None for r in queue()["prs"])
+runs.append(dict(passed, id=7, status="in_progress", conclusion=None))
+assert all(r["blockers"] and not r["ci_passed_at"] for r in queue()["prs"])
+responses[f"compare/base...{sha}?per_page=1"]["behind_by"] = 1
+assert all(r["behind_by"] == 1 and len(r["blockers"]) >= 2 for r in queue()["prs"])
+responses["pulls/7"] = dict(candidate, body="new")
+reject(queue)
 PY

@@ -12,6 +12,26 @@ const (
 	dokuBonLinkFailure = "Tautan belum tersedia. Periksa status sebelum mencoba lagi."
 )
 
+// The resolution describes the next step, never a change in settlement.
+// A completed refund or replacement is represented by the order status.
+func paymentFollowUp(status string, held bool, choice, refundState string) string {
+	if held && (status == "pending" || status == "expired") {
+		return "contact_store"
+	}
+	if status == "late_paid" {
+		switch choice {
+		case "wait":
+			return "awaiting_stock"
+		case "refund":
+			if refundState == "FAILED" {
+				return "refund_failed"
+			}
+			return "refund_pending"
+		}
+	}
+	return ""
+}
+
 func acceptsHTML(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }

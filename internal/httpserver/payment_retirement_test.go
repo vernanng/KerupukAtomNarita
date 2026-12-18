@@ -42,6 +42,7 @@ func TestHistoricalPaymentHolds(t *testing.T) {
 		}
 	}
 	accessCode(t, owner.request("GET", "/admin/buku", nil), http.StatusNotFound, "")
+	checkPaymentFollowUp(t, customer, "pending", "contact_store", "Jangan bayar lagi")
 	noRetiredUI(customer, "/orders/1", "memeriksa pembayaran sebelumnya", `action="/orders/1/pay"`)
 	noRetiredUI(customer, "/bon/1", "Rp 140.000", `action="/bon/1/bayar"`)
 	accessCode(t, customer.request("GET", "/bon/1", nil), http.StatusOK, "Hubungi toko untuk memeriksa cicilan sebelumnya.")

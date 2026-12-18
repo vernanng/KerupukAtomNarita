@@ -191,9 +191,15 @@ struct CheckoutOrder: Decodable, Identifiable {
     let items: [CheckoutLine]
     let expiresAt, createdAt, accessToken: String?
     let canPay, canCheckPayment: Bool
+    private(set) var paymentFollowUp: String? = nil
 
     var deadline: Date? {
         NaritaFormat.parseISO8601(expiresAt)
+    }
+
+    func canPay(at now: Date) -> Bool {
+        guard !paymentHeld, canPay, status == "pending", let deadline else { return false }
+        return deadline > now
     }
 
     var createdDate: Date? {
@@ -210,7 +216,7 @@ struct CheckoutOrder: Decodable, Identifiable {
 
     var statusLabel: String {
         switch status {
-        case "pending": "Menunggu pembayaran"
+        case "pending": paymentHeld ? "Perlu pemeriksaan toko" : "Menunggu pembayaran"
         case "pickup_unpaid": "Bayar saat diambil"
         case "paid": "Dibayar"
         case "pickup_ready": "Siap diambil"
@@ -224,11 +230,19 @@ struct CheckoutOrder: Decodable, Identifiable {
         }
     }
 
-    var canRepeatOrder: Bool { status != "late_paid" }
+    var paymentHeld: Bool { paymentFollowUp == "contact_store" && (status == "pending" || status == "expired") }
+    var canRepeatOrder: Bool { status != "late_paid" && !paymentHeld }
 
     var paymentNotice: String? {
         switch status {
-        case "late_paid": "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+        case "pending", "expired": paymentHeld ? "Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya." : nil
+        case "late_paid":
+            switch paymentFollowUp {
+            case "awaiting_stock": "Anda memilih menunggu stok pengganti. Jangan bayar lagi."
+            case "refund_pending": "Permintaan pengembalian dana sudah diterima. Tunggu konfirmasi dari Narita. Jangan bayar lagi."
+            case "refund_failed": "Pengembalian dana gagal. Hubungi Narita dengan nomor pesanan ini. Jangan bayar lagi."
+            default: "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+            }
         case "refunded": "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
         default: nil
         }
@@ -251,6 +265,7 @@ struct CheckoutOrder: Decodable, Identifiable {
         case shippingFee = "shipping_fee", expiresAt = "expires_at", createdAt = "created_at"
         case accessToken = "order_access_token", canPay = "can_pay"
         case canCheckPayment = "can_check_payment"
+        case paymentFollowUp = "payment_follow_up"
     }
 }
 
@@ -266,15 +281,28 @@ struct CheckoutOrdersPage: Decodable {
 
 struct CheckoutPayment: Decodable {
     let url: URL
+    let expiresAt: String
+
+    func valid(at now: Date) -> Bool {
+        guard let expiry = NaritaFormat.parseISO8601(expiresAt) else { return false }
+        return expiry > now && url.scheme == "https" && url.host != nil && url.user == nil && url.password == nil
+    }
 
     enum CodingKeys: String, CodingKey {
-        case url = "payment_url"
+        case url = "payment_url", expiresAt = "expires_at"
     }
 }
 
 struct CheckoutReceipt: Hashable {
     let id: Int
     let accessToken: String?
+
+    // Order IDs are unique within one server. Store no credentials here.
+    var paymentCheckKey: String { "payment-check-\(API.base.absoluteString)-\(id)" }
+
+    func shouldKeepPaymentCheck(_ order: CheckoutOrder, inquirySucceeded: Bool) -> Bool {
+        order.id != id || (order.status == "pending" && !inquirySucceeded)
+    }
 
     var headers: [String: String] {
         guard let accessToken else { return [:] }

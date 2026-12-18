@@ -82,7 +82,22 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	wg.Wait()
 	order := confirmed[0]
-	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, account, 409, nil)
+	checkConflict := func(path string, headers map[string]string, key string, want iosOrder) {
+		t.Helper()
+		var result struct {
+			Error struct {
+				Code  string
+				Key   string `json:"quote_key"`
+				Order iosOrder
+			}
+		}
+		iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, headers, 409, &result)
+		if result.Error.Code != "payment_method_conflict" || result.Error.Key != key || !reflect.DeepEqual(result.Error.Order, want) {
+			t.Fatal("conflict did not return original buyer receipt and quote")
+		}
+	}
+	checkConflict(path, account, quote.Key, order)
+	iosOrderRequest(t, mux, "POST", path, `{"payment_method":"doku"}`, wrongAccount, 404, nil)
 	if confirmed[1].ID != order.ID || order.ID == 0 || order.Status != "pickup_unpaid" || order.Total != 240000 ||
 		order.CanPay || order.ExpiresAt != nil || order.RecipientName != "Dian" || len(order.Items) != 1 || order.Items[0].UnitPrice != 120000 {
 		t.Fatalf("orders after concurrent reservation: %+v", confirmed)
@@ -132,6 +147,8 @@ func TestIOSOrderPickupAndIsolation(t *testing.T) {
 	}
 	var recovered iosOrder
 	headers := map[string]string{"X-Guest-Token": guestQuote.GuestToken, "Idempotency-Key": guestQuote.Key}
+	checkConflict(guestPath, headers, guestQuote.Key, guest)
+	iosOrderRequest(t, mux, "POST", guestPath, `{"payment_method":"doku"}`, map[string]string{"X-Guest-Token": stale.GuestToken}, 404, nil)
 	iosOrderRequest(t, mux, "POST", guestPath, reserve, headers, 200, &recovered)
 	if recovered.ID != guest.ID || recovered.AccessToken == "" || recovered.AccessToken != guest.AccessToken || recovered.Total != guest.Total {
 		t.Fatal("retry did not recover the original guest receipt")
@@ -275,6 +292,18 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 		t.Fatalf("provider checkout: %+v with %d attempts", pay, attempts)
 	}
 	checkStock(1000)
+	// A manual hold takes precedence even if a pending DOKU attempt exists.
+	if _, err := s.Exec("INSERT INTO order_payment_holds(order_id) VALUES(?)", o.ID); err != nil {
+		t.Fatal(err)
+	}
+	var held iosOrder
+	iosOrderRequest(t, mux, "POST", path+"/check-payment", "{}", headers, 200, &held)
+	if held.PaymentFollowUp != "contact_store" || held.CanPay || held.CanCheckPayment || inquiries != 0 {
+		t.Fatal("held receipt must not start another inquiry or offer payment")
+	}
+	if _, err := s.Exec("DELETE FROM order_payment_holds WHERE order_id=?", o.ID); err != nil {
+		t.Fatal(err)
+	}
 	// Pin the timestamps for the shared native receipt and expire the hold.
 	if _, err := s.Exec("UPDATE orders SET created_at=1735689600,expires_at=1735690500 WHERE id=?", o.ID); err != nil {
 		t.Fatal(err)
@@ -282,6 +311,10 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &o)
 	if o.Status != "expired" || o.CanPay || !o.CanCheckPayment {
 		t.Fatalf("expired unpaid order should still allow inquiry for its pending provider attempt: %+v", o)
+	}
+	iosOrderRequest(t, mux, "POST", path+"/pay", "", headers, 409, nil)
+	if attempts != 1 {
+		t.Fatal("expired hold opened another checkout")
 	}
 	if err := s.ExpireOrders(t.Context(), time.Now().Unix()); err != nil {
 		t.Fatal(err)
@@ -364,7 +397,13 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 	if _, err := s.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(?,'refund','REQUESTED')", o.ID); err != nil {
 		t.Fatal(err)
 	}
-	checkReceipt("late_paid", "GET", "", "")
+	var requested iosOrder
+	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &requested)
+	if requested.Status != "late_paid" || requested.PaymentFollowUp != "refund_pending" ||
+		requested.CanPay || requested.CanCheckPayment || requested.Total != 2440000 {
+		t.Fatal("refund request must remain an unresolved late payment")
+	}
+	checkStock(remaining)
 	now := time.Now().UTC()
 	stamp := now.Format(time.RFC3339)
 	raw := dokuTestEvent(paymentOrder.Reference, "fixture-refund", "REFUNDED", "FULL_REFUND", 2440000, "IDR", "VIRTUAL_ACCOUNT_DOKU", now)

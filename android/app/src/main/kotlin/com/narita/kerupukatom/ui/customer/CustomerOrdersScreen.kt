@@ -27,6 +27,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +63,17 @@ fun CustomerOrdersScreen(
 ) {
     var unpaidOnly by remember { mutableStateOf(false) }
     val orders = ordersState.orders
+    val now by produceState(Instant.now(), orders) {
+        do {
+            value = Instant.now()
+            if (orders.none { it.status == "pending" && it.paymentDeadline?.isAfter(value) == true }) break
+            delay(1000)
+        } while (true)
+    }
+    val deadlineFormat = remember {
+        DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss z", Locale.forLanguageTag("id-ID"))
+            .withZone(ZoneId.systemDefault())
+    }
     val visibleOrders = remember(orders, unpaidOnly) {
         if (unpaidOnly) orders.filter { it.status == "pending" || it.status == "pickup_unpaid" } else orders
     }
@@ -214,7 +231,17 @@ fun CustomerOrdersScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        if (order.canPay) {
+                        if (order.status == "pending" && !order.paymentHeld) {
+                            val deadline = order.paymentDeadline
+                            val message = when {
+                                deadline == null -> "Batas pembayaran belum tersedia. Periksa status pesanan."
+                                !deadline.isAfter(now) -> "Batas pembayaran telah lewat. Periksa status pesanan."
+                                !order.canPay -> "Batas pembayaran: ${deadlineFormat.format(deadline)}. Periksa status pesanan."
+                                else -> "Batas pembayaran: ${deadlineFormat.format(deadline)}"
+                            }
+                            Text(message, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (order.canPayAt(now)) {
                             Button(
                                 onClick = { onPay(order.id) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

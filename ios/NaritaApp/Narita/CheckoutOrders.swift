@@ -171,8 +171,8 @@ struct OrdersView: View {
                     label: order.fulfillmentLabel ?? order.statusLabel
                 )
             }
-            if !order.canRepeatOrder {
-                Text("Stok belum cukup. Buka pesanan untuk melihat langkah berikutnya.")
+            if let notice = order.paymentNotice {
+                Text(notice)
                     .font(.subheadline)
             }
             if let created = order.formattedCreatedAt {
@@ -255,6 +255,7 @@ struct CheckoutReceiptView: View {
     let notice: String?
     @State private var details: CheckoutOrder?
     @State private var browser: CheckoutPaymentPage?
+    @AppStorage private var paymentNeedsCheck: Bool
     @State private var error: String?
     @State private var busy = false
     @State private var hasAppeared = false
@@ -268,6 +269,7 @@ struct CheckoutReceiptView: View {
         checkOnArrival: Bool = false, notice: String? = nil
     ) {
         self.receipt = receipt
+        _paymentNeedsCheck = AppStorage(wrappedValue: false, receipt.paymentCheckKey)
         self.initial = initial
         self.autoPay = autoPay
         self.checkOnArrival = checkOnArrival
@@ -312,7 +314,7 @@ struct CheckoutReceiptView: View {
                         LabeledContent("Dibuat", value: created)
                             .font(.subheadline)
                     }
-                    if let deadline = details.deadline, details.status == "pending" {
+                    if let deadline = details.deadline, details.status == "pending", !details.paymentHeld {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             if deadline > context.date {
                                 Label {
@@ -364,24 +366,28 @@ struct CheckoutReceiptView: View {
                             .foregroundStyle(Brand.muted)
                     }
                 }
-                if details.canPay || details.canCheckPayment {
+                if !details.paymentHeld && (details.status == "pending" || details.canCheckPayment) {
                     Section("Pembayaran") {
-                        if details.canPay {
-                            Button {
-                                Task { await beginPayment() }
-                            } label: {
-                                Text("Bayar sekarang")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, minHeight: 30)
+                        if details.canPay && !paymentNeedsCheck {
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                if details.canPay(at: context.date) {
+                                    Button {
+                                        Task { await beginPayment() }
+                                    } label: {
+                                        Text("Bayar sekarang")
+                                            .font(.headline)
+                                            .frame(maxWidth: .infinity, minHeight: 30)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.large)
+                                    .disabled(busy)
+                                } else if details.deadline == nil {
+                                    Text("Batas pembayaran belum tersedia. Periksa status pesanan.")
+                                }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
+                        }
+                        Button("Periksa status pembayaran") { Task { await checkReturnedPayment() } }
                             .disabled(busy)
-                        }
-                        if details.canCheckPayment {
-                            Button("Periksa status pembayaran") { Task { await refresh(checkPayment: true) } }
-                                .disabled(busy)
-                        }
                     }
                 }
                 Section {
@@ -410,7 +416,7 @@ struct CheckoutReceiptView: View {
                 Section {
                     Label(error, systemImage: "exclamationmark.circle")
                         .foregroundStyle(Brand.red)
-                    Button("Muat ulang pesanan") { Task { await refresh() } }
+                    Button("Muat ulang pesanan") { Task { await refresh(checkPayment: paymentNeedsCheck) } }
                         .disabled(busy)
                 }
             }
@@ -418,12 +424,16 @@ struct CheckoutReceiptView: View {
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
         .navigationTitle("Pesanan #\(receipt.id)")
-        .refreshable { await refresh() }
+        .refreshable { await refresh(checkPayment: paymentNeedsCheck) }
         .task {
             guard !hasAppeared else { return }
             hasAppeared = true
             owner = shop.token
             details = initial
+            if paymentNeedsCheck {
+                await checkReturnedPayment()
+                return
+            }
             if initial == nil || !autoPay { await refresh() }
             if autoPay { await beginPayment() }
             if checkOnArrival, details?.canCheckPayment == true { await refresh(checkPayment: true) }
@@ -509,9 +519,11 @@ struct CheckoutReceiptView: View {
     }
 
     private func checkReturnedPayment() async {
-        await refresh()
-        if details?.canCheckPayment == true {
+        if paymentNeedsCheck {
             await refresh(checkPayment: true)
+        } else {
+            await refresh()
+            if details?.canCheckPayment == true { await refresh(checkPayment: true) }
         }
     }
 
@@ -522,14 +534,27 @@ struct CheckoutReceiptView: View {
         defer { busy = false }
         let path = "/api/v1/orders/\(receipt.id)"
         do {
-            if checkPayment, details?.canCheckPayment == true {
-                let current: CheckoutOrder = try await shop.request(
-                    path + "/check-payment", method: "POST", headers: receipt.headers
-                )
-                if owner == shop.token || receipt.accessToken != nil { details = current }
+            let current: CheckoutOrder
+            var checked = false
+            if checkPayment {
+                do {
+                    current = try await shop.request(path + "/check-payment", method: "POST", headers: receipt.headers)
+                    checked = true
+                } catch let issue as APIError where issue.status == 503 {
+                    guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+                    current = try await shop.request(path, headers: receipt.headers)
+                }
             } else {
-                let current: CheckoutOrder = try await shop.request(path, headers: receipt.headers)
-                if owner == shop.token || receipt.accessToken != nil { details = current }
+                current = try await shop.request(path, headers: receipt.headers)
+            }
+            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            guard current.id == receipt.id else { throw URLError(.badServerResponse) }
+            details = current
+            if paymentNeedsCheck {
+                paymentNeedsCheck = receipt.shouldKeepPaymentCheck(current, inquirySucceeded: checked)
+                if paymentNeedsCheck {
+                    error = "Pembayaran belum dapat diperiksa. Coba periksa status lagi nanti."
+                }
             }
         } catch {
             guard !Task.isCancelled else { return }
@@ -539,22 +564,32 @@ struct CheckoutReceiptView: View {
 
     private func beginPayment() async {
         guard !busy, owner == shop.token || receipt.accessToken != nil else { return }
+        guard !paymentNeedsCheck, details?.canPay(at: .now) == true else {
+            await checkReturnedPayment()
+            return
+        }
         busy = true
         error = nil
         defer { busy = false }
         do {
+            paymentNeedsCheck = true
             let payment: CheckoutPayment = try await shop.request(
                 "/api/v1/orders/\(receipt.id)/pay", method: "POST", headers: receipt.headers
             )
             guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
-            guard payment.url.scheme == "https", payment.url.host != nil,
-                  payment.url.user == nil, payment.url.password == nil else {
-                throw CheckoutError("Tautan pembayaran tidak valid.")
+            let now = Date.now
+            guard details?.canPay(at: now) == true, payment.valid(at: now) else {
+                throw CheckoutError("Tautan pembayaran tidak valid atau sudah kedaluwarsa.")
             }
             browser = CheckoutPaymentPage(url: payment.url)
         } catch {
-            guard !Task.isCancelled else { return }
-            self.error = error.localizedDescription
+            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            // The server may already have an attempt. Never retry /pay automatically.
+            busy = false
+            await checkReturnedPayment()
+            if self.error == nil, details?.status == "pending" {
+                self.error = "Halaman pembayaran tidak dibuka. Periksa status pesanan sebelum mencoba lagi."
+            }
         }
     }
 }
