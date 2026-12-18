@@ -230,6 +230,16 @@ struct CheckoutOrder: Decodable, Identifiable {
         }
     }
 
+    struct ResolutionKey: Hashable {
+        let receipt: CheckoutReceipt
+        let followUp: String?
+    }
+
+    func resolutionKey(for receipt: CheckoutReceipt) -> ResolutionKey? {
+        guard status == "late_paid", id == receipt.id else { return nil }
+        return ResolutionKey(receipt: receipt, followUp: paymentFollowUp)
+    }
+
     var paymentHeld: Bool { paymentFollowUp == "contact_store" && (status == "pending" || status == "expired") }
     var canRepeatOrder: Bool { status != "late_paid" && !paymentHeld }
 
@@ -241,7 +251,7 @@ struct CheckoutOrder: Decodable, Identifiable {
             case "awaiting_stock": "Anda memilih menunggu stok pengganti. Jangan bayar lagi."
             case "refund_pending": "Permintaan pengembalian dana sudah diterima. Tunggu konfirmasi dari Narita. Jangan bayar lagi."
             case "refund_failed": "Pengembalian dana gagal. Hubungi Narita dengan nomor pesanan ini. Jangan bayar lagi."
-            default: "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+            default: "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Buka Pilihan penyelesaian pada rincian pesanan ini."
             }
         case "refunded": "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
         default: nil

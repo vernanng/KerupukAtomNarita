@@ -22,6 +22,17 @@ import Testing
             """#
             return try JSONDecoder().decode(CheckoutOrder.self, from: Data(json.utf8))
         }
+        let initial = try receipt("late_paid-order")
+        let selected = CheckoutReceipt(id: initial.id, accessToken: nil)
+        let key = try #require(initial.resolutionKey(for: selected))
+        #expect(initial.paymentNotice?.contains("Pilihan penyelesaian") == true)
+        #expect(initial.paymentNotice?.contains("Hubungi Narita") == false)
+        let waiting = try order("late_paid", "awaiting_stock")
+        let refund = try order("late_paid", "refund_pending")
+        let failed = try order("late_paid", "refund_failed")
+        #expect(waiting.resolutionKey(for: selected) != key)
+        #expect(refund.resolutionKey(for: selected) != key)
+        #expect(refund.resolutionKey(for: selected) != failed.resolutionKey(for: selected))
         for (code, message) in [("refund_pending", "Tunggu konfirmasi"), ("refund_failed", "Pengembalian dana gagal"),
                                 ("awaiting_stock", "menunggu stok pengganti"), ("unknown", "stok belum cukup")] {
             let late = try order("late_paid", code)

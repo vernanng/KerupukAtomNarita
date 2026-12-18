@@ -50,6 +50,16 @@ class CheckoutTest {
 
     @Test fun paymentFollowUpNeverOverridesSettlement() {
         val late = Receipt(1, "late_paid", 80000, "moro_pickup", emptyList(), "", "2025-01-01")
+        val initial = late.card()
+        assertNotNull(initial.resolutionKey)
+        assertTrue(initial.paymentNotice.orEmpty().contains("Pilihan penyelesaian"))
+        assertFalse(initial.paymentNotice.orEmpty().contains("Hubungi Narita"))
+        val waiting = initial.copy(paymentFollowUp = "awaiting_stock")
+        val refund = initial.copy(paymentFollowUp = "refund_pending")
+        assertNotEquals(initial.resolutionKey, waiting.resolutionKey)
+        assertNotEquals(initial.resolutionKey, refund.resolutionKey)
+        assertNotEquals(refund.resolutionKey, refund.copy(paymentFollowUp = "refund_failed").resolutionKey)
+        assertNull(initial.copy(status = "paid").resolutionKey)
         for ((code, message) in mapOf(
             "refund_pending" to "Tunggu konfirmasi",
             "refund_failed" to "Pengembalian dana gagal",
