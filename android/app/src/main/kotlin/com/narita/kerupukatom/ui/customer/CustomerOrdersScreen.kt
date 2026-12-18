@@ -231,7 +231,7 @@ fun CustomerOrdersScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        if (order.status == "pending") {
+                        if (order.status == "pending" && !order.paymentHeld) {
                             val deadline = order.paymentDeadline
                             val message = when {
                                 deadline == null -> "Batas pembayaran belum tersedia. Periksa status pesanan."

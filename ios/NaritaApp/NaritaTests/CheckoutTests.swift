@@ -13,6 +13,30 @@ import Testing
         return try JSONDecoder().decode(CheckoutOrder.self, from: Data(contentsOf: url))
     }
 
+    @Test func paymentFollowUpNeverOverridesSettlement() throws {
+        func order(_ status: String, _ followUp: String) throws -> CheckoutOrder {
+            let json = #"""
+            {"id":1,"status":"\#(status)","delivery_method":"moro_pickup","payment_method":"doku",
+             "payment_follow_up":"\#(followUp)","subtotal":80000,"shipping_fee":0,"total":80000,"items":[],
+             "can_pay":true,"can_check_payment":false,"expires_at":"2030-01-01T00:00:00Z"}
+            """#
+            return try JSONDecoder().decode(CheckoutOrder.self, from: Data(json.utf8))
+        }
+        for (code, message) in [("refund_pending", "Tunggu konfirmasi"), ("refund_failed", "Pengembalian dana gagal"),
+                                ("awaiting_stock", "menunggu stok pengganti"), ("unknown", "stok belum cukup")] {
+            let late = try order("late_paid", code)
+            #expect(late.paymentNotice?.contains(message) == true)
+            #expect(!late.canRepeatOrder)
+            #expect(!late.canPay(at: .distantPast))
+        }
+        let held = try order("pending", "contact_store")
+        #expect(!held.canPay(at: .distantPast))
+        #expect(!held.canRepeatOrder)
+        #expect(held.paymentNotice?.contains("Hubungi Narita") == true)
+        let paid = try order("paid", "refund_failed")
+        #expect(paid.paymentNotice == nil)
+    }
+
     @Test func paymentRecovery() throws {
         let late = try receipt("late_paid-order")
         let refunded = try receipt("refunded-order")

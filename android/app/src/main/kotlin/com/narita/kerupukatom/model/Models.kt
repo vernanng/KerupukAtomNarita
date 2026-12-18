@@ -210,15 +210,23 @@ data class CustomerOrderCard(
     val canRecheckPayment: Boolean,
     val canPay: Boolean = false,
     val paymentDeadline: java.time.Instant? = null,
+    val paymentFollowUp: String? = null,
 ) {
     fun canPayAt(now: java.time.Instant) =
-        canPay && status == "pending" && paymentDeadline?.isAfter(now) == true
+        !paymentHeld && canPay && status == "pending" && paymentDeadline?.isAfter(now) == true
 
-    val canRepeatOrder get() = status != "late_paid"
+    val paymentHeld get() = paymentFollowUp == "contact_store" && (status == "pending" || status == "expired")
+    val canRepeatOrder get() = status != "late_paid" && !paymentHeld
 
     val paymentNotice: String?
         get() = when (status) {
-            "late_paid" -> "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+            "pending", "expired" -> if (paymentHeld) "Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk memeriksa pembayaran sebelumnya." else null
+            "late_paid" -> when (paymentFollowUp) {
+                "awaiting_stock" -> "Anda memilih menunggu stok pengganti. Jangan bayar lagi."
+                "refund_pending" -> "Permintaan pengembalian dana sudah diterima. Tunggu konfirmasi dari Narita. Jangan bayar lagi."
+                "refund_failed" -> "Pengembalian dana gagal. Hubungi Narita dengan nomor pesanan ini. Jangan bayar lagi."
+                else -> "Pembayaran Anda sudah kami terima setelah batas waktu, tetapi stok belum cukup. Jangan bayar lagi. Hubungi Narita dengan nomor pesanan ini untuk membahas pilihan Anda."
+            }
             "refunded" -> "Pengembalian dana sudah dikonfirmasi. Periksa riwayat transaksi pada metode pembayaran yang Anda gunakan."
             else -> null
         }

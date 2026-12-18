@@ -105,6 +105,19 @@ All `/api/v1/admin/*` routes enforce the same `verifiedOwner` check as `/admin/*
 
 ---
 
+### Payment follow-up on receipts
+
+Order detail and history may include `payment_follow_up`. Use it only with the matching order status. Missing or unknown values retain the existing status guidance.
+
+| Status | Follow-up | Customer guidance |
+| --- | --- | --- |
+| pending or expired | `contact_store` | Contact the store about the prior payment. Disable payment and repeat actions. |
+| late_paid | `awaiting_stock` | The buyer agreed to wait for replacement stock. |
+| late_paid | `refund_pending` | A refund was requested and awaits confirmation. |
+| late_paid | `refund_failed` | Contact the store to follow up on the failed refund. |
+
+Keep payment and repeat actions disabled for all `late_paid` orders. Only `refunded` confirms a refund. A status refresh can replace the follow-up with a final receipt.
+
 ## 4. DOKU Payment Flow & Universal Links
 
 1. User taps **Bayar online (DOKU)** on checkout review.

@@ -292,6 +292,18 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 		t.Fatalf("provider checkout: %+v with %d attempts", pay, attempts)
 	}
 	checkStock(1000)
+	// A manual hold takes precedence even if a pending DOKU attempt exists.
+	if _, err := s.Exec("INSERT INTO order_payment_holds(order_id) VALUES(?)", o.ID); err != nil {
+		t.Fatal(err)
+	}
+	var held iosOrder
+	iosOrderRequest(t, mux, "POST", path+"/check-payment", "{}", headers, 200, &held)
+	if held.PaymentFollowUp != "contact_store" || held.CanPay || held.CanCheckPayment || inquiries != 0 {
+		t.Fatal("held receipt must not start another inquiry or offer payment")
+	}
+	if _, err := s.Exec("DELETE FROM order_payment_holds WHERE order_id=?", o.ID); err != nil {
+		t.Fatal(err)
+	}
 	// Pin the timestamps for the shared native receipt and expire the hold.
 	if _, err := s.Exec("UPDATE orders SET created_at=1735689600,expires_at=1735690500 WHERE id=?", o.ID); err != nil {
 		t.Fatal(err)
@@ -385,7 +397,13 @@ func testExpiredMobileOrder(t *testing.T, webPacks int, status string) {
 	if _, err := s.Exec("INSERT INTO payment_resolutions(order_id,choice,refund_state) VALUES(?,'refund','REQUESTED')", o.ID); err != nil {
 		t.Fatal(err)
 	}
-	checkReceipt("late_paid", "GET", "", "")
+	var requested iosOrder
+	iosOrderRequest(t, mux, "GET", path, "", headers, 200, &requested)
+	if requested.Status != "late_paid" || requested.PaymentFollowUp != "refund_pending" ||
+		requested.CanPay || requested.CanCheckPayment || requested.Total != 2440000 {
+		t.Fatal("refund request must remain an unresolved late payment")
+	}
+	checkStock(remaining)
 	now := time.Now().UTC()
 	stamp := now.Format(time.RFC3339)
 	raw := dokuTestEvent(paymentOrder.Reference, "fixture-refund", "REFUNDED", "FULL_REFUND", 2440000, "IDR", "VIRTUAL_ACCOUNT_DOKU", now)
