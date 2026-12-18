@@ -41,6 +41,7 @@ struct CheckoutView: View {
     @State private var savedCartOwner: String?
     @State private var lastSavedCart: [CheckoutLine]?
     @State private var pendingCart: (owner: String, items: [CheckoutLine])?
+    @State private var fetchingCart = false
     @State private var saving = false
     @State private var editedWhileLoading = false
     @State private var choosingCart = false
@@ -436,8 +437,11 @@ struct CheckoutView: View {
     }
 
     private func fetchSavedCart() async {
-        guard !saving else { return }
-        choosingCart = false
+        // Keep an unresolved choice (including a deliberate clear) through
+        // pull-to-refresh. Only one read can establish the next saved cart.
+        guard !saving, !fetchingCart, !choosingCart else { return }
+        fetchingCart = true
+        defer { fetchingCart = false }
         savedCart = []
         lastSavedCart = nil
         savedCartOwner = nil
@@ -446,6 +450,7 @@ struct CheckoutView: View {
         do {
             let remote: CheckoutSavedCart = try await shop.request("/api/v1/cart")
             guard !Task.isCancelled, shop.token == token, !saving, savedCartOwner == nil else { return }
+            cartError = nil
             savedCartOwner = token
             savedCart = remote.items.sorted { $0.id < $1.id }
             lastSavedCart = savedCart
@@ -465,7 +470,7 @@ struct CheckoutView: View {
     }
 
     private func queueCartSave(_ cart: [CheckoutLine]) {
-        guard let owner = shop.token, shop.checkoutAccountID != nil, savedCartOwner == owner else { return }
+        guard !choosingCart, let owner = shop.token, shop.checkoutAccountID != nil, savedCartOwner == owner else { return }
         pendingCart = (owner, cart)
         guard !saving else { return }
         saving = true
