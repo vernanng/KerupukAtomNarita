@@ -39,6 +39,26 @@ import Testing
         #expect(CheckoutSavedCart(items: []).reconcile(local: local, edited: false) == .unchanged)
     }
 
+    @Test func expiredClearDoesNotRestoreOldRemoteCart() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(41)
+        #expect(!shop.pendingCartClear)
+        shop.cart = ["bulat": 1]
+        let remote = CheckoutSavedCart(items: CheckoutLine.cart(shop.cart))
+        shop.cart = [:]
+        shop.expireSession("first")
+        #expect(!shop.pendingCartClear)
+        shop.token = "second"
+        shop.identifyCheckoutBuyer(41)
+        #expect(remote.reconcile(local: [], edited: shop.pendingCartClear) == .choose)
+        shop.acknowledgeEmptyCart()
+        #expect(!shop.pendingCartClear)
+    }
+
     @Test func legacyCartStaysWithRestoredSession() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

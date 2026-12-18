@@ -179,7 +179,7 @@ enum API {
         }
         interruptedCarts.removeAll { $0 == cart }
         defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
-        defaults.set(cart, forKey: "account-cart-\(id)")
+        if !cart.isEmpty { defaults.set(cart, forKey: "account-cart-\(id)") }
         defaults.removeObject(forKey: legacyKey)
         defaults.removeObject(forKey: "guest-cart")
     }
@@ -207,6 +207,19 @@ enum API {
         repeatWasPartial = partial
         checkoutNavigationID = UUID()
         tab = 1
+    }
+
+    // An empty stored dictionary is an explicit clear awaiting acknowledgement.
+    // No key means this device has no local opinion on a remote cart.
+    var pendingCartClear: Bool {
+        guard let id = checkoutAccountID, cart.isEmpty else { return false }
+        return defaults.dictionary(forKey: "account-cart-\(id)")?.isEmpty == true
+    }
+
+    func acknowledgeEmptyCart() {
+        if let id = checkoutAccountID, cart.isEmpty {
+            defaults.removeObject(forKey: "account-cart-\(id)")
+        }
     }
 
     private(set) var restoredLocalCart = false

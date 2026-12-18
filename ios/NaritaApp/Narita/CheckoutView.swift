@@ -457,14 +457,15 @@ struct CheckoutView: View {
             savedCartOwner = token
             savedCart = remote.items.sorted { $0.id < $1.id }
             lastSavedCart = savedCart
-            let decision = remote.reconcile(local: lines, edited: editedWhileLoading)
+            let decision = remote.reconcile(local: lines, edited: editedWhileLoading || shop.pendingCartClear)
             editedWhileLoading = false
             switch decision {
             case .restore:
                 shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
             case .save: queueCartSave(lines)
             case .choose: choosingCart = true
-            case .unchanged: break
+            case .unchanged:
+                if savedCart.isEmpty { shop.acknowledgeEmptyCart() }
             }
         } catch {
             guard !Task.isCancelled, shop.token == token, savedCartOwner == nil else { return }
@@ -492,6 +493,7 @@ struct CheckoutView: View {
                         "/api/v1/cart", method: "PUT", body: ["items": next.map(\.requestBody)]
                     )
                     guard shop.token == owner else { continue }
+                    if next.isEmpty { shop.acknowledgeEmptyCart() }
                     lastSavedCart = next
                     savedCart = next
                     savedCartOwner = owner
