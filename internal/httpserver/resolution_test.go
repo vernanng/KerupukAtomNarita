@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -26,6 +27,13 @@ func TestReplacementStock(t *testing.T) {
 	}
 	const path = "/orders/1/resolution"
 	const conflict = "Periksa kembali pilihan, tanggal, dan ketersediaan stok."
+	// The form was loaded before midnight WIB, but the write happens after midnight.
+	stale := resolution{ID: 1, Staff: true, Today: "2000-01-01"}
+	request := httptest.NewRequest(http.MethodPost, path, nil)
+	request.PostForm = url.Values{"action": {"offer"}, "date": {stale.Today}}
+	if err := (orderResolution{store: store}).applyResolution(request, stale); err != errResolutionConflict {
+		t.Fatalf("expired staff offer: %v", err)
+	}
 	offered := time.Now().UTC().AddDate(0, 0, 2)
 	day := offered.Format(time.DateOnly)
 	offer := url.Values{"action": {"offer"}, "date": {day}}

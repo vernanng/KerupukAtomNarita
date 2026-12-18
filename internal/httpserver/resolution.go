@@ -112,7 +112,9 @@ func (p orderResolution) applyResolution(r *http.Request, v resolution) error {
 		if _, err := time.Parse(time.DateOnly, day); !v.Staff || err != nil || day < v.Today {
 			return errResolutionConflict
 		}
-		res, err := p.store.ExecContext(ctx, `INSERT INTO payment_resolutions(order_id,offered_date) VALUES(?,?) ON CONFLICT(order_id) DO UPDATE SET offered_date=excluded.offered_date WHERE choice=''`, v.ID, day)
+		res, err := p.store.ExecContext(ctx, `INSERT INTO payment_resolutions(order_id,offered_date)
+ SELECT ?1,?2 WHERE ?2>=date('now','+7 hours')
+ ON CONFLICT(order_id) DO UPDATE SET offered_date=excluded.offered_date WHERE choice=''`, v.ID, day)
 		return resolutionChanged(res, err)
 	case "allocate":
 		if !v.Staff || v.Choice != "wait" {

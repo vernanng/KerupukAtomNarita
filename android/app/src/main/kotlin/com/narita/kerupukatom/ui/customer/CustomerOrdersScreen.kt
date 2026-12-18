@@ -265,7 +265,9 @@ fun CustomerOrdersScreen(
                                 Text("Bayar via DOKU")
                             }
                         }
-                        if (order.status == "late_paid") resolutionPanel(order.id)
+                        order.resolutionKey?.let { resolutionKey ->
+                            androidx.compose.runtime.key(resolutionKey) { resolutionPanel(order.id) }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

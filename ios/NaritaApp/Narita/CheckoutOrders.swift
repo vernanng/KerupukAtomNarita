@@ -334,9 +334,9 @@ struct CheckoutReceiptView: View {
                     }
                 }
                 .listRowBackground(Brand.goldSoft)
-                if details.status == "late_paid" {
+                if let key = details.resolutionKey(for: receipt) {
                     OrderResolutionSection(receipt: receipt, owner: owner) { await refresh() }
-                        .id(receipt)
+                        .id(key)
                 }
                 Section("Rincian pesanan") {
                     ForEach(details.items) { line in
