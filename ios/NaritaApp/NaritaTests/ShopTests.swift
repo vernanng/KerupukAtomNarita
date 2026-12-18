@@ -92,6 +92,16 @@ import Testing
         #expect(shop.totalCartPacks == 3)
         #expect(shop.totalCartGrams == 2000)
         #expect(shop.estimatedCartSubtotal == 240000)
+        #expect(varieties[1].pack(grams: 500) == nil)
+        let limited = payload.replacingOccurrences(of: #""cart_key":"bulat","pack_grams":1000,"in_stock":true"#,
+                                                   with: #""cart_key":"bulat","pack_grams":1000,"in_stock":false"#)
+        shop.products = try JSONDecoder().decode([Product].self, from: Data(limited.utf8))
+        #expect(shop.packLimit("bulat-500g") == 1)
+        #expect(shop.packLimit("bulat") == 0)
+        #expect(!shop.canAdd(products[0]))
+        shop.cart = [:]
+        #expect(shop.canAdd(products[0]))
+        #expect(!shop.canAdd(products[0], quantity: 2))
         shop.products = [products[2]]
         #expect(shop.varieties.map(\.slug) == ["panjang"])
         #expect(!shop.varieties[0].inStock)

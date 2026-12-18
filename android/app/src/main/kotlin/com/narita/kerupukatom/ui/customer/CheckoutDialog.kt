@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.narita.kerupukatom.model.CartCalculator
 import com.narita.kerupukatom.model.formatRupiah
 import com.narita.kerupukatom.ui.NaritaViewModel
 
@@ -54,7 +55,15 @@ internal fun CheckoutDialog(vm: NaritaViewModel) {
                     if (basket.address.isNotBlank()) Text(listOf(basket.address, basket.city, basket.postal_code)
                         .filter { it.isNotBlank() }.joinToString(", "))
                     HorizontalDivider()
-                    basket.items.forEach { Text(it.summary) }
+                    basket.items.forEach { line ->
+                        val price = quote.items?.firstOrNull { it.line == line }
+                        Text(line.summary + (price?.let { " · ${formatRupiah(it.amount)}" } ?: ""))
+                    }
+                    val grams = basket.items.sumOf { it.quantity * it.pack_grams }
+                    Text("Berat pesanan ${CartCalculator.formatWeightId(grams)}")
+                    if (basket.delivery_method == "kantor_pos" && grams % 1000L != 0L) {
+                        Text("Berat tagih Kantor Pos ${CartCalculator.billableKg(grams)} kg")
+                    }
                     Text("Subtotal ${formatRupiah(quote.subtotal)}")
                     Text("Ongkir ${formatRupiah(quote.shipping_fee)}")
                     Text("Total ${formatRupiah(quote.total)}", style = MaterialTheme.typography.titleLarge)

@@ -48,6 +48,8 @@ data class CartUiState(
     val recipientName: String = "",
     val whatsappPhone: String = "",
     val checkoutBanner: String? = null,
+    val refreshingStock: Boolean = false,
+    val stockRefreshFailed: Boolean = false,
 )
 
 @Immutable

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -51,6 +52,35 @@ import org.junit.Test
 class NaritaAppTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun stockRefreshUnlocksRestockedPackWithoutClearingTheCart() {
+        val initial = StorefrontUiState()
+        val state = androidx.compose.runtime.mutableStateOf(initial)
+        val cart = com.narita.kerupukatom.ui.state.CartUiState(
+            packQuantities = kotlinx.collections.immutable.persistentMapOf("warna-warni-bulat-500g" to 2L),
+            recipientName = "Dian", whatsappPhone = "081234567890",
+        )
+        composeTestRule.setContent {
+            NaritaAppShell(
+                navState = NavigationUiState(customerTab = CustomerTab.CART),
+                cartState = cart, storefrontState = state.value,
+                onRefreshStock = {
+                    state.value = initial.copy(storefront = initial.storefront.copy(
+                        variants = initial.storefront.variants.map { it.copy(inStock1Kg = true) }
+                    ))
+                },
+            )
+        }
+        val list = composeTestRule.onNode(hasScrollToIndexAction())
+        val review = composeTestRule.onNodeWithText("Tinjau pesanan")
+        list.performScrollToNode(hasText("Tinjau pesanan"))
+        review.assertIsNotEnabled()
+        list.performScrollToNode(hasText("Perbarui stok"))
+        composeTestRule.onNodeWithText("Perbarui stok").performClick()
+        list.performScrollToNode(hasText("Tinjau pesanan"))
+        review.assertIsEnabled()
+    }
 
     @Test
     fun paymentFollowsTotalAndDisappearsAfterRefresh() {

@@ -25,7 +25,8 @@ struct CheckoutReview: Codable, Hashable {
 
     var hasValidLines: Bool {
         !lines.isEmpty && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
-            !$0.variant.isEmpty && $0.quantity > 0 && ($0.packGrams == 500 || $0.packGrams == 1000)
+            !$0.variant.isEmpty && (1...Int(UInt32.max)).contains($0.quantity) &&
+                ($0.packGrams == 500 || $0.packGrams == 1000)
         }
     }
 
@@ -86,6 +87,7 @@ struct PendingCheckout: Codable, Equatable {
             let pending = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
             let quote = pending.review.quote
             guard pending.review.owner == owner, pending.review.hasValidLines, quote.hasValidAmounts,
+                  quote.matchesPacks(pending.review.lines, delivery: pending.review.delivery),
                   CheckoutReview.validKey(quote.key, length: 32),
                   quote.paymentMethods.contains(pending.method.rawValue),
                   owner == CheckoutReview.scope(nil) ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil
@@ -441,10 +443,11 @@ struct CheckoutDeliveryView: View {
         defer { loading = false }
         do {
             let quote: CheckoutQuote = try await shop.request(
-                "/api/v1/checkout/quotes", method: "POST", body: request
+                "/api/v1/checkout/quotes?include=items", method: "POST", body: request
             )
             guard shop.token == owner else { return }
-            guard CheckoutReview.validKey(quote.key, length: 32),
+            guard quote.matchesPacks(items, delivery: method),
+                  CheckoutReview.validKey(quote.key, length: 32),
                   owner == nil ? CheckoutReview.validKey(quote.guestToken, length: 64) : quote.guestToken == nil,
                   quote.hasValidAmounts else {
                 throw APIError(status: 0, message: "Tinjauan pesanan tidak lengkap. Coba lagi.")
@@ -500,13 +503,24 @@ struct CheckoutReviewView: View {
                     }
                 }
                 Section("Rincian pesanan") {
-                    ForEach(review.lines) { item in
+                    ForEach(review.quote.items ?? review.lines) { item in
                         LabeledContent {
-                            Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
-                                .monospacedDigit()
+                            VStack(alignment: .trailing) {
+                                Text("\(item.quantity) × \(checkoutWeight(item.packGrams))")
+                                if review.quote.items != nil, let price = item.unitPrice {
+                                    Text(rupiah(price * item.quantity))
+                                }
+                            }
+                            .monospacedDigit()
                         } label: {
                             OrderProductLabel(product: shop.products.first { $0.id == item.id }, fallback: item.variant)
                         }
+                    }
+                    let grams = review.lines.reduce(0) { $0 + $1.weight }
+                    LabeledContent("Berat pesanan", value: checkoutWeight(grams))
+                    if review.delivery == .kantorPos && !grams.isMultiple(of: 1000) {
+                        LabeledContent("Berat tagih Kantor Pos", value: "\((grams + 999) / 1000) kg")
+                            .accessibilityIdentifier("postal-billable-weight")
                     }
                     CheckoutTotals(subtotal: review.quote.subtotal, shipping: review.quote.shippingFee, total: review.quote.total)
                 }
@@ -615,6 +629,7 @@ struct CheckoutTotals: View {
             LabeledContent("Subtotal", value: rupiah(subtotal))
             LabeledContent("Ongkir", value: shipping == 0 ? "Gratis" : rupiah(shipping))
             LabeledContent("Total", value: rupiah(total))
+                .accessibilityIdentifier("checkout-review-total")
                 .font(.headline)
                 .foregroundStyle(Brand.ink)
         }

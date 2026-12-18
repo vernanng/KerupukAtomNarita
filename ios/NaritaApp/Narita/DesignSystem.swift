@@ -285,10 +285,12 @@ extension View {
 }
 
 struct PackAvailability: View {
+    @Environment(Shop.self) private var shop
     let product: Product
 
     var body: some View {
-        Label(product.inStock ? "Tersedia" : "Stok habis",
+        let available = shop.packLimit(product.id) == 1 ? "Maksimal 1 kemasan" : "Tersedia"
+        Label(product.inStock ? available : "Stok habis",
               systemImage: product.inStock ? "checkmark.circle.fill" : "xmark.circle.fill")
             .font(.caption.weight(.medium))
             .foregroundStyle(product.inStock ? Brand.muted : Brand.red)

@@ -407,7 +407,11 @@ private fun VariantProductCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     StatusPill(
-                        text = if (selectedInStock) "Tersedia" else "Stok habis",
+                        text = when {
+                            !selectedInStock -> "Stok habis"
+                            !variant.inStock1Kg -> "Maksimal 1 kemasan"
+                            else -> "Tersedia"
+                        },
                         tone = if (selectedInStock) PillTone.SUCCESS else PillTone.ERROR,
                     )
                 }
@@ -436,7 +440,8 @@ private fun VariantProductCard(
                 centerDisplay = selectedCount.toString(),
                 variantName = variant.name,
                 onDelta = { delta -> onDeltaPack(selectedPack, delta) },
-                canIncrement = selectedInStock,
+                canIncrement = variant.canOrder(selectedPack, selectedCount + 1),
+                canIncrementFive = variant.canOrder(selectedPack, selectedCount + 5),
                 canDecrement = true,
             )
         }

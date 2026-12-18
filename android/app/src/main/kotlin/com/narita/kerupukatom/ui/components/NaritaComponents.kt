@@ -153,6 +153,7 @@ fun NaritaQuantityStepper(
     variantName: String = "",
     centerDisplay: String = "$count $unitLabel",
     canIncrement: Boolean = true,
+    canIncrementFive: Boolean = canIncrement,
     canDecrement: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -216,7 +217,7 @@ fun NaritaQuantityStepper(
         StepperDeltaButton(
             label = "+5",
             description = "Tambah 5 $unitLabel$itemSuffix",
-            enabled = canIncrement,
+            enabled = canIncrementFive,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onDelta(5L)

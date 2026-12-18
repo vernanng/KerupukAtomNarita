@@ -54,9 +54,10 @@ struct CheckoutView: View {
     private var weight: Int { lines.reduce(0) { $0 + $1.weight } }
     private var estimate: Int { shop.estimatedCartSubtotal }
     private var unavailable: [CheckoutLine] {
-        lines.filter { line in
-            !shop.products.contains { $0.id == line.id && $0.inStock }
-        }
+        lines.filter { shop.packLimit($0.id) == 0 }
+    }
+    private var exceedsPackLimit: Bool {
+        lines.contains { $0.quantity > shop.packLimit($0.id) }
     }
 
     var body: some View {
@@ -206,6 +207,11 @@ struct CheckoutView: View {
                             price(product)
                         }
                     }
+                    if (shop.cart[product.id] ?? 0) > shop.packLimit(product.id) {
+                        Text("Kurangi jumlah \(variety.name) \(product.packLabel) untuk melanjutkan.")
+                            .font(.footnote)
+                            .foregroundStyle(Brand.red)
+                    }
                     quantityControls(for: product)
                 }
             }
@@ -320,7 +326,7 @@ struct CheckoutView: View {
                         Text("Lanjut ke Pengiriman")
                             .frame(maxWidth: .infinity, minHeight: 30)
                     }
-                    .disabled(lines.isEmpty || !unavailable.isEmpty)
+                    .disabled(lines.isEmpty || exceedsPackLimit)
                 }
             }
             .font(.headline)
@@ -337,11 +343,11 @@ struct CheckoutView: View {
 
     private func quantityControls(for product: Product) -> some View {
         let count = shop.cart[product.id] ?? 0
-        let limit = Int(UInt32.max)
+        let limit = max(count, shop.packLimit(product.id))
         let quantity = Binding(
             get: { shop.cart[product.id] ?? 0 },
             set: { amount in
-                if product.inStock || amount <= (shop.cart[product.id] ?? 0) {
+                if amount <= limit {
                     setQuantity(amount, for: product.id)
                 }
             }
@@ -367,7 +373,7 @@ struct CheckoutView: View {
                 quantityButton(1, product: product, count: count)
                     .disabled(count >= limit)
                 quantityButton(5, product: product, count: count)
-                    .disabled(count >= limit)
+                    .disabled(count + 5 > limit)
             }
             Stepper(value: quantity, in: 0...limit) {
                 Text("\(count) kemasan").monospacedDigit()
@@ -393,7 +399,7 @@ struct CheckoutView: View {
                 )
         }
         .accessibilityLabel("\(delta > 0 ? "Tambah" : "Kurangi") \(abs(delta)) kemasan \(product.name), \(product.packLabel)")
-        .disabled(delta < 0 ? count == 0 : !product.inStock)
+        .disabled(delta < 0 ? count == 0 : !shop.canAdd(product, quantity: delta))
     }
 
     private func setQuantity(_ amount: Int, for key: String) {
