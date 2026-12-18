@@ -42,7 +42,17 @@ func TestReplacementStock(t *testing.T) {
 	accessCode(t, customer.request(http.MethodPost, path, offer), http.StatusConflict, conflict)
 	accessCode(t, formerStaff.request(http.MethodGet, path, nil), 404, "")
 	accessCode(t, formerStaff.request(http.MethodPost, path, offer), 404, "")
+	if _, err := store.Exec("INSERT INTO payment_resolutions(order_id,offered_date) VALUES(1,'2000-01-01')"); err != nil {
+		t.Fatal(err)
+	}
+	expired := customer.request(http.MethodGet, path, nil)
+	accessCode(t, expired, http.StatusOK, `value="refund"`)
+	if strings.Contains(expired.Body.String(), `value="wait"`) || strings.Contains(expired.Body.String(), "2000-01-01") {
+		t.Fatal("expired restock offer still presented to buyer")
+	}
+	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {"2000-01-01"}}), http.StatusConflict, conflict)
 	expectRedirect(t, staff.request(http.MethodPost, path, offer), path)
+	accessCode(t, customer.request(http.MethodGet, path, nil), http.StatusOK, `value="wait"`)
 	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, "Check the selected action, date and stock availability.")
 	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {offered.AddDate(0, 0, 1).Format(time.DateOnly)}}), http.StatusConflict, conflict)
 	expectRedirect(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {day}}), path)

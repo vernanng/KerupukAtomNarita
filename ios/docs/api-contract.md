@@ -87,6 +87,8 @@ The products array contains one entry per pack. Each entry has a canonical varie
 | `POST` | `/api/v1/checkout/quotes` | Accepts items, delivery method (`moro_pickup`, `kantor_pos`, regional 20 kg routes), recipient name, WhatsApp, and destination details. Validates postal prefix/Papua rules & stock, persists quote, and returns `quote_key`, `subtotal`, `shipping_fee`, `total`, and available payment methods. Add `?include=items` for server-priced lines with `variant`, `quantity`, `pack_grams` and `unit_price` per pack. |
 | `POST` | `/api/v1/checkout/quotes/{key}/reserve` | Atomically reserves online stock and creates the order (`pay_at_store` or `doku`). The quote key makes retries idempotent. A different method on replay returns HTTP 409 with `error.code=payment_method_conflict`, the original `error.quote_key` and the buyer’s `error.order` receipt. Verify the key, buyer scope, method, packs, delivery and totals before clearing the pending reservation. Keep the key if the receipt is missing or inconsistent. Never auto-pay a recovered conflict. |
 | `POST` | `/api/v1/orders/{id}/pay` | Initiates DOKU payment for an unpaid order (reusing `internal/httpserver/doku.go`) and returns `{ "payment_url": "https://...", "return_url": "https://.../orders/{id}/terima-kasih/{token}", "expires_at": "..." }`. |
+| `GET` | `/api/v1/orders/{id}/resolution` | Read buyer progress and available choices using the same bearer or order token as the receipt. |
+| `POST` | `/api/v1/orders/{id}/resolution` | Record a confirmed buyer choice and return updated progress. |
 | `POST` | `/api/v1/orders/{id}/check-payment` | Triggers server-side DOKU inquiry check and returns refreshed order status. |
 | `GET` | `/api/v1/orders` | Signed-in customer's orders, supporting `?filter=unpaid` and offset and limit pagination. |
 | `GET` | `/api/v1/orders/{id}` | Order receipt & live status. Accessible to the owning account or via guest order access token returned at order creation. |
@@ -106,6 +108,8 @@ All `/api/v1/admin/*` routes enforce the same `verifiedOwner` check as `/admin/*
 ---
 
 ### Payment follow-up on receipts
+
+For a `late_paid` receipt, resolution returns `id`, Indonesian `message`, `wait_date` (empty or YYYY-MM-DD in WIB) and `can_refund`. Offer waiting only for a nonempty date and submit `{"choice":"wait","date":"2099-01-02"}` with that exact date. Offer `{"choice":"refund"}` only when permitted. This records a full refund request for staff follow-up. It never transfers money or reserves stock. After a 409 or uncertain response, read progress again before offering any action. Never send a guest credential in a URL.
 
 Order detail and history may include `payment_follow_up`. Use it only with the matching order status. Missing or unknown values retain the existing status guidance.
 

@@ -35,6 +35,7 @@ func registerIOSOrders(mux *http.ServeMux, store *sqlite.Store, payments *dokuPa
 		"POST /api/v1/cart/repeat":     api.repeatCart,
 		"POST /api/v1/checkout/quotes": api.quote, "POST /api/v1/checkout/quotes/{key}/reserve": api.reserve,
 		"GET /api/v1/orders": api.list, "GET /api/v1/orders/{id}": api.receipt,
+		"GET /api/v1/orders/{id}/resolution": api.resolution, "POST /api/v1/orders/{id}/resolution": api.resolution,
 		"POST /api/v1/orders/{id}/pay": api.pay, "POST /api/v1/orders/{id}/check-payment": api.checkPayment,
 	} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
