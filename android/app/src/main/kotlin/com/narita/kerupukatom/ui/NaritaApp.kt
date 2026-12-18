@@ -1,5 +1,7 @@
 package com.narita.kerupukatom.ui
 
+import com.narita.kerupukatom.ui.customer.ResolutionPanel
+import com.narita.kerupukatom.ui.customer.loadResolution
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -492,6 +494,9 @@ class NaritaViewModel(
         refreshStorefront(forceNetwork = true)
     }
 
+    internal suspend fun resolution(owner: Long, id: Long, choice: String?, date: String) =
+        checkNotNull(customerSession).loadResolution(owner, checkNotNull(checkout).load(owner), id, choice, date)
+
     fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
         val updated = refresh(owner, record, orderId)
         val message = if (updated.receipts.single { it.id == orderId }.awaitingPaymentCheck)
@@ -670,6 +675,18 @@ fun NaritaApp(
         onRefreshStock = { viewModel.refreshStorefront(forceNetwork = true) },
         onRefreshHistory = { viewModel.refreshHistory() },
         signedIn = buyer != null,
+        resolutionPanel = { id ->
+            val owner = buyer ?: 0L
+            androidx.compose.runtime.key(owner, id) {
+                ResolutionPanel(id) { choice, date ->
+                    viewModel.resolution(owner, id, choice, date).also {
+                        if (!it.can_refund && viewModel.customerSession?.isBuyer(owner) == true) {
+                            viewModel.recheckCustomerOrder(id)
+                        }
+                    }
+                }
+            }
+        },
         onRepeatOrder = viewModel::repeatCustomerOrder,
     )
 }
@@ -705,6 +722,7 @@ fun NaritaAppShell(
     onRefreshStock: () -> Unit = {},
     onRefreshHistory: () -> Unit = {},
     signedIn: Boolean = false,
+    resolutionPanel: @Composable (Long) -> Unit = {},
     onRepeatOrder: (CustomerOrderCard) -> Unit = {},
 ) {
     NaritaStorefrontTheme {
@@ -813,6 +831,7 @@ fun NaritaAppShell(
                         onRefreshStock = onRefreshStock,
                     )
                     CustomerTab.ORDERS -> CustomerOrdersScreen(
+                        resolutionPanel = resolutionPanel,
                         onRefreshHistory = if (signedIn) onRefreshHistory else null,
                         ordersState = ordersState,
                         shopInfo = storefrontState.storefront.shop,

@@ -34,6 +34,35 @@ enum KeychainStore {
         ]
     }
 
+    // List only metadata for this app and server. Never prompt for a protected sign-in.
+    @concurrent static func guestOrderIDs() async -> [Int] {
+        var query = key(account: "")
+        query.removeValue(forKey: kSecAttrAccount as String)
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        query[kSecUseAuthenticationContext as String] = context
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecSuccess, let rows = result as? [[String: Any]] {
+            return guestIDs(in: rows.compactMap { $0[kSecAttrAccount as String] as? String })
+        }
+        // Preserve access to the previous shortcut if enumeration is unavailable.
+        guard let raw = session(account: "last-guest-order")?.token, let id = Int(raw), id > 0 else { return [] }
+        return [id]
+    }
+
+    nonisolated static func guestIDs(in accounts: [String]) -> [Int] {
+        let prefix = "guest-order-"
+        let ids = accounts.compactMap { account -> Int? in
+            guard account.hasPrefix(prefix), let id = Int(account.dropFirst(prefix.count)),
+                  id > 0, account == prefix + String(id) else { return nil }
+            return id
+        }
+        return Set(ids).sorted(by: >)
+    }
+
     static func read(account: String) -> String? {
         session(account: account)?.token
     }

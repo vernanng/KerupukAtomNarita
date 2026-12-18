@@ -60,8 +60,10 @@ fun CustomerOrdersScreen(
     onRepeatOrder: (CustomerOrderCard) -> Unit,
     modifier: Modifier = Modifier,
     onRefreshHistory: (() -> Unit)? = null,
+    resolutionPanel: @Composable (Long) -> Unit = {},
 ) {
     var unpaidOnly by remember { mutableStateOf(false) }
+    var search by remember(onRefreshHistory == null) { mutableStateOf("") }
     val orders = ordersState.orders
     val now by produceState(Instant.now(), orders) {
         do {
@@ -74,8 +76,11 @@ fun CustomerOrdersScreen(
         DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss z", Locale.forLanguageTag("id-ID"))
             .withZone(ZoneId.systemDefault())
     }
-    val visibleOrders = remember(orders, unpaidOnly) {
-        if (unpaidOnly) orders.filter { it.status == "pending" || it.status == "pickup_unpaid" } else orders
+    val visibleOrders = remember(orders, unpaidOnly, search) {
+        orders.filter {
+            (!unpaidOnly || it.status == "pending" || it.status == "pickup_unpaid") &&
+                it.id.toString().contains(search)
+        }
     }
 
     LazyColumn(
@@ -93,6 +98,14 @@ fun CustomerOrdersScreen(
                 )
                 if (onRefreshHistory != null) {
                     OutlinedButton(onClick = onRefreshHistory) { Text("Perbarui pesanan") }
+                } else if (orders.isNotEmpty()) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it.filter(Char::isDigit).take(19) },
+                        label = { Text("Cari nomor pesanan tamu") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -150,11 +163,13 @@ fun CustomerOrdersScreen(
                             modifier = Modifier.size(56.dp),
                         )
                         Text(
-                            text = if (unpaidOnly) "Tidak ada tagihan aktif" else "Belum ada pesanan",
+                            text = if (search.isNotEmpty()) "Pesanan tidak ditemukan" else if (unpaidOnly) "Tidak ada tagihan aktif" else "Belum ada pesanan",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = if (unpaidOnly) {
+                            text = if (search.isNotEmpty()) {
+                                "Periksa nomor dan filter pesanan di perangkat ini."
+                            } else if (unpaidOnly) {
                                 "Tidak ada tagihan yang menunggu pembayaran saat ini."
                             } else {
                                 "Pesanan Anda akan muncul di sini setelah checkout."
@@ -250,6 +265,7 @@ fun CustomerOrdersScreen(
                                 Text("Bayar via DOKU")
                             }
                         }
+                        if (order.status == "late_paid") resolutionPanel(order.id)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

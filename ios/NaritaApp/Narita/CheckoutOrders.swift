@@ -16,6 +16,7 @@ struct OrdersView: View {
     @State private var pageScope: CheckoutOrderFilter?
     @State private var nextOffset: Int?
     @State private var selected: CheckoutReceipt?
+    @State private var guestIDs: [Int] = []
     @State private var consumedReturn: CheckoutReceipt?
     @State private var error: String?
     @State private var activeLoad: UUID?
@@ -25,32 +26,27 @@ struct OrdersView: View {
     }
     private var returnedReceipt: CheckoutReceipt? {
         shop.receiptID.map { id in
-            CheckoutReceipt(id: id, accessToken: shop.receiptToken ?? KeychainStore.read(account: "guest-order-\(id)"))
+            let token = shop.token == nil ? shop.receiptToken ?? KeychainStore.read(account: "guest-order-\(id)") : nil
+            return CheckoutReceipt(id: id, accessToken: token)
         }
     }
 
     var body: some View {
         List {
             if shop.token == nil {
-                if let receipt = lastGuestReceipt {
-                    Section("Pesanan tamu terakhir") {
-                        NavigationLink {
-                            CheckoutReceiptView(receipt: receipt)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "receipt")
-                                    .font(.title3)
-                                    .foregroundStyle(Brand.red)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Buka pesanan #\(receipt.id)")
-                                        .font(.headline)
-                                        .monospacedDigit()
-                                    Text("Disimpan di perangkat ini")
-                                        .font(.caption)
-                                        .foregroundStyle(Brand.muted)
+                if !guestIDs.isEmpty {
+                    Section("Pesanan tamu di perangkat ini") {
+                        ForEach(guestIDs, id: \.self) { id in
+                            NavigationLink {
+                                if let token = KeychainStore.read(account: "guest-order-\(id)"), !token.isEmpty {
+                                    CheckoutReceiptView(receipt: CheckoutReceipt(id: id, accessToken: token))
+                                } else {
+                                    Text("Struk tersimpan tidak dapat dibuka. Hubungi toko dengan nomor pesanan #\(id).")
                                 }
+                            } label: {
+                                Label("Buka pesanan #\(id)", systemImage: "receipt")
+                                    .monospacedDigit()
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 }
@@ -137,6 +133,9 @@ struct OrdersView: View {
         }
         .refreshable { await load() }
         .task(id: scope) { await load() }
+        .onChange(of: shop.tab) {
+            if shop.tab == 2, shop.token == nil { Task { await loadGuestIDs() } }
+        }
         .onChange(of: shop.tab, initial: true) { openReturnedReceiptIfNeeded() }
         .onChange(of: returnedReceipt) { _, receipt in
             if receipt != consumedReturn, selected != nil {
@@ -148,13 +147,6 @@ struct OrdersView: View {
             openReturnedReceiptIfNeeded()
         }
         .onChange(of: shop.token) { selected = nil }
-    }
-
-    private var lastGuestReceipt: CheckoutReceipt? {
-        if let receipt = returnedReceipt, receipt.accessToken != nil { return receipt }
-        guard let raw = KeychainStore.read(account: "last-guest-order"), let id = Int(raw),
-              let token = KeychainStore.read(account: "guest-order-\(id)") else { return nil }
-        return CheckoutReceipt(id: id, accessToken: token)
     }
 
     private func orderRow(_ order: CheckoutOrder) -> some View {
@@ -202,6 +194,12 @@ struct OrdersView: View {
         selected = receipt
     }
 
+    private func loadGuestIDs() async {
+        let ids = await KeychainStore.guestOrderIDs()
+        guard !Task.isCancelled, shop.token == nil else { return }
+        guestIDs = ids
+    }
+
     private func load(offset: Int = 0) async {
         let filter = scope
         let attempt = UUID()
@@ -212,8 +210,10 @@ struct OrdersView: View {
         }
         guard filter.owner != nil else {
             activeLoad = nil
+            await loadGuestIDs()
             return
         }
+        guestIDs = []
         activeLoad = attempt
         error = nil
         defer { if activeLoad == attempt { activeLoad = nil } }
@@ -282,7 +282,7 @@ struct CheckoutReceiptView: View {
                 Label(notice, systemImage: "exclamationmark.circle")
                     .foregroundStyle(Brand.muted)
             }
-            if let details, owner == shop.token || receipt.accessToken != nil {
+            if let details, owner == shop.token {
                 Section {
                     HStack(alignment: .center) {
                         NaritaStatusBadge(
@@ -334,6 +334,10 @@ struct CheckoutReceiptView: View {
                     }
                 }
                 .listRowBackground(Brand.goldSoft)
+                if details.status == "late_paid" {
+                    OrderResolutionSection(receipt: receipt, owner: owner) { await refresh() }
+                        .id(receipt)
+                }
                 Section("Rincian pesanan") {
                     ForEach(details.items) { line in
                         let product = shop.products.first { $0.id == line.id }
@@ -439,7 +443,7 @@ struct CheckoutReceiptView: View {
             if checkOnArrival, details?.canCheckPayment == true { await refresh(checkPayment: true) }
         }
         .onChange(of: shop.token) {
-            if receipt.accessToken == nil {
+            if owner != shop.token {
                 details = nil
                 browser = nil
                 error = "Akun berubah. Buka kembali pesanan dari riwayat."
@@ -487,7 +491,7 @@ struct CheckoutReceiptView: View {
     }
 
     private func repeatOrder(_ order: CheckoutOrder) async {
-        guard !Task.isCancelled, !busy, order.canRepeatOrder, owner == shop.token || receipt.accessToken != nil else { return }
+        guard !Task.isCancelled, !busy, order.canRepeatOrder, owner == shop.token else { return }
         busy = true
         defer { busy = false }
         let session = shop.token
@@ -528,7 +532,7 @@ struct CheckoutReceiptView: View {
     }
 
     private func refresh(checkPayment: Bool = false) async {
-        guard !busy, owner == shop.token || receipt.accessToken != nil else { return }
+        guard !busy, owner == shop.token else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -541,13 +545,13 @@ struct CheckoutReceiptView: View {
                     current = try await shop.request(path + "/check-payment", method: "POST", headers: receipt.headers)
                     checked = true
                 } catch let issue as APIError where issue.status == 503 {
-                    guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+                    guard !Task.isCancelled, owner == shop.token else { return }
                     current = try await shop.request(path, headers: receipt.headers)
                 }
             } else {
                 current = try await shop.request(path, headers: receipt.headers)
             }
-            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            guard !Task.isCancelled, owner == shop.token else { return }
             guard current.id == receipt.id else { throw URLError(.badServerResponse) }
             details = current
             if paymentNeedsCheck {
@@ -563,7 +567,7 @@ struct CheckoutReceiptView: View {
     }
 
     private func beginPayment() async {
-        guard !busy, owner == shop.token || receipt.accessToken != nil else { return }
+        guard !busy, owner == shop.token else { return }
         guard !paymentNeedsCheck, details?.canPay(at: .now) == true else {
             await checkReturnedPayment()
             return
@@ -576,14 +580,14 @@ struct CheckoutReceiptView: View {
             let payment: CheckoutPayment = try await shop.request(
                 "/api/v1/orders/\(receipt.id)/pay", method: "POST", headers: receipt.headers
             )
-            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            guard !Task.isCancelled, owner == shop.token else { return }
             let now = Date.now
             guard details?.canPay(at: now) == true, payment.valid(at: now) else {
                 throw CheckoutError("Tautan pembayaran tidak valid atau sudah kedaluwarsa.")
             }
             browser = CheckoutPaymentPage(url: payment.url)
         } catch {
-            guard !Task.isCancelled, owner == shop.token || receipt.accessToken != nil else { return }
+            guard !Task.isCancelled, owner == shop.token else { return }
             // The server may already have an attempt. Never retry /pay automatically.
             busy = false
             await checkReturnedPayment()

@@ -1,5 +1,6 @@
 package com.narita.kerupukatom.data
 
+import com.narita.kerupukatom.ui.customer.loadResolution
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.narita.kerupukatom.model.DeliveryOption
 import com.narita.kerupukatom.ui.state.CartUiState
@@ -594,6 +595,34 @@ class CheckoutTest {
             assertFalse(session.state.value.orderSignInRequired)
             val restored = Checkout(session, store, cipher).load(session.buyer())
             assertEquals(quote.quote_key, restored.pending?.quote?.quote_key)
+        }
+    }
+
+    @Test fun resolutionUsesOnlySelectedGuestReceipt() = runBlocking {
+        MockWebServer().use { server ->
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val token = "c".repeat(64)
+            val order = Receipt(2, "late_paid", 80000, "batam", emptyList(), "", "2025-01-01", token)
+            val record = CheckoutRecord(receipts = listOf(order.copy(id = 1, order_access_token = "a".repeat(64)), order))
+            server.enqueue(MockResponse().setBody(
+                """{"id":2,"message":"Pilih","wait_date":"2099-01-02","can_refund":true}"""
+            ))
+            val offer = session.loadResolution(0, record, 2, null, "")
+            assertTrue(offer.can_refund)
+            val read = server.takeRequest()
+            assertEquals("GET", read.method)
+            assertEquals("/api/v1/orders/2/resolution", read.path)
+            assertEquals(token, read.getHeader("X-Order-Token"))
+            server.enqueue(MockResponse().setBody(
+                """{"id":2,"message":"Menunggu","wait_date":"","can_refund":false}"""
+            ))
+            assertFalse(session.loadResolution(0, record, 2, "wait", offer.wait_date).can_refund)
+            val write = server.takeRequest()
+            assertEquals("POST", write.method)
+            assertEquals(token, write.getHeader("X-Order-Token"))
+            assertNull(write.getHeader("Authorization"))
+            assertEquals("""{"choice":"wait","date":"2099-01-02"}""", write.body.readUtf8())
         }
     }
 }

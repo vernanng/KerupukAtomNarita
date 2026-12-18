@@ -384,3 +384,18 @@ extension CheckoutTests {
         }
     }
 }
+
+extension CheckoutTests {
+    @Test func savedGuestHistoryAndResolution() throws {
+        let ids = KeychainStore.guestIDs(in: [
+            "customer-session-protected", "guest-order-2", "guest-order-100", "guest-order-2",
+            "guest-order--1", "guest-order-01", "last-guest-order", "guest-order-0"
+        ])
+        #expect(ids == [100, 2])
+        let data = Data(#"{"id":2,"message":"Pilih","wait_date":"2099-01-02","can_refund":true}"#.utf8)
+        let result = try JSONDecoder().decode(OrderResolution.self, from: data)
+        #expect(result.canRefund)
+        #expect(result.body(for: .wait) == ["choice": "wait", "date": "2099-01-02"])
+        #expect(result.body(for: .refund) == ["choice": "refund", "date": ""])
+    }
+}
