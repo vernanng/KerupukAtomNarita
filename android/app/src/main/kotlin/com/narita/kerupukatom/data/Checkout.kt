@@ -268,7 +268,9 @@ internal class Checkout(
         updated
     }
 
-    suspend fun refresh(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
+    suspend fun refresh(owner: Long, record: CheckoutRecord, orderId: Long): CheckoutRecord {
+        // The caller may still hold the receipt from before markPaymentStarted.
+        val order = record.receipts.single { it.id == orderId }
         val path = "orders/${order.id}"
         var inquiryUnavailable = false
         val raw = if (order.status == "pending" || order.can_check_payment) {

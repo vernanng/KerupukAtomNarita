@@ -493,8 +493,7 @@ class NaritaViewModel(
     }
 
     fun recheckCustomerOrder(orderId: Long) = orderAction { owner, record ->
-        val order = record.receipts.single { it.id == orderId }
-        val updated = refresh(owner, record, order)
+        val updated = refresh(owner, record, orderId)
         val message = if (updated.receipts.single { it.id == orderId }.awaitingPaymentCheck)
             "Pembayaran belum dapat diperiksa. Coba periksa status lagi nanti."
         else "Status pesanan #$orderId diperbarui."
@@ -527,7 +526,7 @@ class NaritaViewModel(
             // The link response may have been lost after the server created
             // an attempt. Reconcile this order without requesting another link.
             if (customerSession?.isBuyer(owner) != true) return@orderAction
-            val updated = refresh(owner, checking, order)
+            val updated = refresh(owner, checking, orderId)
             showReceipts(owner, updated, "Halaman pembayaran tidak dibuka. Periksa status pesanan #$orderId.")
             return@orderAction
         }
