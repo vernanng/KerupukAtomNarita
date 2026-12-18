@@ -30,6 +30,12 @@ Open [the storefront](http://127.0.0.1:18479/). The server creates and migrates 
 
 Go embeds [templates, static assets and posts](web/assets.go) and [SQL migrations](db/schema.go) in the binary. Restart with `go run` after editing them. Refreshing the browser alone won't pick up the changes.
 
+### Cloud development preview
+
+From the repository root, run `go mod download` during setup and `sh ops/dev --cloud` at startup (Node.js 20+). Configure authenticated HTTP preview port **3000**. Use this mode only in an isolated workspace because the proxy listens on all interfaces. It creates the development profile if missing and reuses the development database. Keep credentials blank.
+
+The watcher rebuilds Go and embedded assets, then reloads the browser page. Unsaved form entries can be lost. Compile errors leave the previous build running. The backend uses a free loopback port. Restart the watcher after changing its code or the profile.
+
 ### Check desktop and phone layouts
 
 With the HTTP preview running, start the width control in a second terminal:
