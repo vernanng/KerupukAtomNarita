@@ -131,6 +131,19 @@ import Testing
         let partial = try JSONDecoder().decode(RepeatPreview.self, from: Data(#"{"allowed":["bulat"]}"#.utf8))
         let updated = try partial.adding(lines, to: cart)
         #expect(updated == ["bulat": 2, "bulat-500g": 1, "panjang": 2])
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        shop.tab = 2
+        let previous = shop.checkoutNavigationID
+        shop.applyRepeat(updated, partial: true)
+        #expect(shop.cart == updated)
+        #expect(shop.tab == 1)
+        #expect(shop.checkoutNavigationID != previous)
+        #expect(shop.repeatWasPartial)
+        shop.cart = [:]
+        #expect(!shop.repeatWasPartial)
         let unchanged = try RepeatPreview(allowed: []).adding(lines, to: cart)
         #expect(unchanged == cart)
         let all = try RepeatPreview(allowed: ["bulat", "panjang"]).adding(lines, to: [:])

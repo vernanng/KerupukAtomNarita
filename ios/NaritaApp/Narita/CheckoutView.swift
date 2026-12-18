@@ -68,6 +68,9 @@ struct CheckoutView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 CheckoutProgress(step: 1)
+                if shop.repeatWasPartial {
+                    Label("Hanya varian dengan stok cukup yang ditambahkan.", systemImage: "info.circle")
+                }
                 if shop.sessionExpired {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sesi berakhir. Masuk kembali dengan akun yang sama untuk memeriksa keranjang dan pesanan sebelum memesan lagi.")

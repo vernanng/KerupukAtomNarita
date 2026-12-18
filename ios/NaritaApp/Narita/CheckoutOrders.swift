@@ -500,13 +500,8 @@ struct CheckoutReceiptView: View {
                 repeatNotice = "Stok tidak cukup. Keranjang tidak diubah."
                 return
             }
-            shop.cart = updated
-            if order.items.contains(where: { !preview.allowed.contains($0.variant) }) {
-                repeatNotice = "Hanya varian dengan stok cukup yang ditambahkan."
-            } else {
-                shop.checkoutNavigationID = UUID()
-                shop.tab = 1
-            }
+            let partial = order.items.contains { !preview.allowed.contains($0.variant) }
+            shop.applyRepeat(updated, partial: partial)
         } catch {
             guard !Task.isCancelled else { return }
             repeatNotice = "Stok belum dapat diperiksa. Coba lagi."

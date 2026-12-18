@@ -200,9 +200,19 @@ enum API {
     var receiptID: Int?
     var receiptToken: String?
     private let defaults: UserDefaults
+    private(set) var repeatWasPartial = false
+
+    func applyRepeat(_ updated: [String: Int], partial: Bool) {
+        cart = updated
+        repeatWasPartial = partial
+        checkoutNavigationID = UUID()
+        tab = 1
+    }
+
     private(set) var restoredLocalCart = false
     var cart: [String: Int] {
         didSet {
+            repeatWasPartial = false
             restoredLocalCart = false
             defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "guest-cart")
         }
