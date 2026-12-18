@@ -43,9 +43,14 @@ func TestShopInformationNavigation(t *testing.T) {
 			accessCode(t, res, http.StatusOK, `href="https://www.facebook.com/kerupukatomnarita" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
 			accessCode(t, res, http.StatusOK, `href="https://www.instagram.com/kerupukatomnarita/" target="_blank" rel="noopener noreferrer" hx-boost="false"`)
 			_, links, found := strings.Cut(res.Body.String(), `class="footer-shortcuts">`)
-			shortcuts, _, closed := strings.Cut(links, "</span>")
+			shortcuts, _, closed := strings.Cut(links, "</nav>")
 			if !found || !closed || strings.Contains(shortcuts, `href="/#produk"`) || strings.Contains(shortcuts, "Menu</a>") {
 				t.Errorf("%s: expected social shortcuts without the Menu link", path)
+			}
+			for _, name := range []string{"Facebook", "Instagram"} {
+				if !strings.Contains(shortcuts, `aria-label="`+name+`"`) || strings.Contains(shortcuts, name+"</a>") {
+					t.Errorf("%s: expected an icon-only %s link with an accessible name", path, name)
+				}
 			}
 		}
 	}
