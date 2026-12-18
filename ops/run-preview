@@ -27,7 +27,11 @@ NARITA_META_EVENTS=false
 EOF
   exit 0
 fi
-if [ "$#" != 1 ]; then
+binary="$runtime/narita"
+if [ "$#" = 2 ] && [ "$1" = development ] && [ "$2" = --serve-watch ]; then
+  port=0
+  binary="$runtime/watch-server"
+elif [ "$#" != 1 ]; then
   echo 'Expected only an optional --init' >&2
   exit 2
 fi
@@ -36,7 +40,9 @@ if [ ! -f "$config" ]; then
   exit 1
 fi
 mkdir -p "$runtime"
-go build -o "$runtime/narita" ./cmd/server
+if [ "$#" = 1 ]; then
+  go build -o "$binary" ./cmd/server
+fi
 exec env -i PATH="$PATH" sh -eu -c '
   set -a
   . "./$1"
@@ -47,4 +53,4 @@ exec env -i PATH="$PATH" sh -eu -c '
   fi
   shift
   exec "$@"
-' sh "$config" "$runtime/narita" -addr "127.0.0.1:$port" -db "$runtime/preview.db"
+' sh "$config" "$binary" -addr "127.0.0.1:$port" -db "$runtime/preview.db"

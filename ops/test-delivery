@@ -1,0 +1,66 @@
+#!/bin/sh
+# Synthetic GitHub responses only. Never invoke the user's gh login in tests.
+set -eu
+python3 -IB - <<'PY'
+from pathlib import Path
+import runpy
+
+module = runpy.run_path("ops/delivery.py")
+review, report = module["review"], module["report"]
+sha = "a" * 40
+template = Path(".github/PULL_REQUEST_TEMPLATE.md").read_text()
+body = (template.replace("routine | sensitive | cross-platform", "sensitive")
+        .replace("self | independent", "independent").replace("Reviewer: pending", "Reviewer: Sam")
+        .replace("Decision: pending", "Decision: pass").replace("Reviewed SHA: pending", "Reviewed SHA: " + sha))
+pr = dict(number=7, state="open", draft=True, base={"ref": "main"}, head={"sha": sha, "ref": "work"},
+          user={"login": "writer"}, body=body, commits=2, created_at="2026-01-01T00:00:00Z", merged_at=None)
+
+def reject(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError("Unexpected acceptance")
+
+assert review(pr)["reviewed_head"] == sha
+assert review(dict(pr, body=body.replace("Sam", "@Sam")))["reviewer"] == "@Sam"
+reject(review, dict(pr, body=body.replace("Sam", "@WrItEr")))
+for invalid in (template, body.replace(sha, sha[:7]), body.replace("pass", "pending"),
+                body.replace("Sam", "writer"), body.replace("Sam", ""), body + "\n- Decision: pass"):
+    reject(review, dict(pr, body=invalid))
+reject(review, dict(pr, head={"sha": "b" * 40}))
+for risk in ("sensitive", "cross-platform", "routine"):
+    candidate = dict(pr, body=body.replace("independent", "self").replace("sensitive", risk))
+    reject(review, candidate)
+    if risk == "routine":
+        assert review(candidate, True)["draft"]
+    else:
+        reject(review, candidate, True)
+
+def stamp(second):
+    return f"2026-01-01T00:00:{second:02d}Z"
+
+def fake(path, items):
+    if path.startswith("pulls/7/commits"):
+        return [dict(sha=value, parents=[1] * count, commit={"committer": {"date": stamp(1)}})
+                for value, count in [(sha, 2), ("old", 1)]]
+    if path.startswith("actions/workflows/go-ci.yml/runs?"):
+        run = dict(id=3, head_sha=sha, created_at=stamp(15), updated_at=stamp(35),
+                   run_attempt=2, conclusion="success", html_url="test", pull_requests=[{"number": 7}])
+        return [run, dict(run, head_sha="unrelated"), dict(run, pull_requests=[{"number": 8}]),
+                dict(run, id=2, head_sha="old", run_attempt=1, conclusion="cancelled")]
+    job = dict(runner_id=1, name="go-ci", started_at=stamp(2), completed_at=stamp(7))
+    if path.startswith("actions/runs/2/jobs?"):
+        return [job, dict(job, name="ios", runner_id=0)]
+    assert path.startswith("actions/runs/3/jobs?filter=all")
+    return [job, job, dict(job, name="ios"), dict(job, name="ios", started_at=stamp(20), completed_at=stamp(30))]
+
+report.__globals__["api"] = fake
+reject(report, dict(pr, commits=3))
+assert report(pr)["delivery_seconds"] is None
+data = report(dict(pr, merged_at=stamp(40)))
+assert (data["post_open_edits"], data["merge_commits"]) == (1, 1)
+assert (data["runs"], data["reruns"], data["cancelled_runs"]) == (2, 1, 1)
+assert (data["head_ci_seconds"], data["delivery_seconds"]) == (20, 40)
+assert (data["job_seconds"], data["cancelled_job_seconds"]) == (25, 5)
+PY
