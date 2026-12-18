@@ -9,3 +9,5 @@ notes.db*
 /.env.staging
 /.env.staging.example
 /.env.development.example
+.env.staging
+.env.development
