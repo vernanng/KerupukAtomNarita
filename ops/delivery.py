@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import json
+from pathlib import PurePosixPath
 import re
 import subprocess
 from urllib.parse import urlencode
@@ -13,6 +14,65 @@ def api(path, items=None):
         cmd.extend(["--paginate", "--jq", items + " | @json"])
     raw = subprocess.check_output(cmd, text=True)
     return [json.loads(line) for line in raw.splitlines()] if items else json.loads(raw)
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], encoding="utf-8", errors="surrogateescape").rstrip("\n")
+
+
+def overlaps(paths, branch):
+    shared, own = [], None
+    for pr in api("pulls?state=open&base=main&per_page=100", ".[]"):
+        number = pr["number"]
+        head = pr["head"]
+        if (head["ref"] == branch and head["repo"] and
+                head["repo"]["id"] == pr["base"]["repo"]["id"]):
+            own = pr
+            continue
+        files = api(f"pulls/{number}/files?per_page=100", ".[]")
+        current = api(f"pulls/{number}")
+        if (current["state"] != "open" or current["head"]["sha"] != head["sha"] or
+                current["base"]["sha"] != pr["base"]["sha"] or len(files) != current["changed_files"]):
+            raise ValueError(f"Incomplete or changing file list for #{number}. Repeat the plan.")
+        matches = paths.intersection(f.get(key) for f in files for key in ("filename", "previous_filename"))
+        if matches:
+            shared.append(dict(pr=number, author=pr["user"]["login"], files=sorted(matches)))
+    return shared, own
+
+
+def plan(planned):
+    branch = git("symbolic-ref", "--short", "HEAD")
+    head = git("rev-parse", "HEAD")
+    main = git("rev-parse", "origin/main")
+    base = git("merge-base", main, head)
+
+    def changed(*refs):
+        return set(git("diff", "--name-only", "--no-renames", "-z", *refs, "--").split("\0")) - {""}
+
+    paths = changed(base, head) | changed("HEAD") | changed("--cached", "HEAD")
+    for name in planned:
+        path = PurePosixPath(name)
+        if path.is_absolute() or ".." in path.parts or not path.parts or name.endswith("/"):
+            raise ValueError("Use repository-relative file names")
+        paths.add(str(path))
+    paths.update(filter(None, git("ls-files", "--others", "--exclude-standard", "-z").split("\0")))
+    shared, own = overlaps(paths, branch)
+    active = []
+    if own:
+        query = urlencode(dict(branch=branch, event="pull_request", per_page=100))
+        runs = api("actions/workflows/go-ci.yml/runs?" + query, ".workflow_runs[]")
+        active = [r["html_url"] for r in runs if r["status"] != "completed"
+                  and r["head_sha"] == own["head"]["sha"]
+                  and (not r["pull_requests"] or any(p["number"] == own["number"] for p in r["pull_requests"]))]
+        current = api(f"pulls/{own['number']}")
+        if current["state"] != "open" or current["head"]["sha"] != own["head"]["sha"]:
+            raise ValueError("Published revision changed. Repeat the plan.")
+    if api("commits/main")["sha"] != main:
+        raise ValueError("origin/main is stale. Run git fetch origin main and repeat the plan.")
+    return dict(branch=branch, local_head=head, main=main, main_included=base == main,
+                changed_on_main=sorted(paths & changed(base, main)), overlaps=shared,
+                current_pr=own["number"] if own else None, published_head=own["head"]["sha"] if own else None,
+                active_ci=active)
 
 
 def review(pr, routine=False):
@@ -99,13 +159,20 @@ def report(pr):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["review", "report"])
-    parser.add_argument("pr", type=int)
-    parser.add_argument("--routine", action="store_true", help="Allow self-review on a routine PR")
+    commands = parser.add_subparsers(dest="action", required=True)
+    planning = commands.add_parser("plan", help="Check shared files, main and active PR runs")
+    planning.add_argument("paths", nargs="*", help="Planned repository-relative file names")
+    checking = commands.add_parser("review")
+    checking.add_argument("pr", type=int)
+    checking.add_argument("--routine", action="store_true", help="Allow self-review on a routine PR")
+    commands.add_parser("report").add_argument("pr", type=int)
     args = parser.parse_args()
     try:
-        pull = api(f"pulls/{args.pr}")
-        result = review(pull, args.routine) if args.action == "review" else report(pull)
+        if args.action == "plan":
+            result = plan(args.paths)
+        else:
+            pull = api(f"pulls/{args.pr}")
+            result = review(pull, args.routine) if args.action == "review" else report(pull)
         print(json.dumps(result, indent=2))
     except (ValueError, subprocess.CalledProcessError) as exc:
         raise SystemExit(str(exc))

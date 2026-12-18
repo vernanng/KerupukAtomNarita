@@ -2,6 +2,16 @@
 
 Use the [review procedure](../../CONTRIBUTING.md#from-issue-to-merge) and record results in the PR. No service, credentials in files or tracking commits are needed. The commands use the existing GitHub CLI login from the repository root.
 
+## Before editing and before pushing
+
+From the repository root, run `git fetch origin main`. Name the files you expect to edit, for example `python3 ops/delivery.py plan ios/NaritaApp/Narita/CheckoutView.swift`. Use exact paths. Repeat without arguments after editing. The command reads committed changes since the merge base, staged and unstaged changes, and untracked files outside ignore rules. It compares paths locally against open PRs to main, including drafts and both sides of renames.
+
+- **Shared files.** For each entry in `overlaps`, agree who owns the shared section and which PR lands first. Record that order in the draft. Split independent work where practical. If two changes depend on the same checkout state, integrate the first before final review of the second. Test both behaviours together.
+- **Base changes.** When `main_included` is false, inspect `changed_on_main` for shared files and integrate current main before final review even if the list is empty. Fetch and repeat if the snapshot is stale or incomplete.
+- **Active CI.** Compare `local_head` with `published_head` and inspect `active_ci` for the current PR. Combine feedback from the same review round, run focused checks and verify the batch locally. If another push would interrupt useful verification, let it finish when practical. Push promptly for a blocking fix, collaboration or required hosted evidence. Record the reason for superseding a run.
+
+This snapshot is advisory. File overlap can be harmless and different files can share a contract. Check other worktrees, planned changes and dependencies separately. The current PR lookup assumes a same-repository branch. No command here replaces independent review, the full local suite, required hosted checks or owner authorization.
+
 ## Before merge
 
 Use one of `routine`, `sensitive` or `cross-platform` for risk. Record `independent` or `self`, the actual reviewer, decision `pass` only when findings are resolved, and the full reviewed SHA. Link the evidence or summarize it without customer data. Keep the decision pending on a new revision until review is complete.
@@ -9,6 +19,10 @@ Use one of `routine`, `sensitive` or `cross-platform` for risk. Record `independ
 For example, on a sensitive PR numbered 700, run `python3 ops/delivery.py review 700`. A stale SHA, pending decision or self-review stops the check. A draft can pass this local check while waiting for CI or approval. The command cannot authenticate reviewers, approve, push or merge.
 
 Before each push, group related fixes, rerun the affected checks and record why another revision was needed. Retry only the affected job for an infrastructure failure when possible. A source fix needs a fresh run on the new commit.
+
+## Record the work as it happens
+
+Start separate development and review timers when work begins. Pause during CI, queue and approval waits. Record active minutes and each reviewer's measured usage after each round. Mark overlapping reviewer sessions and keep their individual time separate from elapsed time. Record unknown values explicitly. Link a corrective change to its original PR and distinguish scope additions from defects.
 
 ## After merge
 

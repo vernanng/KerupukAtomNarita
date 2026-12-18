@@ -63,4 +63,43 @@ assert (data["post_open_edits"], data["merge_commits"]) == (1, 1)
 assert (data["runs"], data["reruns"], data["cancelled_runs"]) == (2, 1, 1)
 assert (data["head_ci_seconds"], data["delivery_seconds"]) == (20, 40)
 assert (data["job_seconds"], data["cancelled_job_seconds"]) == (25, 5)
+
+# A draft in a fork with the same branch name is still a separate change.
+plan = module["plan"]
+own = dict(number=10, head=dict(ref="work", sha=sha, repo=dict(id=1)), state="open",
+           base=dict(repo=dict(id=1), sha="main"))
+peer = dict(own, number=11, head=dict(own["head"], repo=dict(id=2)), changed_files=5,
+            user=dict(login="other"), draft=True)
+files = [dict(filename="new", previous_filename="old"), dict(filename="saved"),
+         dict(filename="index"), dict(filename="dirty"), dict(filename="new file")]
+remote = dict(sha="main")
+
+def planning_api(path, items=None):
+    if path.startswith("actions/"):
+        assert "branch=work" in path
+        run = dict(head_sha=sha, status="queued", html_url="queued", pull_requests=[own])
+        return [run, dict(run, status="completed"), dict(run, head_sha="old"), dict(run, pull_requests=[peer])]
+    return {"pulls?state=open&base=main&per_page=100": [own, peer], "pulls/11/files?per_page=100": files,
+            "pulls/11": peer, "pulls/10": own, "commits/main": remote}[path]
+
+def local(cmd, *args):
+    if cmd == "diff":
+        assert "--no-renames" in args and "-z" in args
+        return {("base", "main"): "old", ("base", sha): "saved", ("HEAD",): "dirty",
+                ("--cached", "HEAD"): "index"}[args[3:-1]] + "\0"
+    return {"symbolic-ref": "work", "rev-parse": sha if args[-1] == "HEAD" else "main",
+            "merge-base": "base", "ls-files": "new file\0"}[cmd]
+
+plan.__globals__.update(api=planning_api, git=local)
+result = plan(["./old"])
+assert result["changed_on_main"] == ["old"] and not result["main_included"]
+assert result["current_pr"] == 10 and result["active_ci"] == ["queued"]
+assert result["overlaps"] == [dict(pr=11, author="other", files=["dirty", "index", "new file", "old", "saved"])]
+assert "new" in plan(["new"])["overlaps"][0]["files"]
+reject(plan, ["../old"])
+remote["sha"] = "later"
+reject(plan, [])
+remote["sha"] = "main"
+files.pop()
+reject(plan, [])
 PY
