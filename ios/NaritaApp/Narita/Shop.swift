@@ -100,21 +100,23 @@ enum API {
     var config: Bootstrap?
     var protectsSavedSignIn = false
     private(set) var sessionExpired = false
-    private(set) var interruptedCart: [String: Int]?
+    private var interruptedCarts: [[String: Int]] = []
+    var interruptedCart: [String: Int]? { interruptedCarts.first }
     var token: String? {
         didSet {
             guard oldValue != token else { return }
+            let keepGuestDraft = sessionExpired && checkoutAccountID == nil
             if let id = checkoutAccountID, !sessionExpired {
                 defaults.removeObject(forKey: "account-cart-\(id)")
                 defaults.removeObject(forKey: "interrupted-cart-\(id)")
             }
-            interruptedCart = nil
+            interruptedCarts = []
             if token != nil { sessionExpired = false }
             checkoutAccountID = nil
             checkoutNavigationID = UUID()
             if oldValue != nil {
                 if token == nil { protectsSavedSignIn = false }
-                cart = [:]
+                if !keepGuestDraft { cart = [:] }
                 receiptID = nil
                 receiptToken = nil
             }
@@ -136,28 +138,38 @@ enum API {
         token = nil
     }
 
+    func verifyCheckoutBuyer() async throws {
+        guard let session = token, checkoutAccountID == nil else { return }
+        let contact: CheckoutContact = try await request("/api/v1/account")
+        try Task.checkCancellation()
+        guard token == session, contact.id > 0 else { throw AccountError.invalidResponse }
+        if checkoutAccountID == nil { identifyCheckoutBuyer(contact.id) }
+    }
+
     func identifyCheckoutBuyer(_ id: Int64) {
         guard token != nil, id > 0 else { return }
         checkoutAccountID = id
         let active = defaults.dictionary(forKey: "account-cart-\(id)") as? [String: Int]
-        interruptedCart = defaults.dictionary(forKey: "interrupted-cart-\(id)") as? [String: Int]
+        interruptedCarts = defaults.array(forKey: "interrupted-cart-\(id)") as? [[String: Int]] ?? []
         if let active, !active.isEmpty {
-            if cart.isEmpty { cart = active }
-            else if cart != active && interruptedCart == nil {
-                interruptedCart = active
-                defaults.set(active, forKey: "interrupted-cart-\(id)")
+            if cart.isEmpty {
+                cart = active
+                restoredLocalCart = true
+            } else if cart != active && !interruptedCarts.contains(active) {
+                interruptedCarts.insert(active, at: 0)
             }
         }
-        defaults.removeObject(forKey: "cart")
+        interruptedCarts.removeAll { $0 == cart }
+        defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
         defaults.set(cart, forKey: "account-cart-\(id)")
-        if cart == interruptedCart { resolveInterruptedCart(restore: false) }
+        defaults.removeObject(forKey: "cart")
     }
 
     func resolveInterruptedCart(restore: Bool) {
         guard let id = checkoutAccountID, let interruptedCart else { return }
         if restore { cart = interruptedCart }
-        defaults.removeObject(forKey: "interrupted-cart-\(id)")
-        self.interruptedCart = nil
+        interruptedCarts.removeFirst()
+        defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
     }
 
     var checkoutOwner: String? {
@@ -169,8 +181,12 @@ enum API {
     var receiptID: Int?
     var receiptToken: String?
     private let defaults: UserDefaults
+    private(set) var restoredLocalCart = false
     var cart: [String: Int] {
-        didSet { defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "cart") }
+        didSet {
+            restoredLocalCart = false
+            defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "cart")
+        }
     }
     var loadError: String?
     private var refreshing = false

@@ -34,6 +34,10 @@ import Testing
         let shop = Shop(defaults: defaults)
         let buyer: Int64 = 41
         let packs = ["bulat": 1, "bulat-500g": 2]
+        shop.token = "unverified"
+        shop.cart = packs
+        shop.expireSession("unverified")
+        #expect(shop.cart == packs)
         shop.token = "first"
         shop.identifyCheckoutBuyer(buyer)
         shop.cart = packs
@@ -54,6 +58,9 @@ import Testing
         reopened.identifyCheckoutBuyer(buyer)
         #expect(reopened.cart == packs)
         #expect(reopened.interruptedCart == nil)
+        #expect(reopened.restoredLocalCart)
+        reopened.cart = packs
+        #expect(!reopened.restoredLocalCart)
 
         reopened.expireSession("second")
         reopened.cart = ["panjang": 1]
@@ -61,8 +68,18 @@ import Testing
         reopened.identifyCheckoutBuyer(buyer)
         #expect(reopened.cart == ["panjang": 1])
         #expect(reopened.interruptedCart == packs)
+        reopened.expireSession("third")
+        reopened.cart = ["panjang": 2]
+        reopened.token = "next"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == ["panjang": 2])
+        #expect(reopened.interruptedCart == ["panjang": 1])
         reopened.resolveInterruptedCart(restore: false)
-        #expect(reopened.cart == ["panjang": 1])
+        #expect(reopened.cart == ["panjang": 2])
+        #expect(reopened.interruptedCart == packs)
+        reopened.resolveInterruptedCart(restore: true)
+        #expect(reopened.cart == packs)
+        #expect(reopened.interruptedCart == nil)
         reopened.token = nil
         reopened.token = "fourth"
         reopened.identifyCheckoutBuyer(buyer)

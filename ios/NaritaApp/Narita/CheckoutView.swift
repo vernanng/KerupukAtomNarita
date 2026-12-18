@@ -72,8 +72,8 @@ struct CheckoutView: View {
                             .buttonStyle(.borderedProminent)
                     }
                 }
-                if shop.interruptedCart != nil {
-                    Button("Tinjau keranjang dari sesi sebelumnya") { confirmRestore = true }
+                if let draft = shop.interruptedCart {
+                    Button("Keranjang sebelumnya • \(draft.values.reduce(0, +)) kemasan") { confirmRestore = true }
                         .confirmationDialog("Ganti isi keranjang saat ini dengan keranjang dari sesi sebelumnya?",
                                             isPresented: $confirmRestore, titleVisibility: .visible) {
                             Button("Ganti isi keranjang", role: .destructive) { shop.resolveInterruptedCart(restore: true) }
@@ -179,7 +179,11 @@ struct CheckoutView: View {
             await shop.refresh()
             await fetchSavedCart()
         }
-        .onChange(of: lines) { _, newCart in queueCartSave(newCart) }
+        .onChange(of: lines) { _, newCart in
+            // Restoring a local draft is not an edit. Let a different remote
+            // cart reach the chooser without overwriting it on sign-in.
+            if !shop.restoredLocalCart { queueCartSave(newCart) }
+        }
     }
 
     private func varietyCard(_ variety: ProductVariety) -> some View {
@@ -254,12 +258,8 @@ struct CheckoutView: View {
         recovery = .loading
         let session = shop.token
         do {
-            if session != nil && shop.checkoutAccountID == nil {
-                let contact: CheckoutContact = try await shop.request("/api/v1/account")
-                guard !Task.isCancelled, shop.token == session else { return }
-                guard contact.id > 0 else { throw AccountError.invalidResponse }
-                shop.identifyCheckoutBuyer(contact.id)
-            }
+            try await shop.verifyCheckoutBuyer()
+            guard !Task.isCancelled, shop.token == session else { return }
             guard let owner = shop.checkoutOwner else { throw AccountError.invalidResponse }
             do {
                 if let pending = try PendingCheckout.recover(owner: owner, session: session) {
@@ -446,7 +446,7 @@ struct CheckoutView: View {
     }
 
     private func queueCartSave(_ cart: [CheckoutLine]) {
-        guard let owner = shop.token else { return }
+        guard let owner = shop.token, shop.checkoutAccountID != nil else { return }
         pendingCart = (owner, cart)
         guard !saving else { return }
         saving = true

@@ -259,6 +259,7 @@ struct CheckoutReceiptView: View {
     @State private var busy = false
     @State private var hasAppeared = false
     @State private var owner: String?
+    @State private var repeatTask: Task<Void, Never>?
     @State private var repeatNotice: String?
     @State private var copiedOrderID = false
 
@@ -386,7 +387,8 @@ struct CheckoutReceiptView: View {
                 Section {
                     if details.canRepeatOrder {
                         Button {
-                            Task { await repeatOrder(details) }
+                            repeatTask?.cancel()
+                            repeatTask = Task { await repeatOrder(details) }
                         } label: {
                             Label("Pesan lagi", systemImage: "arrow.clockwise")
                         }
@@ -433,7 +435,11 @@ struct CheckoutReceiptView: View {
                 error = "Akun berubah. Buka kembali pesanan dari riwayat."
             }
         }
-        .onChange(of: shop.tab) { browser = nil }
+        .onDisappear { repeatTask?.cancel() }
+        .onChange(of: shop.tab) {
+            repeatTask?.cancel()
+            browser = nil
+        }
         .onChange(of: shop.receiptReturnID) {
             guard shop.receiptID == receipt.id else { return }
             if browser != nil {
@@ -471,13 +477,15 @@ struct CheckoutReceiptView: View {
     }
 
     private func repeatOrder(_ order: CheckoutOrder) async {
-        guard !busy, order.canRepeatOrder, owner == shop.token || receipt.accessToken != nil else { return }
+        guard !Task.isCancelled, !busy, order.canRepeatOrder, owner == shop.token || receipt.accessToken != nil else { return }
         busy = true
         defer { busy = false }
         let session = shop.token
-        let current = shop.cart
         let tab = shop.tab
         do {
+            try await shop.verifyCheckoutBuyer()
+            guard !Task.isCancelled, session == shop.token, shop.tab == tab else { return }
+            let current = shop.cart
             let preview: RepeatPreview = try await shop.request(
                 "/api/v1/cart/repeat", method: "POST",
                 body: ["current": CheckoutLine.cart(current).map(\.requestBody), "add": order.items.map(\.requestBody)]
@@ -500,6 +508,7 @@ struct CheckoutReceiptView: View {
                 shop.tab = 1
             }
         } catch {
+            guard !Task.isCancelled else { return }
             repeatNotice = "Stok belum dapat diperiksa. Coba lagi."
         }
     }
