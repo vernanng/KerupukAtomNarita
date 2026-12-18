@@ -85,7 +85,7 @@ The products array contains one entry per pack. Each entry has a canonical varie
 | `PUT` | `/api/v1/cart` | Replaces saved cart line items `{ "items": [{ "variant": "bulat", "quantity": 2, "pack_grams": 1000 }] }`. |
 | `POST` | `/api/v1/cart/repeat` | Send `current` and `add` arrays of cart lines. The response lists `allowed` variety slugs whose entire addition fits alongside existing packs of both sizes. This check never saves the cart or reserves stock. Clients keep the cart unchanged on failure or a stale response. |
 | `POST` | `/api/v1/checkout/quotes` | Accepts items, delivery method (`moro_pickup`, `kantor_pos`, regional 20 kg routes), recipient name, WhatsApp, and destination details. Validates postal prefix/Papua rules & stock, persists quote, and returns `quote_key`, `subtotal`, `shipping_fee`, `total`, and available payment methods. Add `?include=items` for server-priced lines with `variant`, `quantity`, `pack_grams` and `unit_price` per pack. |
-| `POST` | `/api/v1/checkout/quotes/{key}/reserve` | Atomically reserves online stock and creates the order (`pay_at_store` or `doku`). The quote key makes retries idempotent. A different payment method on replay returns 409. |
+| `POST` | `/api/v1/checkout/quotes/{key}/reserve` | Atomically reserves online stock and creates the order (`pay_at_store` or `doku`). The quote key makes retries idempotent. A different method on replay returns HTTP 409 with `error.code=payment_method_conflict`, the original `error.quote_key` and the buyer’s `error.order` receipt. Verify the key, buyer scope, method, packs, delivery and totals before clearing the pending reservation. Keep the key if the receipt is missing or inconsistent. Never auto-pay a recovered conflict. |
 | `POST` | `/api/v1/orders/{id}/pay` | Initiates DOKU payment for an unpaid order (reusing `internal/httpserver/doku.go`) and returns `{ "payment_url": "https://...", "return_url": "https://.../orders/{id}/terima-kasih/{token}", "expires_at": "..." }`. |
 | `POST` | `/api/v1/orders/{id}/check-payment` | Triggers server-side DOKU inquiry check and returns refreshed order status. |
 | `GET` | `/api/v1/orders` | Signed-in customer's orders, supporting `?filter=unpaid` and offset and limit pagination. |
@@ -109,7 +109,7 @@ All `/api/v1/admin/*` routes enforce the same `verifiedOwner` check as `/admin/*
 
 1. User taps **Bayar online (DOKU)** on checkout review.
 2. App calls `POST /api/v1/checkout/quotes/{key}/reserve` (`payment_method: "doku"`) followed by `POST /api/v1/orders/{id}/pay`.
-3. Go creates the DOKU payment session and returns `payment_url`.
+3. Go returns `payment_url` and `expires_at`. Only request payment for a pending receipt with `can_pay` and a future deadline. Recheck both deadlines before opening the browser. If either deadline is unavailable or elapsed, refresh the receipt. An expired hold can still have a payment to reconcile.
 4. iOS opens `payment_url` in `SFSafariViewController` (or `ASWebAuthenticationSession`).
 5. When DOKU redirects to `https://<domain>/orders/{id}/terima-kasih/{token}`, iOS intercepts the URL via **Universal Links** (or detects the redirect URL) and dismisses the browser sheet back into the native `OrderDetailView`.
 6. `OrderDetailView` calls `POST /api/v1/orders/{id}/check-payment` (and refreshes `GET /api/v1/orders/{id}`) so the buyer sees confirmed payment immediately—even if DOKU's webhook arrives slightly before or after the redirect.

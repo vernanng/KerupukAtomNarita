@@ -48,7 +48,10 @@ private class SessionResponse(
 
 @Serializable
 private class AccountError(val error: Detail) {
-    @Serializable class Detail(val message: String)
+    @Serializable class Detail(
+        val message: String, val code: String? = null,
+        val quote_key: String? = null, val order: Receipt? = null,
+    )
 }
 
 data class AccountState(
@@ -221,7 +224,13 @@ internal class CustomerSession(
         }
     }
 
-    internal class Rejected(val status: Int, message: String) : IOException(message)
+    internal class Rejected(
+        val status: Int, message: String, val code: String? = null,
+        val quoteKey: String? = null, val original: Receipt? = null,
+    ) : IOException(message) {
+        val clearsReservation get() = status == 400 || status == 404 ||
+            (status == 409 && code in listOf("out_of_stock", "stale_quote"))
+    }
 
     fun buyer(): Long {
         val account = current.value
@@ -257,9 +266,9 @@ internal class CustomerSession(
         return http.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val message = runCatching { naritaJson.decodeFromString<AccountError>(raw).error.message }
-                    .getOrDefault("Permintaan gagal. Coba lagi.")
-                throw Rejected(response.code, message)
+                val error = runCatching { naritaJson.decodeFromString<AccountError>(raw).error }.getOrNull()
+                throw Rejected(response.code, error?.message ?: "Permintaan gagal. Coba lagi.",
+                    error?.code, error?.quote_key, error?.order)
             }
             raw
         }

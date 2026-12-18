@@ -65,6 +65,22 @@ struct PendingCheckout: Codable, Equatable {
             (quote.guestToken == nil ? order.accessToken == nil : CheckoutReview.validKey(order.accessToken, length: 64))
     }
 
+    func recoveredReceipt(_ issue: APIError) -> CheckoutOrder? {
+        struct Conflict: Decodable {
+            struct Detail: Decodable {
+                let quote_key: String
+                let order: CheckoutOrder
+            }
+            let error: Detail
+        }
+        guard issue.status == 409, issue.code == "payment_method_conflict", review.delivery == .pickup,
+              let data = issue.conflictBody, let detail = try? JSONDecoder().decode(Conflict.self, from: data).error,
+              detail.quote_key == review.quote.key,
+              let original = CheckoutPaymentMethod(rawValue: detail.order.paymentMethod), original != method,
+              PendingCheckout(review: review, method: original).matches(detail.order) else { return nil }
+        return detail.order
+    }
+
     struct Storage {
         let read: (String) throws -> String?
         let write: (String, String) throws -> Void
@@ -584,14 +600,22 @@ struct CheckoutReviewView: View {
             self.error = "Pesanan belum dikirim. Kembali ke keranjang dan coba lagi."
             return
         }
+        let retrying = pendingMethod != nil
         pendingMethod = method
         do {
-            let newOrder: CheckoutOrder = try await shop.request(
-                "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
-                method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
-            )
+            let newOrder: CheckoutOrder
+            do {
+                let response: CheckoutOrder = try await shop.request(
+                    "/api/v1/checkout/quotes/\(review.quote.key)/reserve",
+                    method: "POST", body: ["payment_method": method.rawValue], headers: pending.headers
+                )
+                guard pending.matches(response) else { throw URLError(.badServerResponse) }
+                newOrder = response
+            } catch let issue as APIError {
+                guard let original = pending.recoveredReceipt(issue) else { throw issue }
+                newOrder = original
+            }
             guard session == shop.token, try pending.isCurrent(for: shop.checkoutOwner) else { return }
-            guard pending.matches(newOrder) else { throw URLError(.badServerResponse) }
             if let token = newOrder.accessToken {
                 do {
                     try KeychainStore.save(token, account: "guest-order-\(newOrder.id)")
@@ -603,14 +627,18 @@ struct CheckoutReviewView: View {
             }
             try KeychainStore.remove(account: review.owner)
             receiptNotice = review.cartNotice(shop.cart)
+            if newOrder.paymentMethod != method.rawValue, let original = CheckoutPaymentMethod(rawValue: newOrder.paymentMethod) {
+                receiptNotice = ["Pesanan sudah tercatat. Metode awal: \(original.label). Periksa status sebelum membayar.",
+                                 receiptNotice].compactMap { $0 }.joined(separator: " ")
+            }
             if review.matchesCart(shop.cart) { shop.cart = [:] }
             shop.receiptToken = newOrder.accessToken
             shop.receiptID = newOrder.id
-            autoPay = method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay
+            autoPay = !retrying && method == .doku && newOrder.paymentMethod == CheckoutPaymentMethod.doku.rawValue && newOrder.canPay(at: .now)
             order = newOrder
         } catch let issue as APIError {
             guard session == shop.token, (try? pending.isCurrent(for: shop.checkoutOwner)) == true else { return }
-            if [400, 404, 409].contains(issue.status),
+            if issue.clearsReservation,
                (try? KeychainStore.remove(account: review.owner)) != nil {
                 pendingMethod = nil
             }

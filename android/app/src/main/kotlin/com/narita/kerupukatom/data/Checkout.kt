@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
@@ -101,6 +102,7 @@ internal data class Receipt(
     val order_access_token: String? = null, val can_pay: Boolean = false, val can_check_payment: Boolean = false,
     // Older cached receipts predate these fields. Require them on new reservations.
     val payment_method: String? = null, val subtotal: Long? = null, val shipping_fee: Long? = null,
+    val expires_at: String? = null,
 ) {
     fun card(): CustomerOrderCard {
         val label = when (status) {
@@ -123,6 +125,7 @@ internal data class Receipt(
             id, created_at.take(10), status, label, listOf(deliveryTitle(delivery_method), fulfillment)
                 .filter { it.isNotEmpty() }.joinToString(" · "),
             items.joinToString(" · ") { it.summary }, items.associate { it.key to it.quantity }, total, true, can_pay,
+            expires_at?.let { runCatching { Instant.parse(it) }.getOrNull() },
         )
     }
 }
@@ -210,17 +213,22 @@ internal class Checkout(
         check(session.isBuyer(owner))
         // The Go endpoint uses the quote key as its idempotency key, even after process death.
         save(owner, CheckoutRecord(review, previous.receipts))
-        val raw = try {
-            session.orderRequest(owner, "checkout/quotes/${review.quote.quote_key}/reserve",
+        val receipt = try {
+            val raw = session.orderRequest(owner, "checkout/quotes/${review.quote.quote_key}/reserve",
                 naritaJson.encodeToString(mapOf("payment_method" to review.payment)), review.quote.guest_token)
+            naritaJson.decodeFromString<Receipt>(raw).also { require(it.payment_method == review.payment) }
         } catch (e: CustomerSession.Rejected) {
-            if (e.status in listOf(400, 404, 409)) save(owner, CheckoutRecord(receipts = previous.receipts))
-            throw e
+            if (e.clearsReservation) save(owner, CheckoutRecord(receipts = previous.receipts))
+            val original = e.original
+            if (e.status != 409 || e.code != "payment_method_conflict" ||
+                e.quoteKey != review.quote.quote_key || original == null ||
+                review.basket.delivery_method != "moro_pickup" || original.payment_method == review.payment ||
+                original.payment_method !in listOf("doku", "pay_at_store")) throw e
+            original
         }
-        val receipt = naritaJson.decodeFromString<Receipt>(raw)
         require(receipt.id > 0 && receipt.total == review.quote.total)
         require(receipt.subtotal == review.quote.subtotal && receipt.shipping_fee == review.quote.shipping_fee)
-        require(receipt.payment_method == review.payment && receipt.delivery_method == review.basket.delivery_method)
+        require(receipt.delivery_method == review.basket.delivery_method)
         require(receipt.items.sortedBy { it.key } == review.basket.items.sortedBy { it.key })
         require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
@@ -275,11 +283,27 @@ internal class Checkout(
         return result
     }
 
-    @Serializable private class Link(val payment_url: String)
+    // Persist the need to check status before leaving for DOKU. A killed
+    // process must not re-enable a cached pay button on the next launch.
+    suspend fun markPaymentStarted(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
+        require(session.isBuyer(owner) && order in record.receipts)
+        val updated = CheckoutRecord(record.pending, record.receipts.map {
+            if (it.id == order.id) it.copy(can_pay = false) else it
+        })
+        save(owner, updated)
+        return updated
+    }
+
+    @Serializable private class Link(val payment_url: String, val expires_at: String)
 
     suspend fun payment(owner: Long, order: Receipt): String {
+        val card = order.card()
+        check(card.canPayAt(Instant.now()))
         val raw = session.orderRequest(owner, "orders/${order.id}/pay", "{}", order.order_access_token)
-        val url = naritaJson.decodeFromString<Link>(raw).payment_url
+        val link = naritaJson.decodeFromString<Link>(raw)
+        val now = Instant.now()
+        check(card.canPayAt(now) && Instant.parse(link.expires_at).isAfter(now))
+        val url = link.payment_url
         require(url.matches(Regex("https://(checkout|jokul|sandbox|staging)[.]doku[.]com/(checkout-link-v2|checkout/link)/[a-zA-Z0-9_-]{1,128}")))
         return url
     }

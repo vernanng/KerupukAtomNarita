@@ -209,7 +209,11 @@ data class CustomerOrderCard(
     val totalAmount: Long,
     val canRecheckPayment: Boolean,
     val canPay: Boolean = false,
+    val paymentDeadline: java.time.Instant? = null,
 ) {
+    fun canPayAt(now: java.time.Instant) =
+        canPay && status == "pending" && paymentDeadline?.isAfter(now) == true
+
     val canRepeatOrder get() = status != "late_paid"
 
     val paymentNotice: String?
