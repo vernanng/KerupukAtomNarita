@@ -110,6 +110,7 @@ enum API {
                 defaults.removeObject(forKey: "account-cart-\(id)")
                 defaults.removeObject(forKey: "interrupted-cart-\(id)")
             }
+            repeatBase = nil
             interruptedCarts = []
             if token != nil {
                 sessionExpired = false
@@ -200,10 +201,13 @@ enum API {
     var receiptID: Int?
     var receiptToken: String?
     private let defaults: UserDefaults
+    private(set) var repeatBase: [CheckoutLine]?
     private(set) var repeatWasPartial = false
 
     func applyRepeat(_ updated: [String: Int], partial: Bool) {
+        let base = repeatBase ?? CheckoutLine.cart(cart)
         cart = updated
+        if checkoutAccountID != nil { repeatBase = base }
         repeatWasPartial = partial
         checkoutNavigationID = UUID()
         tab = 1
@@ -216,7 +220,9 @@ enum API {
         return defaults.dictionary(forKey: "account-cart-\(id)")?.isEmpty == true
     }
 
-    func acknowledgeEmptyCart() {
+    func acknowledgeCart(_ saved: [CheckoutLine]) {
+        guard saved == CheckoutLine.cart(cart) else { return }
+        repeatBase = nil
         if let id = checkoutAccountID, cart.isEmpty {
             defaults.removeObject(forKey: "account-cart-\(id)")
         }
@@ -225,6 +231,7 @@ enum API {
     private(set) var restoredLocalCart = false
     var cart: [String: Int] {
         didSet {
+            repeatBase = nil
             repeatWasPartial = false
             restoredLocalCart = false
             defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "guest-cart")

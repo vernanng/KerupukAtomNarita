@@ -54,8 +54,10 @@ struct CheckoutSavedCart: Decodable {
 
     enum Action { case restore, save, choose, unchanged }
 
-    func reconcile(local: [CheckoutLine], edited: Bool) -> Action {
-        if local == items.sorted(by: { $0.id < $1.id }) { return .unchanged }
+    func reconcile(local: [CheckoutLine], edited: Bool, repeatBase: [CheckoutLine]? = nil) -> Action {
+        let remote = items.sorted { $0.id < $1.id }
+        if local == remote { return .unchanged }
+        if let repeatBase { return repeatBase == remote ? .save : .choose }
         if items.isEmpty { return edited ? .save : .unchanged }
         if local.isEmpty && !edited { return .restore }
         return .choose

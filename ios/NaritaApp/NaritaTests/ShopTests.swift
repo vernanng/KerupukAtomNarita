@@ -55,7 +55,7 @@ import Testing
         shop.token = "second"
         shop.identifyCheckoutBuyer(41)
         #expect(remote.reconcile(local: [], edited: shop.pendingCartClear) == .choose)
-        shop.acknowledgeEmptyCart()
+        shop.acknowledgeCart([])
         #expect(!shop.pendingCartClear)
     }
 
@@ -155,6 +155,9 @@ import Testing
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let shop = Shop(defaults: defaults)
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(41)
+        shop.cart = cart
         shop.tab = 2
         let previous = shop.checkoutNavigationID
         shop.applyRepeat(updated, partial: true)
@@ -162,6 +165,13 @@ import Testing
         #expect(shop.tab == 1)
         #expect(shop.checkoutNavigationID != previous)
         #expect(shop.repeatWasPartial)
+        let synced = CheckoutSavedCart(items: CheckoutLine.cart(cart))
+        let local = CheckoutLine.cart(updated)
+        #expect(synced.reconcile(local: local, edited: false, repeatBase: shop.repeatBase) == .save)
+        let changed = CheckoutSavedCart(items: [])
+        #expect(changed.reconcile(local: local, edited: false, repeatBase: shop.repeatBase) == .choose)
+        shop.acknowledgeCart(local)
+        #expect(shop.repeatBase == nil)
         shop.cart = [:]
         #expect(!shop.repeatWasPartial)
         let unchanged = try RepeatPreview(allowed: []).adding(lines, to: cart)

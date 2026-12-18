@@ -193,7 +193,7 @@ struct CheckoutView: View {
         .onChange(of: lines) { _, newCart in
             // Restoring a local draft is not an edit. Let a different remote
             // cart reach the chooser without overwriting it on sign-in.
-            guard shop.token != nil, !shop.restoredLocalCart else { return }
+            guard shop.token != nil, !shop.restoredLocalCart, shop.repeatBase == nil else { return }
             if savedCartOwner != shop.token { editedWhileLoading = true }
             else if !choosingCart { queueCartSave(newCart) }
         }
@@ -457,7 +457,8 @@ struct CheckoutView: View {
             savedCartOwner = token
             savedCart = remote.items.sorted { $0.id < $1.id }
             lastSavedCart = savedCart
-            let decision = remote.reconcile(local: lines, edited: editedWhileLoading || shop.pendingCartClear)
+            let decision = remote.reconcile(local: lines, edited: editedWhileLoading || shop.pendingCartClear,
+                                            repeatBase: shop.repeatBase)
             editedWhileLoading = false
             switch decision {
             case .restore:
@@ -465,7 +466,7 @@ struct CheckoutView: View {
             case .save: queueCartSave(lines)
             case .choose: choosingCart = true
             case .unchanged:
-                if savedCart.isEmpty { shop.acknowledgeEmptyCart() }
+                shop.acknowledgeCart(savedCart)
             }
         } catch {
             guard !Task.isCancelled, shop.token == token, savedCartOwner == nil else { return }
@@ -493,7 +494,7 @@ struct CheckoutView: View {
                         "/api/v1/cart", method: "PUT", body: ["items": next.map(\.requestBody)]
                     )
                     guard shop.token == owner else { continue }
-                    if next.isEmpty { shop.acknowledgeEmptyCart() }
+                    shop.acknowledgeCart(next)
                     lastSavedCart = next
                     savedCart = next
                     savedCartOwner = owner
