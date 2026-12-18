@@ -51,6 +51,15 @@ struct RepeatPreview: Decodable {
 
 struct CheckoutSavedCart: Decodable {
     let items: [CheckoutLine]
+
+    enum Action { case restore, save, choose, unchanged }
+
+    func reconcile(local: [CheckoutLine], edited: Bool) -> Action {
+        if local == items.sorted(by: { $0.id < $1.id }) { return .unchanged }
+        if items.isEmpty { return edited ? .save : .unchanged }
+        if local.isEmpty && !edited { return .restore }
+        return .choose
+    }
 }
 
 struct CheckoutContact: Decodable {

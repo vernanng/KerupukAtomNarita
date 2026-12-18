@@ -27,6 +27,18 @@ import Testing
         #expect(session?.token == regular.token)
     }
 
+    @Test func reconcileRemoteCartAfterVerification() {
+        let local = CheckoutLine.cart(["bulat": 1])
+        let remote = CheckoutSavedCart(items: CheckoutLine.cart(["panjang": 2]))
+        #expect(remote.reconcile(local: local, edited: false) == .choose)
+        #expect(remote.reconcile(local: local, edited: true) == .choose)
+        #expect(remote.reconcile(local: [], edited: true) == .choose)
+        #expect(remote.reconcile(local: [], edited: false) == .restore)
+        #expect(remote.reconcile(local: remote.items, edited: true) == .unchanged)
+        #expect(CheckoutSavedCart(items: []).reconcile(local: local, edited: true) == .save)
+        #expect(CheckoutSavedCart(items: []).reconcile(local: local, edited: false) == .unchanged)
+    }
+
     @Test func legacyCartStaysWithRestoredSession() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

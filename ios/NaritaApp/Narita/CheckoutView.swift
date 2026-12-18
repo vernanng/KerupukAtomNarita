@@ -42,6 +42,8 @@ struct CheckoutView: View {
     @State private var lastSavedCart: [CheckoutLine]?
     @State private var pendingCart: (owner: String, items: [CheckoutLine])?
     @State private var saving = false
+    @State private var editedWhileLoading = false
+    @State private var choosingCart = false
     @State private var cartError: String?
     private enum Recovery {
         case loading, unavailable, damaged(owner: String, key: String), pending(PendingCheckout), empty
@@ -81,7 +83,7 @@ struct CheckoutView: View {
                             Button("Batal", role: .cancel) {}
                         }
                 }
-                if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
+                if choosingCart, savedCartOwner == shop.token, shop.token != nil {
                     HStack(spacing: 12) {
                         Image(systemName: "arrow.counterclockwise.circle.fill")
                             .font(.title3)
@@ -89,7 +91,12 @@ struct CheckoutView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Keranjang tersimpan berbeda")
                                 .font(.subheadline.weight(.semibold))
+                            Button("Simpan keranjang perangkat ini") {
+                                choosingCart = false
+                                queueCartSave(lines)
+                            }
                             Button("Pulihkan keranjang tersimpan") {
+                                choosingCart = false
                                 withAnimation(reduceMotion ? nil : Brand.Motion.standard) {
                                     shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
                                 }
@@ -109,7 +116,10 @@ struct CheckoutView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(cartError)
                                 .font(.footnote)
-                            Button("Coba simpan lagi") { queueCartSave(lines) }
+                            Button("Coba lagi") {
+                                if savedCartOwner == shop.token { queueCartSave(lines) }
+                                else { Task { await loadRecovery() } }
+                            }
                                 .font(.footnote.weight(.bold))
                         }
                         Spacer()
@@ -153,10 +163,7 @@ struct CheckoutView: View {
             checkoutSummaryBar
         }
         .navigationTitle("Pesan")
-        .task(id: shop.token) {
-            await loadRecovery()
-            if !Task.isCancelled { await fetchSavedCart() }
-        }
+        .task(id: shop.token) { await loadRecovery() }
         .toolbar {
             if !lines.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -182,7 +189,9 @@ struct CheckoutView: View {
         .onChange(of: lines) { _, newCart in
             // Restoring a local draft is not an edit. Let a different remote
             // cart reach the chooser without overwriting it on sign-in.
-            if !shop.restoredLocalCart { queueCartSave(newCart) }
+            guard shop.token != nil, !shop.restoredLocalCart else { return }
+            if savedCartOwner != shop.token { editedWhileLoading = true }
+            else if !choosingCart { queueCartSave(newCart) }
         }
     }
 
@@ -274,6 +283,7 @@ struct CheckoutView: View {
             guard !Task.isCancelled, shop.token == session else { return }
             recovery = .unavailable
         }
+        await fetchSavedCart()
     }
 
     private var checkoutSummaryBar: some View {
@@ -426,6 +436,8 @@ struct CheckoutView: View {
     }
 
     private func fetchSavedCart() async {
+        guard !saving else { return }
+        choosingCart = false
         savedCart = []
         lastSavedCart = nil
         savedCartOwner = nil
@@ -437,16 +449,23 @@ struct CheckoutView: View {
             savedCartOwner = token
             savedCart = remote.items.sorted { $0.id < $1.id }
             lastSavedCart = savedCart
-            if lines.isEmpty, !savedCart.isEmpty {
+            let decision = remote.reconcile(local: lines, edited: editedWhileLoading)
+            editedWhileLoading = false
+            switch decision {
+            case .restore:
                 shop.cart = savedCart.reduce(into: [:]) { $0[$1.id] = $1.quantity }
+            case .save: queueCartSave(lines)
+            case .choose: choosingCart = true
+            case .unchanged: break
             }
         } catch {
-            // Local checkout can still use the current draft when the saved cart is unavailable.
+            guard !Task.isCancelled, shop.token == token, savedCartOwner == nil else { return }
+            cartError = "Keranjang tersimpan belum dapat dimuat. Perubahan tetap tersedia di perangkat ini."
         }
     }
 
     private func queueCartSave(_ cart: [CheckoutLine]) {
-        guard let owner = shop.token else { return }
+        guard let owner = shop.token, shop.checkoutAccountID != nil, savedCartOwner == owner else { return }
         pendingCart = (owner, cart)
         guard !saving else { return }
         saving = true
