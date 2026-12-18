@@ -37,7 +37,7 @@ func TestEmailRegistrationWhatsAppContact(t *testing.T) {
 	for _, markup := range []string{
 		`for="registration-phone"`, `type="tel"`, `inputmode="tel"`, `maxlength="30"`, `autocomplete="tel" required`,
 		`placeholder="nama@email.com"`, `placeholder="Toko Nina"`, `placeholder="08123456789"`,
-		`inputmode="email"`, `autocorrect="off"`, `enterkeyhint="next"`, `maxlength="1024"`, `enterkeyhint="done"`,
+		`inputmode="email"`, `autocorrect="off"`, `enterkeyhint="next"`, `data-max-bytes="1024"`, `enterkeyhint="done"`,
 		`<div class="password-field">`, `class="password-toggle" hidden aria-pressed="false" aria-controls="password" aria-label="Tampilkan kata sandi"`,
 	} {
 		if !strings.Contains(page.Body.String(), markup) {
@@ -345,7 +345,7 @@ func TestEmailAuthValidationUXAndPreservedInput(t *testing.T) {
 		!strings.Contains(body, `id="email" name="email" value="bukan-email" placeholder="nama@email.com" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254" aria-invalid="true" aria-describedby="auth-alert"`) {
 		t.Fatalf("invalid email response did not preserve trimmed input or bind aria-invalid: HTTP %d", badEmail.Code)
 	}
-	if strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" maxlength="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true"`) {
+	if strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" data-max-bytes="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true"`) {
 		t.Fatal("valid password was marked aria-invalid when only email was invalid")
 	}
 
@@ -353,7 +353,7 @@ func TestEmailAuthValidationUXAndPreservedInput(t *testing.T) {
 	body = shortPass.Body.String()
 	if shortPass.Code != http.StatusBadRequest ||
 		!strings.Contains(body, `id="auth-alert" class="auth-alert" role="alert" tabindex="-1"`) ||
-		!strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" maxlength="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true" aria-describedby="auth-alert"`) {
+		!strings.Contains(body, `id="password" name="password" autocomplete="new-password" minlength="8" data-max-bytes="1024" enterkeyhint="done" required placeholder="Buat kata sandi" aria-invalid="true" aria-describedby="auth-alert"`) {
 		t.Fatalf("short register password did not bind aria-invalid on password: HTTP %d", shortPass.Code)
 	}
 	if strings.Contains(body, `id="email" name="email" value="valid@example.test" placeholder="nama@email.com" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required maxlength="254" aria-invalid="true"`) {
@@ -372,5 +372,112 @@ func TestEmailAuthValidationUXAndPreservedInput(t *testing.T) {
 	if wrongSignin.Code != http.StatusUnauthorized ||
 		strings.Count(body, `aria-invalid="true" aria-describedby="auth-alert"`) != 2 {
 		t.Fatalf("failed sign-in did not mark both email and password invalid: HTTP %d", wrongSignin.Code)
+	}
+}
+
+func TestEmailPasswordBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		mode, password string
+		valid          bool
+	}{
+		{"signin", "x", true}, {"login", " ", true}, {"login", "", false},
+		{"register", strings.Repeat("🙂", 7), false}, {"register", strings.Repeat("🙂", 8), true},
+		{"recover", strings.Repeat("🙂", 14), false}, {"recover", strings.Repeat("🙂", 15), true},
+		{"link", strings.Repeat("é", 14), false}, {"link", strings.Repeat("é", 15), true},
+		{"register", strings.Repeat("🙂", 256), true}, {"login", strings.Repeat("🙂", 256) + "x", false},
+		{"signin", "\xff", false},
+	} {
+		if (emailPasswordIssue(tc.mode, tc.password) == "") != tc.valid {
+			t.Errorf("%s with %d bytes", tc.mode, len(tc.password))
+		}
+	}
+}
+
+func TestWebAndMobileEmailSessions(t *testing.T) {
+	store, browser := authFixture(t, nil)
+	web := browser()
+	web.loginPage(testNext)
+	const email = "parity@example.test"
+	const initial = " 🙂éabcd "
+	const replacement = "  correct horse  "
+	expectRedirect(t, web.form("/masuk/email", registrationForm(email, initial)), testNext)
+	id, _ := web.account(store)
+	if id == 0 {
+		t.Fatal("no web session")
+	}
+	fields := map[string]string{"email": " PARITY@example.test ", "password": initial}
+	login := func() iosSessionResponse {
+		t.Helper()
+		res := iosAccountRequest(t, web.handler, "POST", "/api/v1/auth/email/login", "", fields)
+		session := iosAccountDecode[iosSessionResponse](t, res, 200)
+		if session.Account.ID != id {
+			t.Fatal("account changed")
+		}
+		return session
+	}
+	first, second := login(), login()
+	if first.Token == second.Token {
+		t.Fatal("sessions must be independent")
+	}
+	accessCode(t, iosAccountRequest(t, web.handler, "POST", "/api/v1/auth/logout", first.Token, nil), 204, "")
+	accessCode(t, iosAccountRequest(t, web.handler, "GET", "/api/v1/account", first.Token, nil), 401, "unauthorized")
+	fields["password"] = replacement
+	reset := iosAccountRequest(t, web.handler, "POST", "/api/v1/auth/email/recover", "", fields)
+	ref := iosAccountDecode[map[string]string](t, reset, 202)["reference"]
+	if current, _ := web.account(store); current != id {
+		t.Fatal("web session lost before approval")
+	}
+	accessCode(t, iosAccountRequest(t, web.handler, "GET", "/api/v1/account", second.Token, nil), 200, "")
+	if err := store.ApprovePasswordReset(t.Context(), ref, id, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if current, _ := web.account(store); current != 0 {
+		t.Fatal("web session survived approved reset")
+	}
+	accessCode(t, iosAccountRequest(t, web.handler, "GET", "/api/v1/account", second.Token, nil), 401, "unauthorized")
+	login()
+}
+
+func TestWebPasswordResetRequiresApproval(t *testing.T) {
+	const email, owner = "customer@example.test", "owner@example.test"
+	const replacement = "new synthetic passphrase"
+	store, browser := authFixtureWithOwner(t, nil, owner)
+	customer := browser()
+	customer.loginPage(testNext)
+	expectRedirect(t, customer.form("/masuk/email", registrationForm(email, samplePassword)), testNext)
+	id, _ := customer.account(store)
+	b := browser()
+	accessCode(t, b.loginPage(testNext), 200, "Lupa kata sandi?")
+	accessCode(t, b.request("GET", "/masuk?mode=reset", nil), 200, `minlength="15"`)
+	accessCode(t, b.form("/masuk/email", emailForm("reset", email, "short")), 400, "minimal 15 karakter")
+	var reference string
+	for _, address := range []string{"unknown@example.test", owner, email} {
+		res := b.form("/masuk/email", emailForm("reset", address, replacement))
+		body := res.Body.String()
+		_, tail, ok := strings.Cut(body, `id="reset-reference">`)
+		ref, _, _ := strings.Cut(tail, "<")
+		if !ok || len(ref) != 24 || res.Code != 202 || res.Header().Get("Cache-Control") != "no-store" || strings.Contains(body, address) || strings.Contains(body, replacement) || b.cookies[sessionCookie] != nil {
+			t.Fatal("expected a private, anonymous reset receipt")
+		}
+		if address == email {
+			reference = ref
+		}
+	}
+	var count int
+	if err := store.QueryRow("SELECT count(*) FROM password_resets").Scan(&count); err != nil || count != 1 {
+		t.Fatal("unexpected reset count", count, err)
+	}
+	if got, _ := customer.account(store); got != id {
+		t.Fatal("request changed existing session")
+	}
+	if err := store.ApprovePasswordReset(t.Context(), reference, id, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := customer.account(store); got != 0 {
+		t.Fatal("approval did not revoke web session")
+	}
+	session := iosAccountDecode[iosSessionResponse](t, iosAccountRequest(t, b.handler, "POST", "/api/v1/auth/email/login", "", map[string]string{"email": email, "password": replacement}), 200)
+	if session.Account.ID != id {
+		t.Fatal("mobile sign-in did not restore original account")
 	}
 }

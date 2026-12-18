@@ -235,6 +235,23 @@
         button.closest('.password-field')?.querySelector('input');
       if (!input) continue;
       button.hidden = false;
+      if (input.dataset.maxBytes && window.TextEncoder) {
+        const encoder = new TextEncoder();
+        const validate = () => {
+          const value = input.value;
+          const minimum = input.minLength;
+          const limit = Number(input.dataset.maxBytes);
+          let message = '';
+          if (encoder.encode(value).length > limit) {
+            message = english ? `Password exceeds ${limit} bytes.` : `Kata sandi terlalu panjang. Gunakan maksimal ${limit} byte.`;
+          } else if (value && minimum > 0 && Array.from(value).length < minimum) {
+            message = english ? `Use at least ${minimum} characters.` : `Gunakan kata sandi minimal ${minimum} karakter.`;
+          }
+          input.setCustomValidity(message);
+        };
+        input.addEventListener('input', validate);
+        input.addEventListener('change', validate);
+      }
       button.textContent = showText;
       button.setAttribute('aria-label', showLabel);
       button.addEventListener('click', () => {

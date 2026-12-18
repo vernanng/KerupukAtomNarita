@@ -55,6 +55,7 @@ type loginView struct {
 	Invalid                                 bool
 	PasswordMinimum                         int
 	Recovery, AccountID                     int64
+	ResetReference                          string
 	WhatsAppPhone                           string
 	WhatsAppOptIn                           bool
 }
@@ -174,7 +175,7 @@ func (a *authHTTP) finishSocialSignIn(w http.ResponseWriter, r *http.Request, se
 func (a *authHTTP) loginPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	data := loginView{Next: localNext(query.Get("next")), Mode: query.Get("mode"), Message: loginMessages[query.Get("notice")]}
-	if data.Mode != "register" && data.Mode != "recover" && data.Mode != "link" {
+	if data.Mode != "register" && data.Mode != "recover" && data.Mode != "reset" && data.Mode != "link" {
 		data.Mode = ""
 	}
 	if receipt := readCookieToken(r, recoveryCookie); receipt != "" {

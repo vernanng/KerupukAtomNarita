@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"example.com/go-web-app/internal/sqlite"
 )
@@ -144,16 +143,14 @@ func (a *iosAccountsHTTP) emailSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizedEmail(in.Email)
-	register := r.URL.Path == "/api/v1/auth/email/register"
-	recoverPassword := r.URL.Path == "/api/v1/auth/email/recover"
-	if recoverPassword && (email == "" || len(in.Password) > 1024 || !utf8.ValidString(in.Password) ||
-		utf8.RuneCountInString(in.Password) < emailPasswordMinimum("recover")) {
-		iosAccountError(w, 400, "invalid_credentials", "Periksa email dan gunakan kata sandi baru minimal 15 karakter.")
-		return
-	}
-	if email == "" || len(in.Password) == 0 || len(in.Password) > 1024 ||
-		!utf8.ValidString(in.Password) || register && utf8.RuneCountInString(in.Password) < emailPasswordMinimum("register") {
-		iosAccountError(w, http.StatusBadRequest, "invalid_credentials", "Periksa email dan kata sandi Anda. Gunakan minimal 8 karakter untuk kata sandi baru.")
+	mode := strings.TrimPrefix(r.URL.Path, "/api/v1/auth/email/")
+	register, recoverPassword := mode == "register", mode == "recover"
+	issue := emailPasswordIssue(mode, in.Password)
+	if email == "" || issue != "" {
+		if email == "" {
+			issue = "Periksa email dan kata sandi Anda."
+		}
+		iosAccountError(w, http.StatusBadRequest, "invalid_credentials", issue)
 		return
 	}
 	name, phone := sqlite.CustomerName(in.Name), normalizedRegistrationPhone(in.Phone)
@@ -198,11 +195,8 @@ func (a *iosAccountsHTTP) emailSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if recoverPassword {
-			reference := session[:24]
-			if email == a.ownerEmail {
-				email = ""
-			}
-			if err := a.store.RequestPasswordReset(ctx, email, digest, reference, now.Unix(), now.Add(recoveryLifetime).Unix()); err != nil {
+			reference, err := a.requestPasswordReset(r, email, digest, now)
+			if err != nil {
 				iosAuthUnavailable(w)
 				return
 			}
