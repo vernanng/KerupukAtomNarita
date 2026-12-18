@@ -55,6 +55,17 @@ func TestMobileResolution(t *testing.T) {
 	call(first, account, `{"choice":"allocate"}`, 409)
 	call(first, account, `{"choice":"refund","staff":true}`, 400)
 	call(first, account, `{"choice":"wait","date":"2000-01-01"}`, 409)
+	// Simulate a request loaded on the offer day and submitted after midnight WIB.
+	stale := resolution{ID: 1, buyer: checkoutBuyer{account: 1}}
+	api := orderResolution{store: s}
+	req := httptest.NewRequest("POST", first, nil)
+	if err := api.loadResolution(req, &stale); err != nil {
+		t.Fatal(err)
+	}
+	stale.Today = stale.OfferedDate
+	if err := api.recordChoice(req, stale, "wait", stale.OfferedDate); !errors.Is(err, errResolutionConflict) {
+		t.Fatalf("accepted expired offer using stale request date: %v", err)
+	}
 	exec("UPDATE payment_resolutions SET offered_date='2099-01-02'")
 	call(first, account, `{"choice":"wait","date":"2099-01-03"}`, 409)
 	if v := call(first, account, "", 200); v.WaitDate != "2099-01-02" || !v.CanRefund || v.ID != 1 {

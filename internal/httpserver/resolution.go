@@ -180,7 +180,7 @@ func (p orderResolution) recordChoice(r *http.Request, v resolution, choice, day
 	args := []any{v.ID, v.buyer.accountValue(), v.buyer.guest}
 	if choice == "wait" {
 		return resolutionChanged(p.store.ExecContext(r.Context(), `UPDATE payment_resolutions SET choice='wait'
- WHERE order_id IN (`+eligible+`) AND offered_date=? AND choice=''`, append(args, day)...))
+ WHERE order_id IN (`+eligible+`) AND offered_date=? AND offered_date>=date('now','+7 hours') AND choice=''`, append(args, day)...))
 	}
 	return resolutionChanged(p.store.ExecContext(r.Context(), `INSERT INTO payment_resolutions(order_id,choice,refund_state)
  SELECT id,'refund','REQUESTED' FROM (`+eligible+`) WHERE true
