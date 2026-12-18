@@ -85,16 +85,14 @@ Run `python3 ops/mobile-slot --hold` before manual device work. Clean up and rel
 ## From issue to merge
 
 1. Check open issues, PRs and worktrees for overlaps. Agree on ownership and preview ports before editing shared files. Use the issue and PR templates; link drafts with `Refs #N`, completed work with `Closes #N`.
-2. Fetch `origin/main`. Run `sh ops/check` for Go, tooling, browser scripts and changed mobile platforms. Shared mobile fixtures select both platforms. `--portable` excludes native builds and `--all` requires both toolchains. Record exact commands, failures and preview or migration evidence in the PR.
-3. Self-review routine work. Get independent review for cross-platform or sensitive changes (auth, payment, inventory, migrations, releases, destructive tools). Resolve findings and record the reviewed SHA.
-4. Merge only with owner authorization, current main included, green `go-ci` and **Narita verification** checks and matching reviewed head (`gh pr merge --match-head-commit SHA`). Recheck after changes. Verify [push CI and release](ops/docs/release.md#verify-a-merged-release) before cleanup. Deployment requires separate authorization.
+2. Fetch `origin/main` and integrate current main before final review. One writer groups related fixes locally. Run focused tests while editing, inspect `git diff --check origin/main...HEAD` and run `sh ops/check` before pushing the batch. This covers Go, tooling, browser scripts and changed mobile platforms. Shared mobile fixtures select both platforms. Use `--portable` when native tools are unavailable and `--all` for shared changes with both toolchains. Record commands, failures and missing coverage. Push earlier when hosted evidence or collaboration is needed.
+3. Self-review routine work. For cross-platform or sensitive changes (auth, payment, inventory, migrations, releases, CI or destructive tools), get independent review of the actual diff, acceptance criteria and verification evidence. Keep the PR in draft until findings are resolved and the reviewer confirms the exact head. Group fixes from each review round. After any new commit, including a merge from main, invalidate the prior decision and reassess the changed scope at the new SHA.
+4. Complete the [PR review fields](.github/PULL_REQUEST_TEMPLATE.md). Run `python3 ops/delivery.py review N` before marking ready and again before merge. Only for routine self-review, append `--routine`. This read-only check compares the recorded decision to GitHub's live head. Verify the reviewer's evidence and risk classification yourself. The PR author can edit the fields.
+5. Merge only with owner authorization, current main included and green required checks. Confirm both `go-ci` and **Narita verification** with `gh pr checks N --required`. Use `gh pr merge N --match-head-commit SHA` with the full reviewed SHA returned above. Verify [push CI and release](ops/docs/release.md#verify-a-merged-release) before cleanup. Deployment requires separate authorization.
 
 ### Five-PR review pilot
 
-Count the next five substantive changes, starting with the mobile contract tests.
-Codex coordinates implementation. Use up to four concurrent agents, with a separate
-worktree and clear file ownership for each independent change. Keep the shared
-[mobile test slot](#mobile-test-slot).
+Finish the original five substantive changes starting with #660, then measure the next five separately. Link corrective PRs to the original change, as with #658 and #662. Count their combined delivery once and retain each PR's CI usage. Keep one writer per change, separate worktrees for independent changes and the shared [mobile test slot](#mobile-test-slot). Request a second reviewer only for a specific unresolved risk.
 
 For sensitive or cross-platform work, give Pi the proposed diff, relevant surrounding
 code and test results for the exact head. Use an existing subscription and inspect the
@@ -108,11 +106,7 @@ disposable sandbox with no access to the checkout, shell, deployment credentials
 or messaging tools. Supply a sanitized example. Keep both tools on demand and
 outside CI. Neither can authorize a merge or deployment.
 
-Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) to record results. Count
-confirmed defects separately from suggestions and false alarms. After PR five,
-compare review time, cost, useful findings and escaped regressions across the
-five PRs. Retain tools where the benefit justifies the effort and remove the
-temporary reporting prompt.
+Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and [delivery measurement guide](ops/docs/delivery.md). Compare each group of five and retire the temporary reporting prompt after both groups have their 30-day follow-up.
 
 ### Narita verification
 
