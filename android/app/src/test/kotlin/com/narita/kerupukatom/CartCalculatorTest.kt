@@ -8,6 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CartCalculatorTest {
+    @Test fun repeatAddsOnlyApprovedVarietiesWithoutReplacingExistingPacks() {
+        val cart = mapOf("bulat" to 1L, "panjang" to 2L)
+        val add = mapOf("bulat" to 1L, "bulat-500g" to 1L, "panjang" to 3L)
+        assertEquals(cart, CartCalculator.repeatOrder(cart, add, emptySet()))
+        assertEquals(cart + ("panjang" to 5L), CartCalculator.repeatOrder(cart, add, setOf("panjang")))
+        val result = CartCalculator.repeatOrder(cart, add, setOf("bulat"))
+        assertEquals(mapOf("bulat" to 2L, "bulat-500g" to 1L, "panjang" to 2L), result)
+        assertEquals(4500L, CartCalculator.totalWeightGrams(result))
+        assertEquals(add, CartCalculator.repeatOrder(emptyMap(), add, setOf("bulat", "panjang")))
+    }
+
     @Test fun onlyOneHalfPackFitsBelowOneKilogram() {
         val item = VariantItem("bulat", "Bulat", "", "", "", "", true, inStock1Kg = false)
         assertTrue(item.canOrder(PackSize.PACK_500G, 1))

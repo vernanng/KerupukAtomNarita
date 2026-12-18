@@ -99,9 +99,17 @@ enum API {
 @Observable final class Shop {
     var config: Bootstrap?
     var protectsSavedSignIn = false
+    private(set) var sessionExpired = false
+    private(set) var interruptedCart: [String: Int]?
     var token: String? {
         didSet {
             guard oldValue != token else { return }
+            if let id = checkoutAccountID, !sessionExpired {
+                defaults.removeObject(forKey: "account-cart-\(id)")
+                defaults.removeObject(forKey: "interrupted-cart-\(id)")
+            }
+            interruptedCart = nil
+            if token != nil { sessionExpired = false }
             checkoutAccountID = nil
             checkoutNavigationID = UUID()
             if oldValue != nil {
@@ -120,6 +128,38 @@ enum API {
     var featured = ""
     var checkoutNavigationID = UUID()
     var checkoutAccountID: Int64?
+    // Keep only pack counts, separate from the guest draft. Logout never
+    // calls this path. A new bearer must resolve /account before recovery.
+    func expireSession(_ sent: String) {
+        guard token == sent else { return }
+        sessionExpired = true
+        token = nil
+    }
+
+    func identifyCheckoutBuyer(_ id: Int64) {
+        guard token != nil, id > 0 else { return }
+        checkoutAccountID = id
+        let active = defaults.dictionary(forKey: "account-cart-\(id)") as? [String: Int]
+        interruptedCart = defaults.dictionary(forKey: "interrupted-cart-\(id)") as? [String: Int]
+        if let active, !active.isEmpty {
+            if cart.isEmpty { cart = active }
+            else if cart != active && interruptedCart == nil {
+                interruptedCart = active
+                defaults.set(active, forKey: "interrupted-cart-\(id)")
+            }
+        }
+        defaults.removeObject(forKey: "cart")
+        defaults.set(cart, forKey: "account-cart-\(id)")
+        if cart == interruptedCart { resolveInterruptedCart(restore: false) }
+    }
+
+    func resolveInterruptedCart(restore: Bool) {
+        guard let id = checkoutAccountID, let interruptedCart else { return }
+        if restore { cart = interruptedCart }
+        defaults.removeObject(forKey: "interrupted-cart-\(id)")
+        self.interruptedCart = nil
+    }
+
     var checkoutOwner: String? {
         // A restored session must identify itself before reading any pending order.
         guard token == nil || checkoutAccountID != nil else { return nil }
@@ -128,8 +168,9 @@ enum API {
     var receiptReturnID = UUID()
     var receiptID: Int?
     var receiptToken: String?
+    private let defaults: UserDefaults
     var cart: [String: Int] {
-        didSet { UserDefaults.standard.set(cart, forKey: "cart") }
+        didSet { defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "cart") }
     }
     var loadError: String?
     private var refreshing = false
@@ -137,13 +178,14 @@ enum API {
     private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
     #endif
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-reset-cart") {
-            UserDefaults.standard.removeObject(forKey: "cart")
+            defaults.removeObject(forKey: "cart")
         }
         #endif
-        self.cart = UserDefaults.standard.dictionary(forKey: "cart") as? [String: Int] ?? [:]
+        self.cart = defaults.dictionary(forKey: "cart") as? [String: Int] ?? [:]
     }
 
     private static let decoder = JSONDecoder()
@@ -202,8 +244,8 @@ enum API {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            if status == 401, sent != nil, token == sent, !path.hasPrefix("/api/v1/auth/") {
-                token = nil
+            if status == 401, let sent, token == sent, !path.hasPrefix("/api/v1/auth/") {
+                expireSession(sent)
                 try KeychainStore.clearCustomerSession()
             }
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]

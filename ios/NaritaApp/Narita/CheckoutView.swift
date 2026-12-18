@@ -48,6 +48,7 @@ struct CheckoutView: View {
     }
     @State private var recovery = Recovery.loading
     @State private var confirmDiscard = false
+    @State private var confirmRestore = false
     @State private var confirmClear = false
 
     private var lines: [CheckoutLine] { CheckoutLine.cart(shop.cart) }
@@ -64,6 +65,22 @@ struct CheckoutView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 CheckoutProgress(step: 1)
+                if shop.sessionExpired {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Sesi berakhir. Masuk kembali dengan akun yang sama untuk memeriksa keranjang dan pesanan sebelum memesan lagi.")
+                        Button("Masuk kembali") { shop.tab = 3 }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+                if shop.interruptedCart != nil {
+                    Button("Tinjau keranjang dari sesi sebelumnya") { confirmRestore = true }
+                        .confirmationDialog("Ganti isi keranjang saat ini dengan keranjang dari sesi sebelumnya?",
+                                            isPresented: $confirmRestore, titleVisibility: .visible) {
+                            Button("Ganti isi keranjang", role: .destructive) { shop.resolveInterruptedCart(restore: true) }
+                            Button("Hapus keranjang sebelumnya", role: .destructive) { shop.resolveInterruptedCart(restore: false) }
+                            Button("Batal", role: .cancel) {}
+                        }
+                }
                 if savedCartOwner == shop.token, !savedCart.isEmpty, savedCart != lines {
                     HStack(spacing: 12) {
                         Image(systemName: "arrow.counterclockwise.circle.fill")
@@ -136,7 +153,10 @@ struct CheckoutView: View {
             checkoutSummaryBar
         }
         .navigationTitle("Pesan")
-        .task(id: shop.token) { await loadRecovery() }
+        .task(id: shop.token) {
+            await loadRecovery()
+            if !Task.isCancelled { await fetchSavedCart() }
+        }
         .toolbar {
             if !lines.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -155,7 +175,6 @@ struct CheckoutView: View {
             Button("Batal", role: .cancel) {}
         }
         .sensoryFeedback(.selection, trigger: lines)
-        .task(id: shop.token) { await fetchSavedCart() }
         .refreshable {
             await shop.refresh()
             await fetchSavedCart()
@@ -239,7 +258,7 @@ struct CheckoutView: View {
                 let contact: CheckoutContact = try await shop.request("/api/v1/account")
                 guard !Task.isCancelled, shop.token == session else { return }
                 guard contact.id > 0 else { throw AccountError.invalidResponse }
-                shop.checkoutAccountID = contact.id
+                shop.identifyCheckoutBuyer(contact.id)
             }
             guard let owner = shop.checkoutOwner else { throw AccountError.invalidResponse }
             do {
@@ -411,7 +430,7 @@ struct CheckoutView: View {
         lastSavedCart = nil
         savedCartOwner = nil
         cartError = nil
-        guard let token = shop.token else { return }
+        guard let token = shop.token, shop.checkoutAccountID != nil else { return }
         do {
             let remote: CheckoutSavedCart = try await shop.request("/api/v1/cart")
             guard !Task.isCancelled, shop.token == token, !saving, savedCartOwner == nil else { return }

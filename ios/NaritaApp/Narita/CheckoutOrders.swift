@@ -386,10 +386,11 @@ struct CheckoutReceiptView: View {
                 Section {
                     if details.canRepeatOrder {
                         Button {
-                            repeatOrder(details)
+                            Task { await repeatOrder(details) }
                         } label: {
                             Label("Pesan lagi", systemImage: "arrow.clockwise")
                         }
+                        .disabled(busy)
                     } else {
                         Button("Periksa status") { Task { await refresh() } }
                             .disabled(busy)
@@ -444,7 +445,7 @@ struct CheckoutReceiptView: View {
         .sheet(item: $browser, onDismiss: {
             Task { await checkReturnedPayment() }
         }) { CheckoutBrowser(url: $0.url) }
-        .alert("Varian tidak tersedia", isPresented: Binding(
+        .alert("Pesan lagi", isPresented: Binding(
             get: { repeatNotice != nil },
             set: { if !$0 { repeatNotice = nil } }
         )) {
@@ -469,25 +470,37 @@ struct CheckoutReceiptView: View {
         return url.url
     }
 
-    private func repeatOrder(_ order: CheckoutOrder) {
-        var missing = false
-        var added = false
-        for line in order.items {
-            if shop.products.contains(where: { $0.id == line.id && $0.inStock }) {
-                shop.cart[line.id] = min((shop.cart[line.id] ?? 0) + line.quantity, Int(UInt32.max))
-                added = true
-            } else {
-                missing = true
+    private func repeatOrder(_ order: CheckoutOrder) async {
+        guard !busy, order.canRepeatOrder, owner == shop.token || receipt.accessToken != nil else { return }
+        busy = true
+        defer { busy = false }
+        let session = shop.token
+        let current = shop.cart
+        let tab = shop.tab
+        do {
+            let preview: RepeatPreview = try await shop.request(
+                "/api/v1/cart/repeat", method: "POST",
+                body: ["current": CheckoutLine.cart(current).map(\.requestBody), "add": order.items.map(\.requestBody)]
+            )
+            guard !Task.isCancelled, session == shop.token, shop.tab == tab else { return }
+            guard shop.cart == current else {
+                repeatNotice = "Keranjang berubah. Coba lagi untuk menambahkan pesanan."
+                return
             }
-        }
-        if missing {
-            repeatNotice = added
-                ? "Varian yang tersedia sudah ditambahkan ke keranjang."
-                : "Semua varian pada pesanan ini sedang tidak tersedia."
-        }
-        if added {
-            shop.checkoutNavigationID = UUID()
-            if !missing { shop.tab = 1 }
+            let updated = try preview.adding(order.items, to: current)
+            guard updated != current else {
+                repeatNotice = "Stok tidak cukup. Keranjang tidak diubah."
+                return
+            }
+            shop.cart = updated
+            if order.items.contains(where: { !preview.allowed.contains($0.variant) }) {
+                repeatNotice = "Hanya varian dengan stok cukup yang ditambahkan."
+            } else {
+                shop.checkoutNavigationID = UUID()
+                shop.tab = 1
+            }
+        } catch {
+            repeatNotice = "Stok belum dapat diperiksa. Coba lagi."
         }
     }
 

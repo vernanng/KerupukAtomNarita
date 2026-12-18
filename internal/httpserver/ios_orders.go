@@ -32,6 +32,7 @@ func registerIOSOrders(mux *http.ServeMux, store *sqlite.Store, payments *dokuPa
 	}
 	for path, handler := range map[string]http.HandlerFunc{
 		"GET /api/v1/cart": api.cart, "PUT /api/v1/cart": api.cart,
+		"POST /api/v1/cart/repeat":     api.repeatCart,
 		"POST /api/v1/checkout/quotes": api.quote, "POST /api/v1/checkout/quotes/{key}/reserve": api.reserve,
 		"GET /api/v1/orders": api.list, "GET /api/v1/orders/{id}": api.receipt,
 		"POST /api/v1/orders/{id}/pay": api.pay, "POST /api/v1/orders/{id}/check-payment": api.checkPayment,
@@ -141,6 +142,39 @@ func (a iosOrderAPI) buyer(w http.ResponseWriter, r *http.Request, requireAccoun
 	}
 	iosOrderError(w, http.StatusUnauthorized, "unauthorized", "Masuk kembali untuk melanjutkan.", nil)
 	return b, false
+}
+
+// repeatCart previews whole varieties without saving a cart, exposing stock
+// counts or reserving inventory. Checkout rechecks stock before committing.
+func (a iosOrderAPI) repeatCart(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.buyer(w, r, false); !ok {
+		return
+	}
+	var input struct {
+		Current []iosCartItem `json:"current"`
+		Add     []iosCartItem `json:"add"`
+	}
+	if !iosOrderInput(w, r, &input) {
+		return
+	}
+	current, add := iosReadCart(input.Current), iosReadCart(input.Add)
+	if input.Current == nil || current.Error != "" || add.Error != "" || !add.HasWeight() {
+		iosOrderError(w, http.StatusBadRequest, "invalid_cart", invalidVariant, nil)
+		return
+	}
+	if err := a.checkout.readStock(r, &add); err != nil {
+		iosOrderFault(w, err)
+		return
+	}
+	allowed := []string{}
+	for _, v := range add.Varieties() {
+		if v.VarietyRequestedGrams > 0 && v.VarietyRequestedGrams+current.VarietyGrams(v.Key) <= v.AvailableGrams &&
+			v.Pack500g.Qty+current.LineFor(v.Key, catalog.Pack500g).Qty <= 4294967295 &&
+			v.Pack1Kg.Qty+current.LineFor(v.Key, catalog.Pack1Kg).Qty <= 4294967295 {
+			allowed = append(allowed, v.Key)
+		}
+	}
+	iosOrderJSON(w, http.StatusOK, map[string]any{"allowed": allowed})
 }
 
 func (a iosOrderAPI) cart(w http.ResponseWriter, r *http.Request) {

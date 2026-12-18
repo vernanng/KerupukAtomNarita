@@ -45,6 +45,19 @@ object CartCalculator {
         return mutable.toMap()
     }
 
+    fun repeatOrder(current: Map<String, Long>, add: Map<String, Long>, allowed: Set<String>): Map<String, Long> {
+        val result = current.toMutableMap()
+        for ((key, quantity) in add) {
+            val (slug, size) = splitPackKey(key)
+            if (slug !in allowed) continue
+            val pack = packKey(slug, size)
+            val existing = result[pack] ?: 0L
+            require(quantity in 1L..(UInt.MAX_VALUE.toLong() - existing))
+            result[pack] = existing + quantity
+        }
+        return result
+    }
+
     fun totalWeightGrams(quantities: Map<String, Long>): Long {
         var total = 0L
         for ((rawKey, count) in quantities) {

@@ -203,19 +203,8 @@ class NaritaViewModel(
             bulat.inStock500g -> PackSize.PACK_500G
             else -> return
         }
-        val packKey = CartCalculator.packKey("bulat", packSize)
-        _cartState.update { state ->
-            val updated = CartCalculator.withQuantity(state.packQuantities, packKey, 1L)
-            state.copy(
-                packQuantities = updated.toImmutableMap(),
-                deliveryMethod = reconcileDelivery(state.deliveryMethod, CartCalculator.totalWeightGrams(updated)),
-                liveShippingQuote = null,
-                checkoutBanner = null,
-            )
-        }
+        stepPackVariant(bulat.key, packSize, 1L)
         _navState.update { it.copy(customerTab = CustomerTab.CART) }
-        persistCart()
-        refreshLiveQuoteIfNeeded()
     }
 
     fun clearCart() {
@@ -508,29 +497,37 @@ class NaritaViewModel(
         }
     }
 
-    fun repeatCustomerOrder(order: CustomerOrderCard) {
-        val variantsBySlug = _storefrontState.value.storefront.variants.associateBy { it.key }
-        val availableLines = order.lines.filter { (rawKey, qty) ->
-            if (qty <= 0L) return@filter false
-            val (slug, packSize) = CartCalculator.splitPackKey(rawKey)
-            variantsBySlug[slug]?.isPackInStock(packSize) == true
+    fun repeatCustomerOrder(order: CustomerOrderCard) = orderAction { owner, record ->
+        if (!order.canRepeatOrder || record.receipts.none { it.card() == order }) return@orderAction
+        val current = cartState.value.packQuantities
+        fun feedback(message: String) = _ordersState.update { it.copy(orderFeedback = message) }
+        feedback("Memeriksa stok…")
+        val allowed = try {
+            repeatPreview(owner, current, order.lines)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (customerSession?.isBuyer(owner) == true) feedback("Stok belum dapat diperiksa. Coba lagi.")
+            return@orderAction
         }
-        val skippedOutOfStock = availableLines.size < order.lines.size
-        val newDelivery = reconcileDelivery(
-            current = _cartState.value.deliveryMethod,
-            totalGrams = CartCalculator.totalWeightGrams(availableLines),
-        )
-        val banner = when {
-            availableLines.isEmpty() -> "Semua varian dari pesanan #${order.id} sedang habis stok."
-            skippedOutOfStock -> "Sebagian varian pesanan #${order.id} habis; varian tersedia disalin ke keranjang."
-            else -> "Jumlah dari pesanan #${order.id} disalin ke keranjang."
+        if (customerSession?.isBuyer(owner) != true) return@orderAction
+        if (current != cartState.value.packQuantities || _navState.value.customerTab != CustomerTab.ORDERS) {
+            feedback("Keranjang tidak diubah. Coba lagi untuk menambahkan pesanan.")
+            return@orderAction
         }
+        val updated = CartCalculator.repeatOrder(current, order.lines, allowed)
+        if (updated == current) {
+            feedback("Stok tidak cukup. Keranjang tidak diubah.")
+            return@orderAction
+        }
+        val partial = order.lines.keys.any { CartCalculator.splitPackKey(it).first !in allowed }
         _cartState.update {
             it.copy(
-                packQuantities = availableLines.toImmutableMap(),
-                deliveryMethod = newDelivery,
+                packQuantities = updated.toImmutableMap(),
+                deliveryMethod = reconcileDelivery(it.deliveryMethod, CartCalculator.totalWeightGrams(updated)),
                 liveShippingQuote = null,
-                checkoutBanner = banner,
+                checkoutBanner = if (partial) "Hanya varian dengan stok cukup yang ditambahkan."
+                    else "Pesanan #${order.id} ditambahkan ke keranjang.",
             )
         }
         _ordersState.update { it.copy(orderFeedback = null) }

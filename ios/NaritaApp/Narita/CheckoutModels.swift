@@ -33,6 +33,22 @@ struct CheckoutLine: Codable, Hashable, Identifiable {
     }
 }
 
+struct RepeatPreview: Decodable {
+    let allowed: Set<String>
+
+    func adding(_ lines: [CheckoutLine], to cart: [String: Int]) throws -> [String: Int] {
+        var result = cart
+        for line in lines where allowed.contains(line.variant) {
+            let existing = result[line.id] ?? 0
+            guard line.quantity > 0, line.quantity <= Int(UInt32.max) - existing else {
+                throw URLError(.badServerResponse)
+            }
+            result[line.id] = existing + line.quantity
+        }
+        return result
+    }
+}
+
 struct CheckoutSavedCart: Decodable {
     let items: [CheckoutLine]
 }

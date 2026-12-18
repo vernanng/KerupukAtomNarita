@@ -27,6 +27,60 @@ import Testing
         #expect(session?.token == regular.token)
     }
 
+    @Test func expiredCartRequiresTheSameVerifiedBuyer() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shop = Shop(defaults: defaults)
+        let buyer: Int64 = 41
+        let packs = ["bulat": 1, "bulat-500g": 2]
+        shop.token = "first"
+        shop.identifyCheckoutBuyer(buyer)
+        shop.cart = packs
+        shop.expireSession("stale")
+        #expect(shop.cart == packs)
+        shop.expireSession("first")
+        #expect(shop.sessionExpired)
+        #expect(shop.cart.isEmpty)
+        #expect(shop.interruptedCart == nil)
+
+        let reopened = Shop(defaults: defaults)
+        reopened.token = "other"
+        reopened.identifyCheckoutBuyer(buyer + 1)
+        #expect(reopened.cart.isEmpty)
+        #expect(reopened.interruptedCart == nil)
+        reopened.token = "second"
+        #expect(reopened.cart.isEmpty)
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == packs)
+        #expect(reopened.interruptedCart == nil)
+
+        reopened.expireSession("second")
+        reopened.cart = ["panjang": 1]
+        reopened.token = "third"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart == ["panjang": 1])
+        #expect(reopened.interruptedCart == packs)
+        reopened.resolveInterruptedCart(restore: false)
+        #expect(reopened.cart == ["panjang": 1])
+        reopened.token = nil
+        reopened.token = "fourth"
+        reopened.identifyCheckoutBuyer(buyer)
+        #expect(reopened.cart.isEmpty)
+    }
+
+    @Test func repeatOnlyAddsApprovedVarieties() throws {
+        let cart = ["bulat": 1, "panjang": 2]
+        let lines = CheckoutLine.cart(["bulat": 1, "bulat-500g": 1, "panjang": 3])
+        let partial = try JSONDecoder().decode(RepeatPreview.self, from: Data(#"{"allowed":["bulat"]}"#.utf8))
+        let updated = try partial.adding(lines, to: cart)
+        #expect(updated == ["bulat": 2, "bulat-500g": 1, "panjang": 2])
+        let unchanged = try RepeatPreview(allowed: []).adding(lines, to: cart)
+        #expect(unchanged == cart)
+        let all = try RepeatPreview(allowed: ["bulat", "panjang"]).adding(lines, to: [:])
+        #expect(CheckoutLine.cart(all) == lines)
+    }
+
     @Test func sessionChangeDiscardsDeliveryState() {
         let shop = Shop()
         let initialCart = shop.cart
