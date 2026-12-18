@@ -45,11 +45,26 @@ func emailPasswordMinimum(mode string) int {
 	switch mode {
 	case "register":
 		return 8
-	case "recover", "link":
+	case "recover", "link", "reset":
 		return 15
 	default:
 		return 0
 	}
+}
+
+// Count Unicode code points for new passwords, but bound the encoded input
+// for every operation. Existing passwords are never trimmed or normalized.
+func emailPasswordIssue(mode, password string) string {
+	switch {
+	case password == "" || !utf8.ValidString(password):
+		return "Periksa email dan kata sandi Anda."
+	case len(password) > 1024:
+		return "Kata sandi terlalu panjang. Gunakan maksimal 1024 byte."
+	}
+	if minimum := emailPasswordMinimum(mode); minimum > 0 && utf8.RuneCountInString(password) < minimum {
+		return fmt.Sprintf("Gunakan kata sandi minimal %d karakter.", minimum)
+	}
+	return ""
 }
 
 func normalizedEmail(raw string) string {
@@ -106,7 +121,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	}
 	mode := r.PostForm.Get("mode")
 	switch mode {
-	case "signin", "register", "recover", "link":
+	case "signin", "register", "recover", "link", "reset":
 	default:
 		http.Error(w, "Pilihan masuk tidak tersedia.", http.StatusBadRequest)
 		return
@@ -132,16 +147,14 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		view.Message = message
 		a.render(w, r, status, view)
 	}
-	invalidPassword := !utf8.ValidString(password) || len(password) == 0 || len(password) > 1024
-	if email == "" || invalidPassword {
+	issue := emailPasswordIssue(mode, password)
+	if email == "" || issue != "" {
 		view.EmailInvalid = email == ""
-		view.PasswordInvalid = invalidPassword
-		fail(http.StatusBadRequest, "Periksa email dan kata sandi Anda.")
-		return
-	}
-	if minimum := emailPasswordMinimum(mode); minimum > 0 && utf8.RuneCountInString(password) < minimum {
-		view.PasswordInvalid = true
-		fail(http.StatusBadRequest, fmt.Sprintf("Gunakan kata sandi minimal %d karakter.", minimum))
+		view.PasswordInvalid = issue != ""
+		if email == "" {
+			issue = "Periksa email dan kata sandi Anda."
+		}
+		fail(http.StatusBadRequest, issue)
 		return
 	}
 	var contact string
@@ -158,7 +171,7 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if mode != "signin" && email == a.ownerEmail {
+	if mode != "signin" && mode != "reset" && email == a.ownerEmail {
 		view.EmailInvalid = true
 		fail(http.StatusConflict, "Permintaan belum dapat diselesaikan dengan email ini.")
 		return
@@ -212,6 +225,15 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 		return
 	case "link":
 		err = a.store.AddEmailCredential(ctx, email, digest, hash(readCookieToken(r, sessionCookie)), nil, "", "", now.Unix(), 0)
+	case "reset":
+		reference, err := a.requestPasswordReset(r, email, digest, now)
+		if err != nil {
+			a.passwordUnavailable(w, r, view)
+			return
+		}
+		view.ResetReference = reference
+		a.render(w, r, http.StatusAccepted, view)
+		return
 	case "recover":
 		err = a.requestRecovery(w, r, "email", email, digest, now)
 	}
@@ -228,6 +250,21 @@ func (a *authHTTP) email(w http.ResponseWriter, r *http.Request) {
 	default:
 		loginRedirect(w, r, next, "")
 	}
+}
+
+// A receipt acknowledges the request only. Eligibility and verification
+// stay server-side, separate from linking a method to a legacy account.
+func (a *authHTTP) requestPasswordReset(r *http.Request, email string, digest []byte, now time.Time) (string, error) {
+	raw, err := token()
+	if err != nil {
+		return "", err
+	}
+	reference := raw[:24]
+	if email == a.ownerEmail {
+		email = ""
+	}
+	err = a.store.RequestPasswordReset(r.Context(), email, digest, reference, now.Unix(), now.Add(recoveryLifetime).Unix())
+	return reference, err
 }
 
 func (a *authHTTP) passwordUnavailable(w http.ResponseWriter, r *http.Request, view loginView) {

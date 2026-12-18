@@ -26,6 +26,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal fun passwordIssue(password: String, minimum: Int): String? = when {
+    password.toByteArray(Charsets.UTF_8).size > 1024 -> "Kata sandi terlalu panjang. Gunakan maksimal 1024 byte."
+    minimum > 0 && password.codePointCount(0, password.length) < minimum -> "Minimal $minimum karakter"
+    else -> null
+}
+
 @Composable
 internal fun CustomerAccountScreen(
     state: AccountState,
@@ -76,6 +82,13 @@ internal fun CustomerAccountScreen(
         var register by remember { mutableStateOf(false) }
         var email by remember { mutableStateOf("") }
         var password by remember(register, recovering) { mutableStateOf("") }
+        val minimum = when {
+            recovering -> 15
+            register -> 8
+            else -> 0
+        }
+        val issue = passwordIssue(password, minimum)
+        val canSubmit = !state.busy && email.isNotBlank() && password.isNotEmpty() && issue == null
         val social = state.registrationName != null
         var name by remember(state.registrationName) { mutableStateOf(state.registrationName.orEmpty()) }
         var phone by remember(social) { mutableStateOf("") }
@@ -160,7 +173,9 @@ internal fun CustomerAccountScreen(
             enabled = !state.busy, label = { Text(if (recovering) "Kata sandi baru" else "Kata sandi") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation(),
+            isError = password.isNotEmpty() && issue != null,
             supportingText = when {
+                password.isNotEmpty() && issue != null -> { { Text(issue) } }
                 recovering -> { { Text("Minimal 15 karakter. Perlu verifikasi petugas Narita.") } }
                 register -> { { Text("Minimal 8 karakter") } }
                 else -> null
@@ -172,7 +187,7 @@ internal fun CustomerAccountScreen(
                     focus.clearFocus()
                     session.requestRecovery(email, password)
                 },
-                enabled = !state.busy && email.isNotBlank() && password.codePointCount(0, password.length) >= 15,
+                enabled = canSubmit,
                 modifier = button,
             ) { Text("Minta pemulihan") }
             TextButton({ session.setRecoveryMode(false) }, button, enabled = !state.busy) { Text("Kembali ke masuk") }
@@ -183,7 +198,7 @@ internal fun CustomerAccountScreen(
                 focus.clearFocus()
                 authenticate(email, password, name.takeIf { register }, phone)
             },
-            enabled = !state.busy && email.isNotBlank() && password.isNotEmpty() &&
+            enabled = canSubmit &&
                 (!register || (name.isNotBlank() && phone.isNotBlank())),
             modifier = button,
         ) { Text(if (register) "Buat akun" else "Masuk") }

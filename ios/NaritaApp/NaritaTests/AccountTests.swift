@@ -30,3 +30,16 @@ struct AccountTests {
         }
     }
 }
+
+extension AccountTests {
+    @Test func passwordCountsUnicodeScalarsAndUtf8Bytes() {
+        #expect(passwordIssue("x", minimum: 0) == nil)
+        for minimum in [8, 15] {
+            #expect(passwordIssue(String(repeating: "🙂", count: minimum - 1), minimum: minimum) != nil)
+            #expect(passwordIssue(String(repeating: "🙂", count: minimum), minimum: minimum) == nil)
+        }
+        let limit = String(repeating: "🙂", count: 256)
+        #expect(passwordIssue(limit, minimum: 8) == nil)
+        #expect(passwordIssue(limit + "x", minimum: 0) != nil)
+    }
+}

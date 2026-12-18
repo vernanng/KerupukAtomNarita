@@ -29,7 +29,25 @@ private struct AccountRegistration: Identifiable {
     var id: String { ticket }
 }
 
+func passwordIssue(_ password: String, minimum: Int) -> String? {
+    if password.utf8.count > 1024 { return "Kata sandi terlalu panjang. Gunakan maksimal 1024 byte." }
+    if password.unicodeScalars.count < minimum { return "Gunakan minimal \(minimum) karakter." }
+    return nil
+}
+
 struct AccountView: View {
+    private var minimum: Int { recovering ? 15 : (emailRegistration ? 8 : 0) }
+    private var canSubmitEmail: Bool {
+        !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !password.isEmpty && passwordIssue(password, minimum: minimum) == nil
+    }
+
+    @ViewBuilder private var passwordHint: some View {
+        if let issue = passwordIssue(password, minimum: minimum) {
+            Text(issue).font(.footnote).foregroundStyle(password.isEmpty ? Color.secondary : Brand.red)
+        }
+    }
+
     @Environment(Shop.self) private var shop
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -212,6 +230,7 @@ struct AccountView: View {
                     SecureField("Kata sandi", text: $password)
                         .textContentType(emailRegistration ? .newPassword : .password)
                         .focused($fieldFocused)
+                    passwordHint
                     if emailRegistration { contactFields }
                     Button {
                         fieldFocused = false
@@ -223,7 +242,7 @@ struct AccountView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(email.isEmpty || password.isEmpty || (emailRegistration && !contactComplete))
+                    .disabled(!canSubmitEmail || (emailRegistration && !contactComplete))
                     if !emailRegistration {
                         Button("Lupa kata sandi?") {
                             fieldFocused = false
@@ -280,9 +299,7 @@ struct AccountView: View {
                 SecureField("Kata sandi baru", text: $password)
                     .textContentType(.newPassword)
                     .focused($fieldFocused)
-                Text("Gunakan minimal 15 karakter.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                passwordHint
                 Button("Ajukan pemulihan") {
                     fieldFocused = false
                     run {
@@ -292,7 +309,7 @@ struct AccountView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.unicodeScalars.count < 15)
+                .disabled(!canSubmitEmail)
             }
             Button("Kembali ke Masuk") {
                 fieldFocused = false
