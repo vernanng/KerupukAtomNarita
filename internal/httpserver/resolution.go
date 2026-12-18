@@ -58,6 +58,10 @@ func registerResolution(mux *http.ServeMux, store *sqlite.Store, views *template
 			return
 		}
 		if r.Method == "GET" {
+			// Preserve agreed dates, but never offer an expired choice.
+			if v.Choice == "" && !v.canWait() {
+				v.OfferedDate = ""
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			if err := views.ExecuteTemplate(w, "resolution", v); err != nil {
 				return
