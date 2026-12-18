@@ -27,6 +27,7 @@ type orderSummary struct {
 	Subtotal, ShippingFee            int64
 	Lines                            []orderItem
 	Notice, StatusNotice             string
+	PaymentFollowUp                  string
 	PaymentReady, PaymentHeld        bool
 	SignedIn, Guest, PickupCollected bool
 	ThankYou, ReturnView             bool
@@ -179,9 +180,12 @@ func customerDashboardOrders(r *http.Request, store *sqlite.Store, account int64
 func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentReady, signedIn bool, ownerFilter *checkoutBuyer) (orderSummary, error) {
 	o := orderSummary{PaymentReady: paymentReady, SignedIn: signedIn}
 	var deadline int64
+	var choice, refundState string
 	query := `SELECT o.id,o.total,o.status,o.method,o.shipping_province,o.address,COALESCE(o.guest_name,''),o.expires_at,COALESCE(f.kind,''),o.subtotal,o.shipping_fee,o.account_id IS NULL,o.payment_method,
-		EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL
-		FROM orders o LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
+		EXISTS(SELECT 1 FROM order_payment_holds a WHERE a.order_id=o.id), p.order_id IS NOT NULL,
+		COALESCE(res.choice,''), COALESCE(res.refund_state,'')
+		FROM orders o LEFT JOIN payment_resolutions res ON res.order_id=o.id
+		LEFT JOIN order_alerts f ON f.order_id=o.id AND f.kind IN ('pickup_ready','dispatched')
 		LEFT JOIN order_pickup_collections p ON p.order_id=o.id
 		WHERE o.id=?`
 	args := []any{id}
@@ -190,7 +194,7 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 		args = append(args, ownerFilter.accountValue(), ownerFilter.guest)
 	}
 	err := store.QueryRowContext(r.Context(), query, args...).
-		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.ShippingProvince, &o.Address, &o.RecipientName, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected)
+		Scan(&o.ID, &o.Total, &o.Status, &o.Method, &o.ShippingProvince, &o.Address, &o.RecipientName, &deadline, &o.Fulfillment, &o.Subtotal, &o.ShippingFee, &o.Guest, &o.PaymentMethod, &o.PaymentHeld, &o.PickupCollected, &choice, &refundState)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, err
 	}
@@ -216,11 +220,17 @@ func loadOrderSummary(r *http.Request, store *sqlite.Store, id int64, paymentRea
 	if err != nil {
 		return o, errors.New("Rincian pembayaran belum tersedia.")
 	}
+	if ownerFilter != nil {
+		o.PaymentFollowUp = paymentFollowUp(o.Status, o.PaymentHeld, choice, refundState)
+	}
 	o.CanCheckPayment = paymentReady && !o.PaymentHeld && canCheckDokuOrder(o.Status, o.Payment.Reference, o.Payment.Status)
 	return o, nil
 }
 
 func applyOrderNotices(o *orderSummary, query url.Values) {
+	if o.PaymentHeld {
+		return
+	}
 	if o.Status == "pending" {
 		switch query.Get("pembayaran") {
 		case "gagal":

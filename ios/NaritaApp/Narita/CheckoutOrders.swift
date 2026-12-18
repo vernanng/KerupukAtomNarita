@@ -171,8 +171,8 @@ struct OrdersView: View {
                     label: order.fulfillmentLabel ?? order.statusLabel
                 )
             }
-            if !order.canRepeatOrder {
-                Text("Stok belum cukup. Buka pesanan untuk melihat langkah berikutnya.")
+            if let notice = order.paymentNotice {
+                Text(notice)
                     .font(.subheadline)
             }
             if let created = order.formattedCreatedAt {
@@ -314,7 +314,7 @@ struct CheckoutReceiptView: View {
                         LabeledContent("Dibuat", value: created)
                             .font(.subheadline)
                     }
-                    if let deadline = details.deadline, details.status == "pending" {
+                    if let deadline = details.deadline, details.status == "pending", !details.paymentHeld {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             if deadline > context.date {
                                 Label {
@@ -366,7 +366,7 @@ struct CheckoutReceiptView: View {
                             .foregroundStyle(Brand.muted)
                     }
                 }
-                if details.status == "pending" || details.canCheckPayment {
+                if !details.paymentHeld && (details.status == "pending" || details.canCheckPayment) {
                     Section("Pembayaran") {
                         if details.canPay && !paymentNeedsCheck {
                             TimelineView(.periodic(from: .now, by: 1)) { context in

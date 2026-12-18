@@ -47,6 +47,7 @@ func TestReplacementStock(t *testing.T) {
 	accessCode(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {offered.AddDate(0, 0, 1).Format(time.DateOnly)}}), http.StatusConflict, conflict)
 	expectRedirect(t, customer.request(http.MethodPost, path, url.Values{"action": {"wait"}, "date": {day}}), path)
 	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Allocate replacement stock")
+	checkPaymentFollowUp(t, customer, "late_paid", "awaiting_stock", "Anda memilih menunggu stok pengganti")
 	accessCode(t, customer.request(http.MethodPost, path, allocate), http.StatusConflict, conflict)
 	accessCode(t, staff.request(http.MethodPost, path, allocate), http.StatusConflict, "Check the selected action, date and stock availability.")
 	if _, err := store.Exec("UPDATE online_stock SET kg=45 WHERE variant='bulat'"); err != nil {
@@ -55,6 +56,7 @@ func TestReplacementStock(t *testing.T) {
 	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
 	expectRedirect(t, staff.request(http.MethodPost, path, allocate), path)
 	accessCode(t, staff.request(http.MethodGet, path, nil), http.StatusOK, "Replacement stock is reserved")
+	checkPaymentFollowUp(t, customer, "paid", "", "Pembayaran sudah terverifikasi")
 	var kg int
 	var status string
 	if err := store.QueryRow("SELECT kg,(SELECT status FROM orders WHERE id=1) FROM online_stock WHERE variant='bulat'").Scan(&kg, &status); err != nil || kg != 25 || status != "paid" {
@@ -67,7 +69,9 @@ func TestHistoricalRefundRemainsReadOnly(t *testing.T) {
 	staff := browser()
 	legacySession(t, store, staff, 2, "owner")
 	grantOwnerFixture(t, store, 2, staff.cookies[sessionCookie].Value)
-	if _, err := store.Exec(`INSERT INTO accounts(id,role) VALUES(1,'customer');
+	customer := browser()
+	legacySession(t, store, customer, 1, "customer")
+	if _, err := store.Exec(`
 		INSERT INTO orders(id,account_id,method,address,subtotal,shipping_fee,total,total_kg,created_at,expires_at,request_key,status)
 		VALUES(1,1,'pickup','',80000,0,80000,1,1000,1900,'late-order','late_paid');
 		INSERT INTO payment_resolutions(order_id,choice,refund_state,refund_id,provider_reference,submitted_at)
@@ -75,6 +79,17 @@ func TestHistoricalRefundRemainsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	const path = "/orders/1/resolution"
+	checkPaymentFollowUp(t, customer, "late_paid", "refund_failed", "Pengembalian dana gagal")
+	// Redacted return links do not establish ownership.
+	req, err := http.NewRequest("GET", testOrigin+"/orders/1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := loadOrderSummary(req, store, 1, true, false, nil)
+	if err != nil || limited.PaymentFollowUp != "" {
+		t.Fatal("refund choice on limited receipt", err)
+	}
+	iosOrderRequest(t, customer.handler, "GET", "/orders/1", "", map[string]string{"Authorization": "Bearer " + staff.cookies[sessionCookie].Value}, 404, nil)
 	page := staff.request(http.MethodGet, path, nil)
 	accessCode(t, page, http.StatusOK, "The refund failed")
 	if strings.Contains(page.Body.String(), `value="reconcile"`) {
@@ -89,5 +104,29 @@ func TestHistoricalRefundRemainsReadOnly(t *testing.T) {
 	}
 	if ref != "refund-order-test" || refundID != "rfd-first" || state != "FAILED" || submitted != 123 || status != "late_paid" {
 		t.Fatalf("refund record changed: %s %s %s %d %s", ref, refundID, state, submitted, status)
+	}
+}
+
+func checkPaymentFollowUp(t *testing.T, customer *authBrowser, status, followUp, message string) {
+	t.Helper()
+	page := customer.request("GET", "/orders/1", nil)
+	accessCode(t, page, 200, message)
+	if strings.Contains(page.Body.String(), `action="/orders/1/pay"`) {
+		t.Fatal("unexpected payment action")
+	}
+	headers := map[string]string{"Authorization": "Bearer " + customer.cookies[sessionCookie].Value}
+	var receipt iosOrder
+	iosOrderRequest(t, customer.handler, "GET", "/orders/1", "", headers, 200, &receipt)
+	var list struct {
+		Orders []iosOrder `json:"orders"`
+	}
+	iosOrderRequest(t, customer.handler, "GET", "/orders", "", headers, 200, &list)
+	if len(list.Orders) != 1 {
+		t.Fatal("expected one order")
+	}
+	for _, order := range []iosOrder{receipt, list.Orders[0]} {
+		if order.Status != status || order.PaymentFollowUp != followUp || order.CanPay || order.CanCheckPayment {
+			t.Errorf("status=%s follow-up=%s pay=%v check=%v", order.Status, order.PaymentFollowUp, order.CanPay, order.CanCheckPayment)
+		}
 	}
 }

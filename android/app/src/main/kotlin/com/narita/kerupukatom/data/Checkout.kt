@@ -105,6 +105,7 @@ internal data class Receipt(
     val expires_at: String? = null,
     // Local only. A list refresh is not a provider status inquiry.
     val awaitingPaymentCheck: Boolean = false,
+    val payment_follow_up: String? = null,
 ) {
     // Only a successful inquiry or a non-pending result releases the guard.
     fun withPaymentCheck(required: Boolean): Receipt =
@@ -117,7 +118,7 @@ internal data class Receipt(
             "paid" -> "Lunas"
             "late_paid" -> "Pembayaran diterima"
             "refunded" -> "Dana dikembalikan"
-            "pending" -> "Menunggu pembayaran"
+            "pending" -> if (payment_follow_up == "contact_store") "Perlu pemeriksaan toko" else "Menunggu pembayaran"
             "expired" -> "Kedaluwarsa"
             "cancelled" -> "Dibatalkan"
             else -> "Perlu konfirmasi"
@@ -133,6 +134,7 @@ internal data class Receipt(
                 .filter { it.isNotEmpty() }.joinToString(" · "),
             items.joinToString(" · ") { it.summary }, items.associate { it.key to it.quantity }, total, true, can_pay,
             expires_at?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            paymentFollowUp = payment_follow_up,
         )
     }
 }

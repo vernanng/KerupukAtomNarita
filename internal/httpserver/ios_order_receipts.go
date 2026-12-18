@@ -30,6 +30,7 @@ type iosOrder struct {
 	ExpiresAt         *time.Time     `json:"expires_at"`
 	Address           string         `json:"address"`
 	RecipientName     string         `json:"recipient_name"`
+	PaymentFollowUp   string         `json:"payment_follow_up,omitempty"`
 	CanPay            bool           `json:"can_pay"`
 	CanCheckPayment   bool           `json:"can_check_payment"`
 	AccessToken       string         `json:"order_access_token,omitempty"`
@@ -40,6 +41,7 @@ type iosOrder struct {
 const iosOrderColumns = `o.id,o.status,o.method,o.payment_method,o.subtotal,o.shipping_fee,o.total,o.created_at,o.expires_at,
 	o.address,COALESCE(o.guest_name,ac.customer_name,''),COALESCE(a.reference,''),COALESCE(a.state,''),
 	EXISTS(SELECT 1 FROM order_payment_holds h WHERE h.order_id=o.id),
+	COALESCE(res.choice,''),COALESCE(res.refund_state,''),
 	CASE
 		WHEN o.status='paid' AND o.method='pickup' AND (o.payment_method='at_pickup' OR
 			EXISTS(SELECT 1 FROM order_pickup_collections pc WHERE pc.order_id=o.id)) THEN 'collected'
@@ -50,6 +52,7 @@ const iosOrderColumns = `o.id,o.status,o.method,o.payment_method,o.subtotal,o.sh
 	END,l.variant,l.quantity,l.pack_grams,l.unit_price`
 
 const iosOrderJoins = `
+	LEFT JOIN payment_resolutions res ON res.order_id=o.id
 	LEFT JOIN accounts ac ON ac.id=o.account_id
 	LEFT JOIN doku_attempts a ON a.order_id=o.id
 	LEFT JOIN order_lines l ON l.order_id=o.id`
@@ -68,8 +71,9 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 		var qty, packGrams, unitPrice sql.NullInt64
 		var created, expires int64
 		var held bool
+		var choice, refundState string
 		if err = rows.Scan(&o.ID, &o.Status, &o.DeliveryMethod, &o.PaymentMethod, &o.Subtotal, &o.ShippingFee, &o.Total,
-			&created, &expires, &o.Address, &o.RecipientName, &o.attemptRef, &o.attemptState, &held, &o.FulfillmentStatus, &variant, &qty, &packGrams, &unitPrice); err != nil {
+			&created, &expires, &o.Address, &o.RecipientName, &o.attemptRef, &o.attemptState, &held, &choice, &refundState, &o.FulfillmentStatus, &variant, &qty, &packGrams, &unitPrice); err != nil {
 			return nil, err
 		}
 		if len(orders) == 0 || orders[len(orders)-1].ID != o.ID {
@@ -92,7 +96,8 @@ func (a iosOrderAPI) readOrders(r *http.Request, query string, args ...any) ([]i
 			}
 			payable := a.checkout.ready && o.Status == "pending"
 			o.CanPay = payable && !held
-			o.CanCheckPayment = a.checkout.ready && canCheckDokuOrder(o.Status, o.attemptRef, o.attemptState)
+			o.PaymentFollowUp = paymentFollowUp(o.Status, held, choice, refundState)
+			o.CanCheckPayment = a.checkout.ready && !held && canCheckDokuOrder(o.Status, o.attemptRef, o.attemptState)
 			o.Items = make([]iosOrderItem, 0)
 			orders = append(orders, o)
 		}

@@ -47,6 +47,29 @@ class CheckoutTest {
 
     @org.junit.After fun close() = scope.cancel()
 
+    @Test fun paymentFollowUpNeverOverridesSettlement() {
+        val late = Receipt(1, "late_paid", 80000, "moro_pickup", emptyList(), "", "2025-01-01")
+        for ((code, message) in mapOf(
+            "refund_pending" to "Tunggu konfirmasi",
+            "refund_failed" to "Pengembalian dana gagal",
+            "awaiting_stock" to "menunggu stok pengganti",
+            "unknown" to "stok belum cukup",
+        )) {
+            val json = """{"id":1,"status":"late_paid","total":80000,"delivery_method":"moro_pickup",
+                "items":[],"fulfillment_status":"","created_at":"2025-01-01","payment_follow_up":"$code"}"""
+            val card = naritaJson.decodeFromString(Receipt.serializer(), json).card()
+            assertTrue(card.paymentNotice.orEmpty().contains(message))
+            assertFalse(card.canRepeatOrder)
+            assertFalse(card.canPayAt(Instant.EPOCH))
+        }
+        val held = late.copy(status = "pending", can_pay = true, expires_at = "2030-01-01T00:00:00Z",
+            payment_follow_up = "contact_store").card()
+        assertFalse(held.canPayAt(Instant.EPOCH))
+        assertFalse(held.canRepeatOrder)
+        assertTrue(held.paymentNotice.orEmpty().contains("Hubungi Narita"))
+        assertNull(late.copy(status = "paid", payment_follow_up = "refund_failed").card().paymentNotice)
+    }
+
     @Test fun latePaymentRefreshesToConfirmedRefundWithoutPayingAgain() = runBlocking {
         fun response(status: String) = MockResponse().setBody(
             requireNotNull(javaClass.getResourceAsStream("/$status-order.json"))
