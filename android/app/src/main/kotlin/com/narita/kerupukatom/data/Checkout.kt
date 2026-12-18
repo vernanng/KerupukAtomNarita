@@ -106,6 +106,11 @@ internal data class Receipt(
     // Local only. A list refresh is not a provider status inquiry.
     val awaitingPaymentCheck: Boolean = false,
 ) {
+    // Only a successful inquiry or a non-pending result releases the guard.
+    fun withPaymentCheck(required: Boolean): Receipt =
+        if (required && status == "pending") copy(can_pay = false, awaitingPaymentCheck = true)
+        else copy(awaitingPaymentCheck = false)
+
     fun card(): CustomerOrderCard {
         val label = when (status) {
             "pickup_unpaid" -> "Bayar saat ambil"
@@ -234,7 +239,9 @@ internal class Checkout(
         require(receipt.items.sortedBy { it.key } == review.basket.items.sortedBy { it.key })
         require(if (owner == 0L) guestTokenPattern.matches(receipt.order_access_token.orEmpty()) else receipt.order_access_token == null)
         receipt.card()
-        val record = CheckoutRecord(receipts = listOf(receipt) + previous.receipts.filter { it.id != receipt.id })
+        val checking = previous.receipts.any { it.id == receipt.id && it.awaitingPaymentCheck }
+        val record = CheckoutRecord(receipts = listOf(receipt.withPaymentCheck(checking)) +
+            previous.receipts.filter { it.id != receipt.id })
         // A delayed response may arrive after a cart edit or a change of buyer.
         val committed = save(owner, record) { draft ->
             session.isBuyer(owner) && currentBasket() == review.basket &&
@@ -255,8 +262,7 @@ internal class Checkout(
             for (order in page.orders) {
                 require(order.id > 0 && order.order_access_token == null)
                 order.card()
-                orders[order.id] = if (order.status == "pending" && order.id in checking)
-                    order.copy(can_pay = false, awaitingPaymentCheck = true) else order
+                orders[order.id] = order.withPaymentCheck(order.id in checking)
             }
             val next = page.next_offset ?: break
             require(next > offset && next == offset + page.orders.size && orders.size > previousSize)
@@ -284,13 +290,10 @@ internal class Checkout(
         } else session.orderRequest(owner, path, null, order.order_access_token)
         val updated = naritaJson.decodeFromString<Receipt>(raw)
         require(updated.id == order.id)
-        val stillChecking = inquiryUnavailable && order.awaitingPaymentCheck && updated.status == "pending"
+        val refreshed = updated.copy(order_access_token = order.order_access_token)
+            .withPaymentCheck(inquiryUnavailable && order.awaitingPaymentCheck)
         val result = CheckoutRecord(record.pending, record.receipts.map {
-            if (it.id == updated.id) updated.copy(
-                order_access_token = order.order_access_token,
-                awaitingPaymentCheck = stillChecking,
-                can_pay = !stillChecking && updated.can_pay,
-            ) else it
+            if (it.id == updated.id) refreshed else it
         })
         save(owner, result)
         return result
@@ -301,7 +304,7 @@ internal class Checkout(
     suspend fun markPaymentStarted(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
         require(session.isBuyer(owner) && order in record.receipts)
         val updated = CheckoutRecord(record.pending, record.receipts.map {
-            if (it.id == order.id) it.copy(can_pay = false, awaitingPaymentCheck = true) else it
+            if (it.id == order.id) it.withPaymentCheck(true) else it
         })
         save(owner, updated)
         return updated

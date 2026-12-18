@@ -248,6 +248,36 @@ class CheckoutTest {
         }
     }
 
+    @Test fun replayingReservationCannotBypassInterruptedPaymentCheck() = runBlocking {
+        MockWebServer().use { server ->
+            store.saveCustomerToken(cipher.encrypt("a".repeat(64)))
+            server.enqueue(MockResponse().setBody("""{"id":7,"customer_name":"Rika","whatsapp":"081234567890"}"""))
+            val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))
+            session.state.first { !it.busy }
+            val checkout = Checkout(session, store, cipher)
+            val basket = cart.basket()
+            val quote = OrderQuote("a".repeat(32), 180000, 0, 180000, listOf("pay_at_store", "doku"))
+            val order = Receipt(73, "pending", 180000, "moro_pickup", basket.items, "", "2026-12-13",
+                can_pay = true, expires_at = "2099-01-01T00:00:00Z", payment_method = "doku",
+                subtotal = 180000, shipping_fee = 0)
+            val raw = naritaJson.encodeToString(Receipt.serializer(), order)
+            for (payment in quote.payment_methods) {
+                val pending = Review(7, basket, quote, payment)
+                checkout.markPaymentStarted(7, CheckoutRecord(pending, listOf(order)), order)
+                val restarted = Checkout(session, store, cipher)
+                val saved = restarted.load(7)
+                if (payment == "doku") server.enqueue(MockResponse().setBody(raw))
+                else server.enqueue(MockResponse().setResponseCode(409).setBody(
+                    """{"error":{"message":"conflict","code":"payment_method_conflict","quote_key":"${quote.quote_key}","order":$raw}}"""))
+                restarted.reserve(saved.pending!!, saved) { basket }
+                val result = restarted.load(7)
+                assertNull(result.pending)
+                assertTrue(result.receipts.single().awaitingPaymentCheck)
+                assertFalse(result.receipts.single().can_pay)
+            }
+        }
+    }
+
     @Test fun lostPaymentLinkAndUnavailableInquiryStayBlockedUntilChecked() = runBlocking {
         MockWebServer().use { server ->
             val session = CustomerSession(scope, store, http, cipher, server.url("/").toString().dropLast(1))

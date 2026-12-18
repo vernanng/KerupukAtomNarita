@@ -424,7 +424,7 @@ struct CheckoutReceiptView: View {
         .scrollContentBackground(.hidden)
         .background(Brand.cream)
         .navigationTitle("Pesanan #\(receipt.id)")
-        .refreshable { await refresh() }
+        .refreshable { await refresh(checkPayment: paymentNeedsCheck) }
         .task {
             guard !hasAppeared else { return }
             hasAppeared = true
