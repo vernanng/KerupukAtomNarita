@@ -259,6 +259,7 @@ struct CheckoutReceiptView: View {
     @State private var busy = false
     @State private var hasAppeared = false
     @State private var owner: String?
+    @State private var repeatTask: Task<Void, Never>?
     @State private var repeatNotice: String?
     @State private var copiedOrderID = false
 
@@ -386,10 +387,12 @@ struct CheckoutReceiptView: View {
                 Section {
                     if details.canRepeatOrder {
                         Button {
-                            repeatOrder(details)
+                            repeatTask?.cancel()
+                            repeatTask = Task { await repeatOrder(details) }
                         } label: {
                             Label("Pesan lagi", systemImage: "arrow.clockwise")
                         }
+                        .disabled(busy)
                     } else {
                         Button("Periksa status") { Task { await refresh() } }
                             .disabled(busy)
@@ -432,7 +435,11 @@ struct CheckoutReceiptView: View {
                 error = "Akun berubah. Buka kembali pesanan dari riwayat."
             }
         }
-        .onChange(of: shop.tab) { browser = nil }
+        .onDisappear { repeatTask?.cancel() }
+        .onChange(of: shop.tab) {
+            repeatTask?.cancel()
+            browser = nil
+        }
         .onChange(of: shop.receiptReturnID) {
             guard shop.receiptID == receipt.id else { return }
             if browser != nil {
@@ -444,7 +451,7 @@ struct CheckoutReceiptView: View {
         .sheet(item: $browser, onDismiss: {
             Task { await checkReturnedPayment() }
         }) { CheckoutBrowser(url: $0.url) }
-        .alert("Varian tidak tersedia", isPresented: Binding(
+        .alert("Pesan lagi", isPresented: Binding(
             get: { repeatNotice != nil },
             set: { if !$0 { repeatNotice = nil } }
         )) {
@@ -469,25 +476,35 @@ struct CheckoutReceiptView: View {
         return url.url
     }
 
-    private func repeatOrder(_ order: CheckoutOrder) {
-        var missing = false
-        var added = false
-        for line in order.items {
-            if shop.products.contains(where: { $0.id == line.id && $0.inStock }) {
-                shop.cart[line.id] = min((shop.cart[line.id] ?? 0) + line.quantity, Int(UInt32.max))
-                added = true
-            } else {
-                missing = true
+    private func repeatOrder(_ order: CheckoutOrder) async {
+        guard !Task.isCancelled, !busy, order.canRepeatOrder, owner == shop.token || receipt.accessToken != nil else { return }
+        busy = true
+        defer { busy = false }
+        let session = shop.token
+        let tab = shop.tab
+        do {
+            try await shop.verifyCheckoutBuyer()
+            guard !Task.isCancelled, session == shop.token, shop.tab == tab else { return }
+            let current = shop.cart
+            let preview: RepeatPreview = try await shop.request(
+                "/api/v1/cart/repeat", method: "POST",
+                body: ["current": CheckoutLine.cart(current).map(\.requestBody), "add": order.items.map(\.requestBody)]
+            )
+            guard !Task.isCancelled, session == shop.token, shop.tab == tab else { return }
+            guard shop.cart == current else {
+                repeatNotice = "Keranjang berubah. Coba lagi untuk menambahkan pesanan."
+                return
             }
-        }
-        if missing {
-            repeatNotice = added
-                ? "Varian yang tersedia sudah ditambahkan ke keranjang."
-                : "Semua varian pada pesanan ini sedang tidak tersedia."
-        }
-        if added {
-            shop.checkoutNavigationID = UUID()
-            if !missing { shop.tab = 1 }
+            let updated = try preview.adding(order.items, to: current)
+            guard updated != current else {
+                repeatNotice = "Stok tidak cukup. Keranjang tidak diubah."
+                return
+            }
+            let partial = order.items.contains { !preview.allowed.contains($0.variant) }
+            shop.applyRepeat(updated, partial: partial)
+        } catch {
+            guard !Task.isCancelled else { return }
+            repeatNotice = "Stok belum dapat diperiksa. Coba lagi."
         }
     }
 

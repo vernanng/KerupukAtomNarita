@@ -33,8 +33,35 @@ struct CheckoutLine: Codable, Hashable, Identifiable {
     }
 }
 
+struct RepeatPreview: Decodable {
+    let allowed: Set<String>
+
+    func adding(_ lines: [CheckoutLine], to cart: [String: Int]) throws -> [String: Int] {
+        var result = cart
+        for line in lines where allowed.contains(line.variant) {
+            let existing = result[line.id] ?? 0
+            guard line.quantity > 0, line.quantity <= Int(UInt32.max) - existing else {
+                throw URLError(.badServerResponse)
+            }
+            result[line.id] = existing + line.quantity
+        }
+        return result
+    }
+}
+
 struct CheckoutSavedCart: Decodable {
     let items: [CheckoutLine]
+
+    enum Action { case restore, save, choose, unchanged }
+
+    func reconcile(local: [CheckoutLine], edited: Bool, repeatBase: [CheckoutLine]? = nil) -> Action {
+        let remote = items.sorted { $0.id < $1.id }
+        if local == remote { return .unchanged }
+        if let repeatBase { return repeatBase == remote ? .save : .choose }
+        if items.isEmpty { return edited ? .save : .unchanged }
+        if local.isEmpty && !edited { return .restore }
+        return .choose
+    }
 }
 
 struct CheckoutContact: Decodable {

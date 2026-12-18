@@ -99,14 +99,28 @@ enum API {
 @Observable final class Shop {
     var config: Bootstrap?
     var protectsSavedSignIn = false
+    private(set) var sessionExpired = false
+    private var interruptedCarts: [[String: Int]] = []
+    var interruptedCart: [String: Int]? { interruptedCarts.first }
     var token: String? {
         didSet {
             guard oldValue != token else { return }
+            let keepGuestDraft = sessionExpired && checkoutAccountID == nil
+            if let id = checkoutAccountID, !sessionExpired {
+                defaults.removeObject(forKey: "account-cart-\(id)")
+                defaults.removeObject(forKey: "interrupted-cart-\(id)")
+            }
+            repeatBase = nil
+            interruptedCarts = []
+            if token != nil {
+                sessionExpired = false
+                defaults.removeObject(forKey: "cart")
+            }
             checkoutAccountID = nil
             checkoutNavigationID = UUID()
             if oldValue != nil {
                 if token == nil { protectsSavedSignIn = false }
-                cart = [:]
+                if !keepGuestDraft { cart = [:] }
                 receiptID = nil
                 receiptToken = nil
             }
@@ -120,6 +134,64 @@ enum API {
     var featured = ""
     var checkoutNavigationID = UUID()
     var checkoutAccountID: Int64?
+    // Keep only pack counts, separate from the guest draft. Logout never
+    // calls this path. A new bearer must resolve /account before recovery.
+    func expireSession(_ sent: String) {
+        guard token == sent else { return }
+        sessionExpired = true
+        token = nil
+    }
+
+    // Older builds shared one key. Only the original restored session may
+    // claim its draft, and only after /account verifies the bearer.
+    func restoreSavedSession(_ saved: String?) {
+        if let legacy = defaults.dictionary(forKey: "cart") as? [String: Int] {
+            if let saved {
+                defaults.set(legacy, forKey: "cart-" + CheckoutReview.legacyScope(saved))
+            } else if cart.isEmpty {
+                cart = legacy
+            }
+            defaults.removeObject(forKey: "cart")
+        }
+        token = saved
+    }
+
+    func verifyCheckoutBuyer() async throws {
+        guard let session = token, checkoutAccountID == nil else { return }
+        let contact: CheckoutContact = try await request("/api/v1/account")
+        try Task.checkCancellation()
+        guard token == session, contact.id > 0 else { throw AccountError.invalidResponse }
+        if checkoutAccountID == nil { identifyCheckoutBuyer(contact.id) }
+    }
+
+    func identifyCheckoutBuyer(_ id: Int64) {
+        guard let token, id > 0 else { return }
+        checkoutAccountID = id
+        let legacyKey = "cart-" + CheckoutReview.legacyScope(token)
+        let active = (defaults.dictionary(forKey: "account-cart-\(id)") ?? defaults.dictionary(forKey: legacyKey)) as? [String: Int]
+        interruptedCarts = defaults.array(forKey: "interrupted-cart-\(id)") as? [[String: Int]] ?? []
+        if let active, !active.isEmpty {
+            if cart.isEmpty {
+                cart = active
+                restoredLocalCart = true
+            } else if cart != active && !interruptedCarts.contains(active) {
+                interruptedCarts.insert(active, at: 0)
+            }
+        }
+        interruptedCarts.removeAll { $0 == cart }
+        defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
+        if !cart.isEmpty { defaults.set(cart, forKey: "account-cart-\(id)") }
+        defaults.removeObject(forKey: legacyKey)
+        defaults.removeObject(forKey: "guest-cart")
+    }
+
+    func resolveInterruptedCart(restore: Bool) {
+        guard let id = checkoutAccountID, let interruptedCart else { return }
+        if restore { cart = interruptedCart }
+        interruptedCarts.removeFirst()
+        defaults.set(interruptedCarts, forKey: "interrupted-cart-\(id)")
+    }
+
     var checkoutOwner: String? {
         // A restored session must identify itself before reading any pending order.
         guard token == nil || checkoutAccountID != nil else { return nil }
@@ -128,8 +200,42 @@ enum API {
     var receiptReturnID = UUID()
     var receiptID: Int?
     var receiptToken: String?
+    private let defaults: UserDefaults
+    private(set) var repeatBase: [CheckoutLine]?
+    private(set) var repeatWasPartial = false
+
+    func applyRepeat(_ updated: [String: Int], partial: Bool) {
+        let base = repeatBase ?? CheckoutLine.cart(cart)
+        cart = updated
+        if checkoutAccountID != nil { repeatBase = base }
+        repeatWasPartial = partial
+        checkoutNavigationID = UUID()
+        tab = 1
+    }
+
+    // An empty stored dictionary is an explicit clear awaiting acknowledgement.
+    // No key means this device has no local opinion on a remote cart.
+    var pendingCartClear: Bool {
+        guard let id = checkoutAccountID, cart.isEmpty else { return false }
+        return defaults.dictionary(forKey: "account-cart-\(id)")?.isEmpty == true
+    }
+
+    func acknowledgeCart(_ saved: [CheckoutLine]) {
+        guard saved == CheckoutLine.cart(cart) else { return }
+        repeatBase = nil
+        if let id = checkoutAccountID, cart.isEmpty {
+            defaults.removeObject(forKey: "account-cart-\(id)")
+        }
+    }
+
+    private(set) var restoredLocalCart = false
     var cart: [String: Int] {
-        didSet { UserDefaults.standard.set(cart, forKey: "cart") }
+        didSet {
+            repeatBase = nil
+            repeatWasPartial = false
+            restoredLocalCart = false
+            defaults.set(cart, forKey: checkoutAccountID.map { "account-cart-\($0)" } ?? "guest-cart")
+        }
     }
     var loadError: String?
     private var refreshing = false
@@ -137,13 +243,15 @@ enum API {
     private var failNextRefresh = CommandLine.arguments.contains("--uitest-fail-first-refresh")
     #endif
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         #if DEBUG
         if CommandLine.arguments.contains("--uitest-reset-cart") {
-            UserDefaults.standard.removeObject(forKey: "cart")
+            defaults.removeObject(forKey: "cart")
+            defaults.removeObject(forKey: "guest-cart")
         }
         #endif
-        self.cart = UserDefaults.standard.dictionary(forKey: "cart") as? [String: Int] ?? [:]
+        self.cart = defaults.dictionary(forKey: "guest-cart") as? [String: Int] ?? [:]
     }
 
     private static let decoder = JSONDecoder()
@@ -202,8 +310,8 @@ enum API {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            if status == 401, sent != nil, token == sent, !path.hasPrefix("/api/v1/auth/") {
-                token = nil
+            if status == 401, let sent, token == sent, !path.hasPrefix("/api/v1/auth/") {
+                expireSession(sent)
                 try KeychainStore.clearCustomerSession()
             }
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]

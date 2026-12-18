@@ -143,7 +143,7 @@ struct AccountView: View {
                 run {
                     let session = try await KeychainStore.unlockCustomerSession()
                     guard shop.protectsSavedSignIn, shop.token == nil else { return }
-                    shop.token = session.token
+                    shop.restoreSavedSession(session.token)
                     await shop.checkAppleSession(session)
                 }
             }

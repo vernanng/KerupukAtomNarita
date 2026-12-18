@@ -27,14 +27,18 @@ internal data class Basket(
     val method get() = deliveryTitle(delivery_method)
 }
 
+private fun Map<String, Long>.orderLines() = map { (key, count) ->
+    val (variant, pack) = CartCalculator.splitPackKey(key)
+    OrderLine(variant, count, pack.grams)
+}.sortedBy { it.key }
+
+@Serializable private class RepeatPreview(val allowed: Set<String>)
+
 internal fun CartUiState.basket(): Basket {
     val dest = selectedDestination.takeIf { deliveryMethod == DeliveryOption.KANTOR_POS }
     val pickup = deliveryMethod == DeliveryOption.PICKUP
     return Basket(
-        packQuantities.map { (key, count) ->
-            val (variant, pack) = CartCalculator.splitPackKey(key)
-            OrderLine(variant, count, pack.grams)
-        }.sortedBy { it.key },
+        packQuantities.orderLines(),
         if (pickup) "moro_pickup" else deliveryMethod.code, recipientName.trim(), whatsappPhone.trim(),
         dest?.provinceCode.orEmpty(), dest?.city.orEmpty(), dest?.postalCode.orEmpty(),
         if (pickup || deliveryMethod == DeliveryOption.TANJUNG_BATU) "" else streetAddress.trim(),
@@ -178,6 +182,12 @@ internal class Checkout(
 
     private suspend fun save(owner: Long, record: CheckoutRecord, clear: ((NaritaDraftSnapshot) -> Boolean)? = null) = withContext(Dispatchers.IO) {
         store.saveCheckout(owner, cipher.encrypt(naritaJson.encodeToString(record)), clear)
+    }
+
+    suspend fun repeatPreview(owner: Long, current: Map<String, Long>, add: Map<String, Long>): Set<String> {
+        val body = mapOf("current" to current.orderLines(), "add" to add.orderLines())
+        val raw = session.orderRequest(owner, "cart/repeat", naritaJson.encodeToString(body))
+        return naritaJson.decodeFromString<RepeatPreview>(raw).allowed
     }
 
     suspend fun quote(owner: Long, basket: Basket): Review {
