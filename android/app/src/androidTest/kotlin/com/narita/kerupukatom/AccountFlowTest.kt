@@ -41,6 +41,8 @@ class AccountFlowTest {
         fill("Nama lengkap", "Rika")
         fill("Nomor WhatsApp Indonesia", "0812$id")
         fill("Email", email)
+        fill("Kata sandi", "1234567")
+        ui.onNodeWithText("Buat akun").assertIsNotEnabled()
         fill("Kata sandi", password)
         tap("Buat akun")
         see("Keluar")
