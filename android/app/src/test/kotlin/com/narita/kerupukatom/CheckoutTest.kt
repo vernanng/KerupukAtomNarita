@@ -226,6 +226,19 @@ class CheckoutTest {
             assertEquals("a".repeat(32), cached.pending?.quote?.quote_key)
             assertTrue(checkout.load(0).receipts.isEmpty())
             assertTrue(checkout.load(8).receipts.isEmpty())
+
+            val awaiting = cached.receipts.first().copy(status = "pending", can_pay = true, expires_at = "2099-01-01T00:00:00Z")
+            checkout.markPaymentStarted(7, CheckoutRecord(review, listOf(awaiting)), awaiting)
+            val raw = naritaJson.encodeToString(Receipt.serializer(), awaiting)
+            server.enqueue(MockResponse().setBody("""{"orders":[$raw],"next_offset":null}"""))
+            val history = checkout.history(7, checkout.load(7))
+            assertFalse(history.receipts.single().can_pay)
+            assertTrue(history.receipts.single().awaitingPaymentCheck)
+            server.enqueue(MockResponse().setBody(raw))
+            val checked = checkout.refresh(7, history, history.receipts.single())
+            assertFalse(checked.receipts.single().awaitingPaymentCheck)
+            assertTrue(checked.receipts.single().can_pay)
+            assertNotNull(checked.pending)
         }
     }
 

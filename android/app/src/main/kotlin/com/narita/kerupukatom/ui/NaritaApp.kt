@@ -502,7 +502,10 @@ class NaritaViewModel(
     fun paymentBrowserReturned() {
         val (owner, orderId) = browserPayment ?: return
         browserPayment = null
-        if (customerSession?.isBuyer(owner) == true) recheckCustomerOrder(orderId)
+        viewModelScope.launch {
+            snapshotFlow { checkoutBusy }.first { !it }
+            if (customerSession?.isBuyer(owner) == true) recheckCustomerOrder(orderId)
+        }
     }
 
     fun payOrder(orderId: Long, open: (String) -> Unit) = orderAction { owner, record ->

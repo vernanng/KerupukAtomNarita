@@ -103,6 +103,8 @@ internal data class Receipt(
     // Older cached receipts predate these fields. Require them on new reservations.
     val payment_method: String? = null, val subtotal: Long? = null, val shipping_fee: Long? = null,
     val expires_at: String? = null,
+    // Local only. A list refresh is not a provider status inquiry.
+    val awaitingPaymentCheck: Boolean = false,
 ) {
     fun card(): CustomerOrderCard {
         val label = when (status) {
@@ -244,6 +246,7 @@ internal class Checkout(
     suspend fun history(owner: Long, record: CheckoutRecord): CheckoutRecord = withContext(Dispatchers.IO) {
         require(owner > 0)
         val orders = linkedMapOf<Long, Receipt>()
+        val checking = record.receipts.filter { it.awaitingPaymentCheck }.map { it.id }.toSet()
         var offset = 0
         while (true) {
             val raw = session.orderRequest(owner, "orders?limit=50&offset=$offset", null)
@@ -252,7 +255,8 @@ internal class Checkout(
             for (order in page.orders) {
                 require(order.id > 0 && order.order_access_token == null)
                 order.card()
-                orders[order.id] = order
+                orders[order.id] = if (order.status == "pending" && order.id in checking)
+                    order.copy(can_pay = false, awaitingPaymentCheck = true) else order
             }
             val next = page.next_offset ?: break
             require(next > offset && next == offset + page.orders.size && orders.size > previousSize)
@@ -288,7 +292,7 @@ internal class Checkout(
     suspend fun markPaymentStarted(owner: Long, record: CheckoutRecord, order: Receipt): CheckoutRecord {
         require(session.isBuyer(owner) && order in record.receipts)
         val updated = CheckoutRecord(record.pending, record.receipts.map {
-            if (it.id == order.id) it.copy(can_pay = false) else it
+            if (it.id == order.id) it.copy(can_pay = false, awaitingPaymentCheck = true) else it
         })
         save(owner, updated)
         return updated
